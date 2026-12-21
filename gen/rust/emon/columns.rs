@@ -5,6 +5,7 @@ use crate::emon::evidence::*;
 use crate::emon::glayer::*;
 use crate::emon::lists::*;
 use crate::emon::model::*;
+use crate::emon::money::*;
 use crate::emon::profile::*;
 
 pub(crate) const LC_ROWS: i32 = 3;
@@ -377,6 +378,37 @@ pub(crate) fn lc_numeric_line(wd: &mut crate::port::Cells, et: &mut crate::port:
     }
     return any == 1;
 }
+pub fn lc_receipt_amount(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, lt: &mut crate::port::Cells, l: i32) -> i32 {
+    // A detached integer opposite an explicit currency is a receipt value even when OCR lost its decimal. Keep the observed digits.
+    if ((ln_get(lt, l, lf_src()) & ls_receipt_body()) == 0) || (ln_get(lt, l, lh_count()) != 1) || !lc_numeric_line(wd, et, lt, l) {
+        return 0;
+    }
+    let n: i32 = wd_get(wd, ln_get(lt, l, lh_first()), hd_tlen());
+    let x: i32 = ln_get(lt, l, lh_x0());
+    let top: i32 = ln_get(lt, l, lh_y0());
+    let h: i32 = ln_get(lt, l, lh_y1()) - top;
+    let y: i32 = top + (h / 2);
+    let mut j: i32 = l - 32;
+    if (n < 2) || (n > 9) || (h <= 0) {
+        return 0;
+    }
+    if j < 0 {
+        j = 0;
+    }
+    while (j < ln_count(lt)) && (j <= (l + 32)) {
+        let count: i32 = ln_get(lt, j, lh_count());
+        let gap: i32 = x - ln_get(lt, j, lh_x1());
+        if (count > 0) && (ln_get(lt, j, lh_page()) == ln_get(lt, l, lh_page())) && (gap >= 0) && (gap <= (h * 12)) && (ln_get(lt, j, lh_y0()) < y) && (y < ln_get(lt, j, lh_y1())) {
+            let w: i32 = (ln_get(lt, j, lh_first()) + count) - 1;
+            let size: i32 = wd_get(wd, w, hd_tlen());
+            if (size >= 1) && (size <= 3) && (mn_code(et, wd_get(wd, w, hd_tstart()), size) != 0) {
+                return 1;
+            }
+        }
+        j += 1;
+    }
+    return 0;
+}
 pub(crate) fn lc_beyond(lt: &mut crate::port::Cells, l: i32, bx0: i32, bx1: i32, mg: i32) -> bool {
     // Does the line lie wholly outside the body block, by `mg`.
     if ln_get(lt, l, lh_x0()) >= (bx1 + mg) {
@@ -705,7 +737,7 @@ pub(crate) fn lc_side(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, 
     while i < n {
         let l: i32 = crate::port::cells_at(ls, i);
         if lc_beyond(lt, l, bx0, bx1, dom / 2) {
-            if !lc_numeric_line(wd, et, lt, l) {
+            if !lc_numeric_line(wd, et, lt, l) || (lc_receipt_amount(wd, et, lt, l) == 1) {
                 crate::port::cells_push(sd, l);
             }
         } else {
@@ -2306,7 +2338,7 @@ pub(crate) fn lc_receipt_side_price(wd: &mut crate::port::Cells, et: &mut crate:
         return 0 == 1;
     }
     let w: i32 = ln_get(lt, line, lh_first());
-    return pf_money_word(et, wd_get(wd, w, hd_tstart()), wd_get(wd, w, hd_tlen()), 0 == 1);
+    return pf_money_word(et, wd_get(wd, w, hd_tstart()), wd_get(wd, w, hd_tlen()), 0 == 1) || (lc_receipt_amount(wd, et, lt, line) == 1);
 }
 pub(crate) fn lc_keep_receipt_price_lane(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, lt: &mut crate::port::Cells, mut ls: &mut crate::port::Cells, mut sd: &mut crate::port::Cells) -> i32 {
     // A lane of ordinary prices on an independently profiled receipt belongs to its body. A single detached value can still be a note.

@@ -27,6 +27,34 @@ Dart ([OcrAdapter]). The turnkey packages `emon` and `emon_flutter` choose adapt
 * **A build hook** (`hook/build.dart`) fetches the prebuilt C library and pdfium for the target from the GitHub release and checks them against a SHA-256 table in the package. In a checkout, point it at a local
   directory (`bb package --host c`): `hooks: user_defines: emon_core: native_dir: <dir>`.
 
+## Reading receipt lines
+
+Use `ConvertOptions(detail: 'lines')` for line spans inside each reconstructed
+text node. A printed row such as `Nett Total: RM8.20` can become adjacent
+`term` and `definition` children of a `deflist`. Read the pair together.
+Table cells belong to their enclosing row.
+
+For the OCR engine's original grouping, set `keepEvidence: true` on
+`ConvertOptions` when calling `emon.convert`. With `dart:convert` imported,
+read the evidence before disposing of the model. This example inserts spaces
+between recognized words for display.
+
+```dart
+final raw = await model.evidence();
+final evidence = jsonDecode(raw) as Map<String, dynamic>;
+final words = evidence['owords'] as List;
+for (final line in evidence['olines'] as List) {
+  final [int first, int count] = line['words'] as List;
+  final text = words.skip(first).take(count).map((w) => w['text']).join(' ');
+  print('${line["page"]} ${line["run"]} ${line["box"]} $text');
+}
+```
+
+Each line's `words` pair gives a starting index and a count. Keep the page,
+run and box with each reading. Several runs can cover the same area, including
+crops and rejected readings. Combining them as consecutive rows can count a
+payment twice. Evidence retains extra data and may include sensitive text.
+
 ## On the web
 
 The same API compiles for Dart web and Flutter web (conditional imports: the app's code does not change per platform). There the engine is emon's wasm build and the JS SDK (`@3sln/emon`), through

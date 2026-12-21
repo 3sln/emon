@@ -3,6 +3,7 @@
 
 use crate::emon::evidence::*;
 use crate::emon::model::*;
+use crate::emon::money::*;
 use crate::emon::ocalib::*;
 use crate::emon::ocr::*;
 use crate::emon::ocrengine::*;
@@ -12,6 +13,7 @@ use crate::emon::pdfdoc::*;
 use crate::emon::pdflex::*;
 use crate::emon::pdfsrc::*;
 use crate::emon::plan::*;
+use crate::emon::profile::*;
 
 pub(crate) fn sc_iso3(p: i32) -> i32 {
     // A two-letter ISO 639-1 code, packed `a * 256 + b`, as the ISO 639-3 code the `Ocr` port speaks, packed
@@ -1921,6 +1923,34 @@ pub fn sc_period_thousands(etext: &mut crate::port::Cells, ts: i32, n: i32, sign
     }
     return a + d;
 }
+pub(crate) fn sc_opposite_amount(words: &mut crate::port::Cells, text: &mut crate::port::Cells, w: i32) -> i32 {
+    // A sale and a matching reversal printed with the same separator outweigh a page-wide convention.
+    let start: i32 = ow_get(words, w, hd_tstart());
+    let n: i32 = ow_get(words, w, hd_tlen());
+    let mut sign: i32 = 0;
+    let mut j: i32 = w - 12;
+    let mut k: i32 = 0;
+    if crate::port::cells_at(text, start) == 45 {
+        sign = 1;
+    }
+    if j < 0 {
+        j = 0;
+    }
+    while (j < ow_count(words)) && (j <= (w + 12)) {
+        let other: i32 = ow_get(words, j, hd_tstart());
+        if (ow_get(words, j, owf_run()) == ow_get(words, w, owf_run())) && (ow_get(words, j, hd_page()) == ow_get(words, w, hd_page())) && (ow_get(words, j, hd_tlen()) == ((n - (2 * sign)) + 1)) && ((sign == 1) || (crate::port::cells_at(text, other) == 45)) {
+            k = 0;
+            while (k < (n - sign)) && (crate::port::cells_at(text, start + sign + k) == crate::port::cells_at(text, other + (1 - sign) + k)) {
+                k += 1;
+            }
+            if k == (n - sign) {
+                return 1;
+            }
+        }
+        j += 1;
+    }
+    return 0;
+}
 pub(crate) fn sc_flag(mut owords: &mut crate::port::Cells, w: i32, bit: i32) -> i32 {
     // Set `bit` among the engine flags of word row `w`.
     let v: i32 = ow_get(owords, w, owf_flags()) | bit;
@@ -2039,7 +2069,133 @@ pub fn sc_kept_words(mut owords: &mut crate::port::Cells, etext: &mut crate::por
     }
     return kept;
 }
-pub(crate) fn sc_fates(mut owords: &mut crate::port::Cells, mut etext: &mut crate::port::Cells, osyms: &mut crate::port::Cells, rules: &mut crate::port::Cells, comps: &mut crate::port::Cells, inks: &mut crate::port::Cells, page: i32, m: i32, mut scr: &mut crate::port::Cells) -> i32 {
+pub fn sc_price(words: &mut crate::port::Cells, text: &mut crate::port::Cells, w: i32) -> i32 {
+    let start: i32 = ow_get(words, w, hd_tstart());
+    let n: i32 = ow_get(words, w, hd_tlen());
+    let mut j: i32 = 0;
+    let mut v: i32 = 0;
+    if (start < 0) || (n < 4) || (n > 8) {
+        return -1;
+    }
+    while j < n {
+        let cp: i32 = crate::port::cells_at(text, start + j);
+        if j == (n - 3) {
+            if (cp != 44) && (cp != 46) {
+                return -1;
+            }
+        } else {
+            if (cp < 48) || (cp > 57) {
+                return -1;
+            }
+            v = (10 * v) + (cp - 48);
+        }
+        j += 1;
+    }
+    return v;
+}
+pub fn sc_settlement_point(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, scr: &mut crate::port::Cells, n: i32) -> i32 {
+    // A detached whole digit string can lose its decimal. Require a currency-labelled total and exact cash less change, both printed with the same separator. Encode word*2 plus the comma bit.
+    if (n < 4) || (n > 200) {
+        return -1;
+    }
+    let mut i: i32 = 0;
+    let mut total: i32 = -1;
+    let mut paid: i32 = -1;
+    let mut back: i32 = -1;
+    let mut change: i32 = -1;
+    let mut cash: i32 = -1;
+    let mut sep: i32 = 0;
+    let mut pick: i32 = -1;
+    while i < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + i);
+        let a: i32 = ol_get(lines, l, lh_first());
+        let count: i32 = ol_get(lines, l, lh_count());
+        let b: i32 = (a + count) - 1;
+        if (count >= 2) && (count <= 5) {
+            let term: i32 = pf_word_term(text, ow_get(words, a, hd_tstart()), ow_get(words, a, hd_tlen()));
+            let start: i32 = ow_get(words, b, hd_tstart());
+            let width: i32 = ow_get(words, b, hd_tlen());
+            if (start >= 0) && (width == 3) && (mn_code(text, start, width) > 0) && (pf_word_term(text, ow_get(words, b - 1, hd_tstart()), ow_get(words, b - 1, hd_tlen())) == 65552) && ((count == 2) || ((count == 3) && (ow_get(words, a, hd_tlen()) >= 4) && ((term == 131072) || (term == 0)))) {
+                if total >= 0 {
+                    return -1;
+                }
+                total = l;
+            }
+            if (term == 520) || (term == 264) || (term == 33554440) {
+                let value: i32 = sc_price(words, text, b);
+                if value > 0 {
+                    let mark: i32 = crate::port::cells_at(text, start + width + -3);
+                    if (sep != 0) && (sep != mark) {
+                        return -1;
+                    }
+                    sep = mark;
+                    if term == 520 {
+                        if change >= 0 {
+                            return -1;
+                        }
+                        change = l;
+                        back = value;
+                    } else {
+                        if cash >= 0 {
+                            return -1;
+                        }
+                        cash = l;
+                        paid = value;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    if (total < 0) || (cash < 0) || (change < 0) || (paid <= back) {
+        return -1;
+    }
+    let top: i32 = ol_get(lines, total, lh_y0());
+    let h: i32 = ol_get(lines, total, lh_y1()) - top;
+    let y: i32 = top + (h / 2);
+    let edge: i32 = ol_get(lines, total, lh_x1());
+    if (h <= 0) || (ol_get(lines, cash, lh_y0()) < y) || (ol_get(lines, change, lh_y0()) < y) || (ol_get(lines, cash, lh_y0()) > (top + (h * 8))) || (ol_get(lines, change, lh_y0()) > (top + (h * 8))) {
+        return -1;
+    }
+    i = 0;
+    while i < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + i);
+        let gap: i32 = ol_get(lines, l, lh_x0()) - edge;
+        if (gap >= 0) && (gap <= (h * 12)) && (ol_get(lines, l, lh_y0()) <= y) && (y < ol_get(lines, l, lh_y1())) {
+            if (pick >= 0) || (ol_get(lines, l, lh_count()) != 1) {
+                return -1;
+            }
+            pick = ol_get(lines, l, lh_first());
+        }
+        i += 1;
+    }
+    if pick < 0 {
+        return -1;
+    }
+    let offset: i32 = ow_get(words, pick, hd_tstart());
+    let size: i32 = ow_get(words, pick, hd_tlen());
+    let mut v: i32 = 0;
+    if (offset < 0) || (size < 3) || (size > 7) {
+        return -1;
+    }
+    i = 0;
+    while i < size {
+        let d: i32 = crate::port::cells_at(text, offset + i) - 48;
+        if (d < 0) || (d > 9) {
+            return -1;
+        }
+        v = (v * 10) + d;
+        i += 1;
+    }
+    if v != (paid - back) {
+        return -1;
+    }
+    if sep == 44 {
+        return (pick * 2) + 1;
+    }
+    return pick * 2;
+}
+pub(crate) fn sc_fates(mut owords: &mut crate::port::Cells, mut etext: &mut crate::port::Cells, osyms: &mut crate::port::Cells, rules: &mut crate::port::Cells, comps: &mut crate::port::Cells, inks: &mut crate::port::Cells, page: i32, m: i32, mut scr: &mut crate::port::Cells, settlement: i32) -> i32 {
     // What becomes of each of the `m` words of a line (listed at `sc-fate-base`): 0 it stays, 1 it is garbage (confidence at most `sc-lo-conf` and implausible characters (`sc-implausible`) on a line of
     // two words or fewer or of a mean confidence of 450 or less; or a word of a line of three or more whose mean is at most `sc-lo-conf`, best at most 450 and words of four characters or fewer on average: texture), 2 it is the ghost of a rule (a lone bar, `I`, `l` or `!`
     // on a vertical rule), 3 it is a dot leader (`sc-leader`), 4 its text is corrected (the cells at +2 and +3 regions say how). The words with a fate of 1 to 3 are flagged in `owords` (`oe-garbage`, `oe-rule-ghost`, one corrected: `oe-corrected`)
@@ -2049,6 +2205,7 @@ pub(crate) fn sc_fates(mut owords: &mut crate::port::Cells, mut etext: &mut crat
     let commas: i32 = crate::port::cells_at(scr, sc_fate_base() + (4 * sc_fate_max()));
     let dollars: i32 = crate::port::cells_at(scr, sc_fate_base() + ((4 * sc_fate_max()) + 1));
     let mut gl: i32 = 0;
+    let mut mark: i32 = 46;
     let mut pd: i32 = -1;
     let mut i: i32 = 0;
     let mut w: i32 = 0;
@@ -2137,6 +2294,9 @@ pub(crate) fn sc_fates(mut owords: &mut crate::port::Cells, mut etext: &mut crat
             if commas >= 2 {
                 pd = sc_period_thousands(etext, ts, n, gl);
             }
+            if (pd >= 0) && (sc_opposite_amount(owords, etext, w) == 1) {
+                pd = -1;
+            }
             if (gl == 1) || (pd >= 0) {
                 nt = etx_len(etext);
                 k = 0;
@@ -2158,7 +2318,15 @@ pub(crate) fn sc_fates(mut owords: &mut crate::port::Cells, mut etext: &mut crat
         }
         // a decimal point the engine lost and the page shows (`sc-dot-after`)
         if (f == 0) && (n >= 3) {
-            k = sc_dot_after(owords, osyms, comps, inks, page, w);
+            mark = 46;
+            if (settlement >= 0) && (w == (settlement / 2)) {
+                k = n - 3;
+                if (settlement % 2) == 1 {
+                    mark = 44;
+                }
+            } else {
+                k = sc_dot_after(owords, osyms, comps, inks, page, w);
+            }
             if k >= 0 {
                 nt = etx_len(etext);
                 c = 0;
@@ -2166,7 +2334,7 @@ pub(crate) fn sc_fates(mut owords: &mut crate::port::Cells, mut etext: &mut crat
                     last = crate::port::cells_at(etext, ts + c);
                     etx_append_cp(etext, last);
                     if c == k {
-                        etx_append_cp(etext, 46);
+                        etx_append_cp(etext, mark);
                     }
                     c += 1;
                 }
@@ -2371,6 +2539,7 @@ pub fn sc_emit_vetted(olines: &mut crate::port::Cells, mut owords: &mut crate::p
     // first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every
     // word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,
     // dropped or corrected is emitted as it always was. Answers the lines made.
+    let settlement: i32 = sc_settlement_point(olines, owords, etext, scr, nsel);
     let fb: i32 = sc_fate_base();
     let fm: i32 = sc_fate_max();
     let mut k: i32 = 0;
@@ -2517,7 +2686,7 @@ pub fn sc_emit_vetted(olines: &mut crate::port::Cells, mut owords: &mut crate::p
                         p += 2;
                     }
                 }
-                mc = sc_fates(owords, etext, osyms, rules, comps, inks, page, j, scr);
+                mc = sc_fates(owords, etext, osyms, rules, comps, inks, page, j, scr, settlement);
                 if (j > cnt) || (mc < j) {
                     revised = 1;
                 }

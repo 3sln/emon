@@ -9,6 +9,7 @@ import (
 	"emon/glayer"
 	"emon/model"
 	"emon/port"
+	"emon/profile"
 	"testing"
 )
 
@@ -48,6 +49,20 @@ func ctSizedLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, x int
 
 func ctLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, x int32, y int32) int32 {
 	return ctSizedLine(wd, ln, et, b, x, y, 1100)
+}
+
+func TestCurrencyBesideANumericMargin(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	ctLine(wd, ln, et, port.TextBlob("Total SGD"), 100, 1200)
+	ctLine(wd, ln, et, port.TextBlob("355"), 8500, 1300)
+	ctLine(wd, ln, et, port.TextBlob("356"), 8500, 3000)
+	port.AssertEq(emonT, columns.LcReceiptAmount(wd, et, ln, 1), 0, "ordinary margin")
+	evidence.LnSet(ln, 1, evidence.LfSrc(), profile.LsReceiptBody())
+	evidence.LnSet(ln, 2, evidence.LfSrc(), profile.LsReceiptBody())
+	port.AssertEq(emonT, columns.LcReceiptAmount(wd, et, ln, 1), 1, "detached receipt amount")
+	port.AssertEq(emonT, columns.LcReceiptAmount(wd, et, ln, 2), 0, "separate line number")
 }
 
 func ctPage(wd *port.Cells, et *port.Cells, ln *port.Cells, gfl *port.Cells, marks int32) int32 {

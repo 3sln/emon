@@ -39,6 +39,8 @@
   (:require [emon.oil :refer [oh-obs-hi oh-obs-lo oh-caps oh-ck oh-engine oh-lg oh-native oil-alt oil-alt-next oil-binary oil-block oil-block-at oil-block-field oil-deskew oil-find oil-first-sym oil-first-word oil-get oil-line oil-line-field oil-nblocks oil-nlines oil-nsym oil-nwords oil-oconf oil-layout-orient oil-osd oil-sconf oil-script oil-sym oil-sym-alts oil-sym-next oil-tlorder oil-wcp oil-wdir oil-wflags oil-wlang oil-wlen oil-word oil-word-flags oil-word-next oil-wpsize]]
             [emon.ocrengine :refer [oe-role]]
             [emon.ocalib :refer [ocal-word]]
+            [emon.money :refer [mn-code]]
+            [emon.profile :refer [pf-word-term]]
             [emon.lang :refer [I32 I64 Cells Src i64 i32 mul64 add64]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
             [emon.pdfsrc :refer [ps-len ps-u8 ps-missed]]
@@ -1396,6 +1398,26 @@
     (if (!= (+ a (+ d 4)) b) (return -1))
     (return (+ a d))))
 
+(defn ^I32 sc-opposite-amount [^Cells words ^Cells text ^I32 w]
+  (comment "A sale and a matching reversal printed with the same separator outweigh a page-wide convention.")
+  (let [^I32 start (ow-get words w (hd-tstart)) ^I32 n (ow-get words w (hd-tlen))
+        ^:mut ^I32 sign 0 ^:mut ^I32 j (- w 12) ^:mut ^I32 k 0]
+    (if (== (cells-at text start) 45) (set sign 1))
+    (if (< j 0) (set j 0))
+    (while (and (< j (ow-count words)) (<= j (+ w 12)))
+      (let [^I32 other (ow-get words j (hd-tstart))]
+        (if (and (== (ow-get words j (owf-run)) (ow-get words w (owf-run)))
+                 (== (ow-get words j (hd-page)) (ow-get words w (hd-page)))
+                 (== (ow-get words j (hd-tlen)) (+ (- n (* 2 sign)) 1))
+                 (or (== sign 1) (== (cells-at text other) 45)))
+          (do (set k 0)
+              (while (and (< k (- n sign))
+                          (== (cells-at text (+ start sign k)) (cells-at text (+ other (- 1 sign) k))))
+                (set k (+ k 1)))
+              (if (== k (- n sign)) (return 1))))
+        (set j (+ j 1))))
+    (return 0)))
+
 (defn ^I32 sc-flag [^:mut ^Cells owords ^I32 w ^I32 bit]
   (comment "Set `bit` among the engine flags of word row `w`.")
   (let [^I32 v (bit-or (ow-get owords w (owf-flags)) bit)]
@@ -1475,7 +1497,70 @@
           (set i (+ i 1))))
     (return kept)))
 
-(defn ^I32 sc-fates [^:mut ^Cells owords ^:mut ^Cells etext ^Cells osyms ^Cells rules ^Cells comps ^Cells inks ^I32 page ^I32 m ^:mut ^Cells scr]
+(defn ^:pub ^I32 sc-price [^Cells words ^Cells text ^I32 w]
+  (let [^I32 start (ow-get words w (hd-tstart)) ^I32 n (ow-get words w (hd-tlen))
+        ^:mut ^I32 j 0 ^:mut ^I32 v 0]
+    (if (or (< start 0) (< n 4) (> n 8)) (return -1))
+    (while (< j n)
+      (let [^I32 cp (cells-at text (+ start j))]
+        (if (== j (- n 3))
+          (if (and (!= cp 44) (!= cp 46)) (return -1))
+          (do (if (or (< cp 48) (> cp 57)) (return -1))
+              (set v (+ (* 10 v) (- cp 48)))))
+        (set j (+ j 1))))
+    (return v)))
+
+(defn ^:pub ^I32 sc-settlement-point [^Cells lines ^Cells words ^Cells text ^Cells scr ^I32 n]
+  (comment "A detached whole digit string can lose its decimal. Require a currency-labelled total and exact cash less change, both printed with the same separator. Encode word*2 plus the comma bit.")
+  (if (or (< n 4) (> n 200)) (return -1))
+  (let [^:mut ^I32 i 0 ^:mut ^I32 total -1 ^:mut ^I32 paid -1 ^:mut ^I32 back -1
+        ^:mut ^I32 change -1 ^:mut ^I32 cash -1 ^:mut ^I32 sep 0 ^:mut ^I32 pick -1]
+    (while (< i n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) i)) ^I32 a (ol-get lines l (lh-first))
+            ^I32 count (ol-get lines l (lh-count)) ^I32 b (- (+ a count) 1)]
+        (if (and (>= count 2) (<= count 5))
+          (let [^I32 term (pf-word-term text (ow-get words a (hd-tstart)) (ow-get words a (hd-tlen)))
+                ^I32 start (ow-get words b (hd-tstart)) ^I32 width (ow-get words b (hd-tlen))]
+            (if (and (>= start 0) (== width 3) (> (mn-code text start width) 0)
+                     (== (pf-word-term text (ow-get words (- b 1) (hd-tstart)) (ow-get words (- b 1) (hd-tlen))) 65552)
+                     (or (== count 2) (and (== count 3) (>= (ow-get words a (hd-tlen)) 4) (or (== term 131072) (== term 0)))))
+              (do (if (>= total 0) (return -1)) (set total l)))
+            (if (or (== term 520) (== term 264) (== term 33554440))
+              (let [^I32 value (sc-price words text b)]
+                (if (> value 0)
+                  (let [^I32 mark (cells-at text (+ start width -3))]
+                    (if (and (!= sep 0) (!= sep mark)) (return -1))
+                    (set sep mark)
+                    (if (== term 520)
+                      (do (if (>= change 0) (return -1)) (set change l) (set back value))
+                      (do (if (>= cash 0) (return -1)) (set cash l) (set paid value)))))))))
+        (set i (+ i 1))))
+    (if (or (< total 0) (< cash 0) (< change 0) (<= paid back)) (return -1))
+    (let [^I32 top (ol-get lines total (lh-y0)) ^I32 h (- (ol-get lines total (lh-y1)) top)
+          ^I32 y (+ top (quot h 2)) ^I32 edge (ol-get lines total (lh-x1))]
+      (if (or (<= h 0) (< (ol-get lines cash (lh-y0)) y) (< (ol-get lines change (lh-y0)) y)
+              (> (ol-get lines cash (lh-y0)) (+ top (* h 8))) (> (ol-get lines change (lh-y0)) (+ top (* h 8)))) (return -1))
+      (set i 0)
+      (while (< i n)
+        (let [^I32 l (cells-at scr (+ (sc-sel-base) i)) ^I32 gap (- (ol-get lines l (lh-x0)) edge)]
+          (if (and (>= gap 0) (<= gap (* h 12)) (<= (ol-get lines l (lh-y0)) y) (< y (ol-get lines l (lh-y1))))
+            (do (if (or (>= pick 0) (!= (ol-get lines l (lh-count)) 1)) (return -1))
+                (set pick (ol-get lines l (lh-first)))))
+          (set i (+ i 1)))))
+    (if (< pick 0) (return -1))
+    (let [^I32 offset (ow-get words pick (hd-tstart)) ^I32 size (ow-get words pick (hd-tlen))
+          ^:mut ^I32 v 0]
+      (if (or (< offset 0) (< size 3) (> size 7)) (return -1))
+      (set i 0)
+      (while (< i size)
+        (let [^I32 d (- (cells-at text (+ offset i)) 48)]
+          (if (or (< d 0) (> d 9)) (return -1))
+          (set v (+ (* v 10) d)) (set i (+ i 1))))
+      (if (!= v (- paid back)) (return -1)))
+    (if (== sep 44) (return (+ (* pick 2) 1)))
+    (return (* pick 2))))
+
+(defn ^I32 sc-fates [^:mut ^Cells owords ^:mut ^Cells etext ^Cells osyms ^Cells rules ^Cells comps ^Cells inks ^I32 page ^I32 m ^:mut ^Cells scr ^I32 settlement]
   (comment "What becomes of each of the `m` words of a line (listed at `sc-fate-base`): 0 it stays, 1 it is garbage (confidence at most `sc-lo-conf` and implausible characters (`sc-implausible`) on a line of")
   (comment "two words or fewer or of a mean confidence of 450 or less; or a word of a line of three or more whose mean is at most `sc-lo-conf`, best at most 450 and words of four characters or fewer on average: texture), 2 it is the ghost of a rule (a lone bar, `I`, `l` or `!`")
   (comment "on a vertical rule), 3 it is a dot leader (`sc-leader`), 4 its text is corrected (the cells at +2 and +3 regions say how). The words with a fate of 1 to 3 are flagged in `owords` (`oe-garbage`, `oe-rule-ghost`, one corrected: `oe-corrected`)")
@@ -1485,6 +1570,7 @@
         ^I32 commas (cells-at scr (+ (sc-fate-base) (* 4 (sc-fate-max))))
         ^I32 dollars (cells-at scr (+ (sc-fate-base) (+ (* 4 (sc-fate-max)) 1)))
         ^:mut ^I32 gl 0
+        ^:mut ^I32 mark 46
         ^:mut ^I32 pd -1
         ^:mut ^I32 i 0
         ^:mut ^I32 w 0
@@ -1556,6 +1642,7 @@
                     (if (== (sc-amount-like etext (+ ts 1) (- n 1)) 1) (set gl 1))))
                 (set pd -1)
                 (if (>= commas 2) (set pd (sc-period-thousands etext ts n gl)))
+                (if (and (>= pd 0) (== (sc-opposite-amount owords etext w) 1)) (set pd -1))
                 (if (or (== gl 1) (>= pd 0))
                   (do (set nt (etx-len etext))
                       (set k 0)
@@ -1570,14 +1657,17 @@
                       (set f 4)))))
           (comment "a decimal point the engine lost and the page shows (`sc-dot-after`)")
           (if (and (== f 0) (>= n 3))
-            (do (set k (sc-dot-after owords osyms comps inks page w))
+            (do (set mark 46)
+                (if (and (>= settlement 0) (== w (quot settlement 2)))
+                  (do (set k (- n 3)) (if (== (rem settlement 2) 1) (set mark 44)))
+                  (set k (sc-dot-after owords osyms comps inks page w)))
                 (if (>= k 0)
                   (do (set nt (etx-len etext))
                       (set c 0)
                       (while (< c n)
                         (do (set last (cells-at etext (+ ts c)))
                             (etx-append-cp etext last)
-                            (if (== c k) (etx-append-cp etext 46))
+                            (if (== c k) (etx-append-cp etext mark))
                             (set c (+ c 1))))
                       (cells-set scr (+ fb (+ (* 2 fm) i)) nt)
                       (cells-set scr (+ fb (+ (* 3 fm) i)) (+ n 1))
@@ -1741,7 +1831,8 @@
   (comment "first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every")
   (comment "word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,")
   (comment "dropped or corrected is emitted as it always was. Answers the lines made.")
-  (let [^I32 fb (sc-fate-base)
+  (let [^I32 settlement (sc-settlement-point olines owords etext scr nsel)
+        ^I32 fb (sc-fate-base)
         ^I32 fm (sc-fate-max)
         ^:mut ^I32 k 0
         ^:mut ^I32 made 0
@@ -1866,7 +1957,7 @@
                                             (set revised 1)))
                                       (set r (+ r 1))))
                                 (set p (+ p 2))))))
-                      (set mc (sc-fates owords etext osyms rules comps inks page j scr))
+                      (set mc (sc-fates owords etext osyms rules comps inks page j scr settlement))
                       (if (or (> j cnt) (< mc j)) (set revised 1))))
                 (if (and (== mg 1) (> mc 0))
                   (if (> j cnt)

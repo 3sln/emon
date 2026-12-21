@@ -937,6 +937,49 @@ fn test_a_thousands_comma_read_as_a_period_is_put_back_on_a_page_that_writes_the
     crate::testport::assert_eq(crate::port::cells_at(et, ow_get(owords, 2, hd_tstart()) + 4), 46, "the evidence keeps the engine's period");
 }
 #[test]
+fn test_settlement_point_needs_exact_change() {
+    let olines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let owords: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sc_prep(scr);
+    st_wordl(owords, et, 100, 290, 900, 0, 71, 114, 97, 114, 100, 0, 0, 0, 0, 0);
+    st_wordl(owords, et, 300, 490, 900, 0, 84, 111, 116, 97, 108, 58, 0, 0, 0, 0);
+    st_wordl(owords, et, 500, 690, 900, 0, 83, 71, 68, 0, 0, 0, 0, 0, 0, 0);
+    ol_new(olines, 1, 100, 0, 700, 100, 100, 100, 700, 100, 0, 0, 0, 3);
+    crate::port::cells_set(scr, sc_sel_base() + 0, 0);
+    st_wordl(owords, et, 900, 1090, 900, 1, 51, 53, 53, 0, 0, 0, 0, 0, 0, 0);
+    ol_new(olines, 1, 900, 0, 1100, 100, 900, 100, 1100, 100, 0, 0, 3, 1);
+    crate::port::cells_set(scr, sc_sel_base() + 1, 1);
+    st_wordl(owords, et, 100, 290, 900, 2, 84, 101, 110, 100, 101, 114, 101, 100, 0, 0);
+    st_wordl(owords, et, 300, 490, 900, 2, 49, 48, 46, 48, 48, 0, 0, 0, 0, 0);
+    ol_new(olines, 1, 100, 200, 1100, 300, 100, 300, 1100, 300, 0, 0, 4, 2);
+    crate::port::cells_set(scr, sc_sel_base() + 2, 2);
+    st_wordl(owords, et, 100, 290, 900, 3, 67, 104, 97, 110, 103, 101, 0, 0, 0, 0);
+    st_wordl(owords, et, 300, 490, 900, 3, 54, 46, 52, 53, 0, 0, 0, 0, 0, 0);
+    ol_new(olines, 1, 100, 350, 1100, 450, 100, 450, 1100, 450, 0, 0, 6, 2);
+    crate::port::cells_set(scr, sc_sel_base() + 3, 3);
+    crate::testport::assert_eq(sc_settlement_point(olines, owords, et, scr, 4), 6, "insert a period in word three");
+    crate::port::cells_set(et, ow_get(owords, 7, hd_tstart()) + 3, 54);
+    crate::testport::assert_eq(sc_settlement_point(olines, owords, et, scr, 4), -1, "one cent off, preserve the digits");
+}
+#[test]
+fn test_opposite_signed_amounts_keep_their_shared_separator() {
+    let olines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let owords: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    st_wordl(owords, et, 100, 700, 900, 0, 52, 53, 57, 44, 48, 56, 56, 0, 0, 0);
+    st_wordl(owords, et, 800, 1400, 900, 0, 50, 51, 55, 44, 50, 51, 56, 0, 0, 0);
+    st_wordl(owords, et, 1500, 2100, 900, 0, 50, 51, 46, 50, 54, 55, 0, 0, 0, 0);
+    st_wordl(owords, et, 2200, 2900, 900, 0, 45, 50, 51, 46, 50, 54, 55, 0, 0, 0);
+    st_line(olines, 100, 2900, 0, 4);
+    crate::testport::assert_eq(st_emit(olines, owords, words, lines, et, &mut crate::port::Cells::new(), 1), 1, "one line");
+    crate::testport::assert_eq(crate::port::cells_at(et, wd_get(words, 2, hd_tstart()) + 2), 46, "sale");
+    crate::testport::assert_eq(crate::port::cells_at(et, wd_get(words, 3, hd_tstart()) + 3), 46, "reversal");
+}
+#[test]
 fn test_a_period_before_three_digits_stays_on_a_page_without_thousands_commas() {
     let olines: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let owords: &mut crate::port::Cells = &mut crate::port::Cells::new();

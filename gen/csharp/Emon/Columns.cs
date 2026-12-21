@@ -375,6 +375,37 @@ public static class Columns {
         }
         return any == 1;
     }
+    public static int LcReceiptAmount(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, int l) {
+        // A detached integer opposite an explicit currency is a receipt value even when OCR lost its decimal. Keep the observed digits.
+        if (((Evidence.LnGet(lt, l, Evidence.LfSrc()) & Profile.LsReceiptBody()) == 0) || (Evidence.LnGet(lt, l, Evidence.LhCount()) != 1) || !LcNumericLine(wd, et, lt, l)) {
+            return 0;
+        }
+        int n = Evidence.WdGet(wd, Evidence.LnGet(lt, l, Evidence.LhFirst()), Evidence.HdTlen());
+        int x = Evidence.LnGet(lt, l, Evidence.LhX0());
+        int top = Evidence.LnGet(lt, l, Evidence.LhY0());
+        int h = Evidence.LnGet(lt, l, Evidence.LhY1()) - top;
+        int y = top + (h / 2);
+        int j = l - 32;
+        if ((n < 2) || (n > 9) || (h <= 0)) {
+            return 0;
+        }
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j < Evidence.LnCount(lt)) && (j <= (l + 32))) {
+            int count = Evidence.LnGet(lt, j, Evidence.LhCount());
+            int gap = x - Evidence.LnGet(lt, j, Evidence.LhX1());
+            if ((count > 0) && (Evidence.LnGet(lt, j, Evidence.LhPage()) == Evidence.LnGet(lt, l, Evidence.LhPage())) && (gap >= 0) && (gap <= (h * 12)) && (Evidence.LnGet(lt, j, Evidence.LhY0()) < y) && (y < Evidence.LnGet(lt, j, Evidence.LhY1()))) {
+                int w = (Evidence.LnGet(lt, j, Evidence.LhFirst()) + count) - 1;
+                int size = Evidence.WdGet(wd, w, Evidence.HdTlen());
+                if ((size >= 1) && (size <= 3) && (Money.MnCode(et, Evidence.WdGet(wd, w, Evidence.HdTstart()), size) != 0)) {
+                    return 1;
+                }
+            }
+            j += 1;
+        }
+        return 0;
+    }
     internal static bool LcBeyond(emon.Port.Cells lt, int l, int bx0, int bx1, int mg) {
         // Does the line lie wholly outside the body block, by `mg`.
         if (Evidence.LnGet(lt, l, Evidence.LhX0()) >= (bx1 + mg)) {
@@ -703,7 +734,7 @@ public static class Columns {
         while (i < n) {
             int l = emon.Port.CellsAt(ls, i);
             if (LcBeyond(lt, l, bx0, bx1, dom / 2)) {
-                if (!LcNumericLine(wd, et, lt, l)) {
+                if (!LcNumericLine(wd, et, lt, l) || (LcReceiptAmount(wd, et, lt, l) == 1)) {
                     emon.Port.CellsPush(sd, l);
                 }
             } else {
@@ -2304,7 +2335,7 @@ public static class Columns {
             return 0 == 1;
         }
         int w = Evidence.LnGet(lt, line, Evidence.LhFirst());
-        return Profile.PfMoneyWord(et, Evidence.WdGet(wd, w, Evidence.HdTstart()), Evidence.WdGet(wd, w, Evidence.HdTlen()), 0 == 1);
+        return Profile.PfMoneyWord(et, Evidence.WdGet(wd, w, Evidence.HdTstart()), Evidence.WdGet(wd, w, Evidence.HdTlen()), 0 == 1) || (LcReceiptAmount(wd, et, lt, line) == 1);
     }
     internal static int LcKeepReceiptPriceLane(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells sd) {
         // A lane of ordinary prices on an independently profiled receipt belongs to its body. A single detached value can still be a note.

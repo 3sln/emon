@@ -41,6 +41,19 @@ public final class Columnstest {
     public static int ctLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int x, int y) {
         return ctSizedLine(wd, ln, et, b, x, y, 1100);
     }
+    public static void testCurrencyBesideANumericMargin() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        ctLine(wd, ln, et, emon.Testport.textBlob("Total SGD"), 100, 1200);
+        ctLine(wd, ln, et, emon.Testport.textBlob("355"), 8500, 1300);
+        ctLine(wd, ln, et, emon.Testport.textBlob("356"), 8500, 3000);
+        emon.Testport.assertEq(Columns.lcReceiptAmount(wd, et, ln, 1), 0, "ordinary margin");
+        Evidence.lnSet(ln, 1, Evidence.lfSrc(), Profile.lsReceiptBody());
+        Evidence.lnSet(ln, 2, Evidence.lfSrc(), Profile.lsReceiptBody());
+        emon.Testport.assertEq(Columns.lcReceiptAmount(wd, et, ln, 1), 1, "detached receipt amount");
+        emon.Testport.assertEq(Columns.lcReceiptAmount(wd, et, ln, 2), 0, "separate line number");
+    }
     public static int ctPage(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells gfl, int marks) {
         // The fragments the column stage writes for page 1 of the evidence: `lc-copy`, the boxes of the graphics layer (when `marks` is 1) and `lc-page`. Answers how many; the rows of `cf`
         // are in the scratch `cf` the caller reads, so this answers the count of the first and the role of the last in one number: fragments * 10 + the last fragment's role.

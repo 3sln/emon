@@ -1913,6 +1913,34 @@ public final class Scan {
         }
         return a + d;
     }
+    public static int scOppositeAmount(emon.Port.Cells words, emon.Port.Cells text, int w) {
+        // A sale and a matching reversal printed with the same separator outweigh a page-wide convention.
+        int start = Evidence.owGet(words, w, Evidence.hdTstart());
+        int n = Evidence.owGet(words, w, Evidence.hdTlen());
+        int sign = 0;
+        int j = w - 12;
+        int k = 0;
+        if (emon.Port.cellsAt(text, start) == 45) {
+            sign = 1;
+        }
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j < Evidence.owCount(words)) && (j <= (w + 12))) {
+            int other = Evidence.owGet(words, j, Evidence.hdTstart());
+            if ((Evidence.owGet(words, j, Evidence.owfRun()) == Evidence.owGet(words, w, Evidence.owfRun())) && (Evidence.owGet(words, j, Evidence.hdPage()) == Evidence.owGet(words, w, Evidence.hdPage())) && (Evidence.owGet(words, j, Evidence.hdTlen()) == ((n - (2 * sign)) + 1)) && ((sign == 1) || (emon.Port.cellsAt(text, other) == 45))) {
+                k = 0;
+                while ((k < (n - sign)) && (emon.Port.cellsAt(text, start + sign + k) == emon.Port.cellsAt(text, other + (1 - sign) + k))) {
+                    k += 1;
+                }
+                if (k == (n - sign)) {
+                    return 1;
+                }
+            }
+            j += 1;
+        }
+        return 0;
+    }
     public static int scFlag(emon.Port.Cells owords, int w, int bit) {
         // Set `bit` among the engine flags of word row `w`.
         int v = Evidence.owGet(owords, w, Evidence.owfFlags()) | bit;
@@ -2031,7 +2059,133 @@ public final class Scan {
         }
         return kept;
     }
-    public static int scFates(emon.Port.Cells owords, emon.Port.Cells etext, emon.Port.Cells osyms, emon.Port.Cells rules, emon.Port.Cells comps, emon.Port.Cells inks, int page, int m, emon.Port.Cells scr) {
+    public static int scPrice(emon.Port.Cells words, emon.Port.Cells text, int w) {
+        int start = Evidence.owGet(words, w, Evidence.hdTstart());
+        int n = Evidence.owGet(words, w, Evidence.hdTlen());
+        int j = 0;
+        int v = 0;
+        if ((start < 0) || (n < 4) || (n > 8)) {
+            return -1;
+        }
+        while (j < n) {
+            int cp = emon.Port.cellsAt(text, start + j);
+            if (j == (n - 3)) {
+                if ((cp != 44) && (cp != 46)) {
+                    return -1;
+                }
+            } else {
+                if ((cp < 48) || (cp > 57)) {
+                    return -1;
+                }
+                v = (10 * v) + (cp - 48);
+            }
+            j += 1;
+        }
+        return v;
+    }
+    public static int scSettlementPoint(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n) {
+        // A detached whole digit string can lose its decimal. Require a currency-labelled total and exact cash less change, both printed with the same separator. Encode word*2 plus the comma bit.
+        if ((n < 4) || (n > 200)) {
+            return -1;
+        }
+        int i = 0;
+        int total = -1;
+        int paid = -1;
+        int back = -1;
+        int change = -1;
+        int cash = -1;
+        int sep = 0;
+        int pick = -1;
+        while (i < n) {
+            int l = emon.Port.cellsAt(scr, scSelBase() + i);
+            int a = Evidence.olGet(lines, l, Evidence.lhFirst());
+            int count = Evidence.olGet(lines, l, Evidence.lhCount());
+            int b = (a + count) - 1;
+            if ((count >= 2) && (count <= 5)) {
+                int term = Profile.pfWordTerm(text, Evidence.owGet(words, a, Evidence.hdTstart()), Evidence.owGet(words, a, Evidence.hdTlen()));
+                int start = Evidence.owGet(words, b, Evidence.hdTstart());
+                int width = Evidence.owGet(words, b, Evidence.hdTlen());
+                if ((start >= 0) && (width == 3) && (Money.mnCode(text, start, width) > 0) && (Profile.pfWordTerm(text, Evidence.owGet(words, b - 1, Evidence.hdTstart()), Evidence.owGet(words, b - 1, Evidence.hdTlen())) == 65552) && ((count == 2) || ((count == 3) && (Evidence.owGet(words, a, Evidence.hdTlen()) >= 4) && ((term == 131072) || (term == 0))))) {
+                    if (total >= 0) {
+                        return -1;
+                    }
+                    total = l;
+                }
+                if ((term == 520) || (term == 264) || (term == 33554440)) {
+                    int value = scPrice(words, text, b);
+                    if (value > 0) {
+                        int mark = emon.Port.cellsAt(text, start + width + -3);
+                        if ((sep != 0) && (sep != mark)) {
+                            return -1;
+                        }
+                        sep = mark;
+                        if (term == 520) {
+                            if (change >= 0) {
+                                return -1;
+                            }
+                            change = l;
+                            back = value;
+                        } else {
+                            if (cash >= 0) {
+                                return -1;
+                            }
+                            cash = l;
+                            paid = value;
+                        }
+                    }
+                }
+            }
+            i += 1;
+        }
+        if ((total < 0) || (cash < 0) || (change < 0) || (paid <= back)) {
+            return -1;
+        }
+        int top = Evidence.olGet(lines, total, Evidence.lhY0());
+        int h = Evidence.olGet(lines, total, Evidence.lhY1()) - top;
+        int y = top + (h / 2);
+        int edge = Evidence.olGet(lines, total, Evidence.lhX1());
+        if ((h <= 0) || (Evidence.olGet(lines, cash, Evidence.lhY0()) < y) || (Evidence.olGet(lines, change, Evidence.lhY0()) < y) || (Evidence.olGet(lines, cash, Evidence.lhY0()) > (top + (h * 8))) || (Evidence.olGet(lines, change, Evidence.lhY0()) > (top + (h * 8)))) {
+            return -1;
+        }
+        i = 0;
+        while (i < n) {
+            int l = emon.Port.cellsAt(scr, scSelBase() + i);
+            int gap = Evidence.olGet(lines, l, Evidence.lhX0()) - edge;
+            if ((gap >= 0) && (gap <= (h * 12)) && (Evidence.olGet(lines, l, Evidence.lhY0()) <= y) && (y < Evidence.olGet(lines, l, Evidence.lhY1()))) {
+                if ((pick >= 0) || (Evidence.olGet(lines, l, Evidence.lhCount()) != 1)) {
+                    return -1;
+                }
+                pick = Evidence.olGet(lines, l, Evidence.lhFirst());
+            }
+            i += 1;
+        }
+        if (pick < 0) {
+            return -1;
+        }
+        int offset = Evidence.owGet(words, pick, Evidence.hdTstart());
+        int size = Evidence.owGet(words, pick, Evidence.hdTlen());
+        int v = 0;
+        if ((offset < 0) || (size < 3) || (size > 7)) {
+            return -1;
+        }
+        i = 0;
+        while (i < size) {
+            int d = emon.Port.cellsAt(text, offset + i) - 48;
+            if ((d < 0) || (d > 9)) {
+                return -1;
+            }
+            v = (v * 10) + d;
+            i += 1;
+        }
+        if (v != (paid - back)) {
+            return -1;
+        }
+        if (sep == 44) {
+            return (pick * 2) + 1;
+        }
+        return pick * 2;
+    }
+    public static int scFates(emon.Port.Cells owords, emon.Port.Cells etext, emon.Port.Cells osyms, emon.Port.Cells rules, emon.Port.Cells comps, emon.Port.Cells inks, int page, int m, emon.Port.Cells scr, int settlement) {
         // What becomes of each of the `m` words of a line (listed at `sc-fate-base`): 0 it stays, 1 it is garbage (confidence at most `sc-lo-conf` and implausible characters (`sc-implausible`) on a line of
         // two words or fewer or of a mean confidence of 450 or less; or a word of a line of three or more whose mean is at most `sc-lo-conf`, best at most 450 and words of four characters or fewer on average: texture), 2 it is the ghost of a rule (a lone bar, `I`, `l` or `!`
         // on a vertical rule), 3 it is a dot leader (`sc-leader`), 4 its text is corrected (the cells at +2 and +3 regions say how). The words with a fate of 1 to 3 are flagged in `owords` (`oe-garbage`, `oe-rule-ghost`, one corrected: `oe-corrected`)
@@ -2041,6 +2195,7 @@ public final class Scan {
         int commas = emon.Port.cellsAt(scr, scFateBase() + (4 * scFateMax()));
         int dollars = emon.Port.cellsAt(scr, scFateBase() + ((4 * scFateMax()) + 1));
         int gl = 0;
+        int mark = 46;
         int pd = -1;
         int i = 0;
         int w = 0;
@@ -2129,6 +2284,9 @@ public final class Scan {
                 if (commas >= 2) {
                     pd = scPeriodThousands(etext, ts, n, gl);
                 }
+                if ((pd >= 0) && (scOppositeAmount(owords, etext, w) == 1)) {
+                    pd = -1;
+                }
                 if ((gl == 1) || (pd >= 0)) {
                     nt = Evidence.etxLen(etext);
                     k = 0;
@@ -2150,7 +2308,15 @@ public final class Scan {
             }
             // a decimal point the engine lost and the page shows (`sc-dot-after`)
             if ((f == 0) && (n >= 3)) {
-                k = scDotAfter(owords, osyms, comps, inks, page, w);
+                mark = 46;
+                if ((settlement >= 0) && (w == (settlement / 2))) {
+                    k = n - 3;
+                    if ((settlement % 2) == 1) {
+                        mark = 44;
+                    }
+                } else {
+                    k = scDotAfter(owords, osyms, comps, inks, page, w);
+                }
                 if (k >= 0) {
                     nt = Evidence.etxLen(etext);
                     c = 0;
@@ -2158,7 +2324,7 @@ public final class Scan {
                         last = emon.Port.cellsAt(etext, ts + c);
                         Evidence.etxAppendCp(etext, last);
                         if (c == k) {
-                            Evidence.etxAppendCp(etext, 46);
+                            Evidence.etxAppendCp(etext, mark);
                         }
                         c += 1;
                     }
@@ -2363,6 +2529,7 @@ public final class Scan {
         // first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every
         // word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,
         // dropped or corrected is emitted as it always was. Answers the lines made.
+        int settlement = scSettlementPoint(olines, owords, etext, scr, nsel);
         int fb = scFateBase();
         int fm = scFateMax();
         int k = 0;
@@ -2509,7 +2676,7 @@ public final class Scan {
                             p += 2;
                         }
                     }
-                    mc = scFates(owords, etext, osyms, rules, comps, inks, page, j, scr);
+                    mc = scFates(owords, etext, osyms, rules, comps, inks, page, j, scr, settlement);
                     if ((j > cnt) || (mc < j)) {
                         revised = 1;
                     }

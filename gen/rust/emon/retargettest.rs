@@ -1099,6 +1099,132 @@ fn test_footer_crop_must_have_an_independent_witness() {
     crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base()), 1, "select the recorded clean crop");
 }
 #[test]
+fn test_receipt_keeps_settlement_label_and_whole_price() {
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let first: i32 = or_new(runs, 1, 0);
+    let filtered: i32 = or_new(runs, 1, 1);
+    sc_prep(scr);
+    or_set(runs, filtered, orf_pass(), op_body_ink());
+    // CASH, LHJH, E113 75 and E113,75
+    crate::port::cells_push(text, 67);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 83);
+    crate::port::cells_push(text, 72);
+    crate::port::cells_push(text, 76);
+    crate::port::cells_push(text, 72);
+    crate::port::cells_push(text, 74);
+    crate::port::cells_push(text, 72);
+    crate::port::cells_push(text, 69);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 51);
+    crate::port::cells_push(text, 44);
+    crate::port::cells_push(text, 55);
+    crate::port::cells_push(text, 53);
+    rtt_priced_line(lines, words, 100, 100, 0, 4, 1);
+    rtt_priced_line(lines, words, 100, 100, 4, 4, 1);
+    rtt_priced_line(lines, words, 100, 300, 8, 4, 2);
+    rtt_priced_line(lines, words, 100, 300, 8, 7, 1);
+    ol_set(lines, 0, olf_run(), first);
+    ol_set(lines, 1, olf_run(), filtered);
+    ol_set(lines, 2, olf_run(), first);
+    ol_set(lines, 3, olf_run(), filtered);
+    ow_set(words, 3, hd_tstart(), 13);
+    ow_set(words, 3, hd_tlen(), 2);
+    sc_sel_set(scr, 0, 1);
+    sc_sel_set(scr, 1, 2);
+    crate::testport::assert_eq(rt_recover_reading(runs, lines, words, text, scr, 2, 0), 0, "strong readings remain");
+    ow_set(words, 1, hd_conf(), 450);
+    ow_set(words, 3, hd_conf(), 300);
+    crate::testport::assert_eq(rt_recover_reading(runs, lines, words, text, scr, 2, 0), 2, "stronger recorded readings");
+    crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base()), 0, "original cash label");
+    crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base() + 1), 3, "whole price");
+}
+#[test]
+fn test_cash_confirms_a_recorded_total() {
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    sc_prep(scr);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 79);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 76);
+    crate::port::cells_push(text, 67);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 83);
+    crate::port::cells_push(text, 72);
+    crate::port::cells_push(text, 67);
+    crate::port::cells_push(text, 72);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 78);
+    crate::port::cells_push(text, 71);
+    crate::port::cells_push(text, 69);
+    crate::port::cells_push(text, 55);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 52);
+    crate::port::cells_push(text, 57);
+    crate::port::cells_push(text, 55);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 52);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 55);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 52);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 176);
+    crate::port::cells_push(text, 50);
+    crate::port::cells_push(text, 51);
+    crate::port::cells_push(text, 52);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 50);
+    crate::port::cells_push(text, 51);
+    crate::port::cells_push(text, 52);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 48);
+    rtt_priced_line(lines, words, 100, 100, 0, 5, 1);
+    rtt_priced_line(lines, words, 100, 250, 5, 4, 1);
+    rtt_priced_line(lines, words, 100, 400, 9, 6, 1);
+    rtt_priced_line(lines, words, 800, 100, 15, 4, 1);
+    rtt_priced_line(lines, words, 800, 250, 19, 4, 1);
+    rtt_priced_line(lines, words, 800, 400, 23, 4, 1);
+    rtt_priced_line(lines, words, 800, 100, 27, 4, 1);
+    rtt_priced_line(lines, words, 800, 250, 31, 8, 1);
+    rtt_priced_line(lines, words, 800, 400, 39, 7, 1);
+    while i < 6 {
+        crate::port::cells_set(scr, sc_sel_base() + i, i);
+        ol_set(lines, i, olf_run(), 0);
+        i += 1;
+    }
+    ol_set(lines, 6, olf_run(), 1);
+    ow_set(words, 3, hd_conf(), 670);
+    crate::port::cells_set(text, 26, 49);
+    crate::testport::assert_eq(rt_cash_total(lines, words, text, scr, 6, 0), 0, "nonzero change");
+    crate::port::cells_set(text, 26, 48);
+    crate::testport::assert_eq(rt_cash_total(lines, words, text, scr, 6, 0), 1, "the stronger reading matches cash");
+    crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base() + 3), 6, "choose the reading at the total, never the cash line");
+    ow_set(words, 7, hd_conf(), 700);
+    crate::testport::assert_eq(rt_grouped_price(words, text, 7, 8), 1, "same price without stray degree sign");
+    crate::port::cells_set(text, 39, 50);
+    crate::testport::assert_eq(rt_grouped_price(words, text, 7, 8), 0, "different digits");
+}
+#[test]
 fn test_payment_needs_a_recorded_reading_and_zero_change() {
     let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let words: &mut crate::port::Cells = &mut crate::port::Cells::new();

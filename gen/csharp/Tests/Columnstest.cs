@@ -41,6 +41,20 @@ public static class Columnstest {
     internal static int CtLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] b, int x, int y) {
         return CtSizedLine(wd, ln, et, b, x, y, 1100);
     }
+    [Xunit.Fact]
+    public static void TestCurrencyBesideANumericMargin() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        CtLine(wd, ln, et, emon.Testport.TextBlob("Total SGD"), 100, 1200);
+        CtLine(wd, ln, et, emon.Testport.TextBlob("355"), 8500, 1300);
+        CtLine(wd, ln, et, emon.Testport.TextBlob("356"), 8500, 3000);
+        emon.Testport.AssertEq(Columns.LcReceiptAmount(wd, et, ln, 1), 0, "ordinary margin");
+        Evidence.LnSet(ln, 1, Evidence.LfSrc(), Profile.LsReceiptBody());
+        Evidence.LnSet(ln, 2, Evidence.LfSrc(), Profile.LsReceiptBody());
+        emon.Testport.AssertEq(Columns.LcReceiptAmount(wd, et, ln, 1), 1, "detached receipt amount");
+        emon.Testport.AssertEq(Columns.LcReceiptAmount(wd, et, ln, 2), 0, "separate line number");
+    }
     internal static int CtPage(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, emon.Port.Cells gfl, int marks) {
         // The fragments the column stage writes for page 1 of the evidence: `lc-copy`, the boxes of the graphics layer (when `marks` is 1) and `lc-page`. Answers how many; the rows of `cf`
         // are in the scratch `cf` the caller reads, so this answers the count of the first and the role of the last in one number: fragments * 10 + the last fragment's role.

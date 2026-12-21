@@ -375,6 +375,37 @@ public final class Columns {
         }
         return any == 1;
     }
+    public static int lcReceiptAmount(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, int l) {
+        // A detached integer opposite an explicit currency is a receipt value even when OCR lost its decimal. Keep the observed digits.
+        if (((Evidence.lnGet(lt, l, Evidence.lfSrc()) & Profile.lsReceiptBody()) == 0) || (Evidence.lnGet(lt, l, Evidence.lhCount()) != 1) || !lcNumericLine(wd, et, lt, l)) {
+            return 0;
+        }
+        int n = Evidence.wdGet(wd, Evidence.lnGet(lt, l, Evidence.lhFirst()), Evidence.hdTlen());
+        int x = Evidence.lnGet(lt, l, Evidence.lhX0());
+        int top = Evidence.lnGet(lt, l, Evidence.lhY0());
+        int h = Evidence.lnGet(lt, l, Evidence.lhY1()) - top;
+        int y = top + (h / 2);
+        int j = l - 32;
+        if ((n < 2) || (n > 9) || (h <= 0)) {
+            return 0;
+        }
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j < Evidence.lnCount(lt)) && (j <= (l + 32))) {
+            int count = Evidence.lnGet(lt, j, Evidence.lhCount());
+            int gap = x - Evidence.lnGet(lt, j, Evidence.lhX1());
+            if ((count > 0) && (Evidence.lnGet(lt, j, Evidence.lhPage()) == Evidence.lnGet(lt, l, Evidence.lhPage())) && (gap >= 0) && (gap <= (h * 12)) && (Evidence.lnGet(lt, j, Evidence.lhY0()) < y) && (y < Evidence.lnGet(lt, j, Evidence.lhY1()))) {
+                int w = (Evidence.lnGet(lt, j, Evidence.lhFirst()) + count) - 1;
+                int size = Evidence.wdGet(wd, w, Evidence.hdTlen());
+                if ((size >= 1) && (size <= 3) && (Money.mnCode(et, Evidence.wdGet(wd, w, Evidence.hdTstart()), size) != 0)) {
+                    return 1;
+                }
+            }
+            j += 1;
+        }
+        return 0;
+    }
     public static boolean lcBeyond(emon.Port.Cells lt, int l, int bx0, int bx1, int mg) {
         // Does the line lie wholly outside the body block, by `mg`.
         if (Evidence.lnGet(lt, l, Evidence.lhX0()) >= (bx1 + mg)) {
@@ -703,7 +734,7 @@ public final class Columns {
         while (i < n) {
             int l = emon.Port.cellsAt(ls, i);
             if (lcBeyond(lt, l, bx0, bx1, dom / 2)) {
-                if (!lcNumericLine(wd, et, lt, l)) {
+                if (!lcNumericLine(wd, et, lt, l) || (lcReceiptAmount(wd, et, lt, l) == 1)) {
                     emon.Port.cellsPush(sd, l);
                 }
             } else {
@@ -2304,7 +2335,7 @@ public final class Columns {
             return 0 == 1;
         }
         int w = Evidence.lnGet(lt, line, Evidence.lhFirst());
-        return Profile.pfMoneyWord(et, Evidence.wdGet(wd, w, Evidence.hdTstart()), Evidence.wdGet(wd, w, Evidence.hdTlen()), 0 == 1);
+        return Profile.pfMoneyWord(et, Evidence.wdGet(wd, w, Evidence.hdTstart()), Evidence.wdGet(wd, w, Evidence.hdTlen()), 0 == 1) || (lcReceiptAmount(wd, et, lt, line) == 1);
     }
     public static int lcKeepReceiptPriceLane(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells sd) {
         // A lane of ordinary prices on an independently profiled receipt belongs to its body. A single detached value can still be a note.

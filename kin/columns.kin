@@ -44,6 +44,7 @@
             [emon.model :refer [rl-body rl-margin rl-sidebar page-w]]
             [emon.glayer :refer [grl-count grl-get grf-page grf-orient go-h go-v grf-ex0 grf-ex1 grf-ey0 grf-ey1
                                  grf-conf grf-flags gq-artifact-pagination gq-box-edge gq-traced gfl-count gfl-get gff-page gff-x0 gff-y0 gff-x1 gff-y1 gff-colour]]
+            [emon.money :refer [mn-code]]
             [emon.profile :refer [ls-receipt-separator ls-receipt-body pf-money-word]]
             [kin.lang :refer [defn defconst return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and]]))
@@ -379,6 +380,24 @@
           (set k (+ k 1))))
     (return (== any 1))))
 
+(defn ^:pub ^I32 lc-receipt-amount [^Cells wd ^Cells et ^Cells lt ^I32 l]
+  (comment "A detached integer opposite an explicit currency is a receipt value even when OCR lost its decimal. Keep the observed digits.")
+  (if (or (== (bit-and (ln-get lt l (lf-src)) (ls-receipt-body)) 0)
+          (!= (ln-get lt l (lh-count)) 1) (not (lc-numeric-line wd et lt l))) (return 0))
+  (let [^I32 n (wd-get wd (ln-get lt l (lh-first)) (hd-tlen))
+        ^I32 x (ln-get lt l (lh-x0)) ^I32 top (ln-get lt l (lh-y0)) ^I32 h (- (ln-get lt l (lh-y1)) top)
+        ^I32 y (+ top (quot h 2)) ^:mut ^I32 j (- l 32)]
+    (if (or (< n 2) (> n 9) (<= h 0)) (return 0))
+    (if (< j 0) (set j 0))
+    (while (and (< j (ln-count lt)) (<= j (+ l 32)))
+      (let [^I32 count (ln-get lt j (lh-count)) ^I32 gap (- x (ln-get lt j (lh-x1)))]
+        (if (and (> count 0) (== (ln-get lt j (lh-page)) (ln-get lt l (lh-page)))
+                 (>= gap 0) (<= gap (* h 12)) (< (ln-get lt j (lh-y0)) y) (< y (ln-get lt j (lh-y1))))
+          (let [^I32 w (- (+ (ln-get lt j (lh-first)) count) 1) ^I32 size (wd-get wd w (hd-tlen))]
+            (if (and (>= size 1) (<= size 3) (!= (mn-code et (wd-get wd w (hd-tstart)) size) 0)) (return 1))))
+        (set j (+ j 1))))
+    (return 0)))
+
 (defn ^Bool lc-beyond [^Cells lt ^I32 l ^I32 bx0 ^I32 bx1 ^I32 mg]
   (comment "Does the line lie wholly outside the body block, by `mg`.")
   (if (>= (ln-get lt l (lh-x0)) (+ bx1 mg)) (return (== 1 1)))
@@ -621,7 +640,7 @@
     (while (< i n)
       (do (let [^I32 l (cells-at ls i)]
             (if (lc-beyond lt l bx0 bx1 (quot dom 2))
-              (if (not (lc-numeric-line wd et lt l))
+              (if (or (not (lc-numeric-line wd et lt l)) (== (lc-receipt-amount wd et lt l) 1))
                 (cells-push sd l))
               (do (cells-set ls kept l)
                   (set kept (+ kept 1)))))
@@ -1934,7 +1953,8 @@
 (defn ^Bool lc-receipt-side-price [^Cells wd ^Cells et ^Cells lt ^I32 line]
   (if (or (!= (ln-get lt line (lh-count)) 1) (!= (ln-get lt line 15) 0)) (return (== 0 1)))
   (let [^I32 w (ln-get lt line (lh-first))]
-    (return (pf-money-word et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)) (== 0 1)))))
+    (return (or (pf-money-word et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)) (== 0 1))
+                (== (lc-receipt-amount wd et lt line) 1)))))
 
 (defn ^I32 lc-keep-receipt-price-lane [^Cells wd ^Cells et ^Cells lt ^:mut ^Cells ls ^:mut ^Cells sd]
   (comment "A lane of ordinary prices on an independently profiled receipt belongs to its body. A single detached value can still be a note.")

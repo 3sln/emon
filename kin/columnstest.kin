@@ -10,7 +10,8 @@
             [emon.model :refer [page-new pk-vector text-append-utf8 rl-body rl-sidebar]]
             [emon.evidence :refer [wd-new wd-set wd-count ln-new ln-count ln-set ln-get lf-src ls-frame lh-first lh-count lh-x1 lh-bx1 wd-get hd-x0 hd-x1 hd-bx0 hd-bx1 wf-size wf-font]]
             [emon.glayer :refer [gfl-new]]
-            [emon.columns :refer [lc-copy lc-page lc-mark-asides lc-cf-stride]]
+            [emon.profile :refer [ls-receipt-body]]
+            [emon.columns :refer [lc-receipt-amount lc-copy lc-page lc-mark-asides lc-cf-stride]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem]]))
 
@@ -46,6 +47,17 @@
 
 (defn ^I32 ct-line [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob b ^I32 x ^I32 y]
   (return (ct-sized-line wd ln et b x y 1100)))
+
+(deftest test-currency-beside-a-numeric-margin
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)]
+    (ct-line wd ln et (text-blob "Total SGD") 100 1200)
+    (ct-line wd ln et (text-blob "355") 8500 1300)
+    (ct-line wd ln et (text-blob "356") 8500 3000)
+    (assert-eq (lc-receipt-amount wd et ln 1) 0 "ordinary margin")
+    (ln-set ln 1 (lf-src) (ls-receipt-body))
+    (ln-set ln 2 (lf-src) (ls-receipt-body))
+    (assert-eq (lc-receipt-amount wd et ln 1) 1 "detached receipt amount")
+    (assert-eq (lc-receipt-amount wd et ln 2) 0 "separate line number")))
 
 (defn ^I32 ct-page [^Cells wd ^Cells et ^Cells ln ^Cells gfl ^I32 marks]
   (comment "The fragments the column stage writes for page 1 of the evidence: `lc-copy`, the boxes of the graphics layer (when `marks` is 1) and `lc-page`. Answers how many; the rows of `cf`")

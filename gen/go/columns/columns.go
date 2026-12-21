@@ -8,6 +8,7 @@ import (
 	"emon/glayer"
 	"emon/lists"
 	"emon/model"
+	"emon/money"
 	"emon/port"
 	"emon/profile"
 )
@@ -461,6 +462,38 @@ func lcNumericLine(wd *port.Cells, et *port.Cells, lt *port.Cells, l int32) bool
 	return any == 1
 }
 
+func LcReceiptAmount(wd *port.Cells, et *port.Cells, lt *port.Cells, l int32) int32 {
+	// A detached integer opposite an explicit currency is a receipt value even when OCR lost its decimal. Keep the observed digits.
+	if ((evidence.LnGet(lt, l, evidence.LfSrc()) & profile.LsReceiptBody()) == 0) || (evidence.LnGet(lt, l, evidence.LhCount()) != 1) || !lcNumericLine(wd, et, lt, l) {
+		return 0
+	}
+	var n int32 = evidence.WdGet(wd, evidence.LnGet(lt, l, evidence.LhFirst()), evidence.HdTlen())
+	var x int32 = evidence.LnGet(lt, l, evidence.LhX0())
+	var top int32 = evidence.LnGet(lt, l, evidence.LhY0())
+	var h int32 = evidence.LnGet(lt, l, evidence.LhY1()) - top
+	var y int32 = top + (h / 2)
+	var j int32 = l - 32
+	if (n < 2) || (n > 9) || (h <= 0) {
+		return 0
+	}
+	if j < 0 {
+		j = 0
+	}
+	for (j < evidence.LnCount(lt)) && (j <= (l + 32)) {
+		var count int32 = evidence.LnGet(lt, j, evidence.LhCount())
+		var gap int32 = x - evidence.LnGet(lt, j, evidence.LhX1())
+		if (count > 0) && (evidence.LnGet(lt, j, evidence.LhPage()) == evidence.LnGet(lt, l, evidence.LhPage())) && (gap >= 0) && (gap <= (h * 12)) && (evidence.LnGet(lt, j, evidence.LhY0()) < y) && (y < evidence.LnGet(lt, j, evidence.LhY1())) {
+			var w int32 = (evidence.LnGet(lt, j, evidence.LhFirst()) + count) - 1
+			var size int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+			if (size >= 1) && (size <= 3) && (money.MnCode(et, evidence.WdGet(wd, w, evidence.HdTstart()), size) != 0) {
+				return 1
+			}
+		}
+		j += 1
+	}
+	return 0
+}
+
 func lcBeyond(lt *port.Cells, l int32, bx0 int32, bx1 int32, mg int32) bool {
 	// Does the line lie wholly outside the body block, by `mg`.
 	if evidence.LnGet(lt, l, evidence.LhX0()) >= (bx1 + mg) {
@@ -796,7 +829,7 @@ func lcSide(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, sd *
 	for i < n {
 		var l int32 = port.CellsAt(ls, i)
 		if lcBeyond(lt, l, bx0, bx1, dom/2) {
-			if !lcNumericLine(wd, et, lt, l) {
+			if !lcNumericLine(wd, et, lt, l) || (LcReceiptAmount(wd, et, lt, l) == 1) {
 				port.CellsPush(sd, l)
 			}
 		} else {
@@ -2458,7 +2491,7 @@ func lcReceiptSidePrice(wd *port.Cells, et *port.Cells, lt *port.Cells, line int
 		return 0 == 1
 	}
 	var w int32 = evidence.LnGet(lt, line, evidence.LhFirst())
-	return profile.PfMoneyWord(et, evidence.WdGet(wd, w, evidence.HdTstart()), evidence.WdGet(wd, w, evidence.HdTlen()), 0 == 1)
+	return profile.PfMoneyWord(et, evidence.WdGet(wd, w, evidence.HdTstart()), evidence.WdGet(wd, w, evidence.HdTlen()), 0 == 1) || (LcReceiptAmount(wd, et, lt, line) == 1)
 }
 
 func lcKeepReceiptPriceLane(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, sd *port.Cells) int32 {

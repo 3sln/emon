@@ -932,6 +932,49 @@ public static class Scantest {
         emon.Testport.AssertEq(emon.Port.CellsAt(et, Evidence.OwGet(owords, 2, Evidence.HdTstart()) + 4), 46, "the evidence keeps the engine's period");
     }
     [Xunit.Fact]
+    public static void TestSettlementPointNeedsExactChange() {
+        emon.Port.Cells olines = emon.Port.NewCells();
+        emon.Port.Cells owords = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        Scan.ScPrep(scr);
+        StWordl(owords, et, 100, 290, 900, 0, 71, 114, 97, 114, 100, 0, 0, 0, 0, 0);
+        StWordl(owords, et, 300, 490, 900, 0, 84, 111, 116, 97, 108, 58, 0, 0, 0, 0);
+        StWordl(owords, et, 500, 690, 900, 0, 83, 71, 68, 0, 0, 0, 0, 0, 0, 0);
+        Evidence.OlNew(olines, 1, 100, 0, 700, 100, 100, 100, 700, 100, 0, 0, 0, 3);
+        emon.Port.CellsSet(scr, Scan.ScSelBase() + 0, 0);
+        StWordl(owords, et, 900, 1090, 900, 1, 51, 53, 53, 0, 0, 0, 0, 0, 0, 0);
+        Evidence.OlNew(olines, 1, 900, 0, 1100, 100, 900, 100, 1100, 100, 0, 0, 3, 1);
+        emon.Port.CellsSet(scr, Scan.ScSelBase() + 1, 1);
+        StWordl(owords, et, 100, 290, 900, 2, 84, 101, 110, 100, 101, 114, 101, 100, 0, 0);
+        StWordl(owords, et, 300, 490, 900, 2, 49, 48, 46, 48, 48, 0, 0, 0, 0, 0);
+        Evidence.OlNew(olines, 1, 100, 200, 1100, 300, 100, 300, 1100, 300, 0, 0, 4, 2);
+        emon.Port.CellsSet(scr, Scan.ScSelBase() + 2, 2);
+        StWordl(owords, et, 100, 290, 900, 3, 67, 104, 97, 110, 103, 101, 0, 0, 0, 0);
+        StWordl(owords, et, 300, 490, 900, 3, 54, 46, 52, 53, 0, 0, 0, 0, 0, 0);
+        Evidence.OlNew(olines, 1, 100, 350, 1100, 450, 100, 450, 1100, 450, 0, 0, 6, 2);
+        emon.Port.CellsSet(scr, Scan.ScSelBase() + 3, 3);
+        emon.Testport.AssertEq(Scan.ScSettlementPoint(olines, owords, et, scr, 4), 6, "insert a period in word three");
+        emon.Port.CellsSet(et, Evidence.OwGet(owords, 7, Evidence.HdTstart()) + 3, 54);
+        emon.Testport.AssertEq(Scan.ScSettlementPoint(olines, owords, et, scr, 4), -1, "one cent off, preserve the digits");
+    }
+    [Xunit.Fact]
+    public static void TestOppositeSignedAmountsKeepTheirSharedSeparator() {
+        emon.Port.Cells olines = emon.Port.NewCells();
+        emon.Port.Cells owords = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        StWordl(owords, et, 100, 700, 900, 0, 52, 53, 57, 44, 48, 56, 56, 0, 0, 0);
+        StWordl(owords, et, 800, 1400, 900, 0, 50, 51, 55, 44, 50, 51, 56, 0, 0, 0);
+        StWordl(owords, et, 1500, 2100, 900, 0, 50, 51, 46, 50, 54, 55, 0, 0, 0, 0);
+        StWordl(owords, et, 2200, 2900, 900, 0, 45, 50, 51, 46, 50, 54, 55, 0, 0, 0);
+        StLine(olines, 100, 2900, 0, 4);
+        emon.Testport.AssertEq(StEmit(olines, owords, words, lines, et, emon.Port.NewCells(), 1), 1, "one line");
+        emon.Testport.AssertEq(emon.Port.CellsAt(et, Evidence.WdGet(words, 2, Evidence.HdTstart()) + 2), 46, "sale");
+        emon.Testport.AssertEq(emon.Port.CellsAt(et, Evidence.WdGet(words, 3, Evidence.HdTstart()) + 3), 46, "reversal");
+    }
+    [Xunit.Fact]
     public static void TestAPeriodBeforeThreeDigitsStaysOnAPageWithoutThousandsCommas() {
         emon.Port.Cells olines = emon.Port.NewCells();
         emon.Port.Cells owords = emon.Port.NewCells();

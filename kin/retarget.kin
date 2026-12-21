@@ -52,7 +52,7 @@
             [emon.ofall :refer [fb-read-id fb-spec-id]]
             [emon.upscale :refer [ri-upscale up-receipt-alpha up-receipt-value up-receipt-score]]
             [emon.player :refer [cg-get cg-set cgf-x0 cgf-y0 cgf-x1 cgf-y1 cgf-flags plg-bink plg-bink-absent]]
-            [emon.scan :refer [sc-sel-base sc-admit-floor sc-request sc-request-at sc-request-view sc-request-view-psm sc-answer sc-lang sc-sel-set sc-sel-max sc-aux-base sc-share-base sc-partner-base sc-bonly-base
+            [emon.scan :refer [sc-price sc-sel-base sc-admit-floor sc-request sc-request-at sc-request-view sc-request-view-psm sc-answer sc-lang sc-sel-set sc-sel-max sc-aux-base sc-share-base sc-partner-base sc-bonly-base
                                sc-xtra-base sc-xtra-count]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and bit-or]]))
@@ -2010,19 +2010,6 @@
 
 ;; After visual fusion, a repeated settlement can disambiguate a column of tax-tagged item prices.
 ;; Only change the selection index. The original and alternative runs remain intact.
-(defn ^I32 rt-price [^Cells words ^Cells text ^I32 w]
-  (let [^I32 start (ow-get words w (hd-tstart)) ^I32 n (ow-get words w (hd-tlen))
-        ^:mut ^I32 j 0 ^:mut ^I32 v 0]
-    (if (or (< n 4) (> n 8)) (return -1))
-    (while (< j n)
-      (let [^I32 cp (cells-at text (+ start j))]
-        (if (== j (- n 3))
-          (if (and (!= cp 44) (!= cp 46)) (return -1))
-          (do (if (or (< cp 48) (> cp 57)) (return -1))
-              (set v (+ (* 10 v) (- cp 48)))))
-        (set j (+ j 1))))
-    (return v)))
-
 (defn ^I32 rt-price-at-row [^Cells lines ^Cells words ^Cells text ^Cells scr ^I32 n ^I32 label ^I32 maxwords ^I32 minimum]
   (let [^I32 y (quot (+ (ol-get lines label (lh-y0)) (ol-get lines label (lh-y1))) 2)
         ^:mut ^I32 k 0 ^:mut ^I32 found -1]
@@ -2030,7 +2017,7 @@
       (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 count (ol-get lines l (lh-count))]
         (if (and (> count 0) (<= count maxwords) (> (ol-get lines l (lh-x0)) (ol-get lines label (lh-x1)))
                  (< (ol-get lines l (lh-y0)) y) (> (ol-get lines l (lh-y1)) y)
-                 (>= (rt-price words text (- (+ (ol-get lines l (lh-first)) count) 1)) minimum))
+                 (>= (sc-price words text (- (+ (ol-get lines l (lh-first)) count) 1)) minimum))
           (do (if (>= found 0) (return -1)) (set found k)))
         (set k (+ k 1))))
     (return found)))
@@ -2090,7 +2077,7 @@
     (let [^I32 t (rt-price-at-row lines words text scr n total 1 1)]
       (if (< t 0) (return 0))
       (set total (cells-at scr (+ (sc-sel-base) t))))
-    (let [^I32 end (ol-get lines total (lh-y0)) ^I32 due (rt-price words text (ol-get lines total (lh-first)))]
+    (let [^I32 end (ol-get lines total (lh-y0)) ^I32 due (sc-price words text (ol-get lines total (lh-first)))]
       (if (or (<= h 0) (< (- end y) (quot h 2)) (> (- end y) (* 5 h))
               (> (rt-abs (- edge (ol-get lines total (lh-x1)))) h)) (return 0))
       (set k 0)
@@ -2101,7 +2088,7 @@
                 (set tax l)))
           (set k (+ k 1))))
       (if (< tax 0) (do (if (== net due) (return 1)) (return 0)))
-      (let [^I32 amount (rt-price words text (ol-get lines tax (lh-first)))]
+      (let [^I32 amount (sc-price words text (ol-get lines tax (lh-first)))]
         (if (or (<= amount 0) (!= (+ net amount) due)) (return 0)))
       (set k 0)
       (while (< k n)
@@ -2135,8 +2122,8 @@
           ^I32 c (rt-price-at-row lines words text scr n label 1 1)]
       (if (or (< t 0) (< c 0)) (return 0))
       (let [^I32 base (cells-at scr (+ (sc-sel-base) t)) ^I32 charge (cells-at scr (+ (sc-sel-base) c))
-            ^I32 amount (rt-price words text (ol-get lines base (lh-first)))
-            ^I32 fee (rt-price words text (ol-get lines charge (lh-first)))
+            ^I32 amount (sc-price words text (ol-get lines base (lh-first)))
+            ^I32 fee (sc-price words text (ol-get lines charge (lh-first)))
             ^I32 kind (rt-charge-term words text (ol-get lines label (lh-first)))
             ^I32 edge (ol-get lines base (lh-x1)) ^I32 top (ol-get lines base (lh-y0))
             ^I32 h (- (ol-get lines base (lh-y1)) top) ^I32 bottom (ol-get lines charge (lh-y0))]
@@ -2203,7 +2190,7 @@
           ^I32 h (- (ol-get lines total (lh-y1)) y) ^I32 bottom (ol-get lines change (lh-y0))]
       (if (or (<= h 0) (< (- bottom y) h) (> (- bottom y) (* 4 h))
               (> (rt-abs (- (ol-get lines change (lh-x1)) edge)) h)
-              (!= (rt-price words text (ol-get lines change (lh-first))) 0)) (return 0))
+              (!= (sc-price words text (ol-get lines change (lh-first))) 0)) (return 0))
       (set k 0)
       (while (< k n)
         (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 top (ol-get lines l (lh-y0))]
@@ -2227,7 +2214,7 @@
       (do (if (and (== (ol-get lines l (lh-count)) 1) (!= (ol-get lines l (olf-run)) (ol-get lines price (olf-run)))
                    (>= (rt-ovl lines l price) 850))
             (let [^I32 b (ol-get lines l (lh-first)) ^:mut ^I32 j 0 ^:mut ^I32 diff 0]
-              (if (and (== nchars (ow-get words b (hd-tlen))) (== (rt-price words text b) target))
+              (if (and (== nchars (ow-get words b (hd-tlen))) (== (sc-price words text b) target))
                 (do (while (< j nchars)
                       (do (if (!= (cells-at text (+ (ow-get words a (hd-tstart)) j))
                                   (cells-at text (+ (ow-get words b (hd-tstart)) j)))
@@ -2260,7 +2247,7 @@
             (set total (cells-at scr (+ (sc-sel-base) index)))
             (set edge (ol-get lines total (lh-x1)))
             (set h (- (ol-get lines total (lh-y1)) (ol-get lines total (lh-y0))))
-            (set amount (rt-price words text (- (+ (ol-get lines total (lh-first)) (ol-get lines total (lh-count))) 1)))))
+            (set amount (sc-price words text (- (+ (ol-get lines total (lh-first)) (ol-get lines total (lh-count))) 1)))))
         (set k (+ k 1))))
     (if (< total 0) (return 0))
     (cells-drop items 0)
@@ -2269,7 +2256,7 @@
       (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 count (ol-get lines l (lh-count))
             ^I32 w (- (+ (ol-get lines l (lh-first)) count) 1)]
         (if (and (== count 1) (> (ol-get lines l (lh-y0)) (ol-get lines total (lh-y1)))
-                 (<= (rt-abs (- edge (ol-get lines l (lh-x1)))) (quot h 2)) (== amount (rt-price words text w)))
+                 (<= (rt-abs (- edge (ol-get lines l (lh-x1)))) (quot h 2)) (== amount (sc-price words text w)))
           (set paid 1))
         (if (and (>= count 3) (< (ol-get lines l (lh-y1)) (ol-get lines total (lh-y0)))
                  (== (rt-tax-tag words text w) 1))
@@ -2280,13 +2267,13 @@
               (while (< j (cells-len items))
                 (do (if (== (cells-at items j) index) (return 0)) (set j (+ j 1))))
               (cells-push items index)
-              (set sum (+ sum (rt-price words text (ol-get lines p (lh-first))))))))
+              (set sum (+ sum (sc-price words text (ol-get lines p (lh-first))))))))
         (set k (+ k 1))))
     (if (or (== paid 0) (< (cells-len items) 3) (== sum amount)) (return 0))
     (set k 0)
     (while (< k (cells-len items))
       (let [^I32 index (cells-at items k) ^I32 p (cells-at scr (+ (sc-sel-base) index))
-            ^I32 target (+ (- amount sum) (rt-price words text (ol-get lines p (lh-first))))
+            ^I32 target (+ (- amount sum) (sc-price words text (ol-get lines p (lh-first))))
             ^I32 alt (rt-item-reading lines words text l0 p target)]
         (if (>= alt 0)
           (do (if (>= pick 0) (return 0)) (set pick index) (set replacement alt)))
@@ -2294,6 +2281,130 @@
     (if (< pick 0) (return 0))
     (sc-sel-set scr pick replacement)
     (return 1)))
+
+(defn ^I32 rt-joined-price [^Cells words ^Cells text ^I32 a ^I32 b]
+  (comment "Two fragments agree with a recorded, currency-prefixed amount. Only the decimal or grouping separator may be absent.")
+  (let [^I32 n (ow-get words a (hd-tlen)) ^I32 m (ow-get words (+ a 1) (hd-tlen))
+        ^I32 start (ow-get words a (hd-tstart)) ^I32 tail (ow-get words (+ a 1) (hd-tstart))
+        ^I32 other (ow-get words b (hd-tstart)) ^I32 size (ow-get words b (hd-tlen))
+        ^:mut ^I32 k 0 ^:mut ^I32 cp 0]
+    (if (or (< n 2) (> n 9) (< m 2) (> m 3) (< (ow-get words b (hd-conf)) 400)
+            (and (!= size (+ n m)) (!= size (+ n m 1)))) (return 0))
+    (set cp (cells-at text start))
+    (if (and (!= cp 8226) (!= cp 36) (!= cp 163) (!= cp 8364) (!= cp 69)) (return 0))
+    (if (== size (+ n m 1))
+      (do (if (or (!= m 2) (>= (ow-get words (+ a 1) (hd-conf)) (ow-get words b (hd-conf)))) (return 0))
+          (set cp (cells-at text (+ other n))))
+      (do (if (< n 3) (return 0))
+          (set cp (cells-at text (+ start n -1)))))
+    (if (and (!= cp 44) (!= cp 46)) (return 0))
+    (while (< k n)
+      (do (set cp (cells-at text (+ start k)))
+          (if (or (!= cp (cells-at text (+ other k)))
+                  (and (> k 0) (< k (- size m 1)) (or (< cp 48) (> cp 57)))) (return 0))
+          (set k (+ k 1))))
+    (set k 0)
+    (while (< k m)
+      (do (set cp (cells-at text (+ tail k)))
+          (if (or (< cp 48) (> cp 57) (!= cp (cells-at text (+ other (- size m) k)))) (return 0))
+          (set k (+ k 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 rt-cash-total [^Cells lines ^Cells words ^Cells text ^:mut ^Cells scr ^I32 n ^I32 l0]
+  (comment "A cash row followed by zero change can confirm a stronger one-digit reread at the total. Never manufacture digits.")
+  (if (or (< n 6) (> n 200) (> (- (ol-count lines) l0) 1200)) (return 0))
+  (let [^:mut ^I32 k 0 ^:mut ^I32 total -1 ^:mut ^I32 cash -1 ^:mut ^I32 change -1]
+    (while (< k n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 w (ol-get lines l (lh-first))
+            ^I32 count (ol-get lines l (lh-count))]
+        (if (== count 1)
+          (let [^I32 term (pf-word-term text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen)))]
+            (if (== term 264) (do (if (>= cash 0) (return 0)) (set cash l)))
+            (if (== term 520) (do (if (>= change 0) (return 0)) (set change l)))))
+        (set k (+ k 1))))
+    (if (or (< cash 0) (< change 0)) (return 0))
+    (comment "Tax and pre-tax rows may also start with Total. Only consider the row immediately above cash.")
+    (set k 0)
+    (while (< k n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 w (ol-get lines l (lh-first))
+            ^I32 gap (- (ol-get lines cash (lh-y0)) (ol-get lines l (lh-y1)))]
+        (if (and (>= gap 0) (<= gap (- (ol-get lines cash (lh-y1)) (ol-get lines cash (lh-y0))))
+                 (> (ol-get lines l (lh-count)) 0)
+                 (== (pf-word-term text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 65552))
+          (do (if (>= total 0) (return 0)) (set total l)))
+        (set k (+ k 1))))
+    (if (< total 0) (return 0))
+    (let [^I32 t (rt-price-at-row lines words text scr n total 1 1)
+          ^I32 p (rt-price-at-row lines words text scr n cash 1 1)
+          ^I32 c (rt-price-at-row lines words text scr n change 1 0)]
+      (if (or (< t 0) (< p 0) (< c 0)) (return 0))
+      (set total (cells-at scr (+ (sc-sel-base) t)))
+      (set cash (cells-at scr (+ (sc-sel-base) p)))
+      (set change (cells-at scr (+ (sc-sel-base) c)))
+      (let [^I32 y (ol-get lines total (lh-y0)) ^I32 h (- (ol-get lines total (lh-y1)) y)
+            ^I32 edge (ol-get lines total (lh-x1)) ^I32 cy (ol-get lines cash (lh-y0))
+            ^I32 bottom (ol-get lines change (lh-y0)) ^I32 original (ol-get lines total (lh-first))
+            ^I32 paid (ol-get lines cash (lh-first))]
+        (if (or (<= h 0) (< (- cy y) (quot h 2)) (< (- bottom cy) (quot h 2)) (> (- bottom y) (* 4 h))
+                (> (rt-abs (- (ol-get lines cash (lh-x1)) edge)) h)
+                (> (rt-abs (- (ol-get lines change (lh-x1)) edge)) h)
+                (< (ow-get words paid (hd-conf)) 750)
+                (!= (sc-price words text (ol-get lines change (lh-first))) 0)) (return 0))
+        (let [^I32 target (sc-price words text paid)
+              ^I32 pick (rt-item-reading lines words text l0 total target)]
+          (if (or (< pick 0) (< (- (ow-get words (ol-get lines pick (lh-first)) (hd-conf)) (ow-get words original (hd-conf))) 50)) (return 0))
+          (sc-sel-set scr t pick))))
+    (return 1)))
+
+(defn ^:pub ^I32 rt-grouped-price [^Cells words ^Cells text ^I32 a ^I32 b]
+  (comment "A degree or replacement glyph at the thousands boundary may be a misread apostrophe. Require an intact stronger alternative with identical digits and decimal.")
+  (let [^I32 n (ow-get words a (hd-tlen)) ^I32 start (ow-get words a (hd-tstart))
+        ^I32 other (ow-get words b (hd-tstart)) ^:mut ^I32 i 0]
+    (if (or (< n 8) (> n 9) (< start 0) (< other 0) (!= (ow-get words b (hd-tlen)) (- n 1))
+            (<= (ow-get words b (hd-conf)) (ow-get words a (hd-conf))) (< (sc-price words text b) 0)) (return 0))
+    (let [^I32 cp (cells-at text (+ start (- n 7)))]
+      (if (and (!= cp 176) (!= cp 65533)) (return 0)))
+    (while (< i (- n 1))
+      (let [^:mut ^I32 j i]
+        (if (>= i (- n 7)) (set j (+ j 1)))
+        (if (!= (cells-at text (+ start j)) (cells-at text (+ other i))) (return 0))
+        (set i (+ i 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 rt-recover-reading [^Cells runs ^Cells lines ^Cells words ^Cells text ^:mut ^Cells scr ^I32 n ^I32 l0]
+  (comment "Use only aligned observations from the same engine. A conflicting whole price vetoes the join.")
+  (if (or (> n 200) (> (- (ol-count lines) l0) 1200)) (return 0))
+  (let [^:mut ^I32 k 0 ^:mut ^I32 changed 0]
+    (while (< k n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 r (ol-get lines l (olf-run))
+            ^I32 count (ol-get lines l (lh-count)) ^I32 a (ol-get lines l (lh-first))
+            ^:mut ^I32 j l0 ^:mut ^I32 pick -1]
+        (if (and (>= r 0)
+                 (or (and (== count 1) (>= (ow-get words a (hd-tlen)) 8) (<= (ow-get words a (hd-tlen)) 9))
+                     (and (== count 1) (== (or-get runs r (orf-pass)) (op-body-ink))
+                          (< (ow-get words a (hd-conf)) 550)
+                          (== (pf-word-term text (ow-get words a (hd-tstart)) (ow-get words a (hd-tlen))) 0))
+                     (and (== count 2) (>= (ow-get words (+ a 1) (hd-tlen)) 2)
+                          (<= (ow-get words (+ a 1) (hd-tlen)) 3))))
+          (while (and (< j (ol-count lines)) (!= pick -2))
+            (let [^I32 q (ol-get lines j (olf-run)) ^I32 b (ol-get lines j (lh-first))]
+              (if (and (>= q 0) (!= q r) (== (ol-get lines j (lh-count)) 1)
+                       (== (or-get runs r (orf-engine)) (or-get runs q (orf-engine)))
+                       (>= (rt-ovl lines l j) 850)
+                       (or (and (== count 1) (== (rt-grouped-price words text a b) 1))
+                           (and (== count 1) (== (or-get runs r (orf-pass)) (op-body-ink))
+                                (< (ow-get words a (hd-conf)) 550) (< q r) (>= (ow-get words b (hd-conf)) 650)
+                                (>= (- (ow-get words b (hd-conf)) (ow-get words a (hd-conf))) 200)
+                                (== (ow-get words a (hd-tlen)) (ow-get words b (hd-tlen)))
+                                (!= (bit-and (pf-word-term text (ow-get words b (hd-tstart)) (ow-get words b (hd-tlen))) 768) 0))
+                           (and (== count 2) (== (or-get runs q (orf-pass)) (op-body-ink))
+                                (== (rt-joined-price words text a b) 1))))
+                (if (and (>= pick 0) (== (rt-receipt-word-equal words text (ol-get lines pick (lh-first)) b) 0))
+                  (set pick -2) (set pick j)))
+              (set j (+ j 1)))))
+        (if (>= pick 0) (do (sc-sel-set scr k pick) (set changed (+ changed 1))))
+        (set k (+ k 1))))
+    (return changed)))
 
 (defn ^I32 rt-notice-text [^Cells lines ^Cells words ^Cells text ^I32 l ^:mut ^Cells dst]
   (comment "Only short uppercase notices. An underscore may be a rule between words. Never change account numbers, timestamps or prices.")

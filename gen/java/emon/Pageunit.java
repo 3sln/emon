@@ -723,9 +723,11 @@ public final class Pageunit {
             }
         }
         if ((maskv == 1) && (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0)) {
+            Retarget.rtRecoverReading(oruns, olines, owords, etext, scr, nsel, l0);
             if (noticeTop >= 0) {
                 Retarget.rtNoticeReading(oruns, olines, owords, etext, scr, nsel, l0, noticeTop, s2, s3, s4);
             }
+            Retarget.rtCashTotal(olines, owords, etext, scr, nsel, l0);
             Retarget.rtReconcilePayment(olines, owords, etext, scr, nsel, l0);
             Retarget.rtReconcileItems(olines, owords, etext, scr, nsel, l0, s2);
         }

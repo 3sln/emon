@@ -5,6 +5,7 @@ use crate::emon::columns::*;
 use crate::emon::evidence::*;
 use crate::emon::glayer::*;
 use crate::emon::model::*;
+use crate::emon::profile::*;
 
 pub(crate) fn ct_sized_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], x: i32, y: i32, size: i32) -> i32 {
     // One line on page 1 at x and y, with word widths and positions proportional to the type size.
@@ -41,6 +42,20 @@ pub(crate) fn ct_sized_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate:
 }
 pub(crate) fn ct_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], x: i32, y: i32) -> i32 {
     return ct_sized_line(wd, ln, et, b, x, y, 1100);
+}
+#[test]
+fn test_currency_beside_a_numeric_margin() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    ct_line(wd, ln, et, &crate::testport::text_blob("Total SGD")[..], 100, 1200);
+    ct_line(wd, ln, et, &crate::testport::text_blob("355")[..], 8500, 1300);
+    ct_line(wd, ln, et, &crate::testport::text_blob("356")[..], 8500, 3000);
+    crate::testport::assert_eq(lc_receipt_amount(wd, et, ln, 1), 0, "ordinary margin");
+    ln_set(ln, 1, lf_src(), ls_receipt_body());
+    ln_set(ln, 2, lf_src(), ls_receipt_body());
+    crate::testport::assert_eq(lc_receipt_amount(wd, et, ln, 1), 1, "detached receipt amount");
+    crate::testport::assert_eq(lc_receipt_amount(wd, et, ln, 2), 0, "separate line number");
 }
 pub(crate) fn ct_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, gfl: &mut crate::port::Cells, marks: i32) -> i32 {
     // The fragments the column stage writes for page 1 of the evidence: `lc-copy`, the boxes of the graphics layer (when `marks` is 1) and `lc-page`. Answers how many; the rows of `cf`

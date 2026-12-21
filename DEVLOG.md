@@ -18654,3 +18654,26 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   locked replays, drift and 1,720 laws per target on Rust, Go, Java
   and C#.
 - [ ] **Signed off** (maintainer)
+
+### D1103 — Preserve observed amounts and labels across OCR passes (#58)
+
+- [x] Prefer aligned, stronger readings for damaged cash labels and stray
+  grouping glyphs. Restore split prices only when the digits agree. Keep a
+  period shared by a sale and its reversal despite other thousands commas.
+- [x] A stronger one-digit alternative for a total needs matching cash and
+  zero change on the next rows. Keep isolated digits opposite currency codes
+  in the receipt body. Insert a missing decimal only with a unique matching
+  total, tender and change, consistent separators and exact arithmetic.
+  Preserve the original OCR in evidence. No extra OCR requests.
+- [x] Replayed the 28 Android ML Kit photos against 47ea0a35. Seven models
+  changed. X51005806720 regained 20.00 on the total row, X51006619697 regained
+  CASH, sg-050 regained 3.55, neyt-1513 kept both signs of 23.267,
+  rb-2_purchaseticket_109 regained E113,75 and bb-ch_p_00282 got 36235.12.
+  On cord-validation-0066 two rows now read 7,000. Neither captured reading
+  on the middle row justifies dropping a possible minus sign.
+- [x] Verified the Dart evidence example on X51007846290. The OCR line
+  retains Nett Total: RM8.20 while the document has a term and definition.
+  The broader split and merged row report still needs verification.
+- [x] All 80 locked replays, 88 offline SDK tests, drift and 1,725 laws
+  per target passed on Rust, Go, Java and C#.
+- [ ] **Signed off** (maintainer)

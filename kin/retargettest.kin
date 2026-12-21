@@ -13,8 +13,8 @@
                                    fe-new fe-set ea-owords xo-body-share wd-count wd-get ln-get hd-conf hd-tstart hd-tlen op-seal-strip hd-x0 wf-gap lh-x1]]
             [emon.model :refer [text-append-utf8]]
             [emon.norm :refer [nm-view nm-paper-gray]]
-            [emon.scan :refer [sc-admit-floor sc-prep sc-sel-base sc-sel-max sc-aux-base sc-share-base sc-partner-base sc-xtra-base sc-emit-sel]]
-            [emon.retarget :refer [rt-notice-reading rt-reconcile-rate rt-reconcile-payment rt-reconcile-items rt-rescue-ready rt-rescue-parallel rt-ask-receipt-block ri-receipt-block rt-receipt-source rt-receipt-active rt-receipt-ignored rt-receipt-mode rt-receipt-view rt-mark-trigger rtp-factor rtp-trigger rt-faint-into rt-empty-receipt rt-receipt-wins rt-thermal-into rt-gap-lines rt-answer-score rt-prep rt-decide rt-turns rt-erase-into rt-ask-view rt-adopt rt-line-state rt-mask-opportunity rt-mask-weakens-word
+            [emon.scan :refer [sc-admit-floor sc-prep sc-sel-set sc-sel-base sc-sel-max sc-aux-base sc-share-base sc-partner-base sc-xtra-base sc-emit-sel]]
+            [emon.retarget :refer [rt-grouped-price rt-cash-total rt-recover-reading rt-notice-reading rt-reconcile-rate rt-reconcile-payment rt-reconcile-items rt-rescue-ready rt-rescue-parallel rt-ask-receipt-block ri-receipt-block rt-receipt-source rt-receipt-active rt-receipt-ignored rt-receipt-mode rt-receipt-view rt-mark-trigger rtp-factor rtp-trigger rt-faint-into rt-empty-receipt rt-receipt-wins rt-thermal-into rt-gap-lines rt-answer-score rt-prep rt-decide rt-turns rt-erase-into rt-ask-view rt-adopt rt-line-state rt-mask-opportunity rt-mask-weakens-word
                                    rtp-receipt rtp-receipt-win rtp-frun rtp-q rtp-body rtp-erased rtp-nl rtp-nc rtp-cell0 rtp-line0 rtp-brun rtp-primary rtp-hash rt-lines rt-line-conf rt-max rt-cap rt-permille rt-empty-area rt-invert-bands]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot]]))
@@ -862,6 +862,66 @@
     (assert-eq (rt-notice-reading runs lines words text scr 1 0 300 (new-cells) (new-cells) (new-cells)) 0 "ignore lines above the footer")
     (assert-eq (rt-notice-reading runs lines words text scr 1 0 0 (new-cells) (new-cells) (new-cells)) 1 "the full reading confirms the split")
     (assert-eq (cells-at scr (sc-sel-base)) 1 "select the recorded clean crop")))
+
+(deftest test-receipt-keeps-settlement-label-and-whole-price
+  (let [^Cells runs (new-cells) ^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells)
+        ^Cells scr (new-cells) ^I32 first (or-new runs 1 0) ^I32 filtered (or-new runs 1 1)]
+    (sc-prep scr)
+    (or-set runs filtered (orf-pass) (op-body-ink))
+    (comment "CASH, LHJH, E113 75 and E113,75")
+    (cells-push text 67) (cells-push text 65) (cells-push text 83) (cells-push text 72)
+    (cells-push text 76) (cells-push text 72) (cells-push text 74) (cells-push text 72)
+    (cells-push text 69) (cells-push text 49) (cells-push text 49) (cells-push text 51)
+    (cells-push text 44) (cells-push text 55) (cells-push text 53)
+    (rtt-priced-line lines words 100 100 0 4 1)
+    (rtt-priced-line lines words 100 100 4 4 1)
+    (rtt-priced-line lines words 100 300 8 4 2)
+    (rtt-priced-line lines words 100 300 8 7 1)
+    (ol-set lines 0 (olf-run) first) (ol-set lines 1 (olf-run) filtered)
+    (ol-set lines 2 (olf-run) first) (ol-set lines 3 (olf-run) filtered)
+    (ow-set words 3 (hd-tstart) 13) (ow-set words 3 (hd-tlen) 2)
+    (sc-sel-set scr 0 1) (sc-sel-set scr 1 2)
+    (assert-eq (rt-recover-reading runs lines words text scr 2 0) 0 "strong readings remain")
+    (ow-set words 1 (hd-conf) 450) (ow-set words 3 (hd-conf) 300)
+    (assert-eq (rt-recover-reading runs lines words text scr 2 0) 2 "stronger recorded readings")
+    (assert-eq (cells-at scr (sc-sel-base)) 0 "original cash label")
+    (assert-eq (cells-at scr (+ (sc-sel-base) 1)) 3 "whole price")))
+
+(deftest test-cash-confirms-a-recorded-total
+  (let [^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells)
+        ^:mut ^I32 i 0]
+    (sc-prep scr)
+    (cells-push text 84) (cells-push text 79) (cells-push text 84) (cells-push text 65) (cells-push text 76)
+    (cells-push text 67) (cells-push text 65) (cells-push text 83) (cells-push text 72)
+    (cells-push text 67) (cells-push text 72) (cells-push text 65) (cells-push text 78) (cells-push text 71) (cells-push text 69)
+    (cells-push text 55) (cells-push text 46) (cells-push text 52) (cells-push text 57)
+    (cells-push text 55) (cells-push text 46) (cells-push text 52) (cells-push text 53)
+    (cells-push text 48) (cells-push text 46) (cells-push text 48) (cells-push text 48)
+    (cells-push text 55) (cells-push text 46) (cells-push text 52) (cells-push text 53)
+    (cells-push text 49) (cells-push text 176) (cells-push text 50) (cells-push text 51) (cells-push text 52) (cells-push text 46) (cells-push text 53) (cells-push text 48)
+    (cells-push text 49) (cells-push text 50) (cells-push text 51) (cells-push text 52) (cells-push text 46) (cells-push text 53) (cells-push text 48)
+    (rtt-priced-line lines words 100 100 0 5 1)
+    (rtt-priced-line lines words 100 250 5 4 1)
+    (rtt-priced-line lines words 100 400 9 6 1)
+    (rtt-priced-line lines words 800 100 15 4 1)
+    (rtt-priced-line lines words 800 250 19 4 1)
+    (rtt-priced-line lines words 800 400 23 4 1)
+    (rtt-priced-line lines words 800 100 27 4 1)
+    (rtt-priced-line lines words 800 250 31 8 1)
+    (rtt-priced-line lines words 800 400 39 7 1)
+    (while (< i 6)
+      (do (cells-set scr (+ (sc-sel-base) i) i) (ol-set lines i (olf-run) 0) (set i (+ i 1))))
+    (ol-set lines 6 (olf-run) 1)
+    (ow-set words 3 (hd-conf) 670)
+    (cells-set text 26 49)
+    (assert-eq (rt-cash-total lines words text scr 6 0) 0 "nonzero change")
+    (cells-set text 26 48)
+    (assert-eq (rt-cash-total lines words text scr 6 0) 1 "the stronger reading matches cash")
+    (assert-eq (cells-at scr (+ (sc-sel-base) 3)) 6 "choose the reading at the total, never the cash line")
+    (ow-set words 7 (hd-conf) 700)
+    (assert-eq (rt-grouped-price words text 7 8) 1 "same price without stray degree sign")
+    (cells-set text 39 50)
+    (assert-eq (rt-grouped-price words text 7 8) 0 "different digits")))
 
 (deftest test-payment-needs-a-recorded-reading-and-zero-change
   (let [^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells)

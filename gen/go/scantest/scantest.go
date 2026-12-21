@@ -960,6 +960,49 @@ func TestAThousandsCommaReadAsAPeriodIsPutBackOnAPageThatWritesThemWithCommasAnd
 	port.AssertEq(emonT, port.CellsAt(et, evidence.OwGet(owords, 2, evidence.HdTstart())+4), 46, "the evidence keeps the engine's period")
 }
 
+func TestSettlementPointNeedsExactChange(emonT *testing.T) {
+	var olines *port.Cells = port.NewCells()
+	var owords *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	scan.ScPrep(scr)
+	stWordl(owords, et, 100, 290, 900, 0, 71, 114, 97, 114, 100, 0, 0, 0, 0, 0)
+	stWordl(owords, et, 300, 490, 900, 0, 84, 111, 116, 97, 108, 58, 0, 0, 0, 0)
+	stWordl(owords, et, 500, 690, 900, 0, 83, 71, 68, 0, 0, 0, 0, 0, 0, 0)
+	evidence.OlNew(olines, 1, 100, 0, 700, 100, 100, 100, 700, 100, 0, 0, 0, 3)
+	port.CellsSet(scr, scan.ScSelBase()+0, 0)
+	stWordl(owords, et, 900, 1090, 900, 1, 51, 53, 53, 0, 0, 0, 0, 0, 0, 0)
+	evidence.OlNew(olines, 1, 900, 0, 1100, 100, 900, 100, 1100, 100, 0, 0, 3, 1)
+	port.CellsSet(scr, scan.ScSelBase()+1, 1)
+	stWordl(owords, et, 100, 290, 900, 2, 84, 101, 110, 100, 101, 114, 101, 100, 0, 0)
+	stWordl(owords, et, 300, 490, 900, 2, 49, 48, 46, 48, 48, 0, 0, 0, 0, 0)
+	evidence.OlNew(olines, 1, 100, 200, 1100, 300, 100, 300, 1100, 300, 0, 0, 4, 2)
+	port.CellsSet(scr, scan.ScSelBase()+2, 2)
+	stWordl(owords, et, 100, 290, 900, 3, 67, 104, 97, 110, 103, 101, 0, 0, 0, 0)
+	stWordl(owords, et, 300, 490, 900, 3, 54, 46, 52, 53, 0, 0, 0, 0, 0, 0)
+	evidence.OlNew(olines, 1, 100, 350, 1100, 450, 100, 450, 1100, 450, 0, 0, 6, 2)
+	port.CellsSet(scr, scan.ScSelBase()+3, 3)
+	port.AssertEq(emonT, scan.ScSettlementPoint(olines, owords, et, scr, 4), 6, "insert a period in word three")
+	port.CellsSet(et, evidence.OwGet(owords, 7, evidence.HdTstart())+3, 54)
+	port.AssertEq(emonT, scan.ScSettlementPoint(olines, owords, et, scr, 4), -1, "one cent off, preserve the digits")
+}
+
+func TestOppositeSignedAmountsKeepTheirSharedSeparator(emonT *testing.T) {
+	var olines *port.Cells = port.NewCells()
+	var owords *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	stWordl(owords, et, 100, 700, 900, 0, 52, 53, 57, 44, 48, 56, 56, 0, 0, 0)
+	stWordl(owords, et, 800, 1400, 900, 0, 50, 51, 55, 44, 50, 51, 56, 0, 0, 0)
+	stWordl(owords, et, 1500, 2100, 900, 0, 50, 51, 46, 50, 54, 55, 0, 0, 0, 0)
+	stWordl(owords, et, 2200, 2900, 900, 0, 45, 50, 51, 46, 50, 54, 55, 0, 0, 0)
+	stLine(olines, 100, 2900, 0, 4)
+	port.AssertEq(emonT, stEmit(olines, owords, words, lines, et, port.NewCells(), 1), 1, "one line")
+	port.AssertEq(emonT, port.CellsAt(et, evidence.WdGet(words, 2, evidence.HdTstart())+2), 46, "sale")
+	port.AssertEq(emonT, port.CellsAt(et, evidence.WdGet(words, 3, evidence.HdTstart())+3), 46, "reversal")
+}
+
 func TestAPeriodBeforeThreeDigitsStaysOnAPageWithoutThousandsCommas(emonT *testing.T) {
 	var olines *port.Cells = port.NewCells()
 	var owords *port.Cells = port.NewCells()

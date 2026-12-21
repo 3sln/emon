@@ -20,7 +20,7 @@
                                    obf-orient obf-wdir obf-btype vwf-kind vk-engine-binary wb-space wb-line-end
                                    epf-page epf-flags eg-raster ep-count]]
             [emon.scan :refer [sc-write-rejected-ocr sc-admit-floor sc-admit-word sc-write-empty-ocr sc-trust sc-write-empty-regions sc-on-vrule sc-clean-text sc-word-agreement sc-format-control sc-unspaced sc-word-trust sc-lang sc-request sc-page sc-tag sc-tag-unread sc-mask-unread sc-unread-conf sc-eligible sc-write-bare sc-dct-span
-                               sc-emit-sel sc-prep sc-sel-base sc-xtra-ok sc-implausible sc-leader sc-amount-like sc-groups-fix sc-clip-edge sc-set-aside-clips sc-sel-set]]
+                               sc-settlement-point sc-emit-sel sc-prep sc-sel-base sc-xtra-ok sc-implausible sc-leader sc-amount-like sc-groups-fix sc-clip-edge sc-set-aside-clips sc-sel-set]]
             [emon.calib :refer [cal-node-conf]]
             [emon.model :refer [model-init node-new node-add-flag node-add-src node-set-conf node-src node-conf node-flags
                                 node-text-start node-text-len node-add-region node-set-text node-attr attr-value page-new page-kind
@@ -825,6 +825,41 @@
     (assert-eq (wd-get words 2 (hd-tlen)) 9 "of the same length")
     (assert-eq (cells-at et (+ (wd-get words 3 (hd-tstart)) 5)) 44 "and `$(138.866)` is `$(138,866)`")
     (assert-eq (cells-at et (+ (ow-get owords 2 (hd-tstart)) 4)) 46 "the evidence keeps the engine's period")))
+
+(deftest test-settlement-point-needs-exact-change
+  (let [^Cells olines (new-cells) ^Cells owords (new-cells) ^Cells et (new-cells) ^Cells scr (new-cells)]
+    (sc-prep scr)
+    (st-wordl owords et 100 290 900 0 71 114 97 114 100 0 0 0 0 0)
+    (st-wordl owords et 300 490 900 0 84 111 116 97 108 58 0 0 0 0)
+    (st-wordl owords et 500 690 900 0 83 71 68 0 0 0 0 0 0 0)
+    (ol-new olines 1 100 0 700 100 100 100 700 100 0 0 0 3)
+    (cells-set scr (+ (sc-sel-base) 0) 0)
+    (st-wordl owords et 900 1090 900 1 51 53 53 0 0 0 0 0 0 0)
+    (ol-new olines 1 900 0 1100 100 900 100 1100 100 0 0 3 1)
+    (cells-set scr (+ (sc-sel-base) 1) 1)
+    (st-wordl owords et 100 290 900 2 84 101 110 100 101 114 101 100 0 0)
+    (st-wordl owords et 300 490 900 2 49 48 46 48 48 0 0 0 0 0)
+    (ol-new olines 1 100 200 1100 300 100 300 1100 300 0 0 4 2)
+    (cells-set scr (+ (sc-sel-base) 2) 2)
+    (st-wordl owords et 100 290 900 3 67 104 97 110 103 101 0 0 0 0)
+    (st-wordl owords et 300 490 900 3 54 46 52 53 0 0 0 0 0 0)
+    (ol-new olines 1 100 350 1100 450 100 450 1100 450 0 0 6 2)
+    (cells-set scr (+ (sc-sel-base) 3) 3)
+    (assert-eq (sc-settlement-point olines owords et scr 4) 6 "insert a period in word three")
+    (cells-set et (+ (ow-get owords 7 (hd-tstart)) 3) 54)
+    (assert-eq (sc-settlement-point olines owords et scr 4) -1 "one cent off, preserve the digits")))
+
+(deftest test-opposite-signed-amounts-keep-their-shared-separator
+  (let [^Cells olines (new-cells) ^Cells owords (new-cells) ^Cells words (new-cells)
+        ^Cells lines (new-cells) ^Cells et (new-cells)]
+    (st-wordl owords et 100 700 900 0 52 53 57 44 48 56 56 0 0 0)
+    (st-wordl owords et 800 1400 900 0 50 51 55 44 50 51 56 0 0 0)
+    (st-wordl owords et 1500 2100 900 0 50 51 46 50 54 55 0 0 0 0)
+    (st-wordl owords et 2200 2900 900 0 45 50 51 46 50 54 55 0 0 0)
+    (st-line olines 100 2900 0 4)
+    (assert-eq (st-emit olines owords words lines et (new-cells) 1) 1 "one line")
+    (assert-eq (cells-at et (+ (wd-get words 2 (hd-tstart)) 2)) 46 "sale")
+    (assert-eq (cells-at et (+ (wd-get words 3 (hd-tstart)) 3)) 46 "reversal")))
 
 (deftest test-a-period-before-three-digits-stays-on-a-page-without-thousands-commas
   (let [^Cells olines (new-cells)

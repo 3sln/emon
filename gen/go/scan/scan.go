@@ -6,6 +6,7 @@ package scan
 import (
 	"emon/evidence"
 	"emon/model"
+	"emon/money"
 	"emon/ocalib"
 	"emon/ocr"
 	"emon/ocrengine"
@@ -16,6 +17,7 @@ import (
 	"emon/pdfsrc"
 	"emon/plan"
 	"emon/port"
+	"emon/profile"
 )
 
 func scIso3(p int32) int32 {
@@ -1992,6 +1994,35 @@ func ScPeriodThousands(etext *port.Cells, ts int32, n int32, sign int32) int32 {
 	return a + d
 }
 
+func scOppositeAmount(words *port.Cells, text *port.Cells, w int32) int32 {
+	// A sale and a matching reversal printed with the same separator outweigh a page-wide convention.
+	var start int32 = evidence.OwGet(words, w, evidence.HdTstart())
+	var n int32 = evidence.OwGet(words, w, evidence.HdTlen())
+	var sign int32 = 0
+	var j int32 = w - 12
+	var k int32 = 0
+	if port.CellsAt(text, start) == 45 {
+		sign = 1
+	}
+	if j < 0 {
+		j = 0
+	}
+	for (j < evidence.OwCount(words)) && (j <= (w + 12)) {
+		var other int32 = evidence.OwGet(words, j, evidence.HdTstart())
+		if (evidence.OwGet(words, j, evidence.OwfRun()) == evidence.OwGet(words, w, evidence.OwfRun())) && (evidence.OwGet(words, j, evidence.HdPage()) == evidence.OwGet(words, w, evidence.HdPage())) && (evidence.OwGet(words, j, evidence.HdTlen()) == ((n - (2 * sign)) + 1)) && ((sign == 1) || (port.CellsAt(text, other) == 45)) {
+			k = 0
+			for (k < (n - sign)) && (port.CellsAt(text, start+sign+k) == port.CellsAt(text, other+(1-sign)+k)) {
+				k += 1
+			}
+			if k == (n - sign) {
+				return 1
+			}
+		}
+		j += 1
+	}
+	return 0
+}
+
 func scFlag(owords *port.Cells, w int32, bit int32) int32 {
 	// Set `bit` among the engine flags of word row `w`.
 	var v int32 = evidence.OwGet(owords, w, evidence.OwfFlags()) | bit
@@ -2114,7 +2145,135 @@ func ScKeptWords(owords *port.Cells, etext *port.Cells, rules *port.Cells, page 
 	return kept
 }
 
-func scFates(owords *port.Cells, etext *port.Cells, osyms *port.Cells, rules *port.Cells, comps *port.Cells, inks *port.Cells, page int32, m int32, scr *port.Cells) int32 {
+func ScPrice(words *port.Cells, text *port.Cells, w int32) int32 {
+	var start int32 = evidence.OwGet(words, w, evidence.HdTstart())
+	var n int32 = evidence.OwGet(words, w, evidence.HdTlen())
+	var j int32 = 0
+	var v int32 = 0
+	if (start < 0) || (n < 4) || (n > 8) {
+		return -1
+	}
+	for j < n {
+		var cp int32 = port.CellsAt(text, start+j)
+		if j == (n - 3) {
+			if (cp != 44) && (cp != 46) {
+				return -1
+			}
+		} else {
+			if (cp < 48) || (cp > 57) {
+				return -1
+			}
+			v = (10 * v) + (cp - 48)
+		}
+		j += 1
+	}
+	return v
+}
+
+func ScSettlementPoint(lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32) int32 {
+	// A detached whole digit string can lose its decimal. Require a currency-labelled total and exact cash less change, both printed with the same separator. Encode word*2 plus the comma bit.
+	if (n < 4) || (n > 200) {
+		return -1
+	}
+	var i int32 = 0
+	var total int32 = -1
+	var paid int32 = -1
+	var back int32 = -1
+	var change int32 = -1
+	var cash int32 = -1
+	var sep int32 = 0
+	var pick int32 = -1
+	for i < n {
+		var l int32 = port.CellsAt(scr, ScSelBase()+i)
+		var a int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+		var count int32 = evidence.OlGet(lines, l, evidence.LhCount())
+		var b int32 = (a + count) - 1
+		if (count >= 2) && (count <= 5) {
+			var term int32 = profile.PfWordTerm(text, evidence.OwGet(words, a, evidence.HdTstart()), evidence.OwGet(words, a, evidence.HdTlen()))
+			var start int32 = evidence.OwGet(words, b, evidence.HdTstart())
+			var width int32 = evidence.OwGet(words, b, evidence.HdTlen())
+			if (start >= 0) && (width == 3) && (money.MnCode(text, start, width) > 0) && (profile.PfWordTerm(text, evidence.OwGet(words, b-1, evidence.HdTstart()), evidence.OwGet(words, b-1, evidence.HdTlen())) == 65552) && ((count == 2) || ((count == 3) && (evidence.OwGet(words, a, evidence.HdTlen()) >= 4) && ((term == 131072) || (term == 0)))) {
+				if total >= 0 {
+					return -1
+				}
+				total = l
+			}
+			if (term == 520) || (term == 264) || (term == 33554440) {
+				var value int32 = ScPrice(words, text, b)
+				if value > 0 {
+					var mark int32 = port.CellsAt(text, start+width+-3)
+					if (sep != 0) && (sep != mark) {
+						return -1
+					}
+					sep = mark
+					if term == 520 {
+						if change >= 0 {
+							return -1
+						}
+						change = l
+						back = value
+					} else {
+						if cash >= 0 {
+							return -1
+						}
+						cash = l
+						paid = value
+					}
+				}
+			}
+		}
+		i += 1
+	}
+	if (total < 0) || (cash < 0) || (change < 0) || (paid <= back) {
+		return -1
+	}
+	var top int32 = evidence.OlGet(lines, total, evidence.LhY0())
+	var h int32 = evidence.OlGet(lines, total, evidence.LhY1()) - top
+	var y int32 = top + (h / 2)
+	var edge int32 = evidence.OlGet(lines, total, evidence.LhX1())
+	if (h <= 0) || (evidence.OlGet(lines, cash, evidence.LhY0()) < y) || (evidence.OlGet(lines, change, evidence.LhY0()) < y) || (evidence.OlGet(lines, cash, evidence.LhY0()) > (top + (h * 8))) || (evidence.OlGet(lines, change, evidence.LhY0()) > (top + (h * 8))) {
+		return -1
+	}
+	i = 0
+	for i < n {
+		var l int32 = port.CellsAt(scr, ScSelBase()+i)
+		var gap int32 = evidence.OlGet(lines, l, evidence.LhX0()) - edge
+		if (gap >= 0) && (gap <= (h * 12)) && (evidence.OlGet(lines, l, evidence.LhY0()) <= y) && (y < evidence.OlGet(lines, l, evidence.LhY1())) {
+			if (pick >= 0) || (evidence.OlGet(lines, l, evidence.LhCount()) != 1) {
+				return -1
+			}
+			pick = evidence.OlGet(lines, l, evidence.LhFirst())
+		}
+		i += 1
+	}
+	if pick < 0 {
+		return -1
+	}
+	var offset int32 = evidence.OwGet(words, pick, evidence.HdTstart())
+	var size int32 = evidence.OwGet(words, pick, evidence.HdTlen())
+	var v int32 = 0
+	if (offset < 0) || (size < 3) || (size > 7) {
+		return -1
+	}
+	i = 0
+	for i < size {
+		var d int32 = port.CellsAt(text, offset+i) - 48
+		if (d < 0) || (d > 9) {
+			return -1
+		}
+		v = (v * 10) + d
+		i += 1
+	}
+	if v != (paid - back) {
+		return -1
+	}
+	if sep == 44 {
+		return (pick * 2) + 1
+	}
+	return pick * 2
+}
+
+func scFates(owords *port.Cells, etext *port.Cells, osyms *port.Cells, rules *port.Cells, comps *port.Cells, inks *port.Cells, page int32, m int32, scr *port.Cells, settlement int32) int32 {
 	// What becomes of each of the `m` words of a line (listed at `sc-fate-base`): 0 it stays, 1 it is garbage (confidence at most `sc-lo-conf` and implausible characters (`sc-implausible`) on a line of
 	// two words or fewer or of a mean confidence of 450 or less; or a word of a line of three or more whose mean is at most `sc-lo-conf`, best at most 450 and words of four characters or fewer on average: texture), 2 it is the ghost of a rule (a lone bar, `I`, `l` or `!`
 	// on a vertical rule), 3 it is a dot leader (`sc-leader`), 4 its text is corrected (the cells at +2 and +3 regions say how). The words with a fate of 1 to 3 are flagged in `owords` (`oe-garbage`, `oe-rule-ghost`, one corrected: `oe-corrected`)
@@ -2124,6 +2283,7 @@ func scFates(owords *port.Cells, etext *port.Cells, osyms *port.Cells, rules *po
 	var commas int32 = port.CellsAt(scr, ScFateBase()+(4*ScFateMax()))
 	var dollars int32 = port.CellsAt(scr, ScFateBase()+((4*ScFateMax())+1))
 	var gl int32 = 0
+	var mark int32 = 46
 	var pd int32 = -1
 	var i int32 = 0
 	var w int32 = 0
@@ -2212,6 +2372,9 @@ func scFates(owords *port.Cells, etext *port.Cells, osyms *port.Cells, rules *po
 			if commas >= 2 {
 				pd = ScPeriodThousands(etext, ts, n, gl)
 			}
+			if (pd >= 0) && (scOppositeAmount(owords, etext, w) == 1) {
+				pd = -1
+			}
 			if (gl == 1) || (pd >= 0) {
 				nt = evidence.EtxLen(etext)
 				k = 0
@@ -2233,7 +2396,15 @@ func scFates(owords *port.Cells, etext *port.Cells, osyms *port.Cells, rules *po
 		}
 		// a decimal point the engine lost and the page shows (`sc-dot-after`)
 		if (f == 0) && (n >= 3) {
-			k = ScDotAfter(owords, osyms, comps, inks, page, w)
+			mark = 46
+			if (settlement >= 0) && (w == (settlement / 2)) {
+				k = n - 3
+				if (settlement % 2) == 1 {
+					mark = 44
+				}
+			} else {
+				k = ScDotAfter(owords, osyms, comps, inks, page, w)
+			}
 			if k >= 0 {
 				nt = evidence.EtxLen(etext)
 				c = 0
@@ -2241,7 +2412,7 @@ func scFates(owords *port.Cells, etext *port.Cells, osyms *port.Cells, rules *po
 					last = port.CellsAt(etext, ts+c)
 					evidence.EtxAppendCp(etext, last)
 					if c == k {
-						evidence.EtxAppendCp(etext, 46)
+						evidence.EtxAppendCp(etext, mark)
 					}
 					c += 1
 				}
@@ -2448,6 +2619,7 @@ func ScEmitVetted(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nse
 	// first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every
 	// word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,
 	// dropped or corrected is emitted as it always was. Answers the lines made.
+	var settlement int32 = ScSettlementPoint(olines, owords, etext, scr, nsel)
 	var fb int32 = ScFateBase()
 	var fm int32 = ScFateMax()
 	var k int32 = 0
@@ -2594,7 +2766,7 @@ func ScEmitVetted(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nse
 						p += 2
 					}
 				}
-				mc = scFates(owords, etext, osyms, rules, comps, inks, page, j, scr)
+				mc = scFates(owords, etext, osyms, rules, comps, inks, page, j, scr, settlement)
 				if (j > cnt) || (mc < j) {
 					revised = 1
 				}
