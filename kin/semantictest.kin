@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -302,6 +302,45 @@
   (cells-push items -1) (cells-push items -1) (cells-push items -1)
   (cells-push items -1) (cells-push items -1) (cells-push items (+ p 1)) (cells-push items -1)
   (return 0))
+
+(deftest test-detached-price-needs-an-unambiguous-observation
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "19,00015,000"))
+    (sit-basket-word w 10 100 0 0 1)
+    (sit-basket-word w 900 120 1 0 6)
+    (sit-basket-word w 15 300 2 0 1)
+    (sit-basket-word w 170 300 2 0 1)
+    (sit-basket-word w 170 500 3 0 1)
+    (sit-basket-word w 900 200 4 0 6)
+    (cells-set w 99 470)
+    (assert-eq (si-isolated-price w s 0 1 2 4) -1 "no single-row price")
+    (sit-basket-word w 910 315 5 6 6)
+    (cells-set w 130 1)
+    (assert-eq (si-isolated-price w s 0 1 2 4) 6 "same offset and edge as first purchase")
+    (cells-set w 117 1490)
+    (assert-eq (si-isolated-price w s 0 1 2 4) -1 "different column")
+    (cells-set w 117 1310)
+    (sit-basket-word w 910 315 6 0 6)
+    (cells-set w 149 2)
+    (assert-eq (si-isolated-price w s 0 1 2 4) -1 "competing readings")))
+
+(deftest test-before-tax-target-requires-independent-evidence
+  (let [^Cells w (new-cells) ^Cells rows (new-cells)]
+    (sit-basket-word w 900 200 1 0 3)
+    (sit-basket-word w 900 201 2 3 3)
+    (sit-basket-word w 900 320 3 6 3)
+    (sit-tip rows 0 1 9000) (cells-set rows 0 1)
+    (sit-tip rows 0 1 9000) (cells-set rows 11 1)
+    (sit-tip rows 1 2 900) (cells-set rows 22 3)
+    (assert-eq (si-before-tax w rows 1 50 500) -1 "duplicate label in same run")
+    (cells-set rows 6 0)
+    (cells-set w 35 1)
+    (assert-eq (si-before-tax w rows 1 50 500) 9000 "two readings of pre-tax total")
+    (cells-set rows 19 9010)
+    (assert-eq (si-before-tax w rows 1 50 500) -1 "conflicting totals")
+    (cells-set rows 19 9000)
+    (cells-set rows 22 7)
+    (assert-eq (si-before-tax w rows 1 50 500) -1 "discounts need their own accounting")))
 
 (deftest test-charge-evidence-is-not-additive-across-passes
   (let [^Cells w (new-cells) ^Cells rows (new-cells)]

@@ -424,6 +424,52 @@ func sitSimplePrice(items *port.Cells, p int32) int32 {
 	return 0
 }
 
+func TestDetachedPriceNeedsAnUnambiguousObservation(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("19,00015,000"))
+	sitBasketWord(w, 10, 100, 0, 0, 1)
+	sitBasketWord(w, 900, 120, 1, 0, 6)
+	sitBasketWord(w, 15, 300, 2, 0, 1)
+	sitBasketWord(w, 170, 300, 2, 0, 1)
+	sitBasketWord(w, 170, 500, 3, 0, 1)
+	sitBasketWord(w, 900, 200, 4, 0, 6)
+	port.CellsSet(w, 99, 470)
+	port.AssertEq(emonT, semantic.SiIsolatedPrice(w, s, 0, 1, 2, 4), -1, "no single-row price")
+	sitBasketWord(w, 910, 315, 5, 6, 6)
+	port.CellsSet(w, 130, 1)
+	port.AssertEq(emonT, semantic.SiIsolatedPrice(w, s, 0, 1, 2, 4), 6, "same offset and edge as first purchase")
+	port.CellsSet(w, 117, 1490)
+	port.AssertEq(emonT, semantic.SiIsolatedPrice(w, s, 0, 1, 2, 4), -1, "different column")
+	port.CellsSet(w, 117, 1310)
+	sitBasketWord(w, 910, 315, 6, 0, 6)
+	port.CellsSet(w, 149, 2)
+	port.AssertEq(emonT, semantic.SiIsolatedPrice(w, s, 0, 1, 2, 4), -1, "competing readings")
+}
+
+func TestBeforeTaxTargetRequiresIndependentEvidence(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	sitBasketWord(w, 900, 200, 1, 0, 3)
+	sitBasketWord(w, 900, 201, 2, 3, 3)
+	sitBasketWord(w, 900, 320, 3, 6, 3)
+	sitTip(rows, 0, 1, 9000)
+	port.CellsSet(rows, 0, 1)
+	sitTip(rows, 0, 1, 9000)
+	port.CellsSet(rows, 11, 1)
+	sitTip(rows, 1, 2, 900)
+	port.CellsSet(rows, 22, 3)
+	port.AssertEq(emonT, semantic.SiBeforeTax(w, rows, 1, 50, 500), -1, "duplicate label in same run")
+	port.CellsSet(rows, 6, 0)
+	port.CellsSet(w, 35, 1)
+	port.AssertEq(emonT, semantic.SiBeforeTax(w, rows, 1, 50, 500), 9000, "two readings of pre-tax total")
+	port.CellsSet(rows, 19, 9010)
+	port.AssertEq(emonT, semantic.SiBeforeTax(w, rows, 1, 50, 500), -1, "conflicting totals")
+	port.CellsSet(rows, 19, 9000)
+	port.CellsSet(rows, 22, 7)
+	port.AssertEq(emonT, semantic.SiBeforeTax(w, rows, 1, 50, 500), -1, "discounts need their own accounting")
+}
+
 func TestChargeEvidenceIsNotAdditiveAcrossPasses(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var rows *port.Cells = port.NewCells()

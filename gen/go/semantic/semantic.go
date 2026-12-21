@@ -4816,6 +4816,112 @@ func siLargeCounts(w *port.Cells, s *port.Cells, items *port.Cells, first int32,
 	return 0
 }
 
+func SiBeforeTax(w *port.Cells, rows *port.Cells, page int32, y int32, stop int32) int32 {
+	// Some receipts call the basket Total and print tax below. Use only as a selection bonus, never as an inferred field.
+	var i int32 = 0
+	var p int32 = 0
+	var role int32 = 0
+	var anchor int32 = -1
+	var value int32 = -1
+	var repeated int32 = 0
+	var tax int32 = -1
+	for i < port.CellsLen(rows) {
+		p = port.CellsAt(rows, i+6)
+		role = port.CellsAt(rows, i)
+		if (reading.RdGet(w, p, evidence.HdPage()) == page) && (reading.RdGet(w, p, evidence.HdY0()) > y) && (reading.RdGet(w, p, evidence.HdY0()) < stop) {
+			if (role == SiSubtotal()) || (role == SiDiscount()) || (role == SiService()) || (role == SiTip()) || (role == SiRounding()) {
+				return -1
+			}
+			if (role == SiTax()) && (port.CellsAt(rows, i+8) > 0) {
+				if (tax < 0) || (reading.RdGet(w, p, evidence.HdY0()) < reading.RdGet(w, tax, evidence.HdY0())) {
+					tax = p
+				}
+			}
+			if role == SiTotal() {
+				if (port.CellsAt(rows, i+1) != 0) || (port.CellsAt(rows, i+4) >= port.CellsAt(rows, i+5)) {
+					return -1
+				}
+				if anchor < 0 {
+					anchor = p
+					value = port.CellsAt(rows, i+8)
+				} else {
+					if (port.CellsAt(rows, i+8) != value) || (siSame(w, anchor, p) == 0) {
+						return -1
+					}
+					if reading.RdSourceRun(w, anchor) != reading.RdSourceRun(w, p) {
+						repeated = 1
+					}
+				}
+			}
+		}
+		i += 11
+	}
+	if (repeated == 1) && (value > 0) && (tax >= 0) && (reading.RdGet(w, tax, evidence.HdY0()) > reading.RdGet(w, anchor, evidence.HdY0())) && (physical.RdAlign(w, tax, anchor) == 0) {
+		return value
+	}
+	return -1
+}
+
+func siSupportedName(w *port.Cells, s *port.Cells, items *port.Cells, first int32, last int32, pick int32, raw *port.Cells) int32 {
+	// The best price may belong to a poor reading of the description. Require a complete observed span matching the strongest reading at each position.
+	var qty int32 = port.CellsAt(items, pick+3)
+	var unit int32 = port.CellsAt(items, pick+4)
+	var a int32 = port.CellsAt(items, pick)
+	var n int32 = port.CellsAt(items, pick+1) - a
+	var i int32 = first
+	var j int32 = 0
+	var k int32 = 0
+	var candidate int32 = 0
+	var word int32 = 0
+	var high int32 = 0
+	var price int32 = 0
+	var rate int32 = 0
+	var winner int32 = -1
+	if (qty < 0) || (unit < 0) || (n < 2) || (n > 8) || ((last - first) < 30) || ((last - first) > 100) || (siDigits(w, s, qty, 2) != 1) {
+		return 0
+	}
+	siLabel(w, s, port.CellsAt(items, pick+2), port.CellsAt(items, pick+8), 0, raw)
+	price = siNumber(raw, SiTotal())
+	siLabel(w, s, unit, port.CellsAt(items, pick+9), 0, raw)
+	rate = siNumber(raw, SiTotal())
+	if (rate <= 0) || ((price / 10) <= rate) {
+		return 0
+	}
+	for i < last {
+		candidate = port.CellsAt(items, i)
+		if (port.CellsAt(items, i+1) - candidate) == n {
+			k = 0
+			for k < n {
+				high = a + k
+				j = first
+				for j < last {
+					word = port.CellsAt(items, j) + k
+					if (word < port.CellsAt(items, j+1)) && (siSame(w, a+k, word) == 1) && (reading.RdGet(w, word, evidence.HdConf()) > reading.RdGet(w, high, evidence.HdConf())) {
+						high = word
+					}
+					j += 10
+				}
+				if (siSame(w, a+k, candidate+k) == 0) || (siObservation(w, s, candidate+k, high) == 0) {
+					k = n
+				}
+				k += 1
+			}
+			if k == n {
+				winner = candidate
+			}
+		}
+		i += 10
+	}
+	if (winner < 0) || (winner == a) {
+		return 0
+	}
+	port.CellsSet(items, pick, winner)
+	port.CellsSet(items, pick+1, winner+n)
+	port.CellsSet(items, pick+4, -1)
+	port.CellsSet(items, pick+9, -1)
+	return 1
+}
+
 func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, allowSubtotal int32, graph *port.Cells, beam *port.Cells, raw *port.Cells) int32 {
 	// Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
 	var i int32 = 0
@@ -4833,6 +4939,7 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 	var support int32 = 0
 	var split int32 = 0
 	var target int32 = -1
+	var goal int32 = -1
 	var at int32 = 0
 	for i < port.CellsLen(items) {
 		k = siLeadingCount(w, s, items, i)
@@ -4856,6 +4963,10 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 		a = reading.RdGet(w, port.CellsAt(items, last-8), evidence.HdY0())
 		if (last - first) <= 1280 {
 			target = siTarget(w, rows, page, a, b)
+		}
+		goal = target
+		if (goal < 0) && ((last - first) <= 1280) {
+			goal = SiBeforeTax(w, rows, page, a, b)
 		}
 		siAlignCounts(w, s, items, first, last)
 		i = first
@@ -4896,12 +5007,15 @@ func siResolveItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.
 						}
 						j += 10
 					}
+					if (goal > 0) && (target < 0) {
+						siSupportedName(w, s, items, a, b, i, raw)
+					}
 					siNameEdges(w, s, items, i)
 					siPropose(w, s, items, i, a, support+split, graph, raw)
 					i += 10
 				}
 			}
-			hypothesis.HySolve(graph, beam, target, 85, 1)
+			hypothesis.HySolve(graph, beam, goal, 85, 1)
 			at = 0
 			for at < port.CellsLen(graph) {
 				if hypothesis.HyChosen(graph, at) == 1 {
@@ -10321,6 +10435,123 @@ func siTrimWraps(w *port.Cells, items *port.Cells) int32 {
 	return 0
 }
 
+func SiIsolatedPrice(w *port.Cells, s *port.Cells, qty int32, price int32, tail int32, sub int32) int32 {
+	// A tall price spanning neighbouring rows is ambiguous. Require a separate tight observation with the established right edge and baseline offset.
+	var h int32 = reading.RdGet(w, tail, evidence.HdY1()) - reading.RdGet(w, tail, evidence.HdY0())
+	var offset int32 = reading.RdGet(w, price, evidence.HdY0()) - reading.RdGet(w, qty, evidence.HdY0())
+	var tall int32 = 0
+	var best int32 = -1
+	var j int32 = 0
+	if (h <= 0) || (reading.RdCount(w) > 512) {
+		return -1
+	}
+	for j < reading.RdCount(w) {
+		var dx int32 = reading.RdGet(w, j, evidence.HdX1()) - reading.RdGet(w, price, evidence.HdX1())
+		var dy int32 = (reading.RdGet(w, j, evidence.HdY0()) - reading.RdGet(w, tail, evidence.HdY0())) - offset
+		var size int32 = reading.RdGet(w, j, evidence.HdY1()) - reading.RdGet(w, j, evidence.HdY0())
+		if (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, tail, evidence.HdPage())) && ((dx * 2) <= h) && ((dx * 2) >= (0 - h)) && (reading.RdGet(w, j, evidence.HdX0()) > reading.RdGet(w, sub-1, evidence.HdX1())) && (siRowDistance(w, j, tail) <= (h * 2)) && (siGroupedAmount(w, s, j) == 1) {
+			if size > (h * 2) {
+				if reading.RdSourceRun(w, j) == reading.RdSourceRun(w, tail) {
+					tall = 1
+				}
+			} else if (size >= (h / 2)) && ((dy * 2) <= h) && ((dy * 2) >= (0 - h)) && (reading.RdGet(w, j, evidence.HdY1()) < reading.RdGet(w, sub, evidence.HdY0())) {
+				if (reading.RdSourceRun(w, j) == reading.RdSourceRun(w, tail)) || ((best >= 0) && (siSameName(w, s, best, j, 1) == 0)) {
+					return -1
+				}
+				best = j
+			}
+		}
+		j += 1
+	}
+	if tall == 1 {
+		return best
+	}
+	return -1
+}
+
+func siDetachedColumn(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, items *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// For a detached price column, walk the quantity-led lines through to Subtotal. The count must balance even though some prices remain unreadable.
+	if (port.CellsLen(items) < 10) || (reading.RdCount(w) > 512) {
+		return 0
+	}
+	var end int32 = port.CellsLen(items)
+	var qty int32 = port.CellsAt(items, end-7)
+	var price int32 = port.CellsAt(items, end-8)
+	var i int32 = 0
+	var total int32 = 0
+	var prev int32 = qty
+	var tail int32 = -1
+	var count0 int32 = 0
+	var next int32 = 0
+	var dx int32 = 0
+	var h int32 = 0
+	var p int32 = -1
+	if (qty < 0) || ((qty + 1) != port.CellsAt(items, end-10)) || (siGroupedAmount(w, s, price) == 0) || (physical.RdAlign(w, qty, price) == 0) || (reading.RdSourceRun(w, qty) != reading.RdSourceRun(w, price)) {
+		return 0
+	}
+	for i < end {
+		next = port.CellsAt(items, i+3)
+		if (next < 0) || (siDigits(w, s, next, 2) <= 0) || (reading.RdGet(w, next, evidence.HdPage()) != reading.RdGet(w, qty, evidence.HdPage())) {
+			return 0
+		}
+		total += siDigits(w, s, next, 2)
+		i += 10
+	}
+	i = port.CellsAt(items, end-9)
+	for (i < price) && (i < (qty + 48)) && (siDigits(w, s, i, 2) > 0) {
+		h = reading.RdGet(w, i, evidence.HdY1()) - reading.RdGet(w, i, evidence.HdY0())
+		dx = reading.RdGet(w, i, evidence.HdX0()) - reading.RdGet(w, qty, evidence.HdX0())
+		if (siCloseRow(w, prev, i, 2) == 0) || (dx > h) || (dx < (0 - h)) || (reading.RdGet(w, i, evidence.HdLine()) < 0) {
+			return 0
+		}
+		total += siDigits(w, s, i, 2)
+		tail = i
+		prev = i
+		i += 1
+		for (i < price) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, tail, evidence.HdLine())) {
+			if (siLetters(w, s, i) == 0) || (physical.RdAlign(w, tail, i) == 0) {
+				return 0
+			}
+			i += 1
+		}
+		if i <= (tail + 1) {
+			return 0
+		}
+	}
+	if (tail < 0) || (i >= price) || (siCloseRow(w, tail, i, 3) == 0) || (siPart(w, s, i, keys, idx, q, work, hits) != SiSubtotal()) {
+		return 0
+	}
+	next = 0
+	for next < port.CellsLen(rows) {
+		p = port.CellsAt(rows, next+6)
+		if (port.CellsAt(rows, next) == SiCount()) && (reading.RdGet(w, p, evidence.HdPage()) == reading.RdGet(w, i, evidence.HdPage())) && (reading.RdSourceRun(w, p) == reading.RdSourceRun(w, i)) && (reading.RdGet(w, p, evidence.HdY0()) > reading.RdGet(w, i, evidence.HdY1())) {
+			if siDigits(w, s, p, 4) != total {
+				return 0
+			}
+			count0 = 1
+		}
+		next += 11
+	}
+	if count0 == 0 {
+		return 0
+	}
+	p = SiIsolatedPrice(w, s, qty, price, tail, i)
+	if p < 0 {
+		return 0
+	}
+	port.CellsPush(items, tail+1)
+	port.CellsPush(items, i)
+	port.CellsPush(items, p)
+	port.CellsPush(items, tail)
+	port.CellsPush(items, -1)
+	port.CellsPush(items, -1)
+	port.CellsPush(items, -1)
+	port.CellsPush(items, -1)
+	port.CellsPush(items, p+1)
+	port.CellsPush(items, -1)
+	return 1
+}
+
 func siProjectedItems(w *port.Cells, items *port.Cells) int32 {
 	var first int32 = 0
 	var end int32 = 0
@@ -11376,6 +11607,9 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	for i < port.CellsLen(votes) {
 		siCountRate(w, s, votes, i, raw)
 		i += 10
+	}
+	if genre != 2 {
+		siDetachedColumn(w, s, keys, idx, rows, votes, q, work, hits)
 	}
 	siTrimWraps(w, votes)
 	siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits)

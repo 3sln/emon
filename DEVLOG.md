@@ -18946,3 +18946,21 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   groups a bundle and multiple unpriced components together.
   Investigate row alignment across runs and ownership of modifiers.
 - [ ] **Signed off** (maintainer)
+
+### D1115 — Recover receipt cells from complementary observations
+
+- [x] Let a repeated, consistently labelled total before tax guide the
+  basket when there is no subtotal or intervening adjustment. Keep a
+  complete observed name matching the strongest readings and drop an
+  incompatible unit price. For detached columns, require a matching
+  item count, aligned quantity rows ending at subtotal and a unique
+  single-row price where the primary observation spans rows.
+- [x] Relative to fabad410, PP-OCR validation 63 went from 6/13 to
+  9/13 with two fewer extras. Vision validation 70 went from 6/15
+  to 9/15 with one more complete group. No other output changed in
+  400 CORD and 1,322 SROIE/Nordic recordings. Both are development
+  cases. No change in clean receipts or test results.
+- [x] All 1,742 laws per target, drift, 88 SDK tests and 136 issue replays passed.
+- [ ] Vision 02, 16 and 93 remain open from D1114. On 93 the price
+  falls between a bundle and the first indented component.
+- [ ] **Signed off** (maintainer)

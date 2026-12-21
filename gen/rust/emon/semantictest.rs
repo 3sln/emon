@@ -414,6 +414,52 @@ pub(crate) fn sit_simple_price(mut items: &mut crate::port::Cells, p: i32) -> i3
     return 0;
 }
 #[test]
+fn test_detached_price_needs_an_unambiguous_observation() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("19,00015,000")[..]);
+    sit_basket_word(w, 10, 100, 0, 0, 1);
+    sit_basket_word(w, 900, 120, 1, 0, 6);
+    sit_basket_word(w, 15, 300, 2, 0, 1);
+    sit_basket_word(w, 170, 300, 2, 0, 1);
+    sit_basket_word(w, 170, 500, 3, 0, 1);
+    sit_basket_word(w, 900, 200, 4, 0, 6);
+    crate::port::cells_set(w, 99, 470);
+    crate::testport::assert_eq(si_isolated_price(w, s, 0, 1, 2, 4), -1, "no single-row price");
+    sit_basket_word(w, 910, 315, 5, 6, 6);
+    crate::port::cells_set(w, 130, 1);
+    crate::testport::assert_eq(si_isolated_price(w, s, 0, 1, 2, 4), 6, "same offset and edge as first purchase");
+    crate::port::cells_set(w, 117, 1490);
+    crate::testport::assert_eq(si_isolated_price(w, s, 0, 1, 2, 4), -1, "different column");
+    crate::port::cells_set(w, 117, 1310);
+    sit_basket_word(w, 910, 315, 6, 0, 6);
+    crate::port::cells_set(w, 149, 2);
+    crate::testport::assert_eq(si_isolated_price(w, s, 0, 1, 2, 4), -1, "competing readings");
+}
+#[test]
+fn test_before_tax_target_requires_independent_evidence() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_basket_word(w, 900, 200, 1, 0, 3);
+    sit_basket_word(w, 900, 201, 2, 3, 3);
+    sit_basket_word(w, 900, 320, 3, 6, 3);
+    sit_tip(rows, 0, 1, 9000);
+    crate::port::cells_set(rows, 0, 1);
+    sit_tip(rows, 0, 1, 9000);
+    crate::port::cells_set(rows, 11, 1);
+    sit_tip(rows, 1, 2, 900);
+    crate::port::cells_set(rows, 22, 3);
+    crate::testport::assert_eq(si_before_tax(w, rows, 1, 50, 500), -1, "duplicate label in same run");
+    crate::port::cells_set(rows, 6, 0);
+    crate::port::cells_set(w, 35, 1);
+    crate::testport::assert_eq(si_before_tax(w, rows, 1, 50, 500), 9000, "two readings of pre-tax total");
+    crate::port::cells_set(rows, 19, 9010);
+    crate::testport::assert_eq(si_before_tax(w, rows, 1, 50, 500), -1, "conflicting totals");
+    crate::port::cells_set(rows, 19, 9000);
+    crate::port::cells_set(rows, 22, 7);
+    crate::testport::assert_eq(si_before_tax(w, rows, 1, 50, 500), -1, "discounts need their own accounting");
+}
+#[test]
 fn test_charge_evidence_is_not_additive_across_passes() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();

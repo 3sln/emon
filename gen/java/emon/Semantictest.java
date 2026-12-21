@@ -395,6 +395,50 @@ public final class Semantictest {
         emon.Port.cellsPush(items, -1);
         return 0;
     }
+    public static void testDetachedPriceNeedsAnUnambiguousObservation() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("19,00015,000"));
+        sitBasketWord(w, 10, 100, 0, 0, 1);
+        sitBasketWord(w, 900, 120, 1, 0, 6);
+        sitBasketWord(w, 15, 300, 2, 0, 1);
+        sitBasketWord(w, 170, 300, 2, 0, 1);
+        sitBasketWord(w, 170, 500, 3, 0, 1);
+        sitBasketWord(w, 900, 200, 4, 0, 6);
+        emon.Port.cellsSet(w, 99, 470);
+        emon.Testport.assertEq(Semantic.siIsolatedPrice(w, s, 0, 1, 2, 4), -1, "no single-row price");
+        sitBasketWord(w, 910, 315, 5, 6, 6);
+        emon.Port.cellsSet(w, 130, 1);
+        emon.Testport.assertEq(Semantic.siIsolatedPrice(w, s, 0, 1, 2, 4), 6, "same offset and edge as first purchase");
+        emon.Port.cellsSet(w, 117, 1490);
+        emon.Testport.assertEq(Semantic.siIsolatedPrice(w, s, 0, 1, 2, 4), -1, "different column");
+        emon.Port.cellsSet(w, 117, 1310);
+        sitBasketWord(w, 910, 315, 6, 0, 6);
+        emon.Port.cellsSet(w, 149, 2);
+        emon.Testport.assertEq(Semantic.siIsolatedPrice(w, s, 0, 1, 2, 4), -1, "competing readings");
+    }
+    public static void testBeforeTaxTargetRequiresIndependentEvidence() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        sitBasketWord(w, 900, 200, 1, 0, 3);
+        sitBasketWord(w, 900, 201, 2, 3, 3);
+        sitBasketWord(w, 900, 320, 3, 6, 3);
+        sitTip(rows, 0, 1, 9000);
+        emon.Port.cellsSet(rows, 0, 1);
+        sitTip(rows, 0, 1, 9000);
+        emon.Port.cellsSet(rows, 11, 1);
+        sitTip(rows, 1, 2, 900);
+        emon.Port.cellsSet(rows, 22, 3);
+        emon.Testport.assertEq(Semantic.siBeforeTax(w, rows, 1, 50, 500), -1, "duplicate label in same run");
+        emon.Port.cellsSet(rows, 6, 0);
+        emon.Port.cellsSet(w, 35, 1);
+        emon.Testport.assertEq(Semantic.siBeforeTax(w, rows, 1, 50, 500), 9000, "two readings of pre-tax total");
+        emon.Port.cellsSet(rows, 19, 9010);
+        emon.Testport.assertEq(Semantic.siBeforeTax(w, rows, 1, 50, 500), -1, "conflicting totals");
+        emon.Port.cellsSet(rows, 19, 9000);
+        emon.Port.cellsSet(rows, 22, 7);
+        emon.Testport.assertEq(Semantic.siBeforeTax(w, rows, 1, 50, 500), -1, "discounts need their own accounting");
+    }
     public static void testChargeEvidenceIsNotAdditiveAcrossPasses() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells rows = emon.Port.newCells();

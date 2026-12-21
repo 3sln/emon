@@ -411,6 +411,52 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestDetachedPriceNeedsAnUnambiguousObservation() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("19,00015,000"));
+        SitBasketWord(w, 10, 100, 0, 0, 1);
+        SitBasketWord(w, 900, 120, 1, 0, 6);
+        SitBasketWord(w, 15, 300, 2, 0, 1);
+        SitBasketWord(w, 170, 300, 2, 0, 1);
+        SitBasketWord(w, 170, 500, 3, 0, 1);
+        SitBasketWord(w, 900, 200, 4, 0, 6);
+        emon.Port.CellsSet(w, 99, 470);
+        emon.Testport.AssertEq(Semantic.SiIsolatedPrice(w, s, 0, 1, 2, 4), -1, "no single-row price");
+        SitBasketWord(w, 910, 315, 5, 6, 6);
+        emon.Port.CellsSet(w, 130, 1);
+        emon.Testport.AssertEq(Semantic.SiIsolatedPrice(w, s, 0, 1, 2, 4), 6, "same offset and edge as first purchase");
+        emon.Port.CellsSet(w, 117, 1490);
+        emon.Testport.AssertEq(Semantic.SiIsolatedPrice(w, s, 0, 1, 2, 4), -1, "different column");
+        emon.Port.CellsSet(w, 117, 1310);
+        SitBasketWord(w, 910, 315, 6, 0, 6);
+        emon.Port.CellsSet(w, 149, 2);
+        emon.Testport.AssertEq(Semantic.SiIsolatedPrice(w, s, 0, 1, 2, 4), -1, "competing readings");
+    }
+    [Xunit.Fact]
+    public static void TestBeforeTaxTargetRequiresIndependentEvidence() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitBasketWord(w, 900, 200, 1, 0, 3);
+        SitBasketWord(w, 900, 201, 2, 3, 3);
+        SitBasketWord(w, 900, 320, 3, 6, 3);
+        SitTip(rows, 0, 1, 9000);
+        emon.Port.CellsSet(rows, 0, 1);
+        SitTip(rows, 0, 1, 9000);
+        emon.Port.CellsSet(rows, 11, 1);
+        SitTip(rows, 1, 2, 900);
+        emon.Port.CellsSet(rows, 22, 3);
+        emon.Testport.AssertEq(Semantic.SiBeforeTax(w, rows, 1, 50, 500), -1, "duplicate label in same run");
+        emon.Port.CellsSet(rows, 6, 0);
+        emon.Port.CellsSet(w, 35, 1);
+        emon.Testport.AssertEq(Semantic.SiBeforeTax(w, rows, 1, 50, 500), 9000, "two readings of pre-tax total");
+        emon.Port.CellsSet(rows, 19, 9010);
+        emon.Testport.AssertEq(Semantic.SiBeforeTax(w, rows, 1, 50, 500), -1, "conflicting totals");
+        emon.Port.CellsSet(rows, 19, 9000);
+        emon.Port.CellsSet(rows, 22, 7);
+        emon.Testport.AssertEq(Semantic.SiBeforeTax(w, rows, 1, 50, 500), -1, "discounts need their own accounting");
+    }
+    [Xunit.Fact]
     public static void TestChargeEvidenceIsNotAdditiveAcrossPasses() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells rows = emon.Port.NewCells();

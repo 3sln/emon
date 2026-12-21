@@ -4724,6 +4724,110 @@ pub(crate) fn si_large_counts(w: &mut crate::port::Cells, s: &mut crate::port::C
     }
     return 0;
 }
+pub fn si_before_tax(w: &mut crate::port::Cells, rows: &mut crate::port::Cells, page: i32, y: i32, stop: i32) -> i32 {
+    // Some receipts call the basket Total and print tax below. Use only as a selection bonus, never as an inferred field.
+    let mut i: i32 = 0;
+    let mut p: i32 = 0;
+    let mut role: i32 = 0;
+    let mut anchor: i32 = -1;
+    let mut value: i32 = -1;
+    let mut repeated: i32 = 0;
+    let mut tax: i32 = -1;
+    while i < crate::port::cells_len(rows) {
+        p = crate::port::cells_at(rows, i + 6);
+        role = crate::port::cells_at(rows, i);
+        if (rd_get(w, p, hd_page()) == page) && (rd_get(w, p, hd_y0()) > y) && (rd_get(w, p, hd_y0()) < stop) {
+            if (role == si_subtotal()) || (role == si_discount()) || (role == si_service()) || (role == si_tip()) || (role == si_rounding()) {
+                return -1;
+            }
+            if (role == si_tax()) && (crate::port::cells_at(rows, i + 8) > 0) {
+                if (tax < 0) || (rd_get(w, p, hd_y0()) < rd_get(w, tax, hd_y0())) {
+                    tax = p;
+                }
+            }
+            if role == si_total() {
+                if (crate::port::cells_at(rows, i + 1) != 0) || (crate::port::cells_at(rows, i + 4) >= crate::port::cells_at(rows, i + 5)) {
+                    return -1;
+                }
+                if anchor < 0 {
+                    anchor = p;
+                    value = crate::port::cells_at(rows, i + 8);
+                } else {
+                    if (crate::port::cells_at(rows, i + 8) != value) || (si_same(w, anchor, p) == 0) {
+                        return -1;
+                    }
+                    if rd_source_run(w, anchor) != rd_source_run(w, p) {
+                        repeated = 1;
+                    }
+                }
+            }
+        }
+        i += 11;
+    }
+    if (repeated == 1) && (value > 0) && (tax >= 0) && (rd_get(w, tax, hd_y0()) > rd_get(w, anchor, hd_y0())) && (rd_align(w, tax, anchor) == 0) {
+        return value;
+    }
+    return -1;
+}
+pub(crate) fn si_supported_name(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells, first: i32, last: i32, pick: i32, mut raw: &mut crate::port::Cells) -> i32 {
+    // The best price may belong to a poor reading of the description. Require a complete observed span matching the strongest reading at each position.
+    let qty: i32 = crate::port::cells_at(items, pick + 3);
+    let unit: i32 = crate::port::cells_at(items, pick + 4);
+    let a: i32 = crate::port::cells_at(items, pick);
+    let n: i32 = crate::port::cells_at(items, pick + 1) - a;
+    let mut i: i32 = first;
+    let mut j: i32 = 0;
+    let mut k: i32 = 0;
+    let mut candidate: i32 = 0;
+    let mut word: i32 = 0;
+    let mut high: i32 = 0;
+    let mut price: i32 = 0;
+    let mut rate: i32 = 0;
+    let mut winner: i32 = -1;
+    if (qty < 0) || (unit < 0) || (n < 2) || (n > 8) || ((last - first) < 30) || ((last - first) > 100) || (si_digits(w, s, qty, 2) != 1) {
+        return 0;
+    }
+    si_label(w, s, crate::port::cells_at(items, pick + 2), crate::port::cells_at(items, pick + 8), 0, raw);
+    price = si_number(raw, si_total());
+    si_label(w, s, unit, crate::port::cells_at(items, pick + 9), 0, raw);
+    rate = si_number(raw, si_total());
+    if (rate <= 0) || ((price / 10) <= rate) {
+        return 0;
+    }
+    while i < last {
+        candidate = crate::port::cells_at(items, i);
+        if (crate::port::cells_at(items, i + 1) - candidate) == n {
+            k = 0;
+            while k < n {
+                high = a + k;
+                j = first;
+                while j < last {
+                    word = crate::port::cells_at(items, j) + k;
+                    if (word < crate::port::cells_at(items, j + 1)) && (si_same(w, a + k, word) == 1) && (rd_get(w, word, hd_conf()) > rd_get(w, high, hd_conf())) {
+                        high = word;
+                    }
+                    j += 10;
+                }
+                if (si_same(w, a + k, candidate + k) == 0) || (si_observation(w, s, candidate + k, high) == 0) {
+                    k = n;
+                }
+                k += 1;
+            }
+            if k == n {
+                winner = candidate;
+            }
+        }
+        i += 10;
+    }
+    if (winner < 0) || (winner == a) {
+        return 0;
+    }
+    crate::port::cells_set(items, pick, winner);
+    crate::port::cells_set(items, pick + 1, winner + n);
+    crate::port::cells_set(items, pick + 4, -1);
+    crate::port::cells_set(items, pick + 9, -1);
+    return 1;
+}
 pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, allow_subtotal: i32, mut graph: &mut crate::port::Cells, mut beam: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Keep every pass until selection. Reconcile only a complete section. Bound search on long documents.
     let mut i: i32 = 0;
@@ -4741,6 +4845,7 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
     let mut support: i32 = 0;
     let mut split: i32 = 0;
     let mut target: i32 = -1;
+    let mut goal: i32 = -1;
     let mut at: i32 = 0;
     while i < crate::port::cells_len(items) {
         k = si_leading_count(w, s, items, i);
@@ -4764,6 +4869,10 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
         a = rd_get(w, crate::port::cells_at(items, last - 8), hd_y0());
         if (last - first) <= 1280 {
             target = si_target(w, rows, page, a, b);
+        }
+        goal = target;
+        if (goal < 0) && ((last - first) <= 1280) {
+            goal = si_before_tax(w, rows, page, a, b);
         }
         si_align_counts(w, s, items, first, last);
         i = first;
@@ -4804,12 +4913,15 @@ pub(crate) fn si_resolve_items(w: &mut crate::port::Cells, s: &mut crate::port::
                         }
                         j += 10;
                     }
+                    if (goal > 0) && (target < 0) {
+                        si_supported_name(w, s, items, a, b, i, raw);
+                    }
                     si_name_edges(w, s, items, i);
                     si_propose(w, s, items, i, a, support + split, graph, raw);
                     i += 10;
                 }
             }
-            hy_solve(graph, beam, target, 85, 1);
+            hy_solve(graph, beam, goal, 85, 1);
             at = 0;
             while at < crate::port::cells_len(graph) {
                 if hy_chosen(graph, at) == 1 {
@@ -10113,6 +10225,121 @@ pub(crate) fn si_trim_wraps(w: &mut crate::port::Cells, mut items: &mut crate::p
     }
     return 0;
 }
+pub fn si_isolated_price(w: &mut crate::port::Cells, s: &mut crate::port::Cells, qty: i32, price: i32, tail: i32, sub: i32) -> i32 {
+    // A tall price spanning neighbouring rows is ambiguous. Require a separate tight observation with the established right edge and baseline offset.
+    let h: i32 = rd_get(w, tail, hd_y1()) - rd_get(w, tail, hd_y0());
+    let offset: i32 = rd_get(w, price, hd_y0()) - rd_get(w, qty, hd_y0());
+    let mut tall: i32 = 0;
+    let mut best: i32 = -1;
+    let mut j: i32 = 0;
+    if (h <= 0) || (rd_count(w) > 512) {
+        return -1;
+    }
+    while j < rd_count(w) {
+        let dx: i32 = rd_get(w, j, hd_x1()) - rd_get(w, price, hd_x1());
+        let dy: i32 = (rd_get(w, j, hd_y0()) - rd_get(w, tail, hd_y0())) - offset;
+        let size: i32 = rd_get(w, j, hd_y1()) - rd_get(w, j, hd_y0());
+        if (rd_get(w, j, hd_page()) == rd_get(w, tail, hd_page())) && ((dx * 2) <= h) && ((dx * 2) >= (0 - h)) && (rd_get(w, j, hd_x0()) > rd_get(w, sub - 1, hd_x1())) && (si_row_distance(w, j, tail) <= (h * 2)) && (si_grouped_amount(w, s, j) == 1) {
+            if size > (h * 2) {
+                if rd_source_run(w, j) == rd_source_run(w, tail) {
+                    tall = 1;
+                }
+            } else if (size >= (h / 2)) && ((dy * 2) <= h) && ((dy * 2) >= (0 - h)) && (rd_get(w, j, hd_y1()) < rd_get(w, sub, hd_y0())) {
+                if (rd_source_run(w, j) == rd_source_run(w, tail)) || ((best >= 0) && (si_same_name(w, s, best, j, 1) == 0)) {
+                    return -1;
+                }
+                best = j;
+            }
+        }
+        j += 1;
+    }
+    if tall == 1 {
+        return best;
+    }
+    return -1;
+}
+pub(crate) fn si_detached_column(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // For a detached price column, walk the quantity-led lines through to Subtotal. The count must balance even though some prices remain unreadable.
+    if (crate::port::cells_len(items) < 10) || (rd_count(w) > 512) {
+        return 0;
+    }
+    let end: i32 = crate::port::cells_len(items);
+    let qty: i32 = crate::port::cells_at(items, end - 7);
+    let price: i32 = crate::port::cells_at(items, end - 8);
+    let mut i: i32 = 0;
+    let mut total: i32 = 0;
+    let mut prev: i32 = qty;
+    let mut tail: i32 = -1;
+    let mut count0: i32 = 0;
+    let mut next: i32 = 0;
+    let mut dx: i32 = 0;
+    let mut h: i32 = 0;
+    let mut p: i32 = -1;
+    if (qty < 0) || ((qty + 1) != crate::port::cells_at(items, end - 10)) || (si_grouped_amount(w, s, price) == 0) || (rd_align(w, qty, price) == 0) || (rd_source_run(w, qty) != rd_source_run(w, price)) {
+        return 0;
+    }
+    while i < end {
+        next = crate::port::cells_at(items, i + 3);
+        if (next < 0) || (si_digits(w, s, next, 2) <= 0) || (rd_get(w, next, hd_page()) != rd_get(w, qty, hd_page())) {
+            return 0;
+        }
+        total += si_digits(w, s, next, 2);
+        i += 10;
+    }
+    i = crate::port::cells_at(items, end - 9);
+    while (i < price) && (i < (qty + 48)) && (si_digits(w, s, i, 2) > 0) {
+        h = rd_get(w, i, hd_y1()) - rd_get(w, i, hd_y0());
+        dx = rd_get(w, i, hd_x0()) - rd_get(w, qty, hd_x0());
+        if (si_close_row(w, prev, i, 2) == 0) || (dx > h) || (dx < (0 - h)) || (rd_get(w, i, hd_line()) < 0) {
+            return 0;
+        }
+        total += si_digits(w, s, i, 2);
+        tail = i;
+        prev = i;
+        i += 1;
+        while (i < price) && (rd_get(w, i, hd_line()) == rd_get(w, tail, hd_line())) {
+            if (si_letters(w, s, i) == 0) || (rd_align(w, tail, i) == 0) {
+                return 0;
+            }
+            i += 1;
+        }
+        if i <= (tail + 1) {
+            return 0;
+        }
+    }
+    if (tail < 0) || (i >= price) || (si_close_row(w, tail, i, 3) == 0) || (si_part(w, s, i, keys, idx, q, work, hits) != si_subtotal()) {
+        return 0;
+    }
+    next = 0;
+    while next < crate::port::cells_len(rows) {
+        p = crate::port::cells_at(rows, next + 6);
+        if (crate::port::cells_at(rows, next) == si_count()) && (rd_get(w, p, hd_page()) == rd_get(w, i, hd_page())) && (rd_source_run(w, p) == rd_source_run(w, i)) && (rd_get(w, p, hd_y0()) > rd_get(w, i, hd_y1())) {
+            if si_digits(w, s, p, 4) != total {
+                return 0;
+            }
+            count0 = 1;
+        }
+        next += 11;
+    }
+    if count0 == 0 {
+        return 0;
+    }
+    p = si_isolated_price(w, s, qty, price, tail, i);
+    if p < 0 {
+        return 0;
+    }
+    crate::port::cells_push(items, tail + 1);
+    crate::port::cells_push(items, i);
+    crate::port::cells_push(items, p);
+    crate::port::cells_push(items, tail);
+    crate::port::cells_push(items, -1);
+    crate::port::cells_push(items, -1);
+    crate::port::cells_push(items, -1);
+    crate::port::cells_push(items, -1);
+    crate::port::cells_push(items, p + 1);
+    crate::port::cells_push(items, -1);
+    return 1;
+}
 pub(crate) fn si_projected_items(w: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
     let mut first: i32 = 0;
     let mut end: i32 = 0;
@@ -11143,6 +11370,9 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     while i < crate::port::cells_len(votes) {
         si_count_rate(w, s, votes, i, raw);
         i += 10;
+    }
+    if genre != 2 {
+        si_detached_column(w, s, keys, idx, rows, votes, q, work, hits);
     }
     si_trim_wraps(w, votes);
     si_footer_counts(w, s, keys, idx, rows, votes, q, work, hits);
