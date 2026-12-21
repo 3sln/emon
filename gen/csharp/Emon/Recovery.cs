@@ -886,34 +886,254 @@ public static class Recovery {
         }
         return owner;
     }
-    internal static int RcFacet(System.Text.StringBuilder t, emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, int first, int end, int role, int ordinal, int section, int entry, int parent) {
-        int start = emon.Port.CellsLen(m.Text);
-        int n = 0;
-        int i = first;
-        if ((section == 0) && (first >= 0) && (first < end) && (end <= emon.Port.CellsLen(refs))) {
-            n = emon.Port.CellsAt(refs, first);
-            while (i < end) {
-                if (emon.Port.CellsAt(refs, i) < 0) {
-                    n = 0;
-                }
-                i += 1;
+    internal static int RcInt(emon.Port.Cells text, int value) {
+        emon.Port.CellsPush(text, -1);
+        emon.Port.CellsPush(text, value);
+        return 0;
+    }
+    internal static int RcSlice(emon.Port.Cells text, emon.Port.Cells raw, int first, int end) {
+        int i = RcMin(first, emon.Port.CellsLen(raw));
+        int stop = RcMin(end, emon.Port.CellsLen(raw));
+        emon.Port.CellsPush(text, RcMax(0, stop - i));
+        while (i < stop) {
+            emon.Port.CellsPush(text, emon.Port.CellsAt(raw, i));
+            i += 1;
+        }
+        return 0;
+    }
+    internal static int RcAmountRecord(emon.Port.Cells text, int role, int encoded, int currency) {
+        int v = encoded;
+        int scale = 100;
+        int at = 0;
+        if (currency > 0) {
+            emon.Port.CellsAscii(text, "currency");
+            emon.Port.CellsPush(text, 3);
+            emon.Port.CellsPush(text, (currency / 16384) % 128);
+            emon.Port.CellsPush(text, (currency / 128) % 128);
+            emon.Port.CellsPush(text, currency % 128);
+            emon.Port.CellsAscii(text, "currencySource");
+            at = currency / 2097152;
+            if (at == 1) {
+                emon.Port.CellsAscii(text, "local");
+            } else if (at == 2) {
+                emon.Port.CellsAscii(text, "document");
+            } else if (at == 3) {
+                emon.Port.CellsAscii(text, "locale");
+            } else {
+                emon.Port.CellsAscii(text, "locale-guess");
             }
         }
-        if (section == 1) {
-            n = end;
+        if ((v < 0) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < Semantic.SiRounding()) && (role != Semantic.SiInterestRate()))) {
+            return 0;
         }
-        if (n < 0) {
-            n = 0;
+        if (role == Semantic.SiInterestRate()) {
+            emon.Port.CellsAscii(text, "percent");
+        } else {
+            emon.Port.CellsAscii(text, "amount");
         }
-        emon.Port.CellsPush(m.Text, 5);
-        emon.Port.CellsPush(m.Text, 102);
-        emon.Port.CellsPush(m.Text, 97);
-        emon.Port.CellsPush(m.Text, 99);
-        emon.Port.CellsPush(m.Text, 101);
-        emon.Port.CellsPush(m.Text, 116);
-        emon.Port.CellsPush(m.Text, -1);
-        emon.Port.CellsPush(m.Text, ordinal);
-        Model.NodeAddAttrText(m.Nodes, m.Attrs, n, Model.FkMetadata(), start, 8);
+        at = emon.Port.CellsPush(text, 0);
+        if (role == Semantic.SiRounding()) {
+            v -= 100;
+        }
+        if (v < 0) {
+            emon.Port.CellsPush(text, 45);
+            v = 0 - v;
+        }
+        while ((v / scale) >= 10) {
+            scale *= 10;
+        }
+        while (scale >= 100) {
+            emon.Port.CellsPush(text, 48 + ((v / scale) % 10));
+            scale = scale / 10;
+        }
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 48 + ((v / 10) % 10));
+        emon.Port.CellsPush(text, 48 + (v % 10));
+        emon.Port.CellsSet(text, at, (emon.Port.CellsLen(text) - at) - 1);
+        return 0;
+    }
+    internal static int RcCommon(emon.Port.Cells text, int role, int id, int first, int end) {
+        int level = Semantic.SiSensitivity(role);
+        emon.Port.CellsAscii(text, "key");
+        Semantic.SiRolePutName(text, role);
+        emon.Port.CellsAscii(text, "fieldId");
+        RcInt(text, id);
+        emon.Port.CellsAscii(text, "sensitivity");
+        if (level == 2) {
+            emon.Port.CellsAscii(text, "sensitive");
+        } else if (level == 1) {
+            emon.Port.CellsAscii(text, "potentially_sensitive");
+        } else {
+            emon.Port.CellsAscii(text, "unassessed");
+        }
+        emon.Port.CellsAscii(text, "valueWord");
+        RcInt(text, first);
+        emon.Port.CellsAscii(text, "valueEnd");
+        RcInt(text, end);
+        return 0;
+    }
+    internal static int RcOwner(emon.Port.Cells refs, int first, int end, int multipart) {
+        int i = first;
+        int n = -1;
+        if ((first < 0) || (first >= end) || (end > emon.Port.CellsLen(refs))) {
+            return -1;
+        }
+        n = emon.Port.CellsAt(refs, first);
+        while (i < end) {
+            if ((emon.Port.CellsAt(refs, i) < 0) || ((multipart == 0) && (emon.Port.CellsAt(refs, i) != n))) {
+                return -1;
+            }
+            i += 1;
+        }
+        return n;
+    }
+    internal static int RcAttach(emon.Enctx.Arenas m, emon.Port.Cells counts, int n, int start) {
+        Model.NodeAddAttrText(m.Nodes, m.Attrs, n, Model.FkMetadata(), start, emon.Port.CellsLen(m.Text) - start);
+        emon.Port.CellsSet(counts, n, emon.Port.CellsAt(counts, n) + 1);
+        return 0;
+    }
+    internal static int RcPrinted(emon.Port.Cells text, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int i, emon.Port.Cells raw) {
+        int offset = Semantic.SiPrinted(w, s, rows, i, 1, raw);
+        emon.Port.CellsAscii(text, "label");
+        RcSlice(text, raw, offset, emon.Port.CellsLen(raw));
+        offset = Semantic.SiPrinted(w, s, rows, i, 0, raw);
+        emon.Port.CellsAscii(text, "value");
+        RcSlice(text, raw, offset, emon.Port.CellsLen(raw));
+        if (emon.Port.CellsAt(rows, i + 2) < -100) {
+            emon.Port.CellsAscii(text, "valueEndScalar");
+            RcInt(text, emon.Port.CellsLen(raw));
+        }
+        if (offset > 0) {
+            emon.Port.CellsAscii(text, "valueStartScalar");
+            RcInt(text, offset);
+        }
+        return 0;
+    }
+    public static int RcFieldGroup(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int chosen, int facet, emon.Port.Cells raw, emon.Port.Cells locator) {
+        int id = chosen / 11;
+        int n = RcMax(0, RcOwner(refs, emon.Port.CellsAt(rows, chosen + 6), emon.Port.CellsAt(rows, chosen + 10), 1));
+        int i = chosen;
+        int g = 0;
+        int role = 0;
+        int first = 0;
+        int end = 0;
+        int start = 0;
+        int source = 0;
+        int label = 0;
+        int part = 0;
+        int next = 0;
+        emon.Port.CellsDrop(locator, 0);
+        emon.Port.CellsPush(locator, n);
+        emon.Port.CellsPush(locator, emon.Port.CellsAt(counts, n));
+        while (i >= 0) {
+            start = emon.Port.CellsLen(m.Text);
+            role = emon.Port.CellsAt(rows, i);
+            g = 5 * (i / 11);
+            first = emon.Port.CellsAt(rows, i + 6);
+            end = emon.Port.CellsAt(rows, i + 10);
+            source = RcOwner(refs, first, end, 0);
+            label = RcOwner(refs, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, i + 5), 0);
+            emon.Port.CellsAscii(m.Text, "kind");
+            if (i == chosen) {
+                emon.Port.CellsAscii(m.Text, "field");
+            } else {
+                emon.Port.CellsAscii(m.Text, "alternative");
+            }
+            if ((facet >= 0) && (i == chosen)) {
+                emon.Port.CellsAscii(m.Text, "facet");
+                RcInt(m.Text, facet);
+            }
+            RcCommon(m.Text, role, id, first, end);
+            RcPrinted(m.Text, w, s, rows, i, raw);
+            RcAmountRecord(m.Text, role, emon.Port.CellsAt(rows, i + 8), emon.Port.CellsAt(rows, i + 7));
+            emon.Port.CellsAscii(m.Text, "score");
+            RcInt(m.Text, emon.Port.CellsAt(rows, i + 3));
+            emon.Port.CellsAscii(m.Text, "edits");
+            RcInt(m.Text, emon.Port.CellsAt(rows, i + 1));
+            if (emon.Port.CellsAt(groups, g + 3) >= 0) {
+                emon.Port.CellsAscii(m.Text, "ocrConfidence");
+                RcInt(m.Text, emon.Port.CellsAt(groups, g + 3));
+            }
+            if (emon.Port.CellsAt(groups, g + 2) >= 0) {
+                emon.Port.CellsAscii(m.Text, "scoreMargin");
+                RcInt(m.Text, emon.Port.CellsAt(groups, g + 2));
+            }
+            if (emon.Port.CellsAt(groups, g + 4) > 0) {
+                emon.Port.CellsAscii(m.Text, "conflict");
+                RcInt(m.Text, 1);
+            }
+            if (label >= 0) {
+                emon.Port.CellsAscii(m.Text, "labelNode");
+                RcInt(m.Text, label);
+            }
+            if (source >= 0) {
+                emon.Port.CellsAscii(m.Text, "sourceNode");
+                RcInt(m.Text, source);
+            }
+            if (n == 0) {
+                emon.Port.CellsAscii(m.Text, "binding");
+                emon.Port.CellsAscii(m.Text, "unbound");
+            } else if ((i == chosen) && (source < 0)) {
+                emon.Port.CellsAscii(m.Text, "binding");
+                emon.Port.CellsAscii(m.Text, "multipart");
+            }
+            RcAttach(m, counts, n, start);
+            if ((i == chosen) && (n > 0) && (source < 0)) {
+                while (first < end) {
+                    part = emon.Port.CellsAt(refs, first);
+                    next = first + 1;
+                    while ((next < end) && (emon.Port.CellsAt(refs, next) == part)) {
+                        next += 1;
+                    }
+                    start = emon.Port.CellsLen(m.Text);
+                    emon.Port.CellsAscii(m.Text, "kind");
+                    emon.Port.CellsAscii(m.Text, "value_part");
+                    RcCommon(m.Text, role, id, first, next);
+                    if (next < end) {
+                        emon.Port.CellsAscii(m.Text, "nextNode");
+                        RcInt(m.Text, emon.Port.CellsAt(refs, next));
+                    }
+                    RcAttach(m, counts, part, start);
+                    first = next;
+                }
+            }
+            i = emon.Port.CellsAt(groups, g + 1);
+        }
+        return n;
+    }
+    internal static int RcFacet(System.Text.StringBuilder t, emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int at, int role, int ordinal, int section, int entry, int parent, emon.Port.Cells raw, emon.Port.Cells locator) {
+        int start = emon.Port.CellsLen(m.Text);
+        int n = 0;
+        int offset = 0;
+        if ((section == 0) && (role >= 0)) {
+            n = RcFieldGroup(m, counts, refs, w, s, rows, groups, at, ordinal, raw, locator);
+            offset = emon.Port.CellsAt(locator, 1);
+        } else {
+            emon.Port.CellsAscii(m.Text, "facet");
+            RcInt(m.Text, ordinal);
+            emon.Port.CellsAscii(m.Text, "kind");
+            if (section == 1) {
+                n = RcMax(0, at);
+                emon.Port.CellsAscii(m.Text, "table");
+                emon.Port.CellsAscii(m.Text, "key");
+                Semantic.SiRolePutName(m.Text, role);
+                emon.Port.CellsAscii(m.Text, "tableId");
+                RcInt(m.Text, entry);
+            } else {
+                n = RcMax(0, RcOwner(refs, emon.Port.CellsAt(rows, at + 6), emon.Port.CellsAt(rows, at + 10), 1));
+                emon.Port.CellsAscii(m.Text, "group");
+                emon.Port.CellsAscii(m.Text, "key");
+                emon.Port.CellsAscii(m.Text, "account");
+                emon.Port.CellsAscii(m.Text, "fieldId");
+                RcInt(m.Text, at / 11);
+            }
+            if (n == 0) {
+                emon.Port.CellsAscii(m.Text, "binding");
+                emon.Port.CellsAscii(m.Text, "unbound");
+            }
+            offset = emon.Port.CellsAt(counts, n);
+            RcAttach(m, counts, n, start);
+        }
         if (ordinal > 0) {
             emon.Port.TextAscii(t, ",");
         }
@@ -926,8 +1146,7 @@ public static class Recovery {
         emon.Port.TextAscii(t, "\",\"node\":");
         emon.Port.TextI32(t, n);
         emon.Port.TextAscii(t, ",\"metadata\":");
-        emon.Port.TextI32(t, emon.Port.CellsAt(counts, n));
-        emon.Port.CellsSet(counts, n, emon.Port.CellsAt(counts, n) + 1);
+        emon.Port.TextI32(t, offset);
         if (parent >= 0) {
             emon.Port.TextAscii(t, ",\"parent\":");
             emon.Port.TextI32(t, parent);
@@ -944,14 +1163,16 @@ public static class Recovery {
         emon.Port.TextAscii(t, "}");
         return ordinal + 1;
     }
-    internal static int RcIndex(System.Text.StringBuilder t, emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells tape) {
+    internal static int RcIndex(System.Text.StringBuilder t, emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells tape) {
         emon.Port.Cells counts = emon.Port.NewCells();
         emon.Port.Cells flags = emon.Port.NewCells();
         emon.Port.Cells order = emon.Port.NewCells();
         emon.Port.Cells parents = emon.Port.NewCells();
         emon.Port.Cells words = emon.Port.NewCells();
         emon.Port.Cells roles = emon.Port.NewCells();
-        emon.Port.Cells ends = emon.Port.NewCells();
+        emon.Port.Cells targets = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells locator = emon.Port.NewCells();
         emon.Port.Cells entries = emon.Port.NewCells();
         int i = 0;
         int j = 0;
@@ -965,7 +1186,7 @@ public static class Recovery {
             j = emon.Port.CellsAt(tape, i + 3);
             if ((j + 4) < emon.Port.CellsAt(tape, i)) {
                 emon.Port.CellsPush(words, emon.Port.CellsAt(tape, j + 3));
-                emon.Port.CellsPush(ends, RcTableOwner(m.Nodes, refs, tape, i));
+                emon.Port.CellsPush(targets, RcTableOwner(m.Nodes, refs, tape, i));
                 emon.Port.CellsPush(roles, emon.Port.CellsAt(tape, i + 2));
                 emon.Port.CellsPush(entries, -1 - entry);
             }
@@ -978,9 +1199,11 @@ public static class Recovery {
             if (emon.Port.CellsAt(groups, 5 * (i / 11)) == i) {
                 if (emon.Port.CellsAt(flags, i / 11) == 0) {
                     emon.Port.CellsPush(words, emon.Port.CellsAt(rows, i + 6));
-                    emon.Port.CellsPush(ends, emon.Port.CellsAt(rows, i + 10));
+                    emon.Port.CellsPush(targets, i);
                     emon.Port.CellsPush(roles, emon.Port.CellsAt(rows, i));
                     emon.Port.CellsPush(entries, entry);
+                } else {
+                    RcFieldGroup(m, counts, refs, w, s, rows, groups, i, -1, raw, locator);
                 }
                 entry += 1;
             }
@@ -999,9 +1222,9 @@ public static class Recovery {
                 entry = -1 - entry;
             }
             if (parent == k) {
-                k = RcFacet(t, m, counts, refs, emon.Port.CellsAt(words, j), emon.Port.CellsAt(ends, j), -1, k, 0, entry, -1);
+                k = RcFacet(t, m, counts, refs, w, s, rows, groups, emon.Port.CellsAt(targets, j), -1, k, 0, entry, -1, raw, locator);
             }
-            k = RcFacet(t, m, counts, refs, emon.Port.CellsAt(words, j), emon.Port.CellsAt(ends, j), emon.Port.CellsAt(roles, j), k, section, entry, parent);
+            k = RcFacet(t, m, counts, refs, w, s, rows, groups, emon.Port.CellsAt(targets, j), emon.Port.CellsAt(roles, j), k, section, entry, parent, raw, locator);
             i += 1;
         }
         emon.Port.TextAscii(t, "],\"wordNodes\":[");
@@ -1050,7 +1273,7 @@ public static class Recovery {
         Physical.RdLayout(w, s, links);
         emon.Port.TextAscii(t, "{\"context\":");
         Semantic.SiProcess(t, w, s, links, keys, idx, c.Lcl, guess, m.Nodes, m.Attrs, m.Text, rows, emon.Port.NewCells(), emon.Port.NewCells(), tape, emon.Port.NewCells(), emon.Port.NewCells(), groups, d.Origins, m.Regions, m.Pages, m.Ledger, m.Layout, mode, refs);
-        RcIndex(t, m, refs, rows, groups, tape);
+        RcIndex(t, m, refs, w, s, rows, groups, tape);
         return status;
     }
 }

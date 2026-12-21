@@ -5,6 +5,8 @@ package emon.api;
 import emon.Port;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 
 public final class Node {
     private final Model m;
@@ -172,8 +174,37 @@ public final class Node {
         return out;
     }
 
+    /** Detached metadata in JSON order. Values are strings or signed integers. */
+    public List<Map<String, Object>> metadata() {
+        List<Map<String, Object>> records = new ArrayList<>();
+        synchronized (m.lock) {
+            var a = m.a;
+            int key = emon.Model.fkMetadata();
+            for (int attr = emon.Model.nodeAttr(a.nodes, a.attrs, n, key); attr >= 0;
+                    attr = emon.Model.attrFindNext(a.attrs, attr, key)) {
+                int pos = emon.Model.attrValue(a.attrs, attr);
+                int end = pos + emon.Model.attrLen(a.attrs, attr);
+                Map<String, Object> record = new LinkedHashMap<>();
+                while (pos < end) {
+                    int size = Port.cellsAt(a.text, pos++);
+                    String name = Model.textOf(a.text, pos, size);
+                    pos += size;
+                    size = Port.cellsAt(a.text, pos++);
+                    if (size == -1) record.put(name, Port.cellsAt(a.text, pos++));
+                    else {
+                        record.put(name, Model.textOf(a.text, pos, size));
+                        pos += size;
+                    }
+                }
+                records.add(record);
+            }
+        }
+        return records;
+    }
+
     /** An attribute by its JSON name (`level`, `align`, `locale`, ...), typed; null when absent. */
     public Model.Attr attr(String name) {
+        if ("metadata".equals(name)) return null;
         synchronized (m.lock) {
             emon.Enctx.Arenas a = m.a;
             int at = emon.Model.nodeAttrHead(a.nodes, n);

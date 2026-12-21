@@ -7,7 +7,7 @@
             [emon.project :as p]))
 
 (defn- src [& body]
-  (str "(ns emon.negprobe (:require [emon.lang :refer [I32 Text emit-ascii defenum]]"
+  (str "(ns emon.negprobe (:require [emon.lang :refer [I32 Text Cells emit-ascii put-ascii defenum]]"
        " [kin.lang :refer [defn return]]))\n"
        (str/join "\n" body)))
 
@@ -20,6 +20,11 @@
 (defn- every-target-says? [text & needles]
   (let [m (refusal text)]
     (and m (every? #(str/includes? m %) needles))))
+
+(deftest packed-literals-require-ascii
+  (is (every-target-says?
+       (src "(defn ^:pub ^I32 f [^:mut ^Cells t] (put-ascii t \"café\") (return 0))")
+       "put-ascii" "not printable ASCII" "U+00E9")))
 
 (deftest emit-ascii-refuses-non-ascii
   (is (every-target-says?

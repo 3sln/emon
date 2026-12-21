@@ -166,8 +166,37 @@ public sealed class Node {
         return outp;
     }
 
+    /// <summary>Detached metadata in JSON order. Values are strings or signed integers.</summary>
+    public List<Dictionary<string, object>> Metadata() {
+        var records = new List<Dictionary<string, object>>();
+        lock (m.Lock) {
+            var a = m.A;
+            int key = emon.Model.FkMetadata();
+            for (int attr = emon.Model.NodeAttr(a.Nodes, a.Attrs, n, key); attr >= 0;
+                    attr = emon.Model.AttrFindNext(a.Attrs, attr, key)) {
+                int pos = emon.Model.AttrValue(a.Attrs, attr);
+                int end = pos + emon.Model.AttrLen(a.Attrs, attr);
+                var record = new Dictionary<string, object>();
+                while (pos < end) {
+                    int size = emon.Port.CellsAt(a.Text, pos++);
+                    string name = Model.TextOf(a.Text, pos, size);
+                    pos += size;
+                    size = emon.Port.CellsAt(a.Text, pos++);
+                    if (size == -1) record[name] = emon.Port.CellsAt(a.Text, pos++);
+                    else {
+                        record[name] = Model.TextOf(a.Text, pos, size);
+                        pos += size;
+                    }
+                }
+                records.Add(record);
+            }
+        }
+        return records;
+    }
+
     /// <summary>An attribute by its JSON name (`level`, `align`, `locale`, ...), typed; null when absent.</summary>
     public Model.Attr Attr(string name) {
+        if (name == "metadata") return null;
         lock (m.Lock) {
             emon.Enctx.Arenas a = m.A;
             int at = emon.Model.NodeAttrHead(a.Nodes, n);

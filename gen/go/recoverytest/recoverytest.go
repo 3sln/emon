@@ -5,6 +5,7 @@ package recoverytest
 
 import (
 	"emon/continuity"
+	"emon/enctx"
 	"emon/evidence"
 	"emon/lexicon"
 	"emon/model"
@@ -182,4 +183,56 @@ func TestAccountGroupsFollowDocumentOrder(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(parents, 5), -1, "unrelated field stays independent")
 	port.AssertEq(emonT, port.CellsAt(parents, 6), 5, "second account ledger")
 	port.AssertEq(emonT, port.CellsAt(parents, 7), 5, "second closing balance")
+}
+
+func TestAmbiguousFieldKeepsItsAlternativeAndMultipartOwners(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var counts *port.Cells = port.NewCells()
+	var refs *port.Cells = port.NewCells()
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var groups *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var locator *port.Cells = port.NewCells()
+	var attr int32 = 0
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.NodeNew(m.Nodes, model.NkParagraph(), 0)
+	model.NodeNew(m.Nodes, model.NkParagraph(), 0)
+	port.CellsGrow(counts, 3, 0)
+	port.CellsPush(refs, 1)
+	port.CellsPush(refs, 1)
+	port.CellsPush(refs, 2)
+	port.CellsPush(refs, 2)
+	model.TextAppendUtf8(s, port.TextBlob("Total12.0017.00"), 0, 15)
+	rctWord(w, 19, 0, 0, 5, 1, 0, 5)
+	rctWord(w, 19, 6, 0, 8, 1, 5, 2)
+	rctWord(w, 19, 8, 0, 11, 1, 7, 3)
+	rctWord(w, 19, 6, 0, 11, 1, 10, 5)
+	port.CellsGrow(rows, 22, 0)
+	port.CellsGrow(groups, 10, 0)
+	port.CellsSet(rows, 0, semantic.SiTotal())
+	port.CellsSet(rows, 5, 1)
+	port.CellsSet(rows, 6, 1)
+	port.CellsSet(rows, 8, 1200)
+	port.CellsSet(rows, 10, 3)
+	port.CellsSet(rows, 11, semantic.SiTotal())
+	port.CellsSet(rows, 16, 1)
+	port.CellsSet(rows, 17, 3)
+	port.CellsSet(rows, 19, 1700)
+	port.CellsSet(rows, 21, 4)
+	port.CellsSet(groups, 1, 11)
+	port.CellsSet(groups, 4, 1)
+	port.CellsSet(groups, 6, -1)
+	port.AssertEq(emonT, recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, 7, raw, locator), 1, "anchor on first value node")
+	port.AssertEq(emonT, port.CellsAt(locator, 1), 0, "facet points to selected record")
+	port.AssertEq(emonT, port.CellsAt(counts, 1), 3, "field, first fragment and alternative")
+	port.AssertEq(emonT, port.CellsAt(counts, 2), 1, "second fragment")
+	attr = model.NodeAttr(m.Nodes, m.Attrs, 1, model.FkMetadata())
+	attr = model.AttrFindNext(m.Attrs, attr, model.FkMetadata())
+	attr = model.AttrFindNext(m.Attrs, attr, model.FkMetadata())
+	port.AssertEq(emonT, port.CellsAt(m.Text, model.AttrValue(m.Attrs, attr)+5), 11, "kind is alternative")
+	port.CellsSet(refs, 2, -1)
+	port.AssertEq(emonT, recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, 8, raw, locator), 0, "partial evidence stays unbound")
+	port.AssertEq(emonT, port.CellsAt(counts, 0), 2, "both readings survive on the root")
 }

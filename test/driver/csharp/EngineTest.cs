@@ -1541,6 +1541,19 @@ public static class EngineTest {
     static void InterpretOcr() {
         string pack = "010en--\ttotal\n020en--\tsubtotal\n";
         var resolved = Plain().Resolve(Input.Bytes(Synth("receipt-modifiers")), Options.Defaults(), pack, "en-US");
+        var doc = resolved.Document;
+        Check(doc.Node(-1) == null && doc.Node(doc.NodeCount()) == null, "invalid facet owner");
+        bool found = false;
+        for (int id = 0; id < doc.NodeCount(); id++) {
+            var node = doc.Node(id)!;
+            Check(node.Attr("metadata") == null, "raw metadata hidden");
+            foreach (var record in node.Metadata()) {
+                if (Equals(record["key"], "total") && Equals(record["kind"], "field")) {
+                    found = Equals(record["amount"], "14.42") && record["facet"] is int;
+                }
+            }
+        }
+        Check(found, "typed total metadata");
         string json = resolved.ToJson();
         Check(json == "{\"document\":" + resolved.Document.ToJson(new Options.Json()) + ",\"index\":" + resolved.Index + "}"
                 && json.Contains("\"facet\":0") && json.Contains("\"key\":\"total\"") && json.Contains("pageObject"), "resolved PDF");

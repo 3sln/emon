@@ -253,7 +253,7 @@ engines.Packs.StatusChanged += st => Console.WriteLine($"{st.Id} {st.State} {st.
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the csharp host: 579 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the csharp host: 581 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -419,6 +419,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Model#Furniture()` | `List<Node>` |
 | `emon.Api.Model#MarkCandidates()` | `IReadOnlyList<MarkCandidate>` |
 | `emon.Api.Model#MarkCandidates(int,string,IReadOnlyList<int>)` | `static IReadOnlyList<MarkCandidate>` |
+| `emon.Api.Model#Node(int)` | `Node?` |
 | `emon.Api.Model#NodeCount()` | `int` |
 | `emon.Api.Model#Pages()` | `List<Page>` |
 | `emon.Api.Model#Root()` | `Node` |
@@ -484,6 +485,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.Api.Node#Inlines()` | `List<Node>` |
 | `emon.Api.Node#IsInline()` | `bool` |
 | `emon.Api.Node#Kind()` | `Model.Kind` |
+| `emon.Api.Node#Metadata()` | `List<Dictionary<string,object>>` |
 | `emon.Api.Node#NoAsset()` | `string` |
 | `emon.Api.Node#Parent()` | `Node` |
 | `emon.Api.Node#Regions()` | `List<Model.Region>` |

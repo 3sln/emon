@@ -622,6 +622,12 @@ pub fn text_cp(s: &mut String, cp: i32) {
     s.push(char::from_u32(cp as u32).unwrap_or('\u{FFFD}'));
 }
 
+// @kin:link:form:cells-ascii: {:template "crate::port::cells_ascii({0}, {1})" :arity 2}
+pub fn cells_ascii(c: &mut Cells, lit: &str) {
+    c.v.push(lit.len() as i32);
+    c.v.extend(lit.bytes().map(i32::from));
+}
+
 // @kin:link:form:text-ascii: {:template "crate::port::text_ascii({0}, {1})" :arity 2}
 //
 // The literal is checked printable ASCII where it is WRITTEN (`emit-ascii`,

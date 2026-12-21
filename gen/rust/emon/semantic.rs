@@ -625,6 +625,357 @@ pub fn si_role_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     return 0;
 }
+pub fn si_role_put_name(mut t: &mut crate::port::Cells, code: i32) -> i32 {
+    if code == 0 {
+        crate::port::cells_ascii(t, "unknown");
+        return 1;
+    }
+    if code == 1 {
+        crate::port::cells_ascii(t, "total");
+        return 1;
+    }
+    if code == 2 {
+        crate::port::cells_ascii(t, "subtotal");
+        return 1;
+    }
+    if code == 3 {
+        crate::port::cells_ascii(t, "tax");
+        return 1;
+    }
+    if code == 4 {
+        crate::port::cells_ascii(t, "cash");
+        return 1;
+    }
+    if code == 5 {
+        crate::port::cells_ascii(t, "change");
+        return 1;
+    }
+    if code == 6 {
+        crate::port::cells_ascii(t, "tip");
+        return 1;
+    }
+    if code == 7 {
+        crate::port::cells_ascii(t, "discount");
+        return 1;
+    }
+    if code == 8 {
+        crate::port::cells_ascii(t, "item_count");
+        return 1;
+    }
+    if code == 9 {
+        crate::port::cells_ascii(t, "date");
+        return 1;
+    }
+    if code == 10 {
+        crate::port::cells_ascii(t, "time");
+        return 1;
+    }
+    if code == 11 {
+        crate::port::cells_ascii(t, "amount_due");
+        return 1;
+    }
+    if code == 12 {
+        crate::port::cells_ascii(t, "balance");
+        return 1;
+    }
+    if code == 13 {
+        crate::port::cells_ascii(t, "credit");
+        return 1;
+    }
+    if code == 14 {
+        crate::port::cells_ascii(t, "debit");
+        return 1;
+    }
+    if code == 15 {
+        crate::port::cells_ascii(t, "account_number");
+        return 1;
+    }
+    if code == 16 {
+        crate::port::cells_ascii(t, "person_name");
+        return 1;
+    }
+    if code == 17 {
+        crate::port::cells_ascii(t, "address");
+        return 1;
+    }
+    if code == 18 {
+        crate::port::cells_ascii(t, "email");
+        return 1;
+    }
+    if code == 19 {
+        crate::port::cells_ascii(t, "phone");
+        return 1;
+    }
+    if code == 20 {
+        crate::port::cells_ascii(t, "government_id");
+        return 1;
+    }
+    if code == 21 {
+        crate::port::cells_ascii(t, "birth_date");
+        return 1;
+    }
+    if code == 22 {
+        crate::port::cells_ascii(t, "card_number");
+        return 1;
+    }
+    if code == 23 {
+        crate::port::cells_ascii(t, "ssn");
+        return 1;
+    }
+    if code == 24 {
+        crate::port::cells_ascii(t, "curp");
+        return 1;
+    }
+    if code == 25 {
+        crate::port::cells_ascii(t, "tax_id");
+        return 1;
+    }
+    if code == 26 {
+        crate::port::cells_ascii(t, "passport_number");
+        return 1;
+    }
+    if code == 27 {
+        crate::port::cells_ascii(t, "first_name");
+        return 1;
+    }
+    if code == 28 {
+        crate::port::cells_ascii(t, "last_name");
+        return 1;
+    }
+    if code == 29 {
+        crate::port::cells_ascii(t, "postal_code");
+        return 1;
+    }
+    if code == 30 {
+        crate::port::cells_ascii(t, "city");
+        return 1;
+    }
+    if code == 31 {
+        crate::port::cells_ascii(t, "state_region");
+        return 1;
+    }
+    if code == 32 {
+        crate::port::cells_ascii(t, "country");
+        return 1;
+    }
+    if code == 33 {
+        crate::port::cells_ascii(t, "organization");
+        return 1;
+    }
+    if code == 34 {
+        crate::port::cells_ascii(t, "customer_id");
+        return 1;
+    }
+    if code == 35 {
+        crate::port::cells_ascii(t, "document_number");
+        return 1;
+    }
+    if code == 36 {
+        crate::port::cells_ascii(t, "reference_number");
+        return 1;
+    }
+    if code == 37 {
+        crate::port::cells_ascii(t, "period_start");
+        return 1;
+    }
+    if code == 38 {
+        crate::port::cells_ascii(t, "period_end");
+        return 1;
+    }
+    if code == 39 {
+        crate::port::cells_ascii(t, "due_date");
+        return 1;
+    }
+    if code == 40 {
+        crate::port::cells_ascii(t, "issue_date");
+        return 1;
+    }
+    if code == 41 {
+        crate::port::cells_ascii(t, "bank_name");
+        return 1;
+    }
+    if code == 42 {
+        crate::port::cells_ascii(t, "branch_name");
+        return 1;
+    }
+    if code == 43 {
+        crate::port::cells_ascii(t, "branch_code");
+        return 1;
+    }
+    if code == 44 {
+        crate::port::cells_ascii(t, "routing_number");
+        return 1;
+    }
+    if code == 45 {
+        crate::port::cells_ascii(t, "account_type");
+        return 1;
+    }
+    if code == 46 {
+        crate::port::cells_ascii(t, "currency");
+        return 1;
+    }
+    if code == 47 {
+        crate::port::cells_ascii(t, "interest_rate");
+        return 1;
+    }
+    if code == 48 {
+        crate::port::cells_ascii(t, "invoice_number");
+        return 1;
+    }
+    if code == 49 {
+        crate::port::cells_ascii(t, "order_number");
+        return 1;
+    }
+    if code == 50 {
+        crate::port::cells_ascii(t, "transaction_id");
+        return 1;
+    }
+    if code == 51 {
+        crate::port::cells_ascii(t, "employee_id");
+        return 1;
+    }
+    if code == 52 {
+        crate::port::cells_ascii(t, "ifsc_code");
+        return 1;
+    }
+    if code == 53 {
+        crate::port::cells_ascii(t, "micr_code");
+        return 1;
+    }
+    if code == 54 {
+        crate::port::cells_ascii(t, "period");
+        return 1;
+    }
+    if code == 55 {
+        crate::port::cells_ascii(t, "rounding");
+        return 1;
+    }
+    if code == 56 {
+        crate::port::cells_ascii(t, "service_charge");
+        return 1;
+    }
+    if code == 57 {
+        crate::port::cells_ascii(t, "total_modifier");
+        return 1;
+    }
+    if code == 58 {
+        crate::port::cells_ascii(t, "settlement_modifier");
+        return 1;
+    }
+    if code == 59 {
+        crate::port::cells_ascii(t, "bank_marker");
+        return 1;
+    }
+    if code == 60 {
+        crate::port::cells_ascii(t, "card_payment");
+        return 1;
+    }
+    if code == 61 {
+        crate::port::cells_ascii(t, "electronic_payment");
+        return 1;
+    }
+    if code == 62 {
+        crate::port::cells_ascii(t, "receipt_title");
+        return 1;
+    }
+    if code == 63 {
+        crate::port::cells_ascii(t, "address_marker");
+        return 1;
+    }
+    if code == 64 {
+        crate::port::cells_ascii(t, "contact_marker");
+        return 1;
+    }
+    if code == 65 {
+        crate::port::cells_ascii(t, "merchant_marker");
+        return 1;
+    }
+    if code == 66 {
+        crate::port::cells_ascii(t, "month_name");
+        return 1;
+    }
+    if code == 67 {
+        crate::port::cells_ascii(t, "opening_balance");
+        return 1;
+    }
+    if code == 68 {
+        crate::port::cells_ascii(t, "closing_balance");
+        return 1;
+    }
+    if code == 69 {
+        crate::port::cells_ascii(t, "payment");
+        return 1;
+    }
+    if code == 70 {
+        crate::port::cells_ascii(t, "minimum_due");
+        return 1;
+    }
+    if code == 71 {
+        crate::port::cells_ascii(t, "net_pay");
+        return 1;
+    }
+    if code == 72 {
+        crate::port::cells_ascii(t, "gross_pay");
+        return 1;
+    }
+    if code == 73 {
+        crate::port::cells_ascii(t, "deductions_total");
+        return 1;
+    }
+    if code == 74 {
+        crate::port::cells_ascii(t, "credits_total");
+        return 1;
+    }
+    if code == 75 {
+        crate::port::cells_ascii(t, "debits_total");
+        return 1;
+    }
+    if code == 76 {
+        crate::port::cells_ascii(t, "current_charges");
+        return 1;
+    }
+    if code == 77 {
+        crate::port::cells_ascii(t, "line_items");
+        return 1;
+    }
+    if code == 78 {
+        crate::port::cells_ascii(t, "transactions");
+        return 1;
+    }
+    if code == 79 {
+        crate::port::cells_ascii(t, "description");
+        return 1;
+    }
+    if code == 80 {
+        crate::port::cells_ascii(t, "line_total");
+        return 1;
+    }
+    if code == 81 {
+        crate::port::cells_ascii(t, "quantity");
+        return 1;
+    }
+    if code == 82 {
+        crate::port::cells_ascii(t, "unit_price");
+        return 1;
+    }
+    if code == 83 {
+        crate::port::cells_ascii(t, "item_code");
+        return 1;
+    }
+    if code == 84 {
+        crate::port::cells_ascii(t, "item_discount");
+        return 1;
+    }
+    if code == 85 {
+        crate::port::cells_ascii(t, "item_subtotal");
+        return 1;
+    }
+    if code == 86 {
+        crate::port::cells_ascii(t, "failed_marker");
+        return 1;
+    }
+    return 0;
+}
 pub fn si_sensitivity(role: i32) -> i32 {
     // A label is evidence, never a clearance that a field is safe to share.
     if (role == si_account_number()) || ((role >= si_government_id()) && (role <= si_passport_number())) {
@@ -5798,6 +6149,42 @@ pub fn si_decimal(mut t: &mut String, role: i32, encoded: i32) -> i32 {
     crate::port::text_i32(t, value % 10);
     return 1;
 }
+pub fn si_printed(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, i: i32, label: i32, mut raw: &mut crate::port::Cells) -> i32 {
+    let mark: i32 = crate::port::cells_at(rows, i + 2);
+    let role: i32 = crate::port::cells_at(rows, i);
+    let value: i32 = crate::port::cells_at(rows, i + 6);
+    let end: i32 = crate::port::cells_at(rows, i + 5);
+    let mut from: i32 = 0;
+    let mut stop: i32 = 0;
+    let mut spaces: i32 = 0;
+    if label == 1 {
+        si_label(w, s, crate::port::cells_at(rows, i + 4), end, 2, raw);
+        stop = crate::port::cells_len(raw);
+        if mark < -100 {
+            from = -99 - mark;
+        } else if (mark < -2) && (end == (value + 1)) {
+            stop = (stop - rd_get(w, value, hd_tlen())) + (-2 - mark);
+        }
+    } else {
+        if (role >= 15) && (role < si_rounding()) {
+            spaces = 2;
+        }
+        si_label(w, s, value, crate::port::cells_at(rows, i + 10), spaces, raw);
+        stop = crate::port::cells_len(raw);
+        if mark < -100 {
+            stop = -100 - mark;
+        } else if mark < -2 {
+            from = -2 - mark;
+        }
+    }
+    if (stop >= 0) && (stop < crate::port::cells_len(raw)) {
+        crate::port::cells_drop(raw, stop);
+    }
+    if from > crate::port::cells_len(raw) {
+        return crate::port::cells_len(raw);
+    }
+    return from;
+}
 pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, i: i32, mut raw: &mut crate::port::Cells, doc: i32, fallback: i32, guessed: i32, trace: &mut crate::port::Cells) -> i32 {
     let g: i32 = 5 * (i / 11);
     let mut role: i32 = 0;
@@ -5806,18 +6193,12 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     let mut value: i32 = 0;
     let mut selected: i32 = 0;
     let mut offset: i32 = 0;
-    let mut prefix: i32 = 0;
     role = crate::port::cells_at(rows, i);
     first = crate::port::cells_at(rows, i + 4);
     end = crate::port::cells_at(rows, i + 5);
     value = crate::port::cells_at(rows, i + 6);
     selected = crate::port::cells_at(rows, i + 9);
-    if crate::port::cells_at(rows, i + 2) < -100 {
-        prefix = -100 - crate::port::cells_at(rows, i + 2);
-    } else if crate::port::cells_at(rows, i + 2) < -2 {
-        offset = -2 - crate::port::cells_at(rows, i + 2);
-    }
-    si_label(w, s, first, end, 2, raw);
+    offset = si_printed(w, s, rows, i, 1, raw);
     crate::port::text_ascii(t, "{\"role\":\"");
     si_role_emit_name(t, role);
     crate::port::text_ascii(t, "\",\"fieldKey\":\"");
@@ -5837,27 +6218,15 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     crate::port::text_cp(t, 44);
     crate::port::text_i32(t, end);
     crate::port::text_ascii(t, "],\"label\":");
-    if prefix > 0 {
-        js_str(t, raw, prefix + 1, crate::port::cells_len(raw) - prefix - 1);
-    } else if (offset > 0) && (end == (value + 1)) {
-        js_str(t, raw, 0, (crate::port::cells_len(raw) - rd_get(w, value, hd_tlen())) + offset);
-    } else {
-        js_str(t, raw, 0, crate::port::cells_len(raw));
-    }
+    js_str(t, raw, offset, crate::port::cells_len(raw) - offset);
     crate::port::text_ascii(t, ",\"valueWord\":");
     crate::port::text_i32(t, value);
     crate::port::text_ascii(t, ",\"value\":");
-    if (role >= 15) && (role < si_rounding()) {
-        si_label(w, s, value, crate::port::cells_at(rows, i + 10), 2, raw);
-    } else {
-        si_label(w, s, value, crate::port::cells_at(rows, i + 10), 0, raw);
-    }
-    if prefix > 0 {
-        js_str(t, raw, 0, prefix);
+    offset = si_printed(w, s, rows, i, 0, raw);
+    js_str(t, raw, offset, crate::port::cells_len(raw) - offset);
+    if crate::port::cells_at(rows, i + 2) < -100 {
         crate::port::text_ascii(t, ",\"valueEndScalar\":");
-        crate::port::text_i32(t, prefix);
-    } else {
-        js_str(t, raw, offset, crate::port::cells_len(raw) - offset);
+        crate::port::text_i32(t, crate::port::cells_len(raw));
     }
     if offset > 0 {
         crate::port::text_ascii(t, ",\"valueStartScalar\":");

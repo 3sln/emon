@@ -302,6 +302,11 @@ public sealed class Model {
         return new Model(A, EvidenceText, IntakeInfo, Lock, next);
     }
 
+    /// <summary>Look up a facet owner by document ID. Invalid IDs return null.</summary>
+    public Node? Node(int id) {
+        return id >= 0 && id < NodeCount() ? new Node(this, id) : null;
+    }
+
     /// <summary>The document node.</summary>
     public Node Root() {
         return new Node(this, 0);

@@ -242,11 +242,12 @@
         (concat
          (for [s '[defn return if do == + -]]
            [(symbol "kin.lang" (str s)) ['kin.lang s]])
-         (for [s '[emit-ascii]]
+         (for [s '[emit-ascii put-ascii]]
            [(symbol "emon.lang" (str s)) ['emon.lang s]])
-         (for [s '[I32 Text Blob]]
+         (for [s '[I32 Text Blob Cells]]
            [(symbol "emon.lang" (str s)) ['emon.lang s]])
-         [['emon.port/text-ascii ['emon.port 'text-ascii]]
+         [['emon.port/cells-ascii ['emon.port 'cells-ascii]]
+          ['emon.port/text-ascii ['emon.port 'text-ascii]]
           ['emon.port/blob-u8 ['emon.port 'blob-u8]]])))
 
 (defn- with-scope [ctx]
@@ -276,18 +277,19 @@
   printable ASCII, which is checked here -- at generation time, on every
   target -- and then spelled by `pr-str`, correct for printable ASCII in all
   four languages (`\"` and `\\` are the only escapes it produces). The
-  append itself is the host's `text-ascii`; the host trusts the check."
+  host writes text for emit-ascii or a length-prefixed scalar slice for put-ascii."
   [ctx form]
-  (let [[_ sink lit & extra] form]
+  (let [[op-name sink lit & extra] form]
     (when (or (nil? sink) (nil? lit) (seq extra))
-      (refuse! ctx (str "(emit-ascii " (pr-str sink) " ...)")
+      (refuse! ctx (str "(" (name op-name) " " (pr-str sink) " ...)")
                "takes a text sink and one string literal" {:form form}))
     (when-not (string? lit)
-      (refuse! ctx (str "(emit-ascii " sink " " (pr-str lit) ")")
+      (refuse! ctx (str "(" (name op-name) " " sink " " (pr-str lit) ")")
                "the second argument must be a string literal" {:form form}))
     (when-let [why (ascii-problem lit)]
-      (refuse! ctx (str "(emit-ascii " sink " " (pr-str lit) ")") why {:form form}))
-    (kin/dispatch (with-scope ctx) (list 'emon.port/text-ascii sink lit))))
+      (refuse! ctx (str "(" (name op-name) " " sink " " (pr-str lit) ")") why {:form form}))
+    (let [op (if (= "put-ascii" (name op-name)) 'emon.port/cells-ascii 'emon.port/text-ascii)]
+      (kin/dispatch (with-scope ctx) (list op sink lit)))))
 
 (defn- enum-problem
   "Nil when the rows of `(defenum nm rows)` are sound, else a sentence."
@@ -360,6 +362,16 @@
                      (list 'emon.lang/emit-ascii 't sp)
                      (list 'kin.lang/return 1))))
        [(list 'kin.lang/return 0)])]
+     (when (:packed (meta nm))
+       [(concat
+         (list 'kin.lang/defn (fn-name (symbol (str nm "-put-name")))
+               [(with-meta 't {:mut true :tag 'emon.lang/Cells}) code])
+         (for [[_ c sp] rows]
+           (list 'kin.lang/if (list 'kin.lang/== 'code c)
+                 (list 'kin.lang/do
+                       (list 'emon.lang/put-ascii 't sp)
+                       (list 'kin.lang/return 1))))
+         [(list 'kin.lang/return 0)])])
      (when parse?
        [(concat
          (list 'kin.lang/defn find-fn [b from to])
@@ -658,6 +670,7 @@
    ;; whether a value fits must ask before narrowing; this says nothing
    ;; about it, which is the only behaviour all four share.
    :forms {'emit-ascii emit-ascii-form
+           'put-ascii emit-ascii-form
            'defenum defenum-form
            'defctx defctx-form
            'fd fd-form

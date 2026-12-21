@@ -1,13 +1,14 @@
 (ns emon.recoverytest
-  (:require [emon.lang :refer [I32 Cells Bitmap BitmapSet]]
-            [emon.test :refer [deftest assert-eq new-cells new-bitmap-set text-blob]]
-            [emon.port :refer [bms-put bitmap-set-u8 cells-at cells-push cells-set cells-len cells-drop]]
-            [emon.model :refer [text-append-utf8]]
+  (:require [emon.lang :refer [I32 Cells Bitmap BitmapSet fd]]
+            [emon.test :refer [deftest new-ctx assert-eq new-cells new-bitmap-set text-blob]]
+            [emon.port :refer [bms-put bitmap-set-u8 cells-grow cells-at cells-push cells-set cells-len cells-drop]]
+            [emon.model :refer [text-append-utf8 model-init node-new nk-paragraph fk-metadata node-attr attr-find-next attr-value]]
+            [emon.enctx :refer [Arenas]]
             [emon.continuity :refer [ct-amount ct-fraction]]
             [emon.lexicon :refer [lx-build]]
             [emon.evidence :refer [ln-count wd-count]]
             [emon.semantic :refer [si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
-            [emon.recovery :refer [rc-facet-order rc-plan rc-amount rc-accept rc-resolve]]
+            [emon.recovery :refer [rc-field-group rc-facet-order rc-plan rc-amount rc-accept rc-resolve]]
             [kin.lang :refer [defn return let while do set if + - * <]]))
 
 (defn ^I32 rct-word [^:mut ^Cells w ^I32 stride ^I32 x ^I32 y ^I32 r ^I32 b ^I32 at ^I32 size]
@@ -135,3 +136,33 @@
     (assert-eq (cells-at parents 5) -1 "unrelated field stays independent")
     (assert-eq (cells-at parents 6) 5 "second account ledger")
     (assert-eq (cells-at parents 7) 5 "second closing balance")))
+
+(deftest test-ambiguous-field-keeps-its-alternative-and-multipart-owners
+  (let [^Arenas m (new-ctx Arenas) ^Cells counts (new-cells) ^Cells refs (new-cells)
+        ^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells groups (new-cells)
+        ^Cells raw (new-cells) ^Cells locator (new-cells) ^:mut ^I32 attr 0]
+    (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
+    (node-new (fd m nodes) (nk-paragraph) 0)
+    (node-new (fd m nodes) (nk-paragraph) 0)
+    (cells-grow counts 3 0)
+    (cells-push refs 1) (cells-push refs 1) (cells-push refs 2) (cells-push refs 2)
+    (text-append-utf8 s (text-blob "Total12.0017.00") 0 15)
+    (rct-word w 19 0 0 5 1 0 5) (rct-word w 19 6 0 8 1 5 2)
+    (rct-word w 19 8 0 11 1 7 3) (rct-word w 19 6 0 11 1 10 5)
+    (cells-grow rows 22 0) (cells-grow groups 10 0)
+    (cells-set rows 0 (si-total)) (cells-set rows 5 1) (cells-set rows 6 1)
+    (cells-set rows 8 1200) (cells-set rows 10 3)
+    (cells-set rows 11 (si-total)) (cells-set rows 16 1) (cells-set rows 17 3)
+    (cells-set rows 19 1700) (cells-set rows 21 4)
+    (cells-set groups 1 11) (cells-set groups 4 1) (cells-set groups 6 -1)
+    (assert-eq (rc-field-group m counts refs w s rows groups 0 7 raw locator) 1 "anchor on first value node")
+    (assert-eq (cells-at locator 1) 0 "facet points to selected record")
+    (assert-eq (cells-at counts 1) 3 "field, first fragment and alternative")
+    (assert-eq (cells-at counts 2) 1 "second fragment")
+    (set attr (node-attr (fd m nodes) (fd m attrs) 1 (fk-metadata)))
+    (set attr (attr-find-next (fd m attrs) attr (fk-metadata)))
+    (set attr (attr-find-next (fd m attrs) attr (fk-metadata)))
+    (assert-eq (cells-at (fd m text) (+ (attr-value (fd m attrs) attr) 5)) 11 "kind is alternative")
+    (cells-set refs 2 -1)
+    (assert-eq (rc-field-group m counts refs w s rows groups 0 8 raw locator) 0 "partial evidence stays unbound")
+    (assert-eq (cells-at counts 0) 2 "both readings survive on the root")))

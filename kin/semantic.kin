@@ -22,7 +22,7 @@
             [emon.evidence :refer [hd-page hd-line hd-x0 hd-x1 hd-y0 hd-y1 hd-tstart hd-tlen hd-conf]]
             [kin.lang :refer [defn defdata return let set if while do comment + - * quot rem < > <= >= == != or and bit-or bit-and]]))
 
-(defenum ^:pub si-role
+(defenum ^:pub ^:packed si-role
   [[si-unknown 0 "unknown"] [si-total 1 "total"] [si-subtotal 2 "subtotal"] [si-tax 3 "tax"]
    [si-cash 4 "cash"] [si-change 5 "change"] [si-tip 6 "tip"] [si-discount 7 "discount"]
    [si-count 8 "item_count"] [si-date 9 "date"] [si-time 10 "time"] [si-due 11 "amount_due"]
@@ -2937,15 +2937,33 @@
     (text-i32 t (quot (rem value 100) 10)) (text-i32 t (rem value 10))
     (return 1)))
 
+;; Raw holds the printed substring through its exclusive end. Return
+;; the first scalar to include. A fused OCR word can supply both spans.
+(defn ^:pub ^I32 si-printed [^Cells w ^Cells s ^Cells rows ^I32 i ^I32 label ^:mut ^Cells raw]
+  (let [^I32 mark (cells-at rows (+ i 2)) ^I32 role (cells-at rows i)
+        ^I32 value (cells-at rows (+ i 6)) ^I32 end (cells-at rows (+ i 5))
+        ^:mut ^I32 from 0 ^:mut ^I32 stop 0 ^:mut ^I32 spaces 0]
+    (if (== label 1)
+      (do (si-label w s (cells-at rows (+ i 4)) end 2 raw)
+          (set stop (cells-len raw))
+          (if (< mark -100) (set from (- -99 mark))
+            (if (and (< mark -2) (== end (+ value 1)))
+              (set stop (+ (- stop (rd-get w value (hd-tlen))) (- -2 mark))))))
+      (do (if (and (>= role 15) (< role (si-rounding))) (set spaces 2))
+          (si-label w s value (cells-at rows (+ i 10)) spaces raw)
+          (set stop (cells-len raw))
+          (if (< mark -100) (set stop (- -100 mark))
+            (if (< mark -2) (set from (- -2 mark))))))
+    (if (and (>= stop 0) (< stop (cells-len raw))) (cells-drop raw stop))
+    (if (> from (cells-len raw)) (return (cells-len raw)))
+    (return from)))
+
 (defn ^I32 si-row [^:mut ^Text t ^Cells w ^Cells s ^Cells rows ^Cells groups ^I32 i ^:mut ^Cells raw ^I32 doc ^I32 fallback ^I32 guessed ^Cells trace]
   (let [^I32 g (* 5 (quot i 11)) ^:mut ^I32 role 0 ^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 value 0
-        ^:mut ^I32 selected 0 ^:mut ^I32 offset 0 ^:mut ^I32 prefix 0]
+        ^:mut ^I32 selected 0 ^:mut ^I32 offset 0]
     (set role (cells-at rows i)) (set first (cells-at rows (+ i 4))) (set end (cells-at rows (+ i 5)))
     (set value (cells-at rows (+ i 6))) (set selected (cells-at rows (+ i 9)))
-    (if (< (cells-at rows (+ i 2)) -100)
-      (set prefix (- -100 (cells-at rows (+ i 2))))
-      (if (< (cells-at rows (+ i 2)) -2) (set offset (- -2 (cells-at rows (+ i 2))))))
-    (si-label w s first end 2 raw)
+    (set offset (si-printed w s rows i 1 raw))
     (emit-ascii t "{\"role\":\"") (si-role-emit-name t role)
     (emit-ascii t "\",\"fieldKey\":\"") (si-role-emit-name t role)
     (emit-ascii t "\",\"sensitivity\":\"") (si-sensitivity-name t role)
@@ -2956,16 +2974,13 @@
     (emit-ascii t ",\"run\":") (text-i32 t (rd-get w value 16))
     (emit-ascii t ",\"labelWords\":[") (text-i32 t first) (text-cp t 44) (text-i32 t end)
     (emit-ascii t "],\"label\":")
-    (if (> prefix 0) (js-str t raw (+ prefix 1) (- (cells-len raw) prefix 1))
-      (if (and (> offset 0) (== end (+ value 1)))
-        (js-str t raw 0 (+ (- (cells-len raw) (rd-get w value (hd-tlen))) offset))
-        (js-str t raw 0 (cells-len raw))))
+    (js-str t raw offset (- (cells-len raw) offset))
     (emit-ascii t ",\"valueWord\":") (text-i32 t value)
-    (emit-ascii t ",\"value\":") (if (and (>= role 15) (< role (si-rounding))) (si-label w s value (cells-at rows (+ i 10)) 2 raw)
-      (si-label w s value (cells-at rows (+ i 10)) 0 raw))
-    (if (> prefix 0)
-      (do (js-str t raw 0 prefix) (emit-ascii t ",\"valueEndScalar\":") (text-i32 t prefix))
-      (js-str t raw offset (- (cells-len raw) offset)))
+    (emit-ascii t ",\"value\":")
+    (set offset (si-printed w s rows i 0 raw))
+    (js-str t raw offset (- (cells-len raw) offset))
+    (if (< (cells-at rows (+ i 2)) -100)
+      (do (emit-ascii t ",\"valueEndScalar\":") (text-i32 t (cells-len raw))))
     (if (> offset 0) (do (emit-ascii t ",\"valueStartScalar\":") (text-i32 t offset)))
     (emit-ascii t ",\"valueEnd\":") (text-i32 t (cells-at rows (+ i 10)))
     (rd-value-source t w trace value (cells-at rows (+ i 10)))

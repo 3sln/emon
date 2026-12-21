@@ -300,6 +300,11 @@ public final class Model {
         }
     }
 
+    /** Look up a facet owner by document ID. Invalid IDs return null. */
+    public Node node(int id) {
+        return id >= 0 && id < nodeCount() ? new Node(this, id) : null;
+    }
+
     /** The document node. */
     public Node root() {
         return new Node(this, 0);

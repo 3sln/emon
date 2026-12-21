@@ -936,34 +936,262 @@ func rcTableOwner(nodes *port.Cells, refs *port.Cells, tape *port.Cells, at int3
 	return owner
 }
 
-func rcFacet(t *strings.Builder, m *enctx.Arenas, counts *port.Cells, refs *port.Cells, first int32, end int32, role int32, ordinal int32, section int32, entry int32, parent int32) int32 {
-	var start int32 = port.CellsLen(m.Text)
-	var n int32 = 0
-	var i int32 = first
-	if (section == 0) && (first >= 0) && (first < end) && (end <= port.CellsLen(refs)) {
-		n = port.CellsAt(refs, first)
-		for i < end {
-			if port.CellsAt(refs, i) < 0 {
-				n = 0
-			}
-			i += 1
+func rcInt(text *port.Cells, value int32) int32 {
+	port.CellsPush(text, -1)
+	port.CellsPush(text, value)
+	return 0
+}
+
+func rcSlice(text *port.Cells, raw *port.Cells, first int32, end int32) int32 {
+	var i int32 = rcMin(first, port.CellsLen(raw))
+	var stop int32 = rcMin(end, port.CellsLen(raw))
+	port.CellsPush(text, rcMax(0, stop-i))
+	for i < stop {
+		port.CellsPush(text, port.CellsAt(raw, i))
+		i += 1
+	}
+	return 0
+}
+
+func rcAmountRecord(text *port.Cells, role int32, encoded int32, currency int32) int32 {
+	var v int32 = encoded
+	var scale int32 = 100
+	var at int32 = 0
+	if currency > 0 {
+		port.CellsAscii(text, "currency")
+		port.CellsPush(text, 3)
+		port.CellsPush(text, (currency/16384)%128)
+		port.CellsPush(text, (currency/128)%128)
+		port.CellsPush(text, currency%128)
+		port.CellsAscii(text, "currencySource")
+		at = currency / 2097152
+		if at == 1 {
+			port.CellsAscii(text, "local")
+		} else if at == 2 {
+			port.CellsAscii(text, "document")
+		} else if at == 3 {
+			port.CellsAscii(text, "locale")
+		} else {
+			port.CellsAscii(text, "locale-guess")
 		}
 	}
-	if section == 1 {
-		n = end
+	if (v < 0) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < semantic.SiRounding()) && (role != semantic.SiInterestRate())) {
+		return 0
 	}
-	if n < 0 {
-		n = 0
+	if role == semantic.SiInterestRate() {
+		port.CellsAscii(text, "percent")
+	} else {
+		port.CellsAscii(text, "amount")
 	}
-	port.CellsPush(m.Text, 5)
-	port.CellsPush(m.Text, 102)
-	port.CellsPush(m.Text, 97)
-	port.CellsPush(m.Text, 99)
-	port.CellsPush(m.Text, 101)
-	port.CellsPush(m.Text, 116)
-	port.CellsPush(m.Text, -1)
-	port.CellsPush(m.Text, ordinal)
-	model.NodeAddAttrText(m.Nodes, m.Attrs, n, model.FkMetadata(), start, 8)
+	at = port.CellsPush(text, 0)
+	if role == semantic.SiRounding() {
+		v -= 100
+	}
+	if v < 0 {
+		port.CellsPush(text, 45)
+		v = 0 - v
+	}
+	for (v / scale) >= 10 {
+		scale *= 10
+	}
+	for scale >= 100 {
+		port.CellsPush(text, 48+((v/scale)%10))
+		scale = scale / 10
+	}
+	port.CellsPush(text, 46)
+	port.CellsPush(text, 48+((v/10)%10))
+	port.CellsPush(text, 48+(v%10))
+	port.CellsSet(text, at, (port.CellsLen(text)-at)-1)
+	return 0
+}
+
+func rcCommon(text *port.Cells, role int32, id int32, first int32, end int32) int32 {
+	var level int32 = semantic.SiSensitivity(role)
+	port.CellsAscii(text, "key")
+	semantic.SiRolePutName(text, role)
+	port.CellsAscii(text, "fieldId")
+	rcInt(text, id)
+	port.CellsAscii(text, "sensitivity")
+	if level == 2 {
+		port.CellsAscii(text, "sensitive")
+	} else if level == 1 {
+		port.CellsAscii(text, "potentially_sensitive")
+	} else {
+		port.CellsAscii(text, "unassessed")
+	}
+	port.CellsAscii(text, "valueWord")
+	rcInt(text, first)
+	port.CellsAscii(text, "valueEnd")
+	rcInt(text, end)
+	return 0
+}
+
+func rcOwner(refs *port.Cells, first int32, end int32, multipart int32) int32 {
+	var i int32 = first
+	var n int32 = -1
+	if (first < 0) || (first >= end) || (end > port.CellsLen(refs)) {
+		return -1
+	}
+	n = port.CellsAt(refs, first)
+	for i < end {
+		if (port.CellsAt(refs, i) < 0) || ((multipart == 0) && (port.CellsAt(refs, i) != n)) {
+			return -1
+		}
+		i += 1
+	}
+	return n
+}
+
+func rcAttach(m *enctx.Arenas, counts *port.Cells, n int32, start int32) int32 {
+	model.NodeAddAttrText(m.Nodes, m.Attrs, n, model.FkMetadata(), start, port.CellsLen(m.Text)-start)
+	port.CellsSet(counts, n, port.CellsAt(counts, n)+1)
+	return 0
+}
+
+func rcPrinted(text *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells, i int32, raw *port.Cells) int32 {
+	var offset int32 = semantic.SiPrinted(w, s, rows, i, 1, raw)
+	port.CellsAscii(text, "label")
+	rcSlice(text, raw, offset, port.CellsLen(raw))
+	offset = semantic.SiPrinted(w, s, rows, i, 0, raw)
+	port.CellsAscii(text, "value")
+	rcSlice(text, raw, offset, port.CellsLen(raw))
+	if port.CellsAt(rows, i+2) < -100 {
+		port.CellsAscii(text, "valueEndScalar")
+		rcInt(text, port.CellsLen(raw))
+	}
+	if offset > 0 {
+		port.CellsAscii(text, "valueStartScalar")
+		rcInt(text, offset)
+	}
+	return 0
+}
+
+func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, chosen int32, facet int32, raw *port.Cells, locator *port.Cells) int32 {
+	var id int32 = chosen / 11
+	var n int32 = rcMax(0, rcOwner(refs, port.CellsAt(rows, chosen+6), port.CellsAt(rows, chosen+10), 1))
+	var i int32 = chosen
+	var g int32 = 0
+	var role int32 = 0
+	var first int32 = 0
+	var end int32 = 0
+	var start int32 = 0
+	var source int32 = 0
+	var label int32 = 0
+	var part int32 = 0
+	var next int32 = 0
+	port.CellsDrop(locator, 0)
+	port.CellsPush(locator, n)
+	port.CellsPush(locator, port.CellsAt(counts, n))
+	for i >= 0 {
+		start = port.CellsLen(m.Text)
+		role = port.CellsAt(rows, i)
+		g = 5 * (i / 11)
+		first = port.CellsAt(rows, i+6)
+		end = port.CellsAt(rows, i+10)
+		source = rcOwner(refs, first, end, 0)
+		label = rcOwner(refs, port.CellsAt(rows, i+4), port.CellsAt(rows, i+5), 0)
+		port.CellsAscii(m.Text, "kind")
+		if i == chosen {
+			port.CellsAscii(m.Text, "field")
+		} else {
+			port.CellsAscii(m.Text, "alternative")
+		}
+		if (facet >= 0) && (i == chosen) {
+			port.CellsAscii(m.Text, "facet")
+			rcInt(m.Text, facet)
+		}
+		rcCommon(m.Text, role, id, first, end)
+		rcPrinted(m.Text, w, s, rows, i, raw)
+		rcAmountRecord(m.Text, role, port.CellsAt(rows, i+8), port.CellsAt(rows, i+7))
+		port.CellsAscii(m.Text, "score")
+		rcInt(m.Text, port.CellsAt(rows, i+3))
+		port.CellsAscii(m.Text, "edits")
+		rcInt(m.Text, port.CellsAt(rows, i+1))
+		if port.CellsAt(groups, g+3) >= 0 {
+			port.CellsAscii(m.Text, "ocrConfidence")
+			rcInt(m.Text, port.CellsAt(groups, g+3))
+		}
+		if port.CellsAt(groups, g+2) >= 0 {
+			port.CellsAscii(m.Text, "scoreMargin")
+			rcInt(m.Text, port.CellsAt(groups, g+2))
+		}
+		if port.CellsAt(groups, g+4) > 0 {
+			port.CellsAscii(m.Text, "conflict")
+			rcInt(m.Text, 1)
+		}
+		if label >= 0 {
+			port.CellsAscii(m.Text, "labelNode")
+			rcInt(m.Text, label)
+		}
+		if source >= 0 {
+			port.CellsAscii(m.Text, "sourceNode")
+			rcInt(m.Text, source)
+		}
+		if n == 0 {
+			port.CellsAscii(m.Text, "binding")
+			port.CellsAscii(m.Text, "unbound")
+		} else if (i == chosen) && (source < 0) {
+			port.CellsAscii(m.Text, "binding")
+			port.CellsAscii(m.Text, "multipart")
+		}
+		rcAttach(m, counts, n, start)
+		if (i == chosen) && (n > 0) && (source < 0) {
+			for first < end {
+				part = port.CellsAt(refs, first)
+				next = first + 1
+				for (next < end) && (port.CellsAt(refs, next) == part) {
+					next += 1
+				}
+				start = port.CellsLen(m.Text)
+				port.CellsAscii(m.Text, "kind")
+				port.CellsAscii(m.Text, "value_part")
+				rcCommon(m.Text, role, id, first, next)
+				if next < end {
+					port.CellsAscii(m.Text, "nextNode")
+					rcInt(m.Text, port.CellsAt(refs, next))
+				}
+				rcAttach(m, counts, part, start)
+				first = next
+			}
+		}
+		i = port.CellsAt(groups, g+1)
+	}
+	return n
+}
+
+func rcFacet(t *strings.Builder, m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, at int32, role int32, ordinal int32, section int32, entry int32, parent int32, raw *port.Cells, locator *port.Cells) int32 {
+	var start int32 = port.CellsLen(m.Text)
+	var n int32 = 0
+	var offset int32 = 0
+	if (section == 0) && (role >= 0) {
+		n = RcFieldGroup(m, counts, refs, w, s, rows, groups, at, ordinal, raw, locator)
+		offset = port.CellsAt(locator, 1)
+	} else {
+		port.CellsAscii(m.Text, "facet")
+		rcInt(m.Text, ordinal)
+		port.CellsAscii(m.Text, "kind")
+		if section == 1 {
+			n = rcMax(0, at)
+			port.CellsAscii(m.Text, "table")
+			port.CellsAscii(m.Text, "key")
+			semantic.SiRolePutName(m.Text, role)
+			port.CellsAscii(m.Text, "tableId")
+			rcInt(m.Text, entry)
+		} else {
+			n = rcMax(0, rcOwner(refs, port.CellsAt(rows, at+6), port.CellsAt(rows, at+10), 1))
+			port.CellsAscii(m.Text, "group")
+			port.CellsAscii(m.Text, "key")
+			port.CellsAscii(m.Text, "account")
+			port.CellsAscii(m.Text, "fieldId")
+			rcInt(m.Text, at/11)
+		}
+		if n == 0 {
+			port.CellsAscii(m.Text, "binding")
+			port.CellsAscii(m.Text, "unbound")
+		}
+		offset = port.CellsAt(counts, n)
+		rcAttach(m, counts, n, start)
+	}
 	if ordinal > 0 {
 		port.TextAscii(t, ",")
 	}
@@ -976,8 +1204,7 @@ func rcFacet(t *strings.Builder, m *enctx.Arenas, counts *port.Cells, refs *port
 	port.TextAscii(t, "\",\"node\":")
 	port.TextI32(t, n)
 	port.TextAscii(t, ",\"metadata\":")
-	port.TextI32(t, port.CellsAt(counts, n))
-	port.CellsSet(counts, n, port.CellsAt(counts, n)+1)
+	port.TextI32(t, offset)
 	if parent >= 0 {
 		port.TextAscii(t, ",\"parent\":")
 		port.TextI32(t, parent)
@@ -995,14 +1222,16 @@ func rcFacet(t *strings.Builder, m *enctx.Arenas, counts *port.Cells, refs *port
 	return ordinal + 1
 }
 
-func rcIndex(t *strings.Builder, m *enctx.Arenas, refs *port.Cells, rows *port.Cells, groups *port.Cells, tape *port.Cells) int32 {
+func rcIndex(t *strings.Builder, m *enctx.Arenas, refs *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, tape *port.Cells) int32 {
 	var counts *port.Cells = port.NewCells()
 	var flags *port.Cells = port.NewCells()
 	var order *port.Cells = port.NewCells()
 	var parents *port.Cells = port.NewCells()
 	var words *port.Cells = port.NewCells()
 	var roles *port.Cells = port.NewCells()
-	var ends *port.Cells = port.NewCells()
+	var targets *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var locator *port.Cells = port.NewCells()
 	var entries *port.Cells = port.NewCells()
 	var i int32 = 0
 	var j int32 = 0
@@ -1016,7 +1245,7 @@ func rcIndex(t *strings.Builder, m *enctx.Arenas, refs *port.Cells, rows *port.C
 		j = port.CellsAt(tape, i+3)
 		if (j + 4) < port.CellsAt(tape, i) {
 			port.CellsPush(words, port.CellsAt(tape, j+3))
-			port.CellsPush(ends, rcTableOwner(m.Nodes, refs, tape, i))
+			port.CellsPush(targets, rcTableOwner(m.Nodes, refs, tape, i))
 			port.CellsPush(roles, port.CellsAt(tape, i+2))
 			port.CellsPush(entries, -1-entry)
 		}
@@ -1029,9 +1258,11 @@ func rcIndex(t *strings.Builder, m *enctx.Arenas, refs *port.Cells, rows *port.C
 		if port.CellsAt(groups, 5*(i/11)) == i {
 			if port.CellsAt(flags, i/11) == 0 {
 				port.CellsPush(words, port.CellsAt(rows, i+6))
-				port.CellsPush(ends, port.CellsAt(rows, i+10))
+				port.CellsPush(targets, i)
 				port.CellsPush(roles, port.CellsAt(rows, i))
 				port.CellsPush(entries, entry)
+			} else {
+				RcFieldGroup(m, counts, refs, w, s, rows, groups, i, -1, raw, locator)
 			}
 			entry += 1
 		}
@@ -1050,9 +1281,9 @@ func rcIndex(t *strings.Builder, m *enctx.Arenas, refs *port.Cells, rows *port.C
 			entry = -1 - entry
 		}
 		if parent == k {
-			k = rcFacet(t, m, counts, refs, port.CellsAt(words, j), port.CellsAt(ends, j), -1, k, 0, entry, -1)
+			k = rcFacet(t, m, counts, refs, w, s, rows, groups, port.CellsAt(targets, j), -1, k, 0, entry, -1, raw, locator)
 		}
-		k = rcFacet(t, m, counts, refs, port.CellsAt(words, j), port.CellsAt(ends, j), port.CellsAt(roles, j), k, section, entry, parent)
+		k = rcFacet(t, m, counts, refs, w, s, rows, groups, port.CellsAt(targets, j), port.CellsAt(roles, j), k, section, entry, parent, raw, locator)
 		i += 1
 	}
 	port.TextAscii(t, "],\"wordNodes\":[")
@@ -1102,6 +1333,6 @@ func RcDocument(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas,
 	physical.RdLayout(w, s, links)
 	port.TextAscii(t, "{\"context\":")
 	semantic.SiProcess(t, w, s, links, keys, idx, c.Lcl, guess, m.Nodes, m.Attrs, m.Text, rows, port.NewCells(), port.NewCells(), tape, port.NewCells(), port.NewCells(), groups, d.Origins, m.Regions, m.Pages, m.Ledger, m.Layout, mode, refs)
-	rcIndex(t, m, refs, rows, groups, tape)
+	rcIndex(t, m, refs, w, s, rows, groups, tape)
 	return status
 }

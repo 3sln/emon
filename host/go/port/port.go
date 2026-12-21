@@ -485,6 +485,14 @@ func TextCp(s *strings.Builder, cp int32) {
 	s.WriteRune(rune(cp))
 }
 
+// @kin:link:form:cells-ascii: {:template "port.CellsAscii({0}, {1})" :import "emon/port" :arity 2}
+func CellsAscii(c *Cells, lit string) {
+	c.V = append(c.V, int32(len(lit)))
+	for i := 0; i < len(lit); i++ {
+		c.V = append(c.V, int32(lit[i]))
+	}
+}
+
 // @kin:link:form:text-ascii: {:template "port.TextAscii({0}, {1})" :import "emon/port" :arity 2}
 func TextAscii(s *strings.Builder, lit string) {
 	s.WriteString(lit)

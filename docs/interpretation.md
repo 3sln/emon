@@ -104,9 +104,31 @@ source evidence. `index.context.sections` contains tables with annotations,
 columns, rows and cells. Unclassified pairs, temporal observations and
 locale evidence also remain in context.
 
+Each selected scalar field has a document metadata record with
+`kind: "field"`, a semantic `key`, a document-local `fieldId`, sensitivity,
+printed label and value, score, edits and source word range. Amounts
+and percentages use decimal strings. When available, `currencySource`
+identifies the evidence for `currency`. A fused word can also carry
+`valueStartScalar` or `valueEndScalar`. These offsets count Unicode
+scalars within the word.
+
+Look for records of kind `alternative` on the same node with the same
+`fieldId`. They can have a different source node and source range.
+A field spanning several nodes has `binding: "multipart"` and individual
+`value_part` records. Missing ownership leaves the record on the root
+with `binding: "unbound"`. The score ranks candidates. It is not a
+probability.
+
 Go, Java and C# take dictionary text and an optional locale guess (empty
 string if unknown). They return a Model and a JSON string for the index.
-A node metadata record contains the zero-based `facet` position in
+To read a facet's metadata without serializing again, use
+`document.node(id).metadata().get(position)` in Java or
+`document.Node(id)!.Metadata()[position]` in C# after validating the ID.
+Both node lookups return null for an invalid ID. Go returns a node and a
+success flag from `document.Node(id)`. The returned metadata collections
+are detached from the underlying document.
+
+An indexed record also contains the zero-based `facet` position in
 `index.facets`. The facet's `row` or `section` selects the complete
 annotation in context. A section points to a physical table when all cell
 ranges agree on its owner. Otherwise it stays on the root with an unbound

@@ -886,34 +886,254 @@ public final class Recovery {
         }
         return owner;
     }
-    public static int rcFacet(StringBuilder t, emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, int first, int end, int role, int ordinal, int section, int entry, int parent) {
-        int start = emon.Port.cellsLen(m.text);
-        int n = 0;
-        int i = first;
-        if ((section == 0) && (first >= 0) && (first < end) && (end <= emon.Port.cellsLen(refs))) {
-            n = emon.Port.cellsAt(refs, first);
-            while (i < end) {
-                if (emon.Port.cellsAt(refs, i) < 0) {
-                    n = 0;
-                }
-                i += 1;
+    public static int rcInt(emon.Port.Cells text, int value) {
+        emon.Port.cellsPush(text, -1);
+        emon.Port.cellsPush(text, value);
+        return 0;
+    }
+    public static int rcSlice(emon.Port.Cells text, emon.Port.Cells raw, int first, int end) {
+        int i = rcMin(first, emon.Port.cellsLen(raw));
+        int stop = rcMin(end, emon.Port.cellsLen(raw));
+        emon.Port.cellsPush(text, rcMax(0, stop - i));
+        while (i < stop) {
+            emon.Port.cellsPush(text, emon.Port.cellsAt(raw, i));
+            i += 1;
+        }
+        return 0;
+    }
+    public static int rcAmountRecord(emon.Port.Cells text, int role, int encoded, int currency) {
+        int v = encoded;
+        int scale = 100;
+        int at = 0;
+        if (currency > 0) {
+            emon.Port.cellsAscii(text, "currency");
+            emon.Port.cellsPush(text, 3);
+            emon.Port.cellsPush(text, (currency / 16384) % 128);
+            emon.Port.cellsPush(text, (currency / 128) % 128);
+            emon.Port.cellsPush(text, currency % 128);
+            emon.Port.cellsAscii(text, "currencySource");
+            at = currency / 2097152;
+            if (at == 1) {
+                emon.Port.cellsAscii(text, "local");
+            } else if (at == 2) {
+                emon.Port.cellsAscii(text, "document");
+            } else if (at == 3) {
+                emon.Port.cellsAscii(text, "locale");
+            } else {
+                emon.Port.cellsAscii(text, "locale-guess");
             }
         }
-        if (section == 1) {
-            n = end;
+        if ((v < 0) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < Semantic.siRounding()) && (role != Semantic.siInterestRate()))) {
+            return 0;
         }
-        if (n < 0) {
-            n = 0;
+        if (role == Semantic.siInterestRate()) {
+            emon.Port.cellsAscii(text, "percent");
+        } else {
+            emon.Port.cellsAscii(text, "amount");
         }
-        emon.Port.cellsPush(m.text, 5);
-        emon.Port.cellsPush(m.text, 102);
-        emon.Port.cellsPush(m.text, 97);
-        emon.Port.cellsPush(m.text, 99);
-        emon.Port.cellsPush(m.text, 101);
-        emon.Port.cellsPush(m.text, 116);
-        emon.Port.cellsPush(m.text, -1);
-        emon.Port.cellsPush(m.text, ordinal);
-        Model.nodeAddAttrText(m.nodes, m.attrs, n, Model.fkMetadata(), start, 8);
+        at = emon.Port.cellsPush(text, 0);
+        if (role == Semantic.siRounding()) {
+            v -= 100;
+        }
+        if (v < 0) {
+            emon.Port.cellsPush(text, 45);
+            v = 0 - v;
+        }
+        while ((v / scale) >= 10) {
+            scale *= 10;
+        }
+        while (scale >= 100) {
+            emon.Port.cellsPush(text, 48 + ((v / scale) % 10));
+            scale = scale / 10;
+        }
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 48 + ((v / 10) % 10));
+        emon.Port.cellsPush(text, 48 + (v % 10));
+        emon.Port.cellsSet(text, at, (emon.Port.cellsLen(text) - at) - 1);
+        return 0;
+    }
+    public static int rcCommon(emon.Port.Cells text, int role, int id, int first, int end) {
+        int level = Semantic.siSensitivity(role);
+        emon.Port.cellsAscii(text, "key");
+        Semantic.siRolePutName(text, role);
+        emon.Port.cellsAscii(text, "fieldId");
+        rcInt(text, id);
+        emon.Port.cellsAscii(text, "sensitivity");
+        if (level == 2) {
+            emon.Port.cellsAscii(text, "sensitive");
+        } else if (level == 1) {
+            emon.Port.cellsAscii(text, "potentially_sensitive");
+        } else {
+            emon.Port.cellsAscii(text, "unassessed");
+        }
+        emon.Port.cellsAscii(text, "valueWord");
+        rcInt(text, first);
+        emon.Port.cellsAscii(text, "valueEnd");
+        rcInt(text, end);
+        return 0;
+    }
+    public static int rcOwner(emon.Port.Cells refs, int first, int end, int multipart) {
+        int i = first;
+        int n = -1;
+        if ((first < 0) || (first >= end) || (end > emon.Port.cellsLen(refs))) {
+            return -1;
+        }
+        n = emon.Port.cellsAt(refs, first);
+        while (i < end) {
+            if ((emon.Port.cellsAt(refs, i) < 0) || ((multipart == 0) && (emon.Port.cellsAt(refs, i) != n))) {
+                return -1;
+            }
+            i += 1;
+        }
+        return n;
+    }
+    public static int rcAttach(emon.Enctx.Arenas m, emon.Port.Cells counts, int n, int start) {
+        Model.nodeAddAttrText(m.nodes, m.attrs, n, Model.fkMetadata(), start, emon.Port.cellsLen(m.text) - start);
+        emon.Port.cellsSet(counts, n, emon.Port.cellsAt(counts, n) + 1);
+        return 0;
+    }
+    public static int rcPrinted(emon.Port.Cells text, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int i, emon.Port.Cells raw) {
+        int offset = Semantic.siPrinted(w, s, rows, i, 1, raw);
+        emon.Port.cellsAscii(text, "label");
+        rcSlice(text, raw, offset, emon.Port.cellsLen(raw));
+        offset = Semantic.siPrinted(w, s, rows, i, 0, raw);
+        emon.Port.cellsAscii(text, "value");
+        rcSlice(text, raw, offset, emon.Port.cellsLen(raw));
+        if (emon.Port.cellsAt(rows, i + 2) < -100) {
+            emon.Port.cellsAscii(text, "valueEndScalar");
+            rcInt(text, emon.Port.cellsLen(raw));
+        }
+        if (offset > 0) {
+            emon.Port.cellsAscii(text, "valueStartScalar");
+            rcInt(text, offset);
+        }
+        return 0;
+    }
+    public static int rcFieldGroup(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int chosen, int facet, emon.Port.Cells raw, emon.Port.Cells locator) {
+        int id = chosen / 11;
+        int n = rcMax(0, rcOwner(refs, emon.Port.cellsAt(rows, chosen + 6), emon.Port.cellsAt(rows, chosen + 10), 1));
+        int i = chosen;
+        int g = 0;
+        int role = 0;
+        int first = 0;
+        int end = 0;
+        int start = 0;
+        int source = 0;
+        int label = 0;
+        int part = 0;
+        int next = 0;
+        emon.Port.cellsDrop(locator, 0);
+        emon.Port.cellsPush(locator, n);
+        emon.Port.cellsPush(locator, emon.Port.cellsAt(counts, n));
+        while (i >= 0) {
+            start = emon.Port.cellsLen(m.text);
+            role = emon.Port.cellsAt(rows, i);
+            g = 5 * (i / 11);
+            first = emon.Port.cellsAt(rows, i + 6);
+            end = emon.Port.cellsAt(rows, i + 10);
+            source = rcOwner(refs, first, end, 0);
+            label = rcOwner(refs, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, i + 5), 0);
+            emon.Port.cellsAscii(m.text, "kind");
+            if (i == chosen) {
+                emon.Port.cellsAscii(m.text, "field");
+            } else {
+                emon.Port.cellsAscii(m.text, "alternative");
+            }
+            if ((facet >= 0) && (i == chosen)) {
+                emon.Port.cellsAscii(m.text, "facet");
+                rcInt(m.text, facet);
+            }
+            rcCommon(m.text, role, id, first, end);
+            rcPrinted(m.text, w, s, rows, i, raw);
+            rcAmountRecord(m.text, role, emon.Port.cellsAt(rows, i + 8), emon.Port.cellsAt(rows, i + 7));
+            emon.Port.cellsAscii(m.text, "score");
+            rcInt(m.text, emon.Port.cellsAt(rows, i + 3));
+            emon.Port.cellsAscii(m.text, "edits");
+            rcInt(m.text, emon.Port.cellsAt(rows, i + 1));
+            if (emon.Port.cellsAt(groups, g + 3) >= 0) {
+                emon.Port.cellsAscii(m.text, "ocrConfidence");
+                rcInt(m.text, emon.Port.cellsAt(groups, g + 3));
+            }
+            if (emon.Port.cellsAt(groups, g + 2) >= 0) {
+                emon.Port.cellsAscii(m.text, "scoreMargin");
+                rcInt(m.text, emon.Port.cellsAt(groups, g + 2));
+            }
+            if (emon.Port.cellsAt(groups, g + 4) > 0) {
+                emon.Port.cellsAscii(m.text, "conflict");
+                rcInt(m.text, 1);
+            }
+            if (label >= 0) {
+                emon.Port.cellsAscii(m.text, "labelNode");
+                rcInt(m.text, label);
+            }
+            if (source >= 0) {
+                emon.Port.cellsAscii(m.text, "sourceNode");
+                rcInt(m.text, source);
+            }
+            if (n == 0) {
+                emon.Port.cellsAscii(m.text, "binding");
+                emon.Port.cellsAscii(m.text, "unbound");
+            } else if ((i == chosen) && (source < 0)) {
+                emon.Port.cellsAscii(m.text, "binding");
+                emon.Port.cellsAscii(m.text, "multipart");
+            }
+            rcAttach(m, counts, n, start);
+            if ((i == chosen) && (n > 0) && (source < 0)) {
+                while (first < end) {
+                    part = emon.Port.cellsAt(refs, first);
+                    next = first + 1;
+                    while ((next < end) && (emon.Port.cellsAt(refs, next) == part)) {
+                        next += 1;
+                    }
+                    start = emon.Port.cellsLen(m.text);
+                    emon.Port.cellsAscii(m.text, "kind");
+                    emon.Port.cellsAscii(m.text, "value_part");
+                    rcCommon(m.text, role, id, first, next);
+                    if (next < end) {
+                        emon.Port.cellsAscii(m.text, "nextNode");
+                        rcInt(m.text, emon.Port.cellsAt(refs, next));
+                    }
+                    rcAttach(m, counts, part, start);
+                    first = next;
+                }
+            }
+            i = emon.Port.cellsAt(groups, g + 1);
+        }
+        return n;
+    }
+    public static int rcFacet(StringBuilder t, emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int at, int role, int ordinal, int section, int entry, int parent, emon.Port.Cells raw, emon.Port.Cells locator) {
+        int start = emon.Port.cellsLen(m.text);
+        int n = 0;
+        int offset = 0;
+        if ((section == 0) && (role >= 0)) {
+            n = rcFieldGroup(m, counts, refs, w, s, rows, groups, at, ordinal, raw, locator);
+            offset = emon.Port.cellsAt(locator, 1);
+        } else {
+            emon.Port.cellsAscii(m.text, "facet");
+            rcInt(m.text, ordinal);
+            emon.Port.cellsAscii(m.text, "kind");
+            if (section == 1) {
+                n = rcMax(0, at);
+                emon.Port.cellsAscii(m.text, "table");
+                emon.Port.cellsAscii(m.text, "key");
+                Semantic.siRolePutName(m.text, role);
+                emon.Port.cellsAscii(m.text, "tableId");
+                rcInt(m.text, entry);
+            } else {
+                n = rcMax(0, rcOwner(refs, emon.Port.cellsAt(rows, at + 6), emon.Port.cellsAt(rows, at + 10), 1));
+                emon.Port.cellsAscii(m.text, "group");
+                emon.Port.cellsAscii(m.text, "key");
+                emon.Port.cellsAscii(m.text, "account");
+                emon.Port.cellsAscii(m.text, "fieldId");
+                rcInt(m.text, at / 11);
+            }
+            if (n == 0) {
+                emon.Port.cellsAscii(m.text, "binding");
+                emon.Port.cellsAscii(m.text, "unbound");
+            }
+            offset = emon.Port.cellsAt(counts, n);
+            rcAttach(m, counts, n, start);
+        }
         if (ordinal > 0) {
             emon.Port.textAscii(t, ",");
         }
@@ -926,8 +1146,7 @@ public final class Recovery {
         emon.Port.textAscii(t, "\",\"node\":");
         emon.Port.textI32(t, n);
         emon.Port.textAscii(t, ",\"metadata\":");
-        emon.Port.textI32(t, emon.Port.cellsAt(counts, n));
-        emon.Port.cellsSet(counts, n, emon.Port.cellsAt(counts, n) + 1);
+        emon.Port.textI32(t, offset);
         if (parent >= 0) {
             emon.Port.textAscii(t, ",\"parent\":");
             emon.Port.textI32(t, parent);
@@ -944,14 +1163,16 @@ public final class Recovery {
         emon.Port.textAscii(t, "}");
         return ordinal + 1;
     }
-    public static int rcIndex(StringBuilder t, emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells tape) {
+    public static int rcIndex(StringBuilder t, emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells tape) {
         emon.Port.Cells counts = emon.Port.newCells();
         emon.Port.Cells flags = emon.Port.newCells();
         emon.Port.Cells order = emon.Port.newCells();
         emon.Port.Cells parents = emon.Port.newCells();
         emon.Port.Cells words = emon.Port.newCells();
         emon.Port.Cells roles = emon.Port.newCells();
-        emon.Port.Cells ends = emon.Port.newCells();
+        emon.Port.Cells targets = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells locator = emon.Port.newCells();
         emon.Port.Cells entries = emon.Port.newCells();
         int i = 0;
         int j = 0;
@@ -965,7 +1186,7 @@ public final class Recovery {
             j = emon.Port.cellsAt(tape, i + 3);
             if ((j + 4) < emon.Port.cellsAt(tape, i)) {
                 emon.Port.cellsPush(words, emon.Port.cellsAt(tape, j + 3));
-                emon.Port.cellsPush(ends, rcTableOwner(m.nodes, refs, tape, i));
+                emon.Port.cellsPush(targets, rcTableOwner(m.nodes, refs, tape, i));
                 emon.Port.cellsPush(roles, emon.Port.cellsAt(tape, i + 2));
                 emon.Port.cellsPush(entries, -1 - entry);
             }
@@ -978,9 +1199,11 @@ public final class Recovery {
             if (emon.Port.cellsAt(groups, 5 * (i / 11)) == i) {
                 if (emon.Port.cellsAt(flags, i / 11) == 0) {
                     emon.Port.cellsPush(words, emon.Port.cellsAt(rows, i + 6));
-                    emon.Port.cellsPush(ends, emon.Port.cellsAt(rows, i + 10));
+                    emon.Port.cellsPush(targets, i);
                     emon.Port.cellsPush(roles, emon.Port.cellsAt(rows, i));
                     emon.Port.cellsPush(entries, entry);
+                } else {
+                    rcFieldGroup(m, counts, refs, w, s, rows, groups, i, -1, raw, locator);
                 }
                 entry += 1;
             }
@@ -999,9 +1222,9 @@ public final class Recovery {
                 entry = -1 - entry;
             }
             if (parent == k) {
-                k = rcFacet(t, m, counts, refs, emon.Port.cellsAt(words, j), emon.Port.cellsAt(ends, j), -1, k, 0, entry, -1);
+                k = rcFacet(t, m, counts, refs, w, s, rows, groups, emon.Port.cellsAt(targets, j), -1, k, 0, entry, -1, raw, locator);
             }
-            k = rcFacet(t, m, counts, refs, emon.Port.cellsAt(words, j), emon.Port.cellsAt(ends, j), emon.Port.cellsAt(roles, j), k, section, entry, parent);
+            k = rcFacet(t, m, counts, refs, w, s, rows, groups, emon.Port.cellsAt(targets, j), emon.Port.cellsAt(roles, j), k, section, entry, parent, raw, locator);
             i += 1;
         }
         emon.Port.textAscii(t, "],\"wordNodes\":[");
@@ -1050,7 +1273,7 @@ public final class Recovery {
         Physical.rdLayout(w, s, links);
         emon.Port.textAscii(t, "{\"context\":");
         Semantic.siProcess(t, w, s, links, keys, idx, c.lcl, guess, m.nodes, m.attrs, m.text, rows, emon.Port.newCells(), emon.Port.newCells(), tape, emon.Port.newCells(), emon.Port.newCells(), groups, d.origins, m.regions, m.pages, m.ledger, m.layout, mode, refs);
-        rcIndex(t, m, refs, rows, groups, tape);
+        rcIndex(t, m, refs, w, s, rows, groups, tape);
         return status;
     }
 }

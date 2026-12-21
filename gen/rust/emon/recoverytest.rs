@@ -177,3 +177,55 @@ fn test_account_groups_follow_document_order() {
     crate::testport::assert_eq(crate::port::cells_at(parents, 6), 5, "second account ledger");
     crate::testport::assert_eq(crate::port::cells_at(parents, 7), 5, "second closing balance");
 }
+#[test]
+fn test_ambiguous_field_keeps_its_alternative_and_multipart_owners() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let counts: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let locator: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut attr: i32 = 0;
+    model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+    node_new(&mut m.nodes, nk_paragraph(), 0);
+    node_new(&mut m.nodes, nk_paragraph(), 0);
+    crate::port::cells_grow(counts, 3, 0);
+    crate::port::cells_push(refs, 1);
+    crate::port::cells_push(refs, 1);
+    crate::port::cells_push(refs, 2);
+    crate::port::cells_push(refs, 2);
+    text_append_utf8(s, &crate::testport::text_blob("Total12.0017.00")[..], 0, 15);
+    rct_word(w, 19, 0, 0, 5, 1, 0, 5);
+    rct_word(w, 19, 6, 0, 8, 1, 5, 2);
+    rct_word(w, 19, 8, 0, 11, 1, 7, 3);
+    rct_word(w, 19, 6, 0, 11, 1, 10, 5);
+    crate::port::cells_grow(rows, 22, 0);
+    crate::port::cells_grow(groups, 10, 0);
+    crate::port::cells_set(rows, 0, si_total());
+    crate::port::cells_set(rows, 5, 1);
+    crate::port::cells_set(rows, 6, 1);
+    crate::port::cells_set(rows, 8, 1200);
+    crate::port::cells_set(rows, 10, 3);
+    crate::port::cells_set(rows, 11, si_total());
+    crate::port::cells_set(rows, 16, 1);
+    crate::port::cells_set(rows, 17, 3);
+    crate::port::cells_set(rows, 19, 1700);
+    crate::port::cells_set(rows, 21, 4);
+    crate::port::cells_set(groups, 1, 11);
+    crate::port::cells_set(groups, 4, 1);
+    crate::port::cells_set(groups, 6, -1);
+    crate::testport::assert_eq(rc_field_group(m, counts, refs, w, s, rows, groups, 0, 7, raw, locator), 1, "anchor on first value node");
+    crate::testport::assert_eq(crate::port::cells_at(locator, 1), 0, "facet points to selected record");
+    crate::testport::assert_eq(crate::port::cells_at(counts, 1), 3, "field, first fragment and alternative");
+    crate::testport::assert_eq(crate::port::cells_at(counts, 2), 1, "second fragment");
+    attr = node_attr(&mut m.nodes, &mut m.attrs, 1, fk_metadata());
+    attr = attr_find_next(&mut m.attrs, attr, fk_metadata());
+    attr = attr_find_next(&mut m.attrs, attr, fk_metadata());
+    crate::testport::assert_eq(crate::port::cells_at(&mut m.text, attr_value(&mut m.attrs, attr) + 5), 11, "kind is alternative");
+    crate::port::cells_set(refs, 2, -1);
+    crate::testport::assert_eq(rc_field_group(m, counts, refs, w, s, rows, groups, 0, 8, raw, locator), 0, "partial evidence stays unbound");
+    crate::testport::assert_eq(crate::port::cells_at(counts, 0), 2, "both readings survive on the root");
+}

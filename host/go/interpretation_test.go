@@ -98,8 +98,9 @@ func TestResolutionJSON(t *testing.T) {
 		Index struct {
 			Context struct {
 				Rows []struct {
-					FieldKey, Value string
-					Sources         []json.RawMessage
+					FieldKey, Value, Label, Amount, Currency, Sensitivity string
+					Score                                                 int
+					Sources                                               []json.RawMessage
 				}
 				Sections []json.RawMessage
 			}
@@ -142,7 +143,14 @@ func TestResolutionJSON(t *testing.T) {
 			if f.Key != row.FieldKey || row.Value == "" || len(row.Sources) == 0 {
 				t.Fatal("row", row)
 			}
+			record := n.Metadata[f.Metadata]
+			if record["key"] != f.Key || record["kind"] != "field" || record["value"] != row.Value || record["label"] != row.Label || record["score"] != float64(row.Score) || record["sensitivity"] != row.Sensitivity {
+				t.Fatal("metadata disagrees with context", record, row)
+			}
 			if f.Key == "total" && f.Node > 0 {
+				if row.Amount == "" || record["amount"] != row.Amount || record["currency"] != row.Currency {
+					t.Fatal("amount metadata", record, row)
+				}
 				total = true
 			}
 		} else if f.Section == nil || *f.Section >= len(v.Index.Context.Sections) {
@@ -220,6 +228,10 @@ func TestStatementFacets(t *testing.T) {
 			}
 			account = i
 		case "account_number", "opening_balance", "transactions":
+			meta := n.Metadata()[f.Metadata]
+			if meta["key"] != f.Key || (f.Key == "account_number" && meta["sensitivity"] != "sensitive") {
+				t.Fatal("missing key or sensitivity", meta)
+			}
 			if account < 0 || f.Parent == nil || *f.Parent != account {
 				t.Fatal("missing scope", f.Key)
 			}

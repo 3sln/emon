@@ -553,6 +553,12 @@ public final class Port {
         s.appendCodePoint(cp);
     }
 
+    // @kin:link:form:cells-ascii: {:template "emon.Port.cellsAscii({0}, {1})" :arity 2}
+    public static void cellsAscii(Cells c, String lit) {
+        cellsPush(c, lit.length());
+        for (int i = 0; i < lit.length(); i++) cellsPush(c, lit.charAt(i));
+    }
+
     // @kin:link:form:text-ascii: {:template "emon.Port.textAscii({0}, {1})" :arity 2}
     public static void textAscii(StringBuilder s, String lit) {
         s.append(lit);

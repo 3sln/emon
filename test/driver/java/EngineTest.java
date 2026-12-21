@@ -1653,6 +1653,19 @@ public class EngineTest {
     static void interpretOcr() throws Exception {
         String pack = "010en--\ttotal\n020en--\tsubtotal\n";
         var resolved = plain().resolve(Input.bytes(synth("receipt-modifiers")), Options.defaults(), pack, "en-US");
+        var doc = resolved.document();
+        check(doc.node(-1) == null && doc.node(doc.nodeCount()) == null, "invalid facet owner");
+        boolean found = false;
+        for (int id = 0; id < doc.nodeCount(); id++) {
+            var node = doc.node(id);
+            check(node.attr("metadata") == null, "raw metadata hidden");
+            for (var record : node.metadata()) {
+                if ("total".equals(record.get("key")) && "field".equals(record.get("kind"))) {
+                    found = "14.42".equals(record.get("amount")) && record.get("facet") instanceof Integer;
+                }
+            }
+        }
+        check(found, "typed total metadata");
         String json = resolved.toJson();
         check(json.equals("{\"document\":" + resolved.document().toJson(new Options.Json()) + ",\"index\":" + resolved.index() + "}")
                 && json.contains("\"facet\":0") && json.contains("\"key\":\"total\"") && json.contains("pageObject"), "resolved PDF");

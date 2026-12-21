@@ -617,6 +617,357 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siRolePutName(emon.Port.Cells t, int code) {
+        if (code == 0) {
+            emon.Port.cellsAscii(t, "unknown");
+            return 1;
+        }
+        if (code == 1) {
+            emon.Port.cellsAscii(t, "total");
+            return 1;
+        }
+        if (code == 2) {
+            emon.Port.cellsAscii(t, "subtotal");
+            return 1;
+        }
+        if (code == 3) {
+            emon.Port.cellsAscii(t, "tax");
+            return 1;
+        }
+        if (code == 4) {
+            emon.Port.cellsAscii(t, "cash");
+            return 1;
+        }
+        if (code == 5) {
+            emon.Port.cellsAscii(t, "change");
+            return 1;
+        }
+        if (code == 6) {
+            emon.Port.cellsAscii(t, "tip");
+            return 1;
+        }
+        if (code == 7) {
+            emon.Port.cellsAscii(t, "discount");
+            return 1;
+        }
+        if (code == 8) {
+            emon.Port.cellsAscii(t, "item_count");
+            return 1;
+        }
+        if (code == 9) {
+            emon.Port.cellsAscii(t, "date");
+            return 1;
+        }
+        if (code == 10) {
+            emon.Port.cellsAscii(t, "time");
+            return 1;
+        }
+        if (code == 11) {
+            emon.Port.cellsAscii(t, "amount_due");
+            return 1;
+        }
+        if (code == 12) {
+            emon.Port.cellsAscii(t, "balance");
+            return 1;
+        }
+        if (code == 13) {
+            emon.Port.cellsAscii(t, "credit");
+            return 1;
+        }
+        if (code == 14) {
+            emon.Port.cellsAscii(t, "debit");
+            return 1;
+        }
+        if (code == 15) {
+            emon.Port.cellsAscii(t, "account_number");
+            return 1;
+        }
+        if (code == 16) {
+            emon.Port.cellsAscii(t, "person_name");
+            return 1;
+        }
+        if (code == 17) {
+            emon.Port.cellsAscii(t, "address");
+            return 1;
+        }
+        if (code == 18) {
+            emon.Port.cellsAscii(t, "email");
+            return 1;
+        }
+        if (code == 19) {
+            emon.Port.cellsAscii(t, "phone");
+            return 1;
+        }
+        if (code == 20) {
+            emon.Port.cellsAscii(t, "government_id");
+            return 1;
+        }
+        if (code == 21) {
+            emon.Port.cellsAscii(t, "birth_date");
+            return 1;
+        }
+        if (code == 22) {
+            emon.Port.cellsAscii(t, "card_number");
+            return 1;
+        }
+        if (code == 23) {
+            emon.Port.cellsAscii(t, "ssn");
+            return 1;
+        }
+        if (code == 24) {
+            emon.Port.cellsAscii(t, "curp");
+            return 1;
+        }
+        if (code == 25) {
+            emon.Port.cellsAscii(t, "tax_id");
+            return 1;
+        }
+        if (code == 26) {
+            emon.Port.cellsAscii(t, "passport_number");
+            return 1;
+        }
+        if (code == 27) {
+            emon.Port.cellsAscii(t, "first_name");
+            return 1;
+        }
+        if (code == 28) {
+            emon.Port.cellsAscii(t, "last_name");
+            return 1;
+        }
+        if (code == 29) {
+            emon.Port.cellsAscii(t, "postal_code");
+            return 1;
+        }
+        if (code == 30) {
+            emon.Port.cellsAscii(t, "city");
+            return 1;
+        }
+        if (code == 31) {
+            emon.Port.cellsAscii(t, "state_region");
+            return 1;
+        }
+        if (code == 32) {
+            emon.Port.cellsAscii(t, "country");
+            return 1;
+        }
+        if (code == 33) {
+            emon.Port.cellsAscii(t, "organization");
+            return 1;
+        }
+        if (code == 34) {
+            emon.Port.cellsAscii(t, "customer_id");
+            return 1;
+        }
+        if (code == 35) {
+            emon.Port.cellsAscii(t, "document_number");
+            return 1;
+        }
+        if (code == 36) {
+            emon.Port.cellsAscii(t, "reference_number");
+            return 1;
+        }
+        if (code == 37) {
+            emon.Port.cellsAscii(t, "period_start");
+            return 1;
+        }
+        if (code == 38) {
+            emon.Port.cellsAscii(t, "period_end");
+            return 1;
+        }
+        if (code == 39) {
+            emon.Port.cellsAscii(t, "due_date");
+            return 1;
+        }
+        if (code == 40) {
+            emon.Port.cellsAscii(t, "issue_date");
+            return 1;
+        }
+        if (code == 41) {
+            emon.Port.cellsAscii(t, "bank_name");
+            return 1;
+        }
+        if (code == 42) {
+            emon.Port.cellsAscii(t, "branch_name");
+            return 1;
+        }
+        if (code == 43) {
+            emon.Port.cellsAscii(t, "branch_code");
+            return 1;
+        }
+        if (code == 44) {
+            emon.Port.cellsAscii(t, "routing_number");
+            return 1;
+        }
+        if (code == 45) {
+            emon.Port.cellsAscii(t, "account_type");
+            return 1;
+        }
+        if (code == 46) {
+            emon.Port.cellsAscii(t, "currency");
+            return 1;
+        }
+        if (code == 47) {
+            emon.Port.cellsAscii(t, "interest_rate");
+            return 1;
+        }
+        if (code == 48) {
+            emon.Port.cellsAscii(t, "invoice_number");
+            return 1;
+        }
+        if (code == 49) {
+            emon.Port.cellsAscii(t, "order_number");
+            return 1;
+        }
+        if (code == 50) {
+            emon.Port.cellsAscii(t, "transaction_id");
+            return 1;
+        }
+        if (code == 51) {
+            emon.Port.cellsAscii(t, "employee_id");
+            return 1;
+        }
+        if (code == 52) {
+            emon.Port.cellsAscii(t, "ifsc_code");
+            return 1;
+        }
+        if (code == 53) {
+            emon.Port.cellsAscii(t, "micr_code");
+            return 1;
+        }
+        if (code == 54) {
+            emon.Port.cellsAscii(t, "period");
+            return 1;
+        }
+        if (code == 55) {
+            emon.Port.cellsAscii(t, "rounding");
+            return 1;
+        }
+        if (code == 56) {
+            emon.Port.cellsAscii(t, "service_charge");
+            return 1;
+        }
+        if (code == 57) {
+            emon.Port.cellsAscii(t, "total_modifier");
+            return 1;
+        }
+        if (code == 58) {
+            emon.Port.cellsAscii(t, "settlement_modifier");
+            return 1;
+        }
+        if (code == 59) {
+            emon.Port.cellsAscii(t, "bank_marker");
+            return 1;
+        }
+        if (code == 60) {
+            emon.Port.cellsAscii(t, "card_payment");
+            return 1;
+        }
+        if (code == 61) {
+            emon.Port.cellsAscii(t, "electronic_payment");
+            return 1;
+        }
+        if (code == 62) {
+            emon.Port.cellsAscii(t, "receipt_title");
+            return 1;
+        }
+        if (code == 63) {
+            emon.Port.cellsAscii(t, "address_marker");
+            return 1;
+        }
+        if (code == 64) {
+            emon.Port.cellsAscii(t, "contact_marker");
+            return 1;
+        }
+        if (code == 65) {
+            emon.Port.cellsAscii(t, "merchant_marker");
+            return 1;
+        }
+        if (code == 66) {
+            emon.Port.cellsAscii(t, "month_name");
+            return 1;
+        }
+        if (code == 67) {
+            emon.Port.cellsAscii(t, "opening_balance");
+            return 1;
+        }
+        if (code == 68) {
+            emon.Port.cellsAscii(t, "closing_balance");
+            return 1;
+        }
+        if (code == 69) {
+            emon.Port.cellsAscii(t, "payment");
+            return 1;
+        }
+        if (code == 70) {
+            emon.Port.cellsAscii(t, "minimum_due");
+            return 1;
+        }
+        if (code == 71) {
+            emon.Port.cellsAscii(t, "net_pay");
+            return 1;
+        }
+        if (code == 72) {
+            emon.Port.cellsAscii(t, "gross_pay");
+            return 1;
+        }
+        if (code == 73) {
+            emon.Port.cellsAscii(t, "deductions_total");
+            return 1;
+        }
+        if (code == 74) {
+            emon.Port.cellsAscii(t, "credits_total");
+            return 1;
+        }
+        if (code == 75) {
+            emon.Port.cellsAscii(t, "debits_total");
+            return 1;
+        }
+        if (code == 76) {
+            emon.Port.cellsAscii(t, "current_charges");
+            return 1;
+        }
+        if (code == 77) {
+            emon.Port.cellsAscii(t, "line_items");
+            return 1;
+        }
+        if (code == 78) {
+            emon.Port.cellsAscii(t, "transactions");
+            return 1;
+        }
+        if (code == 79) {
+            emon.Port.cellsAscii(t, "description");
+            return 1;
+        }
+        if (code == 80) {
+            emon.Port.cellsAscii(t, "line_total");
+            return 1;
+        }
+        if (code == 81) {
+            emon.Port.cellsAscii(t, "quantity");
+            return 1;
+        }
+        if (code == 82) {
+            emon.Port.cellsAscii(t, "unit_price");
+            return 1;
+        }
+        if (code == 83) {
+            emon.Port.cellsAscii(t, "item_code");
+            return 1;
+        }
+        if (code == 84) {
+            emon.Port.cellsAscii(t, "item_discount");
+            return 1;
+        }
+        if (code == 85) {
+            emon.Port.cellsAscii(t, "item_subtotal");
+            return 1;
+        }
+        if (code == 86) {
+            emon.Port.cellsAscii(t, "failed_marker");
+            return 1;
+        }
+        return 0;
+    }
     public static int siSensitivity(int role) {
         // A label is evidence, never a clearance that a field is safe to share.
         if ((role == siAccountNumber()) || ((role >= siGovernmentId()) && (role <= siPassportNumber()))) {
@@ -5790,6 +6141,42 @@ public final class Semantic {
         emon.Port.textI32(t, value % 10);
         return 1;
     }
+    public static int siPrinted(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int i, int label, emon.Port.Cells raw) {
+        int mark = emon.Port.cellsAt(rows, i + 2);
+        int role = emon.Port.cellsAt(rows, i);
+        int value = emon.Port.cellsAt(rows, i + 6);
+        int end = emon.Port.cellsAt(rows, i + 5);
+        int from = 0;
+        int stop = 0;
+        int spaces = 0;
+        if (label == 1) {
+            siLabel(w, s, emon.Port.cellsAt(rows, i + 4), end, 2, raw);
+            stop = emon.Port.cellsLen(raw);
+            if (mark < -100) {
+                from = -99 - mark;
+            } else if ((mark < -2) && (end == (value + 1))) {
+                stop = (stop - Reading.rdGet(w, value, Evidence.hdTlen())) + (-2 - mark);
+            }
+        } else {
+            if ((role >= 15) && (role < siRounding())) {
+                spaces = 2;
+            }
+            siLabel(w, s, value, emon.Port.cellsAt(rows, i + 10), spaces, raw);
+            stop = emon.Port.cellsLen(raw);
+            if (mark < -100) {
+                stop = -100 - mark;
+            } else if (mark < -2) {
+                from = -2 - mark;
+            }
+        }
+        if ((stop >= 0) && (stop < emon.Port.cellsLen(raw))) {
+            emon.Port.cellsDrop(raw, stop);
+        }
+        if (from > emon.Port.cellsLen(raw)) {
+            return emon.Port.cellsLen(raw);
+        }
+        return from;
+    }
     public static int siRow(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int i, emon.Port.Cells raw, int doc, int fallback, int guessed, emon.Port.Cells trace) {
         int g = 5 * (i / 11);
         int role = 0;
@@ -5798,18 +6185,12 @@ public final class Semantic {
         int value = 0;
         int selected = 0;
         int offset = 0;
-        int prefix = 0;
         role = emon.Port.cellsAt(rows, i);
         first = emon.Port.cellsAt(rows, i + 4);
         end = emon.Port.cellsAt(rows, i + 5);
         value = emon.Port.cellsAt(rows, i + 6);
         selected = emon.Port.cellsAt(rows, i + 9);
-        if (emon.Port.cellsAt(rows, i + 2) < -100) {
-            prefix = -100 - emon.Port.cellsAt(rows, i + 2);
-        } else if (emon.Port.cellsAt(rows, i + 2) < -2) {
-            offset = -2 - emon.Port.cellsAt(rows, i + 2);
-        }
-        siLabel(w, s, first, end, 2, raw);
+        offset = siPrinted(w, s, rows, i, 1, raw);
         emon.Port.textAscii(t, "{\"role\":\"");
         siRoleEmitName(t, role);
         emon.Port.textAscii(t, "\",\"fieldKey\":\"");
@@ -5829,27 +6210,15 @@ public final class Semantic {
         emon.Port.textCp(t, 44);
         emon.Port.textI32(t, end);
         emon.Port.textAscii(t, "],\"label\":");
-        if (prefix > 0) {
-            Json.jsStr(t, raw, prefix + 1, emon.Port.cellsLen(raw) - prefix - 1);
-        } else if ((offset > 0) && (end == (value + 1))) {
-            Json.jsStr(t, raw, 0, (emon.Port.cellsLen(raw) - Reading.rdGet(w, value, Evidence.hdTlen())) + offset);
-        } else {
-            Json.jsStr(t, raw, 0, emon.Port.cellsLen(raw));
-        }
+        Json.jsStr(t, raw, offset, emon.Port.cellsLen(raw) - offset);
         emon.Port.textAscii(t, ",\"valueWord\":");
         emon.Port.textI32(t, value);
         emon.Port.textAscii(t, ",\"value\":");
-        if ((role >= 15) && (role < siRounding())) {
-            siLabel(w, s, value, emon.Port.cellsAt(rows, i + 10), 2, raw);
-        } else {
-            siLabel(w, s, value, emon.Port.cellsAt(rows, i + 10), 0, raw);
-        }
-        if (prefix > 0) {
-            Json.jsStr(t, raw, 0, prefix);
+        offset = siPrinted(w, s, rows, i, 0, raw);
+        Json.jsStr(t, raw, offset, emon.Port.cellsLen(raw) - offset);
+        if (emon.Port.cellsAt(rows, i + 2) < -100) {
             emon.Port.textAscii(t, ",\"valueEndScalar\":");
-            emon.Port.textI32(t, prefix);
-        } else {
-            Json.jsStr(t, raw, offset, emon.Port.cellsLen(raw) - offset);
+            emon.Port.textI32(t, emon.Port.cellsLen(raw));
         }
         if (offset > 0) {
             emon.Port.textAscii(t, ",\"valueStartScalar\":");

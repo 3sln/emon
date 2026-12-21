@@ -557,6 +557,12 @@ public static class Port {
         s.Append(new System.Text.Rune(cp).ToString());
     }
 
+    // @kin:link:form:cells-ascii: {:template "emon.Port.CellsAscii({0}, {1})" :arity 2}
+    public static void CellsAscii(Cells c, string lit) {
+        CellsPush(c, lit.Length);
+        foreach (char ch in lit) CellsPush(c, ch);
+    }
+
     // @kin:link:form:text-ascii: {:template "emon.Port.TextAscii({0}, {1})" :arity 2}
     public static void TextAscii(System.Text.StringBuilder s, string lit) {
         s.Append(lit);

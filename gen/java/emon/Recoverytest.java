@@ -170,4 +170,55 @@ public final class Recoverytest {
         emon.Testport.assertEq(emon.Port.cellsAt(parents, 6), 5, "second account ledger");
         emon.Testport.assertEq(emon.Port.cellsAt(parents, 7), 5, "second closing balance");
     }
+    public static void testAmbiguousFieldKeepsItsAlternativeAndMultipartOwners() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells counts = emon.Port.newCells();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells locator = emon.Port.newCells();
+        int attr = 0;
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.nodeNew(m.nodes, Model.nkParagraph(), 0);
+        Model.nodeNew(m.nodes, Model.nkParagraph(), 0);
+        emon.Port.cellsGrow(counts, 3, 0);
+        emon.Port.cellsPush(refs, 1);
+        emon.Port.cellsPush(refs, 1);
+        emon.Port.cellsPush(refs, 2);
+        emon.Port.cellsPush(refs, 2);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("Total12.0017.00"), 0, 15);
+        rctWord(w, 19, 0, 0, 5, 1, 0, 5);
+        rctWord(w, 19, 6, 0, 8, 1, 5, 2);
+        rctWord(w, 19, 8, 0, 11, 1, 7, 3);
+        rctWord(w, 19, 6, 0, 11, 1, 10, 5);
+        emon.Port.cellsGrow(rows, 22, 0);
+        emon.Port.cellsGrow(groups, 10, 0);
+        emon.Port.cellsSet(rows, 0, Semantic.siTotal());
+        emon.Port.cellsSet(rows, 5, 1);
+        emon.Port.cellsSet(rows, 6, 1);
+        emon.Port.cellsSet(rows, 8, 1200);
+        emon.Port.cellsSet(rows, 10, 3);
+        emon.Port.cellsSet(rows, 11, Semantic.siTotal());
+        emon.Port.cellsSet(rows, 16, 1);
+        emon.Port.cellsSet(rows, 17, 3);
+        emon.Port.cellsSet(rows, 19, 1700);
+        emon.Port.cellsSet(rows, 21, 4);
+        emon.Port.cellsSet(groups, 1, 11);
+        emon.Port.cellsSet(groups, 4, 1);
+        emon.Port.cellsSet(groups, 6, -1);
+        emon.Testport.assertEq(Recovery.rcFieldGroup(m, counts, refs, w, s, rows, groups, 0, 7, raw, locator), 1, "anchor on first value node");
+        emon.Testport.assertEq(emon.Port.cellsAt(locator, 1), 0, "facet points to selected record");
+        emon.Testport.assertEq(emon.Port.cellsAt(counts, 1), 3, "field, first fragment and alternative");
+        emon.Testport.assertEq(emon.Port.cellsAt(counts, 2), 1, "second fragment");
+        attr = Model.nodeAttr(m.nodes, m.attrs, 1, Model.fkMetadata());
+        attr = Model.attrFindNext(m.attrs, attr, Model.fkMetadata());
+        attr = Model.attrFindNext(m.attrs, attr, Model.fkMetadata());
+        emon.Testport.assertEq(emon.Port.cellsAt(m.text, Model.attrValue(m.attrs, attr) + 5), 11, "kind is alternative");
+        emon.Port.cellsSet(refs, 2, -1);
+        emon.Testport.assertEq(Recovery.rcFieldGroup(m, counts, refs, w, s, rows, groups, 0, 8, raw, locator), 0, "partial evidence stays unbound");
+        emon.Testport.assertEq(emon.Port.cellsAt(counts, 0), 2, "both readings survive on the root");
+    }
 }

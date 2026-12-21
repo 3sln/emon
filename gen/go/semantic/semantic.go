@@ -631,6 +631,357 @@ func SiRoleEmitName(t *strings.Builder, code int32) int32 {
 	}
 	return 0
 }
+func SiRolePutName(t *port.Cells, code int32) int32 {
+	if code == 0 {
+		port.CellsAscii(t, "unknown")
+		return 1
+	}
+	if code == 1 {
+		port.CellsAscii(t, "total")
+		return 1
+	}
+	if code == 2 {
+		port.CellsAscii(t, "subtotal")
+		return 1
+	}
+	if code == 3 {
+		port.CellsAscii(t, "tax")
+		return 1
+	}
+	if code == 4 {
+		port.CellsAscii(t, "cash")
+		return 1
+	}
+	if code == 5 {
+		port.CellsAscii(t, "change")
+		return 1
+	}
+	if code == 6 {
+		port.CellsAscii(t, "tip")
+		return 1
+	}
+	if code == 7 {
+		port.CellsAscii(t, "discount")
+		return 1
+	}
+	if code == 8 {
+		port.CellsAscii(t, "item_count")
+		return 1
+	}
+	if code == 9 {
+		port.CellsAscii(t, "date")
+		return 1
+	}
+	if code == 10 {
+		port.CellsAscii(t, "time")
+		return 1
+	}
+	if code == 11 {
+		port.CellsAscii(t, "amount_due")
+		return 1
+	}
+	if code == 12 {
+		port.CellsAscii(t, "balance")
+		return 1
+	}
+	if code == 13 {
+		port.CellsAscii(t, "credit")
+		return 1
+	}
+	if code == 14 {
+		port.CellsAscii(t, "debit")
+		return 1
+	}
+	if code == 15 {
+		port.CellsAscii(t, "account_number")
+		return 1
+	}
+	if code == 16 {
+		port.CellsAscii(t, "person_name")
+		return 1
+	}
+	if code == 17 {
+		port.CellsAscii(t, "address")
+		return 1
+	}
+	if code == 18 {
+		port.CellsAscii(t, "email")
+		return 1
+	}
+	if code == 19 {
+		port.CellsAscii(t, "phone")
+		return 1
+	}
+	if code == 20 {
+		port.CellsAscii(t, "government_id")
+		return 1
+	}
+	if code == 21 {
+		port.CellsAscii(t, "birth_date")
+		return 1
+	}
+	if code == 22 {
+		port.CellsAscii(t, "card_number")
+		return 1
+	}
+	if code == 23 {
+		port.CellsAscii(t, "ssn")
+		return 1
+	}
+	if code == 24 {
+		port.CellsAscii(t, "curp")
+		return 1
+	}
+	if code == 25 {
+		port.CellsAscii(t, "tax_id")
+		return 1
+	}
+	if code == 26 {
+		port.CellsAscii(t, "passport_number")
+		return 1
+	}
+	if code == 27 {
+		port.CellsAscii(t, "first_name")
+		return 1
+	}
+	if code == 28 {
+		port.CellsAscii(t, "last_name")
+		return 1
+	}
+	if code == 29 {
+		port.CellsAscii(t, "postal_code")
+		return 1
+	}
+	if code == 30 {
+		port.CellsAscii(t, "city")
+		return 1
+	}
+	if code == 31 {
+		port.CellsAscii(t, "state_region")
+		return 1
+	}
+	if code == 32 {
+		port.CellsAscii(t, "country")
+		return 1
+	}
+	if code == 33 {
+		port.CellsAscii(t, "organization")
+		return 1
+	}
+	if code == 34 {
+		port.CellsAscii(t, "customer_id")
+		return 1
+	}
+	if code == 35 {
+		port.CellsAscii(t, "document_number")
+		return 1
+	}
+	if code == 36 {
+		port.CellsAscii(t, "reference_number")
+		return 1
+	}
+	if code == 37 {
+		port.CellsAscii(t, "period_start")
+		return 1
+	}
+	if code == 38 {
+		port.CellsAscii(t, "period_end")
+		return 1
+	}
+	if code == 39 {
+		port.CellsAscii(t, "due_date")
+		return 1
+	}
+	if code == 40 {
+		port.CellsAscii(t, "issue_date")
+		return 1
+	}
+	if code == 41 {
+		port.CellsAscii(t, "bank_name")
+		return 1
+	}
+	if code == 42 {
+		port.CellsAscii(t, "branch_name")
+		return 1
+	}
+	if code == 43 {
+		port.CellsAscii(t, "branch_code")
+		return 1
+	}
+	if code == 44 {
+		port.CellsAscii(t, "routing_number")
+		return 1
+	}
+	if code == 45 {
+		port.CellsAscii(t, "account_type")
+		return 1
+	}
+	if code == 46 {
+		port.CellsAscii(t, "currency")
+		return 1
+	}
+	if code == 47 {
+		port.CellsAscii(t, "interest_rate")
+		return 1
+	}
+	if code == 48 {
+		port.CellsAscii(t, "invoice_number")
+		return 1
+	}
+	if code == 49 {
+		port.CellsAscii(t, "order_number")
+		return 1
+	}
+	if code == 50 {
+		port.CellsAscii(t, "transaction_id")
+		return 1
+	}
+	if code == 51 {
+		port.CellsAscii(t, "employee_id")
+		return 1
+	}
+	if code == 52 {
+		port.CellsAscii(t, "ifsc_code")
+		return 1
+	}
+	if code == 53 {
+		port.CellsAscii(t, "micr_code")
+		return 1
+	}
+	if code == 54 {
+		port.CellsAscii(t, "period")
+		return 1
+	}
+	if code == 55 {
+		port.CellsAscii(t, "rounding")
+		return 1
+	}
+	if code == 56 {
+		port.CellsAscii(t, "service_charge")
+		return 1
+	}
+	if code == 57 {
+		port.CellsAscii(t, "total_modifier")
+		return 1
+	}
+	if code == 58 {
+		port.CellsAscii(t, "settlement_modifier")
+		return 1
+	}
+	if code == 59 {
+		port.CellsAscii(t, "bank_marker")
+		return 1
+	}
+	if code == 60 {
+		port.CellsAscii(t, "card_payment")
+		return 1
+	}
+	if code == 61 {
+		port.CellsAscii(t, "electronic_payment")
+		return 1
+	}
+	if code == 62 {
+		port.CellsAscii(t, "receipt_title")
+		return 1
+	}
+	if code == 63 {
+		port.CellsAscii(t, "address_marker")
+		return 1
+	}
+	if code == 64 {
+		port.CellsAscii(t, "contact_marker")
+		return 1
+	}
+	if code == 65 {
+		port.CellsAscii(t, "merchant_marker")
+		return 1
+	}
+	if code == 66 {
+		port.CellsAscii(t, "month_name")
+		return 1
+	}
+	if code == 67 {
+		port.CellsAscii(t, "opening_balance")
+		return 1
+	}
+	if code == 68 {
+		port.CellsAscii(t, "closing_balance")
+		return 1
+	}
+	if code == 69 {
+		port.CellsAscii(t, "payment")
+		return 1
+	}
+	if code == 70 {
+		port.CellsAscii(t, "minimum_due")
+		return 1
+	}
+	if code == 71 {
+		port.CellsAscii(t, "net_pay")
+		return 1
+	}
+	if code == 72 {
+		port.CellsAscii(t, "gross_pay")
+		return 1
+	}
+	if code == 73 {
+		port.CellsAscii(t, "deductions_total")
+		return 1
+	}
+	if code == 74 {
+		port.CellsAscii(t, "credits_total")
+		return 1
+	}
+	if code == 75 {
+		port.CellsAscii(t, "debits_total")
+		return 1
+	}
+	if code == 76 {
+		port.CellsAscii(t, "current_charges")
+		return 1
+	}
+	if code == 77 {
+		port.CellsAscii(t, "line_items")
+		return 1
+	}
+	if code == 78 {
+		port.CellsAscii(t, "transactions")
+		return 1
+	}
+	if code == 79 {
+		port.CellsAscii(t, "description")
+		return 1
+	}
+	if code == 80 {
+		port.CellsAscii(t, "line_total")
+		return 1
+	}
+	if code == 81 {
+		port.CellsAscii(t, "quantity")
+		return 1
+	}
+	if code == 82 {
+		port.CellsAscii(t, "unit_price")
+		return 1
+	}
+	if code == 83 {
+		port.CellsAscii(t, "item_code")
+		return 1
+	}
+	if code == 84 {
+		port.CellsAscii(t, "item_discount")
+		return 1
+	}
+	if code == 85 {
+		port.CellsAscii(t, "item_subtotal")
+		return 1
+	}
+	if code == 86 {
+		port.CellsAscii(t, "failed_marker")
+		return 1
+	}
+	return 0
+}
 
 func SiSensitivity(role int32) int32 {
 	// A label is evidence, never a clearance that a field is safe to share.
@@ -5915,6 +6266,43 @@ func SiDecimal(t *strings.Builder, role int32, encoded int32) int32 {
 	return 1
 }
 
+func SiPrinted(w *port.Cells, s *port.Cells, rows *port.Cells, i int32, label int32, raw *port.Cells) int32 {
+	var mark int32 = port.CellsAt(rows, i+2)
+	var role int32 = port.CellsAt(rows, i)
+	var value int32 = port.CellsAt(rows, i+6)
+	var end int32 = port.CellsAt(rows, i+5)
+	var from int32 = 0
+	var stop int32 = 0
+	var spaces int32 = 0
+	if label == 1 {
+		siLabel(w, s, port.CellsAt(rows, i+4), end, 2, raw)
+		stop = port.CellsLen(raw)
+		if mark < -100 {
+			from = -99 - mark
+		} else if (mark < -2) && (end == (value + 1)) {
+			stop = (stop - reading.RdGet(w, value, evidence.HdTlen())) + (-2 - mark)
+		}
+	} else {
+		if (role >= 15) && (role < SiRounding()) {
+			spaces = 2
+		}
+		siLabel(w, s, value, port.CellsAt(rows, i+10), spaces, raw)
+		stop = port.CellsLen(raw)
+		if mark < -100 {
+			stop = -100 - mark
+		} else if mark < -2 {
+			from = -2 - mark
+		}
+	}
+	if (stop >= 0) && (stop < port.CellsLen(raw)) {
+		port.CellsDrop(raw, stop)
+	}
+	if from > port.CellsLen(raw) {
+		return port.CellsLen(raw)
+	}
+	return from
+}
+
 func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, i int32, raw *port.Cells, doc int32, fallback int32, guessed int32, trace *port.Cells) int32 {
 	var g int32 = 5 * (i / 11)
 	var role int32 = 0
@@ -5923,18 +6311,12 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	var value int32 = 0
 	var selected int32 = 0
 	var offset int32 = 0
-	var prefix int32 = 0
 	role = port.CellsAt(rows, i)
 	first = port.CellsAt(rows, i+4)
 	end = port.CellsAt(rows, i+5)
 	value = port.CellsAt(rows, i+6)
 	selected = port.CellsAt(rows, i+9)
-	if port.CellsAt(rows, i+2) < -100 {
-		prefix = -100 - port.CellsAt(rows, i+2)
-	} else if port.CellsAt(rows, i+2) < -2 {
-		offset = -2 - port.CellsAt(rows, i+2)
-	}
-	siLabel(w, s, first, end, 2, raw)
+	offset = SiPrinted(w, s, rows, i, 1, raw)
 	port.TextAscii(t, "{\"role\":\"")
 	SiRoleEmitName(t, role)
 	port.TextAscii(t, "\",\"fieldKey\":\"")
@@ -5954,27 +6336,15 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	port.TextCp(t, 44)
 	port.TextI32(t, end)
 	port.TextAscii(t, "],\"label\":")
-	if prefix > 0 {
-		json.JsStr(t, raw, prefix+1, port.CellsLen(raw)-prefix-1)
-	} else if (offset > 0) && (end == (value + 1)) {
-		json.JsStr(t, raw, 0, (port.CellsLen(raw)-reading.RdGet(w, value, evidence.HdTlen()))+offset)
-	} else {
-		json.JsStr(t, raw, 0, port.CellsLen(raw))
-	}
+	json.JsStr(t, raw, offset, port.CellsLen(raw)-offset)
 	port.TextAscii(t, ",\"valueWord\":")
 	port.TextI32(t, value)
 	port.TextAscii(t, ",\"value\":")
-	if (role >= 15) && (role < SiRounding()) {
-		siLabel(w, s, value, port.CellsAt(rows, i+10), 2, raw)
-	} else {
-		siLabel(w, s, value, port.CellsAt(rows, i+10), 0, raw)
-	}
-	if prefix > 0 {
-		json.JsStr(t, raw, 0, prefix)
+	offset = SiPrinted(w, s, rows, i, 0, raw)
+	json.JsStr(t, raw, offset, port.CellsLen(raw)-offset)
+	if port.CellsAt(rows, i+2) < -100 {
 		port.TextAscii(t, ",\"valueEndScalar\":")
-		port.TextI32(t, prefix)
-	} else {
-		json.JsStr(t, raw, offset, port.CellsLen(raw)-offset)
+		port.TextI32(t, port.CellsLen(raw))
 	}
 	if offset > 0 {
 		port.TextAscii(t, ",\"valueStartScalar\":")

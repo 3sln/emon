@@ -300,7 +300,7 @@ engines.packs().addStatusListener(st -> System.out.println(st.id + " " + st.stat
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the java host: 578 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the java host: 580 entries, and 13 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -530,6 +530,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Model#furniture()` | `List<Node>` |
 | `emon.api.Model#markCandidates()` | `List<MarkCandidate>` |
 | `emon.api.Model#markCandidates(int,String,int[])` | `static List<MarkCandidate>` |
+| `emon.api.Model#node(int)` | `Node` |
 | `emon.api.Model#nodeCount()` | `int` |
 | `emon.api.Model#pages()` | `List<Page>` |
 | `emon.api.Model#root()` | `Node` |
@@ -610,6 +611,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon.api.Node#inlines()` | `List<Node>` |
 | `emon.api.Node#isInline()` | `boolean` |
 | `emon.api.Node#kind()` | `Model.Kind` |
+| `emon.api.Node#metadata()` | `List<Map<String,Object>>` |
 | `emon.api.Node#noAsset()` | `String` |
 | `emon.api.Node#parent()` | `Node` |
 | `emon.api.Node#regions()` | `List<Model.Region>` |

@@ -174,4 +174,56 @@ public static class Recoverytest {
         emon.Testport.AssertEq(emon.Port.CellsAt(parents, 6), 5, "second account ledger");
         emon.Testport.AssertEq(emon.Port.CellsAt(parents, 7), 5, "second closing balance");
     }
+    [Xunit.Fact]
+    public static void TestAmbiguousFieldKeepsItsAlternativeAndMultipartOwners() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells counts = emon.Port.NewCells();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells groups = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells locator = emon.Port.NewCells();
+        int attr = 0;
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.NodeNew(m.Nodes, Model.NkParagraph(), 0);
+        Model.NodeNew(m.Nodes, Model.NkParagraph(), 0);
+        emon.Port.CellsGrow(counts, 3, 0);
+        emon.Port.CellsPush(refs, 1);
+        emon.Port.CellsPush(refs, 1);
+        emon.Port.CellsPush(refs, 2);
+        emon.Port.CellsPush(refs, 2);
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("Total12.0017.00"), 0, 15);
+        RctWord(w, 19, 0, 0, 5, 1, 0, 5);
+        RctWord(w, 19, 6, 0, 8, 1, 5, 2);
+        RctWord(w, 19, 8, 0, 11, 1, 7, 3);
+        RctWord(w, 19, 6, 0, 11, 1, 10, 5);
+        emon.Port.CellsGrow(rows, 22, 0);
+        emon.Port.CellsGrow(groups, 10, 0);
+        emon.Port.CellsSet(rows, 0, Semantic.SiTotal());
+        emon.Port.CellsSet(rows, 5, 1);
+        emon.Port.CellsSet(rows, 6, 1);
+        emon.Port.CellsSet(rows, 8, 1200);
+        emon.Port.CellsSet(rows, 10, 3);
+        emon.Port.CellsSet(rows, 11, Semantic.SiTotal());
+        emon.Port.CellsSet(rows, 16, 1);
+        emon.Port.CellsSet(rows, 17, 3);
+        emon.Port.CellsSet(rows, 19, 1700);
+        emon.Port.CellsSet(rows, 21, 4);
+        emon.Port.CellsSet(groups, 1, 11);
+        emon.Port.CellsSet(groups, 4, 1);
+        emon.Port.CellsSet(groups, 6, -1);
+        emon.Testport.AssertEq(Recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, 7, raw, locator), 1, "anchor on first value node");
+        emon.Testport.AssertEq(emon.Port.CellsAt(locator, 1), 0, "facet points to selected record");
+        emon.Testport.AssertEq(emon.Port.CellsAt(counts, 1), 3, "field, first fragment and alternative");
+        emon.Testport.AssertEq(emon.Port.CellsAt(counts, 2), 1, "second fragment");
+        attr = Model.NodeAttr(m.Nodes, m.Attrs, 1, Model.FkMetadata());
+        attr = Model.AttrFindNext(m.Attrs, attr, Model.FkMetadata());
+        attr = Model.AttrFindNext(m.Attrs, attr, Model.FkMetadata());
+        emon.Testport.AssertEq(emon.Port.CellsAt(m.Text, Model.AttrValue(m.Attrs, attr) + 5), 11, "kind is alternative");
+        emon.Port.CellsSet(refs, 2, -1);
+        emon.Testport.AssertEq(Recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, 8, raw, locator), 0, "partial evidence stays unbound");
+        emon.Testport.AssertEq(emon.Port.CellsAt(counts, 0), 2, "both readings survive on the root");
+    }
 }

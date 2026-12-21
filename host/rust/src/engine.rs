@@ -3501,9 +3501,9 @@ pub mod interpretation {
     // Build links after structural refinement, when node IDs are stable.
     struct Binding<'a> {
         signals: &'a mut Cells,
-        refs: &'a Cells,
+        refs: &'a mut Cells,
         used: Vec<bool>,
-        counts: Vec<usize>,
+        counts: Cells,
         ledger_fields: Cells,
         facets: Vec<(i32, i32, Facet)>,
     }
@@ -3519,77 +3519,15 @@ pub mod interpretation {
             node.unwrap_or(-1)
         }
 
-        // Use the first contributing node only when every word has a unique
-        // owner. Missing evidence must never look like a complete binding.
-        fn anchor(&self, words: std::ops::Range<i32>) -> i32 {
-            if words.is_empty() || words.clone().any(|w| cells_at(self.refs, w) < 0) {
-                return -1;
-            }
-            cells_at(self.refs, words.start)
-        }
-
-        fn value_parts(&mut self, a: &mut Arenas, r: &Row) {
-            use Annotation::{Integer, Text};
-            let mut start = r.value_words.start;
-            while start < r.value_words.end {
-                let node = cells_at(self.refs, start);
-                let mut end = start + 1;
-                while end < r.value_words.end && cells_at(self.refs, end) == node {
-                    end += 1;
-                }
-                let mut part = record("value_part", &r.field_key);
-                part.insert("fieldId".into(), Integer(r.field_id));
-                part.insert("sensitivity".into(), Text(r.sensitivity.clone()));
-                part.insert("valueWord".into(), Integer(start));
-                part.insert("valueEnd".into(), Integer(end));
-                if end < r.value_words.end {
-                    part.insert("nextNode".into(), Integer(cells_at(self.refs, end)));
-                }
-                self.attach(a, node, part, None);
-                start = end;
-            }
-        }
-
         fn attach(&mut self, a: &mut Arenas, n: i32, mut meta: Annotations, facet: Option<(i32, i32, String)>) {
             if n < 0 { meta.insert("binding".into(), Annotation::Text("unbound".into())); }
             let node = n.max(0);
-            let count = &mut self.counts[node as usize];
+            let count = cells_at(&self.counts, node);
             if let Some((word, field, key)) = facet {
-                self.facets.push((word, field, Facet { key, node, metadata: *count, parent: None }));
+                self.facets.push((word, field, Facet { key, node, metadata: count as usize, parent: None }));
             }
             put_metadata(a, node, &meta);
-            *count += 1;
-        }
-
-        fn field(&mut self, a: &mut Arenas, r: &Row, code: i32, picked: i32) {
-            use Annotation::{Integer, Text};
-            let mut meta = record(if r.selected { "field" } else { "alternative" }, &r.field_key);
-            meta.insert("fieldId".into(), Integer(r.field_id));
-            meta.insert("label".into(), Text(r.label.clone()));
-            meta.insert("value".into(), Text(r.value.clone()));
-            meta.insert("sensitivity".into(), Text(r.sensitivity.clone()));
-            meta.insert("score".into(), Integer(r.score));
-            meta.insert("edits".into(), Integer(r.edits));
-            if r.ocr_confidence >= 0 { meta.insert("ocrConfidence".into(), Integer(r.ocr_confidence)); }
-            if let Some(margin) = r.score_margin { meta.insert("scoreMargin".into(), Integer(margin)); }
-            if r.conflict { meta.insert("conflict".into(), Integer(1)); }
-            if let Some(v) = &r.decimal {
-                meta.insert(if r.role == "interest_rate" { "percent" } else { "amount" }.into(), Text(v.clone()));
-            }
-            currency(&mut meta, code);
-            let label = self.owner(r.label_words.clone());
-            if label >= 0 { meta.insert("labelNode".into(), Integer(label)); }
-            let source = self.owner(r.value_words.clone());
-            if source >= 0 { meta.insert("sourceNode".into(), Integer(source)); }
-            meta.insert("valueWord".into(), Integer(r.value_words.start));
-            meta.insert("valueEnd".into(), Integer(r.value_words.end));
-            // Repeated ledger entries are indexed under the table instead.
-            let facet = (r.selected && cells_at(&self.ledger_fields, r.field_id) == 0)
-                .then(|| (r.value_words.start, r.field_id, r.field_key.clone()));
-            let multipart = r.selected && picked >= 0 && source < 0;
-            if multipart { meta.insert("binding".into(), Text("multipart".into())); }
-            self.attach(a, picked, meta, facet);
-            if multipart { self.value_parts(a, r); }
+            cells_set(&mut self.counts, node, count + 1);
         }
 
         fn grid_column(a: &mut Arenas, schema: &Cells, pos: i32) -> Annotations {
@@ -3728,7 +3666,7 @@ pub mod interpretation {
             use Annotation::Integer;
             let mut tables = std::collections::BTreeMap::new();
             for n in 0..node_count(&mut a.nodes) {
-                if node_kind(&mut a.nodes, n) == nk_table() && self.counts[n as usize] == 0 {
+                if node_kind(&mut a.nodes, n) == nk_table() && cells_at(&self.counts, n) == 0 {
                     tables.insert(n, i32::MAX);
                 }
             }
@@ -4260,10 +4198,12 @@ pub mod interpretation {
             use crate::emon::recovery::{rc_facet_order, rc_ledger_fields};
             let mut ledger_fields = Cells::new();
             rc_ledger_fields(&mut result.tape, cells_len(&result.rows) / 11, &mut ledger_fields);
+            let mut counts = Cells::new();
+            port::cells_grow(&mut counts, result.model.node_count() as i32, 0);
             let mut binding = Binding {
                 signals: &mut signals,
-                refs: &refs, used: vec![false; cells_len(&refs) as usize],
-                counts: vec![0; result.model.node_count()], facets: vec![],
+                used: vec![false; cells_len(&refs) as usize], refs: &mut refs,
+                counts, facets: vec![],
                 ledger_fields,
             };
             result.model.with(|a| {
@@ -4272,25 +4212,36 @@ pub mod interpretation {
                     binding.table(a, table, id as i32, selections);
                 }
                 binding.structural_tables(a, binding.facets.len() as i32, statement);
-                for row in result.rows() {
-                    let picked = binding.anchor(row.value_words.clone());
-                    let code = cells_at(&result.rows, row.field_id * 11 + 7);
-                    binding.field(a, &row, code, picked);
-                    let mut next = cells_at(&result.groups, row.field_id * 5 + 1);
-                    for alt in &row.alternatives {
-                        binding.field(a, alt, cells_at(&result.rows, next + 7), picked);
-                        next = cells_at(&result.groups, (next / 11) * 5 + 1);
+            });
+            let Interpretation { mut rows, mut groups, annotations: context, order, .. } = result;
+            layout.model.with(|a| {
+                let mut raw = Cells::new();
+                let mut locator = Cells::new();
+                for i in (0..cells_len(&rows)).step_by(11) {
+                    // Include source geometry for rejected readings too.
+                    for (from, to) in [(4, 5), (6, 10)] {
+                        binding.owner(cells_at(&rows, i + from)..cells_at(&rows, i + to));
+                    }
+                    let field = i / 11;
+                    if cells_at(&groups, field * 5) != i { continue; }
+                    let node = crate::emon::recovery::rc_field_group(
+                        a, &mut binding.counts, binding.refs, &mut layout.words, &mut layout.text,
+                        &mut rows, &mut groups, i, -1, &mut raw, &mut locator,
+                    );
+                    if cells_at(&binding.ledger_fields, field) == 0 {
+                        let mut key = String::new();
+                        crate::emon::semantic::si_role_emit_name(&mut key, cells_at(&rows, i));
+                        let metadata = cells_at(&locator, 1) as usize;
+                        binding.facets.push((cells_at(&rows, i + 6), field, Facet { key, node, metadata, parent: None }));
                     }
                 }
             });
-            let order = result.order;
-            let context = result.annotations;
             let mut words = Cells::new();
             let mut roles = Cells::new();
             for (word, field, facet) in &binding.facets {
                 cells_push(&mut words, *word);
                 let role = if *field >= 0 {
-                    cells_at(&result.rows, *field * 11)
+                    cells_at(&rows, *field * 11)
                 } else if facet.key == "transactions" {
                     crate::emon::semantic::si_transactions()
                 } else { 0 };
@@ -4300,7 +4251,7 @@ pub mod interpretation {
             let mut parents = Cells::new();
             let count = rc_facet_order(&mut words, &mut roles, &mut facet_order, &mut parents);
             let mut facets = Vec::with_capacity(count as usize);
-            result.model.with(|a| {
+            layout.model.with(|a| {
                 for i in 0..cells_len(&facet_order) {
                     let (_, field, facet) = &mut binding.facets[cells_at(&facet_order, i) as usize];
                     let parent = cells_at(&parents, i);
@@ -4310,10 +4261,10 @@ pub mod interpretation {
                         if facet.node == 0 {
                             scope.insert("binding".into(), Annotation::Text("unbound".into()));
                         }
-                        let metadata = &mut binding.counts[facet.node as usize];
+                        let metadata = cells_at(&binding.counts, facet.node);
                         put_metadata(a, facet.node, &scope);
-                        facets.push(Facet { key: "account".into(), node: facet.node, metadata: *metadata, parent: None });
-                        *metadata += 1;
+                        facets.push(Facet { key: "account".into(), node: facet.node, metadata: metadata as usize, parent: None });
+                        cells_set(&mut binding.counts, facet.node, metadata + 1);
                     }
                     facets.push(Facet {
                         key: std::mem::take(&mut facet.key), node: facet.node,

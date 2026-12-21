@@ -17828,3 +17828,33 @@ still qualify as running furniture.
   tests. Keep the new account-order, footer and SDK regression tests.
 - [ ] Share the remaining rich node annotations and live crop requests.
 - [ ] **Signed off** (maintainer)
+
+### D1071 — Bind scalar field metadata in Kin
+
+Move field and alternative binding out of Rust. The shared pass writes
+selected values, sensitivity, currency evidence, confidence, source
+ranges and multipart links into the document. Preserve facet offsets
+when an alternative or continuation adds a record on the same node.
+Context and metadata share printed label and value slicing, including
+Unicode offsets for fused OCR words. The new put-ascii form checks
+literals at generation time. The packed enum writer uses the same role
+names as JSON. Each port appends length-prefixed ASCII to the arena.
+
+Java and C# can look up nodes by ID and read detached metadata records.
+Their generic attribute readers skip packed metadata, as Go does.
+
+- [x] Across 12 PDFs, Go, Java and C# emitted identical UTF-8 JSON.
+  All 889 selected field records matched Rust after omitting the extra
+  facet backlink. The combined JSON grew from 2,201,974 to 2,404,215
+  bytes. The interpretation Wasm module went from 5,956,037 to 5,954,710
+  bytes locally. These are serialized sizes, not heap measurements.
+- [x] Compare parsed Rust resolution JSON with the previous build on
+  112 PDFs. All matched. The 180-statement held-out audit was unchanged.
+  On the three private Vision receipts, all 15 selected fields and six
+  alternatives agreed with context.
+- [x] Each generated target passed 1,692 laws, including multipart,
+  alternative and unbound metadata. All 57 Rust engine tests and the
+  installed JS package checks passed. Optional PDFium rendering and
+  Tesseract smoke checks were unavailable locally.
+- [ ] Share the remaining column and cell records and live crop requests.
+- [ ] **Signed off** (maintainer)
