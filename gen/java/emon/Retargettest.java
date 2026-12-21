@@ -949,4 +949,69 @@ public final class Retargettest {
         Oil.oilEnd(ans, c);
         emon.Testport.assertEq(Retarget.rtRescueReady(0, ans, rtp), 0, "ignore a speculative answer when the ordinary retry reads text");
     }
+    public static int rttPricedLine(emon.Port.Cells lines, emon.Port.Cells words, int x, int y, int start, int nchars, int count) {
+        int l = Evidence.olCount(lines);
+        int first = Evidence.owCount(words);
+        int j = 0;
+        while (j < count) {
+            Evidence.owNew(words, 1, x, y, x + 200, y + 100, x, y, x + 200, y, 0, 0, start, nchars, l, 900, -1);
+            j += 1;
+        }
+        return Evidence.olNew(lines, 1, x, y, x + 200, y + 100, x, y, x + 200, y, 0, 0, first, count);
+    }
+    public static void testUniquePriceRereadNeedsAnIndependentSettlement() {
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        int k = 0;
+        Scan.scPrep(scr);
+        // Three tax-tagged items at 2.00, a total of 7.00, and an alternative 3.00.
+        emon.Port.cellsPush(text, 50);
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 55);
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 51);
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 53);
+        emon.Port.cellsPush(text, 37);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 79);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 65);
+        emon.Port.cellsPush(text, 76);
+        while (k < 3) {
+            rttPricedLine(lines, words, 100, k * 200, 12, 2, 3);
+            rttPricedLine(lines, words, 800, k * 200, 0, 4, 1);
+            k += 1;
+        }
+        rttPricedLine(lines, words, 100, 600, 14, 5, 1);
+        rttPricedLine(lines, words, 800, 600, 4, 4, 1);
+        rttPricedLine(lines, words, 800, 800, 4, 4, 1);
+        rttPricedLine(lines, words, 800, 200, 8, 4, 1);
+        Evidence.olSet(lines, 9, Evidence.olfRun(), 1);
+        k = 0;
+        while (k < 9) {
+            emon.Port.cellsSet(scr, Scan.scSelBase() + k, k);
+            Evidence.olSet(lines, k, Evidence.olfRun(), 0);
+            k += 1;
+        }
+        emon.Testport.assertEq(Retarget.rtReconcileItems(lines, words, text, scr, 9, 0, items), 1, "a recorded reading balances the basket");
+        emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scSelBase() + 3), 9, "change only the price line");
+        emon.Port.cellsSet(scr, Scan.scSelBase() + 3, 3);
+        Evidence.owSet(words, 14, Evidence.hdTstart(), 0);
+        emon.Testport.assertEq(Retarget.rtReconcileItems(lines, words, text, scr, 9, 0, items), 0, "no confirming payment");
+        Evidence.owSet(words, 14, Evidence.hdTstart(), 4);
+        rttPricedLine(lines, words, 800, 400, 8, 4, 1);
+        Evidence.olSet(lines, 10, Evidence.olfRun(), 1);
+        emon.Testport.assertEq(Retarget.rtReconcileItems(lines, words, text, scr, 9, 0, items), 0, "two different rows can close the gap");
+        emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scSelBase() + 3), 3, "keep the original in a tie");
+    }
 }

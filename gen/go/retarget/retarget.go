@@ -12,6 +12,7 @@ import (
 	"emon/plan"
 	"emon/player"
 	"emon/port"
+	"emon/profile"
 	"emon/scan"
 	"emon/sealfield"
 	"emon/upscale"
@@ -3047,4 +3048,180 @@ func RtWitness(g0 int32, g1 int32, cg *port.Cells, rtp *port.Cells, oruns *port.
 		g += 1
 	}
 	return absent
+}
+
+func rtPrice(words *port.Cells, text *port.Cells, w int32) int32 {
+	var start int32 = evidence.OwGet(words, w, evidence.HdTstart())
+	var n int32 = evidence.OwGet(words, w, evidence.HdTlen())
+	var j int32 = 0
+	var v int32 = 0
+	if (n < 4) || (n > 8) {
+		return -1
+	}
+	for j < n {
+		var cp int32 = port.CellsAt(text, start+j)
+		if j == (n - 3) {
+			if (cp != 44) && (cp != 46) {
+				return -1
+			}
+		} else {
+			if (cp < 48) || (cp > 57) {
+				return -1
+			}
+			v = (10 * v) + (cp - 48)
+		}
+		j += 1
+	}
+	return v
+}
+
+func rtPriceAtRow(lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, label int32, maxwords int32) int32 {
+	var y int32 = (evidence.OlGet(lines, label, evidence.LhY0()) + evidence.OlGet(lines, label, evidence.LhY1())) / 2
+	var k int32 = 0
+	var found int32 = -1
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var count int32 = evidence.OlGet(lines, l, evidence.LhCount())
+		if (count > 0) && (count <= maxwords) && (evidence.OlGet(lines, l, evidence.LhX0()) > evidence.OlGet(lines, label, evidence.LhX1())) && (evidence.OlGet(lines, l, evidence.LhY0()) < y) && (evidence.OlGet(lines, l, evidence.LhY1()) > y) && (rtPrice(words, text, (evidence.OlGet(lines, l, evidence.LhFirst())+count)-1) > 0) {
+			if found >= 0 {
+				return -1
+			}
+			found = k
+		}
+		k += 1
+	}
+	return found
+}
+
+func rtItemReading(lines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, price int32, target int32) int32 {
+	if target <= 0 {
+		return -1
+	}
+	var a int32 = evidence.OlGet(lines, price, evidence.LhFirst())
+	var nchars int32 = evidence.OwGet(words, a, evidence.HdTlen())
+	var l int32 = l0
+	for l < evidence.OlCount(lines) {
+		if (evidence.OlGet(lines, l, evidence.LhCount()) == 1) && (evidence.OlGet(lines, l, evidence.OlfRun()) != evidence.OlGet(lines, price, evidence.OlfRun())) && (rtOvl(lines, l, price) >= 850) {
+			var b int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+			var j int32 = 0
+			var diff int32 = 0
+			if (nchars == evidence.OwGet(words, b, evidence.HdTlen())) && (rtPrice(words, text, b) == target) {
+				for j < nchars {
+					if port.CellsAt(text, evidence.OwGet(words, a, evidence.HdTstart())+j) != port.CellsAt(text, evidence.OwGet(words, b, evidence.HdTstart())+j) {
+						diff += 1
+					}
+					j += 1
+				}
+				if diff == 1 {
+					return l
+				}
+			}
+		}
+		l += 1
+	}
+	return -1
+}
+
+func rtTaxTag(words *port.Cells, text *port.Cells, w int32) int32 {
+	var start int32 = evidence.OwGet(words, w, evidence.HdTstart())
+	var n int32 = evidence.OwGet(words, w, evidence.HdTlen())
+	var j int32 = 0
+	if (n < 2) || (n > 3) || (port.CellsAt(text, (start+n)-1) != 37) {
+		return 0
+	}
+	for j < (n - 1) {
+		var cp int32 = port.CellsAt(text, start+j)
+		if (cp < 48) || (cp > 57) {
+			return 0
+		}
+		j += 1
+	}
+	return 1
+}
+
+func RtReconcileItems(lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, l0 int32, items *port.Cells) int32 {
+	// Bound all searches, including the number of alternative OCR lines inspected per item.
+	if (n < 9) || (n > 200) || ((evidence.OlCount(lines) - l0) > 1200) || ((evidence.OlCount(lines) - l0) <= n) {
+		return 0
+	}
+	var k int32 = 0
+	var total int32 = -1
+	var amount int32 = 0
+	var edge int32 = 0
+	var h int32 = 0
+	var paid int32 = 0
+	var sum int32 = 0
+	var pick int32 = -1
+	var replacement int32 = -1
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var w int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+		if (evidence.OlGet(lines, l, evidence.LhCount()) == 1) && ((profile.PfWordTerm(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen())) & 48) == 16) {
+			var index int32 = rtPriceAtRow(lines, words, text, scr, n, l, 2)
+			if (index < 0) || (total >= 0) {
+				return 0
+			}
+			total = port.CellsAt(scr, scan.ScSelBase()+index)
+			edge = evidence.OlGet(lines, total, evidence.LhX1())
+			h = evidence.OlGet(lines, total, evidence.LhY1()) - evidence.OlGet(lines, total, evidence.LhY0())
+			amount = rtPrice(words, text, (evidence.OlGet(lines, total, evidence.LhFirst())+evidence.OlGet(lines, total, evidence.LhCount()))-1)
+		}
+		k += 1
+	}
+	if total < 0 {
+		return 0
+	}
+	port.CellsDrop(items, 0)
+	k = 0
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var count int32 = evidence.OlGet(lines, l, evidence.LhCount())
+		var w int32 = (evidence.OlGet(lines, l, evidence.LhFirst()) + count) - 1
+		if (count == 1) && (evidence.OlGet(lines, l, evidence.LhY0()) > evidence.OlGet(lines, total, evidence.LhY1())) && (rtAbs(edge-evidence.OlGet(lines, l, evidence.LhX1())) <= (h / 2)) && (amount == rtPrice(words, text, w)) {
+			paid = 1
+		}
+		if (count >= 3) && (evidence.OlGet(lines, l, evidence.LhY1()) < evidence.OlGet(lines, total, evidence.LhY0())) && (rtTaxTag(words, text, w) == 1) {
+			var index int32 = rtPriceAtRow(lines, words, text, scr, n, l, 1)
+			if index < 0 {
+				return 0
+			}
+			var p int32 = port.CellsAt(scr, scan.ScSelBase()+index)
+			var j int32 = 0
+			if rtAbs(edge-evidence.OlGet(lines, p, evidence.LhX1())) > (h / 2) {
+				return 0
+			}
+			for j < port.CellsLen(items) {
+				if port.CellsAt(items, j) == index {
+					return 0
+				}
+				j += 1
+			}
+			port.CellsPush(items, index)
+			sum += rtPrice(words, text, evidence.OlGet(lines, p, evidence.LhFirst()))
+		}
+		k += 1
+	}
+	if (paid == 0) || (port.CellsLen(items) < 3) || (sum == amount) {
+		return 0
+	}
+	k = 0
+	for k < port.CellsLen(items) {
+		var index int32 = port.CellsAt(items, k)
+		var p int32 = port.CellsAt(scr, scan.ScSelBase()+index)
+		var target int32 = (amount - sum) + rtPrice(words, text, evidence.OlGet(lines, p, evidence.LhFirst()))
+		var alt int32 = rtItemReading(lines, words, text, l0, p, target)
+		if alt >= 0 {
+			if pick >= 0 {
+				return 0
+			}
+			pick = index
+			replacement = alt
+		}
+		k += 1
+	}
+	if pick < 0 {
+		return 0
+	}
+	scan.ScSelSet(scr, pick, replacement)
+	return 1
 }

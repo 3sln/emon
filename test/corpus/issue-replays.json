@@ -2148,16 +2148,16 @@
           "source": "https://github.com/user-attachments/assets/1fd83f64-e5b7-4fc1-bc19-3e03860c4d81"
         }
       ],
-      "regression": "F40–F42: baseline for the 28,50 item amount, TOTAL label, and Processado line.",
+      "regression": "F40–F42: select the recorded 28,50 item price that reconciles to 44,50 and retain the TOTAL label and Processado line.",
       "flags": [
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "31d69045d44f46a23cb0f1cd2106adb333eb460b44fb146d019977c5aa570604",
+      "model_sha256": "9313473f256ba469d1e7e0554a99dde4f00779516f72581572fff61bea3b1350",
       "sha256": {
         "inputs/final-portuguese-02-single-p1.jpg": "cee514552e0503d97ef8fadb3bc2ac4173da7abb005f93e2df06f6d568253acd",
-        "model.html": "39c367ce950d77ca29070d481c6e770201668a89c340a6994a3b22692e0dcb12",
-        "model.json": "6dffbdb0df9a7ba164b54604f98a5d513c0f52a95609b2db8dcae05644fa95f1",
+        "model.html": "8e9ed03e4403e6b31170dd0c8986f943a669ae2396549e8fab95aac8cc6d5676",
+        "model.json": "9313473f256ba469d1e7e0554a99dde4f00779516f72581572fff61bea3b1350",
         "transcript/bitmap-0001.png": "d0b7aba2e8ff7062b4fd108da3334a14729082e782e7a840adacc1df8336fedb",
         "transcript/transcript.edn": "6310bb4f0edc7570b0a8687bb3b877d78674510172b8ae769e398eed2ea50628"
       }

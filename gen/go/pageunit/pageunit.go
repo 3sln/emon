@@ -759,6 +759,9 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 			nsel = ofuse.OfFuse(i+1, maskv+(8+(fuse&64)), port.CellsAt(rtp, retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0, views, -1)
 		}
 	}
+	if (maskv == 1) && (port.CellsAt(rtp, retarget.RtpQ()) == 0) {
+		retarget.RtReconcileItems(olines, owords, etext, scr, nsel, l0, s2)
+	}
 	retarget.RtUpright(rtp, run, epages, i+1)
 	rotmed = evidence.EvRotMedian(olines, l0, nl)
 	var turns int32 = port.CellsAt(rtp, retarget.RtpQ())

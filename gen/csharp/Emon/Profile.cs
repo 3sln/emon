@@ -106,7 +106,7 @@ public static class Profile {
     internal static bool PfPunctuation(int cp) {
         return (cp == 46) || (cp == 58) || (cp == 35) || (cp == 40) || (cp == 41) || (cp == 91) || (cp == 93);
     }
-    internal static int PfWordTerm(emon.Port.Cells text, int start, int count) {
+    public static int PfWordTerm(emon.Port.Cells text, int start, int count) {
         int lo = start;
         int hi = start + count;
         int row = 0;

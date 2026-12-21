@@ -107,7 +107,7 @@ pub(crate) fn pf_fold(cp: i32) -> i32 {
 pub(crate) fn pf_punctuation(cp: i32) -> bool {
     return (cp == 46) || (cp == 58) || (cp == 35) || (cp == 40) || (cp == 41) || (cp == 91) || (cp == 93);
 }
-pub(crate) fn pf_word_term(text: &mut crate::port::Cells, start: i32, count: i32) -> i32 {
+pub fn pf_word_term(text: &mut crate::port::Cells, start: i32, count: i32) -> i32 {
     let mut lo: i32 = start;
     let mut hi: i32 = start + count;
     let mut row: i32 = 0;

@@ -18412,3 +18412,22 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   on four targets and drift passed. Rust and Go held the scanned
   seal benchmark at 4 of 7 with no false positives.
 - [ ] **Signed off** (maintainer)
+
+### D1092 — Use a repeated total to select a recorded OCR reading
+
+- [x] On #49 F40, 13,00 + 3,00 + 28,50 matches both the printed
+  44.50 and the 44,50 payment. Select the recorded 28,50 line and
+  its box. Preserve 26,50 in dropped evidence. Only this item changed
+  in the HTML of all 20 frozen #49 ML Kit replays.
+- [x] After visual fusion on upright images, require a single recognized
+  total label, a repeated amount below it, and at least three descriptions
+  ending in percentages with distinct aligned prices. Only one item may
+  reconcile via a one-digit change observed in another run at the same
+  position. Abstain on ambiguity. Bound the search to 200 selected
+  lines and 1,200 recorded lines on the page. No extra OCR requests.
+- [x] All 80 issue fixtures matched the revised lock. Generated
+  sources matched Kin and 1,708 laws passed on all four targets.
+- [x] Published the revised JSON and HTML in the 579-file issue-replays
+  archive. All other files matched the previous lock. The new Android
+  captures remain local.
+- [ ] **Signed off** (maintainer)

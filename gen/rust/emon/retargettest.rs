@@ -991,3 +991,69 @@ fn test_share_the_last_round_with_thermal_rescue() {
     oil_end(ans, c);
     crate::testport::assert_eq(rt_rescue_ready(0, ans, rtp), 0, "ignore a speculative answer when the ordinary retry reads text");
 }
+pub(crate) fn rtt_priced_line(mut lines: &mut crate::port::Cells, mut words: &mut crate::port::Cells, x: i32, y: i32, start: i32, nchars: i32, count: i32) -> i32 {
+    let l: i32 = ol_count(lines);
+    let first: i32 = ow_count(words);
+    let mut j: i32 = 0;
+    while j < count {
+        ow_new(words, 1, x, y, x + 200, y + 100, x, y, x + 200, y, 0, 0, start, nchars, l, 900, -1);
+        j += 1;
+    }
+    return ol_new(lines, 1, x, y, x + 200, y + 100, x, y, x + 200, y, 0, 0, first, count);
+}
+#[test]
+fn test_unique_price_reread_needs_an_independent_settlement() {
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut k: i32 = 0;
+    sc_prep(scr);
+    // Three tax-tagged items at 2.00, a total of 7.00, and an alternative 3.00.
+    crate::port::cells_push(text, 50);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 55);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 51);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 37);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 79);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 76);
+    while k < 3 {
+        rtt_priced_line(lines, words, 100, k * 200, 12, 2, 3);
+        rtt_priced_line(lines, words, 800, k * 200, 0, 4, 1);
+        k += 1;
+    }
+    rtt_priced_line(lines, words, 100, 600, 14, 5, 1);
+    rtt_priced_line(lines, words, 800, 600, 4, 4, 1);
+    rtt_priced_line(lines, words, 800, 800, 4, 4, 1);
+    rtt_priced_line(lines, words, 800, 200, 8, 4, 1);
+    ol_set(lines, 9, olf_run(), 1);
+    k = 0;
+    while k < 9 {
+        crate::port::cells_set(scr, sc_sel_base() + k, k);
+        ol_set(lines, k, olf_run(), 0);
+        k += 1;
+    }
+    crate::testport::assert_eq(rt_reconcile_items(lines, words, text, scr, 9, 0, items), 1, "a recorded reading balances the basket");
+    crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base() + 3), 9, "change only the price line");
+    crate::port::cells_set(scr, sc_sel_base() + 3, 3);
+    ow_set(words, 14, hd_tstart(), 0);
+    crate::testport::assert_eq(rt_reconcile_items(lines, words, text, scr, 9, 0, items), 0, "no confirming payment");
+    ow_set(words, 14, hd_tstart(), 4);
+    rtt_priced_line(lines, words, 800, 400, 8, 4, 1);
+    ol_set(lines, 10, olf_run(), 1);
+    crate::testport::assert_eq(rt_reconcile_items(lines, words, text, scr, 9, 0, items), 0, "two different rows can close the gap");
+    crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base() + 3), 3, "keep the original in a tie");
+}

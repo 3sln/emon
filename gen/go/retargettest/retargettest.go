@@ -1005,3 +1005,70 @@ func TestShareTheLastRoundWithThermalRescue(emonT *testing.T) {
 	oil.OilEnd(ans, c)
 	port.AssertEq(emonT, retarget.RtRescueReady(0, ans, rtp), 0, "ignore a speculative answer when the ordinary retry reads text")
 }
+
+func rttPricedLine(lines *port.Cells, words *port.Cells, x int32, y int32, start int32, nchars int32, count int32) int32 {
+	var l int32 = evidence.OlCount(lines)
+	var first int32 = evidence.OwCount(words)
+	var j int32 = 0
+	for j < count {
+		evidence.OwNew(words, 1, x, y, x+200, y+100, x, y, x+200, y, 0, 0, start, nchars, l, 900, -1)
+		j += 1
+	}
+	return evidence.OlNew(lines, 1, x, y, x+200, y+100, x, y, x+200, y, 0, 0, first, count)
+}
+
+func TestUniquePriceRereadNeedsAnIndependentSettlement(emonT *testing.T) {
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var items *port.Cells = port.NewCells()
+	var k int32 = 0
+	scan.ScPrep(scr)
+	// Three tax-tagged items at 2.00, a total of 7.00, and an alternative 3.00.
+	port.CellsPush(text, 50)
+	port.CellsPush(text, 46)
+	port.CellsPush(text, 48)
+	port.CellsPush(text, 48)
+	port.CellsPush(text, 55)
+	port.CellsPush(text, 46)
+	port.CellsPush(text, 48)
+	port.CellsPush(text, 48)
+	port.CellsPush(text, 51)
+	port.CellsPush(text, 46)
+	port.CellsPush(text, 48)
+	port.CellsPush(text, 48)
+	port.CellsPush(text, 53)
+	port.CellsPush(text, 37)
+	port.CellsPush(text, 84)
+	port.CellsPush(text, 79)
+	port.CellsPush(text, 84)
+	port.CellsPush(text, 65)
+	port.CellsPush(text, 76)
+	for k < 3 {
+		rttPricedLine(lines, words, 100, k*200, 12, 2, 3)
+		rttPricedLine(lines, words, 800, k*200, 0, 4, 1)
+		k += 1
+	}
+	rttPricedLine(lines, words, 100, 600, 14, 5, 1)
+	rttPricedLine(lines, words, 800, 600, 4, 4, 1)
+	rttPricedLine(lines, words, 800, 800, 4, 4, 1)
+	rttPricedLine(lines, words, 800, 200, 8, 4, 1)
+	evidence.OlSet(lines, 9, evidence.OlfRun(), 1)
+	k = 0
+	for k < 9 {
+		port.CellsSet(scr, scan.ScSelBase()+k, k)
+		evidence.OlSet(lines, k, evidence.OlfRun(), 0)
+		k += 1
+	}
+	port.AssertEq(emonT, retarget.RtReconcileItems(lines, words, text, scr, 9, 0, items), 1, "a recorded reading balances the basket")
+	port.AssertEq(emonT, port.CellsAt(scr, scan.ScSelBase()+3), 9, "change only the price line")
+	port.CellsSet(scr, scan.ScSelBase()+3, 3)
+	evidence.OwSet(words, 14, evidence.HdTstart(), 0)
+	port.AssertEq(emonT, retarget.RtReconcileItems(lines, words, text, scr, 9, 0, items), 0, "no confirming payment")
+	evidence.OwSet(words, 14, evidence.HdTstart(), 4)
+	rttPricedLine(lines, words, 800, 400, 8, 4, 1)
+	evidence.OlSet(lines, 10, evidence.OlfRun(), 1)
+	port.AssertEq(emonT, retarget.RtReconcileItems(lines, words, text, scr, 9, 0, items), 0, "two different rows can close the gap")
+	port.AssertEq(emonT, port.CellsAt(scr, scan.ScSelBase()+3), 3, "keep the original in a tie")
+}

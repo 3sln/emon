@@ -988,4 +988,70 @@ public static class Retargettest {
         Oil.OilEnd(ans, c);
         emon.Testport.AssertEq(Retarget.RtRescueReady(0, ans, rtp), 0, "ignore a speculative answer when the ordinary retry reads text");
     }
+    internal static int RttPricedLine(emon.Port.Cells lines, emon.Port.Cells words, int x, int y, int start, int nchars, int count) {
+        int l = Evidence.OlCount(lines);
+        int first = Evidence.OwCount(words);
+        int j = 0;
+        while (j < count) {
+            Evidence.OwNew(words, 1, x, y, x + 200, y + 100, x, y, x + 200, y, 0, 0, start, nchars, l, 900, -1);
+            j += 1;
+        }
+        return Evidence.OlNew(lines, 1, x, y, x + 200, y + 100, x, y, x + 200, y, 0, 0, first, count);
+    }
+    [Xunit.Fact]
+    public static void TestUniquePriceRereadNeedsAnIndependentSettlement() {
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        int k = 0;
+        Scan.ScPrep(scr);
+        // Three tax-tagged items at 2.00, a total of 7.00, and an alternative 3.00.
+        emon.Port.CellsPush(text, 50);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 55);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 51);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 53);
+        emon.Port.CellsPush(text, 37);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 79);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 76);
+        while (k < 3) {
+            RttPricedLine(lines, words, 100, k * 200, 12, 2, 3);
+            RttPricedLine(lines, words, 800, k * 200, 0, 4, 1);
+            k += 1;
+        }
+        RttPricedLine(lines, words, 100, 600, 14, 5, 1);
+        RttPricedLine(lines, words, 800, 600, 4, 4, 1);
+        RttPricedLine(lines, words, 800, 800, 4, 4, 1);
+        RttPricedLine(lines, words, 800, 200, 8, 4, 1);
+        Evidence.OlSet(lines, 9, Evidence.OlfRun(), 1);
+        k = 0;
+        while (k < 9) {
+            emon.Port.CellsSet(scr, Scan.ScSelBase() + k, k);
+            Evidence.OlSet(lines, k, Evidence.OlfRun(), 0);
+            k += 1;
+        }
+        emon.Testport.AssertEq(Retarget.RtReconcileItems(lines, words, text, scr, 9, 0, items), 1, "a recorded reading balances the basket");
+        emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScSelBase() + 3), 9, "change only the price line");
+        emon.Port.CellsSet(scr, Scan.ScSelBase() + 3, 3);
+        Evidence.OwSet(words, 14, Evidence.HdTstart(), 0);
+        emon.Testport.AssertEq(Retarget.RtReconcileItems(lines, words, text, scr, 9, 0, items), 0, "no confirming payment");
+        Evidence.OwSet(words, 14, Evidence.HdTstart(), 4);
+        RttPricedLine(lines, words, 800, 400, 8, 4, 1);
+        Evidence.OlSet(lines, 10, Evidence.OlfRun(), 1);
+        emon.Testport.AssertEq(Retarget.RtReconcileItems(lines, words, text, scr, 9, 0, items), 0, "two different rows can close the gap");
+        emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScSelBase() + 3), 3, "keep the original in a tie");
+    }
 }

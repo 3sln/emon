@@ -31,7 +31,8 @@
 ;;
 ;; THE PLAN'S SCRATCH `rtp` (the caller's, `rt-prep` makes it) holds what was decided, so that the three functions agree: see the `rtp-*`.
 (ns emon.retarget
-  (:require [emon.ofmt :refer [fmt-separated-amount fmt-suffixed-currency fmt-uppercase-word]]
+  (:require [emon.profile :refer [pf-word-term]]
+            [emon.ofmt :refer [fmt-separated-amount fmt-suffixed-currency fmt-uppercase-word]]
             [emon.sealfield :refer [sf-script]]
             [emon.oil :refer [oc-wconf oil-first-word oil-nwords oil-policy-conf oil-word oil-word-next]]
             [emon.lang :refer [I32 Cells Bitmap BitmapSet i64 i32]]
@@ -2003,3 +2004,106 @@
           (cg-set cg g (cgf-flags) fl)
           (set g (+ g 1))))
     (return absent)))
+
+;; After visual fusion, a repeated settlement can disambiguate a column of tax-tagged item prices.
+;; Only change the selection index. The original and alternative runs remain intact.
+(defn ^I32 rt-price [^Cells words ^Cells text ^I32 w]
+  (let [^I32 start (ow-get words w (hd-tstart)) ^I32 n (ow-get words w (hd-tlen))
+        ^:mut ^I32 j 0 ^:mut ^I32 v 0]
+    (if (or (< n 4) (> n 8)) (return -1))
+    (while (< j n)
+      (let [^I32 cp (cells-at text (+ start j))]
+        (if (== j (- n 3))
+          (if (and (!= cp 44) (!= cp 46)) (return -1))
+          (do (if (or (< cp 48) (> cp 57)) (return -1))
+              (set v (+ (* 10 v) (- cp 48)))))
+        (set j (+ j 1))))
+    (return v)))
+
+(defn ^I32 rt-price-at-row [^Cells lines ^Cells words ^Cells text ^Cells scr ^I32 n ^I32 label ^I32 maxwords]
+  (let [^I32 y (quot (+ (ol-get lines label (lh-y0)) (ol-get lines label (lh-y1))) 2)
+        ^:mut ^I32 k 0 ^:mut ^I32 found -1]
+    (while (< k n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 count (ol-get lines l (lh-count))]
+        (if (and (> count 0) (<= count maxwords) (> (ol-get lines l (lh-x0)) (ol-get lines label (lh-x1)))
+                 (< (ol-get lines l (lh-y0)) y) (> (ol-get lines l (lh-y1)) y)
+                 (> (rt-price words text (- (+ (ol-get lines l (lh-first)) count) 1)) 0))
+          (do (if (>= found 0) (return -1)) (set found k)))
+        (set k (+ k 1))))
+    (return found)))
+
+(defn ^I32 rt-item-reading [^Cells lines ^Cells words ^Cells text ^I32 l0 ^I32 price ^I32 target]
+  (if (<= target 0) (return -1))
+  (let [^I32 a (ol-get lines price (lh-first)) ^I32 nchars (ow-get words a (hd-tlen))
+        ^:mut ^I32 l l0]
+    (while (< l (ol-count lines))
+      (do (if (and (== (ol-get lines l (lh-count)) 1) (!= (ol-get lines l (olf-run)) (ol-get lines price (olf-run)))
+                   (>= (rt-ovl lines l price) 850))
+            (let [^I32 b (ol-get lines l (lh-first)) ^:mut ^I32 j 0 ^:mut ^I32 diff 0]
+              (if (and (== nchars (ow-get words b (hd-tlen))) (== (rt-price words text b) target))
+                (do (while (< j nchars)
+                      (do (if (!= (cells-at text (+ (ow-get words a (hd-tstart)) j))
+                                  (cells-at text (+ (ow-get words b (hd-tstart)) j)))
+                            (set diff (+ diff 1)))
+                          (set j (+ j 1))))
+                    (if (== diff 1) (return l))))))
+          (set l (+ l 1))))
+    (return -1)))
+
+(defn ^I32 rt-tax-tag [^Cells words ^Cells text ^I32 w]
+  (let [^I32 start (ow-get words w (hd-tstart)) ^I32 n (ow-get words w (hd-tlen)) ^:mut ^I32 j 0]
+    (if (or (< n 2) (> n 3) (!= (cells-at text (- (+ start n) 1)) 37)) (return 0))
+    (while (< j (- n 1))
+      (let [^I32 cp (cells-at text (+ start j))]
+        (if (or (< cp 48) (> cp 57)) (return 0))
+        (set j (+ j 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 rt-reconcile-items [^Cells lines ^Cells words ^Cells text ^:mut ^Cells scr ^I32 n ^I32 l0 ^:mut ^Cells items]
+  (comment "Bound all searches, including the number of alternative OCR lines inspected per item.")
+  (if (or (< n 9) (> n 200) (> (- (ol-count lines) l0) 1200) (<= (- (ol-count lines) l0) n)) (return 0))
+  (let [^:mut ^I32 k 0 ^:mut ^I32 total -1 ^:mut ^I32 amount 0 ^:mut ^I32 edge 0 ^:mut ^I32 h 0
+        ^:mut ^I32 paid 0 ^:mut ^I32 sum 0 ^:mut ^I32 pick -1 ^:mut ^I32 replacement -1]
+    (while (< k n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 w (ol-get lines l (lh-first))]
+        (if (and (== (ol-get lines l (lh-count)) 1)
+                 (== (bit-and (pf-word-term text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 48) 16))
+          (let [^I32 index (rt-price-at-row lines words text scr n l 2)]
+            (if (or (< index 0) (>= total 0)) (return 0))
+            (set total (cells-at scr (+ (sc-sel-base) index)))
+            (set edge (ol-get lines total (lh-x1)))
+            (set h (- (ol-get lines total (lh-y1)) (ol-get lines total (lh-y0))))
+            (set amount (rt-price words text (- (+ (ol-get lines total (lh-first)) (ol-get lines total (lh-count))) 1)))))
+        (set k (+ k 1))))
+    (if (< total 0) (return 0))
+    (cells-drop items 0)
+    (set k 0)
+    (while (< k n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 count (ol-get lines l (lh-count))
+            ^I32 w (- (+ (ol-get lines l (lh-first)) count) 1)]
+        (if (and (== count 1) (> (ol-get lines l (lh-y0)) (ol-get lines total (lh-y1)))
+                 (<= (rt-abs (- edge (ol-get lines l (lh-x1)))) (quot h 2)) (== amount (rt-price words text w)))
+          (set paid 1))
+        (if (and (>= count 3) (< (ol-get lines l (lh-y1)) (ol-get lines total (lh-y0)))
+                 (== (rt-tax-tag words text w) 1))
+          (let [^I32 index (rt-price-at-row lines words text scr n l 1)]
+            (if (< index 0) (return 0))
+            (let [^I32 p (cells-at scr (+ (sc-sel-base) index)) ^:mut ^I32 j 0]
+              (if (> (rt-abs (- edge (ol-get lines p (lh-x1)))) (quot h 2)) (return 0))
+              (while (< j (cells-len items))
+                (do (if (== (cells-at items j) index) (return 0)) (set j (+ j 1))))
+              (cells-push items index)
+              (set sum (+ sum (rt-price words text (ol-get lines p (lh-first))))))))
+        (set k (+ k 1))))
+    (if (or (== paid 0) (< (cells-len items) 3) (== sum amount)) (return 0))
+    (set k 0)
+    (while (< k (cells-len items))
+      (let [^I32 index (cells-at items k) ^I32 p (cells-at scr (+ (sc-sel-base) index))
+            ^I32 target (+ (- amount sum) (rt-price words text (ol-get lines p (lh-first))))
+            ^I32 alt (rt-item-reading lines words text l0 p target)]
+        (if (>= alt 0)
+          (do (if (>= pick 0) (return 0)) (set pick index) (set replacement alt)))
+        (set k (+ k 1))))
+    (if (< pick 0) (return 0))
+    (sc-sel-set scr pick replacement)
+    (return 1)))

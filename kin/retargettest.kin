@@ -13,7 +13,7 @@
                                    fe-new fe-set ea-owords xo-body-share wd-count wd-get ln-get hd-conf hd-tstart hd-x0 wf-gap lh-x1]]
             [emon.norm :refer [nm-view nm-paper-gray]]
             [emon.scan :refer [sc-admit-floor sc-prep sc-sel-base sc-sel-max sc-aux-base sc-share-base sc-partner-base sc-xtra-base sc-emit-sel]]
-            [emon.retarget :refer [rt-rescue-ready rt-rescue-parallel rt-ask-receipt-block ri-receipt-block rt-receipt-source rt-receipt-active rt-receipt-ignored rt-receipt-mode rt-receipt-view rt-mark-trigger rtp-factor rtp-trigger rt-faint-into rt-empty-receipt rt-receipt-wins rt-thermal-into rt-gap-lines rt-answer-score rt-prep rt-decide rt-turns rt-erase-into rt-ask-view rt-adopt rt-line-state rt-mask-opportunity rt-mask-weakens-word
+            [emon.retarget :refer [rt-reconcile-items rt-rescue-ready rt-rescue-parallel rt-ask-receipt-block ri-receipt-block rt-receipt-source rt-receipt-active rt-receipt-ignored rt-receipt-mode rt-receipt-view rt-mark-trigger rtp-factor rtp-trigger rt-faint-into rt-empty-receipt rt-receipt-wins rt-thermal-into rt-gap-lines rt-answer-score rt-prep rt-decide rt-turns rt-erase-into rt-ask-view rt-adopt rt-line-state rt-mask-opportunity rt-mask-weakens-word
                                    rtp-receipt rtp-receipt-win rtp-frun rtp-q rtp-body rtp-erased rtp-nl rtp-nc rtp-cell0 rtp-line0 rtp-brun rtp-primary rtp-hash rt-lines rt-line-conf rt-max rt-cap rt-permille rt-empty-area rt-invert-bands]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot]]))
@@ -797,3 +797,43 @@
           ^I32 word (oil-word ans c 0 0 10 10 -1 900 0 0 -1 0)]
       (oil-word-cp ans c word 65) (oil-end ans c))
     (assert-eq (rt-rescue-ready 0 ans rtp) 0 "ignore a speculative answer when the ordinary retry reads text")))
+
+(defn ^I32 rtt-priced-line [^:mut ^Cells lines ^:mut ^Cells words ^I32 x ^I32 y ^I32 start ^I32 nchars ^I32 count]
+  (let [^I32 l (ol-count lines) ^I32 first (ow-count words) ^:mut ^I32 j 0]
+    (while (< j count)
+      (do (ow-new words 1 x y (+ x 200) (+ y 100) x y (+ x 200) y 0 0 start nchars l 900 -1)
+          (set j (+ j 1))))
+    (return (ol-new lines 1 x y (+ x 200) (+ y 100) x y (+ x 200) y 0 0 first count))))
+
+(deftest test-unique-price-reread-needs-an-independent-settlement
+  (let [^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells) ^Cells items (new-cells)
+        ^:mut ^I32 k 0]
+    (sc-prep scr)
+    (comment "Three tax-tagged items at 2.00, a total of 7.00, and an alternative 3.00.")
+    (cells-push text 50) (cells-push text 46) (cells-push text 48) (cells-push text 48)
+    (cells-push text 55) (cells-push text 46) (cells-push text 48) (cells-push text 48)
+    (cells-push text 51) (cells-push text 46) (cells-push text 48) (cells-push text 48)
+    (cells-push text 53) (cells-push text 37)
+    (cells-push text 84) (cells-push text 79) (cells-push text 84) (cells-push text 65) (cells-push text 76)
+    (while (< k 3)
+      (do (rtt-priced-line lines words 100 (* k 200) 12 2 3)
+          (rtt-priced-line lines words 800 (* k 200) 0 4 1)
+          (set k (+ k 1))))
+    (rtt-priced-line lines words 100 600 14 5 1)
+    (rtt-priced-line lines words 800 600 4 4 1)
+    (rtt-priced-line lines words 800 800 4 4 1)
+    (rtt-priced-line lines words 800 200 8 4 1)
+    (ol-set lines 9 (olf-run) 1)
+    (set k 0)
+    (while (< k 9)
+      (do (cells-set scr (+ (sc-sel-base) k) k) (ol-set lines k (olf-run) 0) (set k (+ k 1))))
+    (assert-eq (rt-reconcile-items lines words text scr 9 0 items) 1 "a recorded reading balances the basket")
+    (assert-eq (cells-at scr (+ (sc-sel-base) 3)) 9 "change only the price line")
+    (cells-set scr (+ (sc-sel-base) 3) 3)
+    (ow-set words 14 (hd-tstart) 0)
+    (assert-eq (rt-reconcile-items lines words text scr 9 0 items) 0 "no confirming payment")
+    (ow-set words 14 (hd-tstart) 4)
+    (rtt-priced-line lines words 800 400 8 4 1)
+    (ol-set lines 10 (olf-run) 1)
+    (assert-eq (rt-reconcile-items lines words text scr 9 0 items) 0 "two different rows can close the gap")
+    (assert-eq (cells-at scr (+ (sc-sel-base) 3)) 3 "keep the original in a tie")))

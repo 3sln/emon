@@ -2867,4 +2867,175 @@ public static class Retarget {
         }
         return absent;
     }
+    internal static int RtPrice(emon.Port.Cells words, emon.Port.Cells text, int w) {
+        int start = Evidence.OwGet(words, w, Evidence.HdTstart());
+        int n = Evidence.OwGet(words, w, Evidence.HdTlen());
+        int j = 0;
+        int v = 0;
+        if ((n < 4) || (n > 8)) {
+            return -1;
+        }
+        while (j < n) {
+            int cp = emon.Port.CellsAt(text, start + j);
+            if (j == (n - 3)) {
+                if ((cp != 44) && (cp != 46)) {
+                    return -1;
+                }
+            } else {
+                if ((cp < 48) || (cp > 57)) {
+                    return -1;
+                }
+                v = (10 * v) + (cp - 48);
+            }
+            j += 1;
+        }
+        return v;
+    }
+    internal static int RtPriceAtRow(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int label, int maxwords) {
+        int y = (Evidence.OlGet(lines, label, Evidence.LhY0()) + Evidence.OlGet(lines, label, Evidence.LhY1())) / 2;
+        int k = 0;
+        int found = -1;
+        while (k < n) {
+            int l = emon.Port.CellsAt(scr, Scan.ScSelBase() + k);
+            int count = Evidence.OlGet(lines, l, Evidence.LhCount());
+            if ((count > 0) && (count <= maxwords) && (Evidence.OlGet(lines, l, Evidence.LhX0()) > Evidence.OlGet(lines, label, Evidence.LhX1())) && (Evidence.OlGet(lines, l, Evidence.LhY0()) < y) && (Evidence.OlGet(lines, l, Evidence.LhY1()) > y) && (RtPrice(words, text, (Evidence.OlGet(lines, l, Evidence.LhFirst()) + count) - 1) > 0)) {
+                if (found >= 0) {
+                    return -1;
+                }
+                found = k;
+            }
+            k += 1;
+        }
+        return found;
+    }
+    internal static int RtItemReading(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int l0, int price, int target) {
+        if (target <= 0) {
+            return -1;
+        }
+        int a = Evidence.OlGet(lines, price, Evidence.LhFirst());
+        int nchars = Evidence.OwGet(words, a, Evidence.HdTlen());
+        int l = l0;
+        while (l < Evidence.OlCount(lines)) {
+            if ((Evidence.OlGet(lines, l, Evidence.LhCount()) == 1) && (Evidence.OlGet(lines, l, Evidence.OlfRun()) != Evidence.OlGet(lines, price, Evidence.OlfRun())) && (RtOvl(lines, l, price) >= 850)) {
+                int b = Evidence.OlGet(lines, l, Evidence.LhFirst());
+                int j = 0;
+                int diff = 0;
+                if ((nchars == Evidence.OwGet(words, b, Evidence.HdTlen())) && (RtPrice(words, text, b) == target)) {
+                    while (j < nchars) {
+                        if (emon.Port.CellsAt(text, Evidence.OwGet(words, a, Evidence.HdTstart()) + j) != emon.Port.CellsAt(text, Evidence.OwGet(words, b, Evidence.HdTstart()) + j)) {
+                            diff += 1;
+                        }
+                        j += 1;
+                    }
+                    if (diff == 1) {
+                        return l;
+                    }
+                }
+            }
+            l += 1;
+        }
+        return -1;
+    }
+    internal static int RtTaxTag(emon.Port.Cells words, emon.Port.Cells text, int w) {
+        int start = Evidence.OwGet(words, w, Evidence.HdTstart());
+        int n = Evidence.OwGet(words, w, Evidence.HdTlen());
+        int j = 0;
+        if ((n < 2) || (n > 3) || (emon.Port.CellsAt(text, (start + n) - 1) != 37)) {
+            return 0;
+        }
+        while (j < (n - 1)) {
+            int cp = emon.Port.CellsAt(text, start + j);
+            if ((cp < 48) || (cp > 57)) {
+                return 0;
+            }
+            j += 1;
+        }
+        return 1;
+    }
+    public static int RtReconcileItems(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int l0, emon.Port.Cells items) {
+        // Bound all searches, including the number of alternative OCR lines inspected per item.
+        if ((n < 9) || (n > 200) || ((Evidence.OlCount(lines) - l0) > 1200) || ((Evidence.OlCount(lines) - l0) <= n)) {
+            return 0;
+        }
+        int k = 0;
+        int total = -1;
+        int amount = 0;
+        int edge = 0;
+        int h = 0;
+        int paid = 0;
+        int sum = 0;
+        int pick = -1;
+        int replacement = -1;
+        while (k < n) {
+            int l = emon.Port.CellsAt(scr, Scan.ScSelBase() + k);
+            int w = Evidence.OlGet(lines, l, Evidence.LhFirst());
+            if ((Evidence.OlGet(lines, l, Evidence.LhCount()) == 1) && ((Profile.PfWordTerm(text, Evidence.OwGet(words, w, Evidence.HdTstart()), Evidence.OwGet(words, w, Evidence.HdTlen())) & 48) == 16)) {
+                int index = RtPriceAtRow(lines, words, text, scr, n, l, 2);
+                if ((index < 0) || (total >= 0)) {
+                    return 0;
+                }
+                total = emon.Port.CellsAt(scr, Scan.ScSelBase() + index);
+                edge = Evidence.OlGet(lines, total, Evidence.LhX1());
+                h = Evidence.OlGet(lines, total, Evidence.LhY1()) - Evidence.OlGet(lines, total, Evidence.LhY0());
+                amount = RtPrice(words, text, (Evidence.OlGet(lines, total, Evidence.LhFirst()) + Evidence.OlGet(lines, total, Evidence.LhCount())) - 1);
+            }
+            k += 1;
+        }
+        if (total < 0) {
+            return 0;
+        }
+        emon.Port.CellsDrop(items, 0);
+        k = 0;
+        while (k < n) {
+            int l = emon.Port.CellsAt(scr, Scan.ScSelBase() + k);
+            int count = Evidence.OlGet(lines, l, Evidence.LhCount());
+            int w = (Evidence.OlGet(lines, l, Evidence.LhFirst()) + count) - 1;
+            if ((count == 1) && (Evidence.OlGet(lines, l, Evidence.LhY0()) > Evidence.OlGet(lines, total, Evidence.LhY1())) && (RtAbs(edge - Evidence.OlGet(lines, l, Evidence.LhX1())) <= (h / 2)) && (amount == RtPrice(words, text, w))) {
+                paid = 1;
+            }
+            if ((count >= 3) && (Evidence.OlGet(lines, l, Evidence.LhY1()) < Evidence.OlGet(lines, total, Evidence.LhY0())) && (RtTaxTag(words, text, w) == 1)) {
+                int index = RtPriceAtRow(lines, words, text, scr, n, l, 1);
+                if (index < 0) {
+                    return 0;
+                }
+                int p = emon.Port.CellsAt(scr, Scan.ScSelBase() + index);
+                int j = 0;
+                if (RtAbs(edge - Evidence.OlGet(lines, p, Evidence.LhX1())) > (h / 2)) {
+                    return 0;
+                }
+                while (j < emon.Port.CellsLen(items)) {
+                    if (emon.Port.CellsAt(items, j) == index) {
+                        return 0;
+                    }
+                    j += 1;
+                }
+                emon.Port.CellsPush(items, index);
+                sum += RtPrice(words, text, Evidence.OlGet(lines, p, Evidence.LhFirst()));
+            }
+            k += 1;
+        }
+        if ((paid == 0) || (emon.Port.CellsLen(items) < 3) || (sum == amount)) {
+            return 0;
+        }
+        k = 0;
+        while (k < emon.Port.CellsLen(items)) {
+            int index = emon.Port.CellsAt(items, k);
+            int p = emon.Port.CellsAt(scr, Scan.ScSelBase() + index);
+            int target = (amount - sum) + RtPrice(words, text, Evidence.OlGet(lines, p, Evidence.LhFirst()));
+            int alt = RtItemReading(lines, words, text, l0, p, target);
+            if (alt >= 0) {
+                if (pick >= 0) {
+                    return 0;
+                }
+                pick = index;
+                replacement = alt;
+            }
+            k += 1;
+        }
+        if (pick < 0) {
+            return 0;
+        }
+        Scan.ScSelSet(scr, pick, replacement);
+        return 1;
+    }
 }

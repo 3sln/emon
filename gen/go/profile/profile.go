@@ -119,7 +119,7 @@ func pfPunctuation(cp int32) bool {
 	return (cp == 46) || (cp == 58) || (cp == 35) || (cp == 40) || (cp == 41) || (cp == 91) || (cp == 93)
 }
 
-func pfWordTerm(text *port.Cells, start int32, count int32) int32 {
+func PfWordTerm(text *port.Cells, start int32, count int32) int32 {
 	var lo int32 = start
 	var hi int32 = start + count
 	var row int32 = 0
@@ -251,7 +251,7 @@ func pfLineTerms(words *port.Cells, lines *port.Cells, text *port.Cells, line in
 		var word int32 = first + k
 		var start int32 = evidence.WdGet(words, word, evidence.HdTstart())
 		var length int32 = evidence.WdGet(words, word, evidence.HdTlen())
-		var terms int32 = pfWordTerm(text, start, length) & 65535
+		var terms int32 = PfWordTerm(text, start, length) & 65535
 		flags |= terms - (terms & 32768)
 		if ((terms & 32768) != 0) && (length > 0) && (port.CellsAt(text, start+(length-1)) == 58) && ((evidence.LnGet(lines, line, evidence.LfSrc()) & model.SrOcr()) != 0) {
 			flags |= 32768
@@ -266,7 +266,7 @@ func pfLineTerms(words *port.Cells, lines *port.Cells, text *port.Cells, line in
 	}
 	if (flags & 4096) != 0 {
 		flags -= 4096
-		if (count == 3) && ((evidence.LnGet(lines, line, evidence.LfSrc()) & model.SrOcr()) != 0) && (pfWordTerm(text, evidence.WdGet(words, first, evidence.HdTstart()), evidence.WdGet(words, first, evidence.HdTlen())) == 4096) && (evidence.WdGet(words, first+1, evidence.HdTlen()) == 1) && (port.CellsAt(text, evidence.WdGet(words, first+1, evidence.HdTstart())) == 35) {
+		if (count == 3) && ((evidence.LnGet(lines, line, evidence.LfSrc()) & model.SrOcr()) != 0) && (PfWordTerm(text, evidence.WdGet(words, first, evidence.HdTstart()), evidence.WdGet(words, first, evidence.HdTlen())) == 4096) && (evidence.WdGet(words, first+1, evidence.HdTlen()) == 1) && (port.CellsAt(text, evidence.WdGet(words, first+1, evidence.HdTstart())) == 35) {
 			var start int32 = evidence.WdGet(words, first+2, evidence.HdTstart())
 			var length int32 = evidence.WdGet(words, first+2, evidence.HdTlen())
 			k = 0
@@ -514,7 +514,7 @@ func PfMarkReceiptChange(words *port.Cells, lines *port.Cells, text *port.Cells)
 		var a int32 = b - 1
 		var n int32 = evidence.LnGet(lines, b, evidence.LhCount())
 		var first int32 = evidence.LnGet(lines, b, evidence.LhFirst())
-		if (n >= 2) && (n <= 6) && pfNextRow(lines, a, b) && (evidence.LnGet(lines, a, evidence.LhDir()) == evidence.LnGet(lines, b, evidence.LhDir())) && (evidence.LnGet(lines, a, 15) == 0) && (evidence.LnGet(lines, b, 15) == 0) && ((pfWordTerm(text, evidence.WdGet(words, first, evidence.HdTstart()), evidence.WdGet(words, first, evidence.HdTlen())) & 512) != 0) && pfWordIs(words, text, first+1, 3, 100, 117, 101) && ((pfLineTerms(words, lines, text, a) & 8) != 0) && (pfFinancialValue(words, lines, text, a) >= 2) {
+		if (n >= 2) && (n <= 6) && pfNextRow(lines, a, b) && (evidence.LnGet(lines, a, evidence.LhDir()) == evidence.LnGet(lines, b, evidence.LhDir())) && (evidence.LnGet(lines, a, 15) == 0) && (evidence.LnGet(lines, b, 15) == 0) && ((PfWordTerm(text, evidence.WdGet(words, first, evidence.HdTstart()), evidence.WdGet(words, first, evidence.HdTlen())) & 512) != 0) && pfWordIs(words, text, first+1, 3, 100, 117, 101) && ((pfLineTerms(words, lines, text, a) & 8) != 0) && (pfFinancialValue(words, lines, text, a) >= 2) {
 			pfMarkFinancialPair(lines, a, b)
 		}
 		b += 1
@@ -579,7 +579,7 @@ func pfSummaryLabel(words *port.Cells, lines *port.Cells, text *port.Cells, line
 	}
 	for k < n {
 		var w int32 = from + k
-		var term int32 = pfWordTerm(text, evidence.WdGet(words, w, evidence.HdTstart()), evidence.WdGet(words, w, evidence.HdTlen())) & 48
+		var term int32 = PfWordTerm(text, evidence.WdGet(words, w, evidence.HdTstart()), evidence.WdGet(words, w, evidence.HdTlen())) & 48
 		if (term != 16) && (term != 32) {
 			return 0
 		}
@@ -750,12 +750,12 @@ func pfReceiptTotalLabel(words *port.Cells, lines *port.Cells, text *port.Cells,
 	if n > 2 {
 		return 0 == 1
 	}
-	var left int32 = pfWordTerm(text, evidence.WdGet(words, first, evidence.HdTstart()), evidence.WdGet(words, first, evidence.HdTlen()))
+	var left int32 = PfWordTerm(text, evidence.WdGet(words, first, evidence.HdTstart()), evidence.WdGet(words, first, evidence.HdTlen()))
 	if n == 1 {
 		return ((left & 48) == 16) || (left == 262144)
 	}
 	var second int32 = first + 1
-	var right int32 = pfWordTerm(text, evidence.WdGet(words, second, evidence.HdTstart()), evidence.WdGet(words, second, evidence.HdTlen()))
+	var right int32 = PfWordTerm(text, evidence.WdGet(words, second, evidence.HdTstart()), evidence.WdGet(words, second, evidence.HdTlen()))
 	return ((left == 131072) && (right == 65552)) || ((left == 65552) && (right == 524288)) || ((left == 524288) && (right == 1048576))
 }
 

@@ -721,6 +721,9 @@ public static class Pageunit {
                 nsel = Ofuse.OfFuse(i + 1, maskv + (8 + (fuse & 64)), emon.Port.CellsAt(rtp, Retarget.RtpTrigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0, views, -1);
             }
         }
+        if ((maskv == 1) && (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0)) {
+            Retarget.RtReconcileItems(olines, owords, etext, scr, nsel, l0, s2);
+        }
         Retarget.RtUpright(rtp, run, epages, i + 1);
         rotmed = Evidence.EvRotMedian(olines, l0, nl);
         int turns = emon.Port.CellsAt(rtp, Retarget.RtpQ());

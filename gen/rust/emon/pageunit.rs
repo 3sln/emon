@@ -738,6 +738,9 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
             nsel = of_fuse(i + 1, maskv + (8 + (fuse & 64)), crate::port::cells_at(rtp, rtp_trigger()), oruns, olines, owords, etext, rules, scr, nsel, ofz, s1, s2, s3, s4, s5, s6, rn, ri, cs, vr, cg, ans, -1, 0, views, -1);
         }
     }
+    if (maskv == 1) && (crate::port::cells_at(rtp, rtp_q()) == 0) {
+        rt_reconcile_items(olines, owords, etext, scr, nsel, l0, s2);
+    }
     rt_upright(rtp, run, epages, i + 1);
     rotmed = ev_rot_median(olines, l0, nl);
     let turns: i32 = crate::port::cells_at(rtp, rtp_q());

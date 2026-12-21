@@ -112,7 +112,7 @@
 (defn ^Bool pf-punctuation [^I32 cp]
   (return (or (== cp 46) (== cp 58) (== cp 35) (== cp 40) (== cp 41) (== cp 91) (== cp 93))))
 
-(defn ^I32 pf-word-term [^Cells text ^I32 start ^I32 count]
+(defn ^:pub ^I32 pf-word-term [^Cells text ^I32 start ^I32 count]
   (let [^:mut ^I32 lo start ^:mut ^I32 hi (+ start count)
         ^:mut ^I32 row 0 ^:mut ^I32 k 0]
     (while (and (< lo hi) (pf-punctuation (cells-at text lo))) (set lo (+ lo 1)))
