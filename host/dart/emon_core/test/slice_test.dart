@@ -30,6 +30,12 @@ void main() {
     expect(emon.canRender, isTrue, reason: 'pdfium is bundled beside libemon');
   });
 
+  test('line detail adds source lines to native JSON', () async {
+    final input = EmonInput.bytes(fixture('test/corpus/synth/pdf/h-plain.pdf').readAsBytesSync());
+    final json = await emon.convertToJson(input, const ConvertOptions(detail: 'lines'));
+    expect(json, contains('"lines":[['));
+  });
+
   for (final d in docs) {
     group(d, () {
       late EmonInput input;

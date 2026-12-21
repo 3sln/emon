@@ -1,5 +1,7 @@
 ## 0.0.0-dev
 
+- Expose `ConvertOptions(detail: 'lines')` on native and web to include source lines in each block (#53).
+
 - `hooks` and `code_assets` are now `^2.0.0` and `>=1.1.0 <3.0.0`: `flutter pub add` resolves on Flutter 3.44 (which pins `meta` 1.18.0) without a `meta` override (issue #1).
 - The web backend: the same API on Dart web and Flutter web, over emon's wasm build and the JS SDK (`WebAssets`); `bb dart-web` tests it in headless Chrome.
 - Several photos as one document: `EmonInput.images([...])` (upload order is authoritative), and the `capture` option (`auto`, `scan`, `photos`) for seam matching and clipped lines.

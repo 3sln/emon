@@ -21,6 +21,7 @@ Map<String, Object?> webConvertOptions(ConvertOptions o, {OcrEngine? engine}) {
   final e = o.ocrEngine ?? engine;
   if (e != null && e != OcrEngine.tesseract) put('ocrEngine', e.optionValue);
   put('furniture', o.furniture);
+  put('detail', o.detail);
   put('assets', o.assets);
   put('assetDpi', o.assetDpi);
   put('assetPixels', o.assetPixels);

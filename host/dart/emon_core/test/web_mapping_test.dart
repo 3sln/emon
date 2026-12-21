@@ -10,6 +10,15 @@ void main() {
   group('ConvertOptions', () {
     test('default options map to nothing', () => expect(webConvertOptions(const ConvertOptions()), isEmpty));
 
+    test('native and web retain block detail when copying conversion options', () {
+      expect(const ConvertOptions().toText(), isNot(contains('detail=')));
+      for (final detail in ['lines', 'blocks']) {
+        final options = ConvertOptions(detail: detail).copyWith(stepwise: true);
+        expect(options.toText().split('\n'), contains('detail=$detail'));
+        expect(webConvertOptions(options)['detail'], detail);
+      }
+    });
+
     test('native and web use the same OCR effort', () {
       for (var level = 0; level <= 4; level++) {
         final options = ConvertOptions(ocr: level);

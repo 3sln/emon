@@ -18144,3 +18144,19 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] Verify 1,696 laws on each generated target plus drift, host,
   API, docs and CI coverage checks.
 - [ ] **Signed off** (maintainer)
+
+### D1080 — Review open reports and expose line detail in Dart
+
+- [x] Reviewed #49 and #51–58 against 66d21b07. Closed #51 and #54
+  with the discontinued marks packages. The Rust model accepts marks
+  on terms and definitions since c093446d (#52). Keep #49 and #58
+  open pending Android ML Kit replay.
+- [x] Reproduced #55–57 with PP-OCR on the reported source files
+  verified by SHA-256. At 300 dpi Credit and Debit share a cell on
+  pages 1 and 3. At 150 dpi page 3 has detached amounts and a single
+  paragraph containing both 25.62 and 34.21.
+- [x] Expose the existing Kin detail setting through Dart (#53).
+  Native and web option mappings retain it across copies. All 78
+  emon_core tests passed with the full local native archive, including
+  a PDF conversion that emits line coordinates.
+- [ ] **Signed off** (maintainer)

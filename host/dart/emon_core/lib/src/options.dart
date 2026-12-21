@@ -37,6 +37,7 @@ class ConvertOptions {
     this.ocr,
     this.ocrEngine,
     this.furniture,
+    this.detail,
     this.assets,
     this.assetDpi,
     this.assetPixels,
@@ -70,6 +71,9 @@ class ConvertOptions {
 
   /// `policy`, `keep` or `drop`.
   final String? furniture;
+
+  /// Use 'lines' to include source lines in each block, or 'blocks' for the default.
+  final String? detail;
 
   /// `none`, `images` or `figures`.
   final String? assets;
@@ -129,6 +133,7 @@ class ConvertOptions {
       put(e == OcrEngine.ppocrAlone ? 'ocr-engines' : 'ocr-engine', e.optionValue);
     }
     put('furniture', furniture);
+    put('detail', detail);
     put('assets', assets);
     put('asset-dpi', assetDpi);
     put('asset-pixels', assetPixels);
@@ -160,6 +165,7 @@ class ConvertOptions {
         ocr: ocr,
         ocrEngine: ocrEngine ?? this.ocrEngine,
         furniture: furniture,
+        detail: detail,
         assets: assets,
         assetDpi: assetDpi,
         assetPixels: assetPixels,
