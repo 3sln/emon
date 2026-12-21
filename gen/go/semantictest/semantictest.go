@@ -109,6 +109,22 @@ func sitPriceWord(w *port.Cells, y int32, b int32, run int32, off int32, size in
 	return 0
 }
 
+func TestSeparatedPriceSources(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("12000980"))
+	sitPriceWord(w, 130, 150, 0, 0, 2)
+	port.CellsSet(w, 3, 140)
+	sitPriceWord(w, 100, 120, 0, 2, 3)
+	port.CellsSet(w, 20, 150)
+	sitPriceWord(w, 130, 150, 0, 5, 3)
+	port.CellsSet(w, 39, 150)
+	port.AssertEq(emonT, semantic.SiSplitValue(w, s, 0, 2), 1298000, "aligned parts")
+	port.AssertEq(emonT, semantic.SiSplitValue(w, s, 0, 1), -1, "intervening price is from another row")
+	port.CellsSet(w, 54, 1)
+	port.AssertEq(emonT, semantic.SiSplitValue(w, s, 0, 2), -1, "different OCR readings")
+}
+
 func TestDetachedThousandsInPurchaseColumn(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()
@@ -363,6 +379,75 @@ func sitTip(rows *port.Cells, first int32, value int32, amount int32) int32 {
 	port.CellsPush(rows, 0)
 	port.CellsPush(rows, value+1)
 	return 0
+}
+
+func TestPaymentsBehindPriceMarkers(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var keys *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	var work *port.Cells = port.NewCells()
+	var q *port.Cells = port.NewCells()
+	var hits *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n"))
+	lexicon.LxBuild(s, keys, idx, work)
+	sitLoad(s, port.TextBlob("TOTALCASHCHANGE•12.00•20.00•8.00"))
+	sitBasketWord(w, 100, 100, 0, 0, 5)
+	sitBasketWord(w, 100, 250, 1, 5, 4)
+	sitBasketWord(w, 100, 400, 2, 9, 6)
+	sitBasketWord(w, 900, 100, 3, 15, 6)
+	sitBasketWord(w, 900, 250, 4, 21, 1)
+	sitBasketWord(w, 1320, 250, 4, 22, 5)
+	sitBasketWord(w, 900, 400, 5, 27, 5)
+	port.CellsSet(s, 28, 57)
+	port.AssertEq(emonT, semantic.SiMarkedTender(w, s, keys, idx, rows, raw, q, work, hits), 0, "change disagrees")
+	port.AssertEq(emonT, port.CellsLen(rows), 0, "no partial tender")
+	port.CellsSet(s, 28, 56)
+	port.AssertEq(emonT, semantic.SiMarkedTender(w, s, keys, idx, rows, raw, q, work, hits), 1, "cash minus change")
+	port.AssertEq(emonT, port.CellsAt(rows, 8), 1200, "printed total")
+	port.AssertEq(emonT, port.CellsAt(rows, 17), 5, "detached bullet is outside the price")
+}
+
+func TestTiltedColumnAlignment(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	sitBasketWord(w, 100, 100, 0, 0, 1)
+	sitBasketWord(w, 1000, 175, 1, 1, 1)
+	sitBasketWord(w, 1000, 275, 2, 2, 1)
+	port.AssertEq(emonT, semantic.SiOffsetRow(w, 0, 1, 150), 1, "matching column displacement")
+	port.AssertEq(emonT, semantic.SiOffsetRow(w, 0, 2, 150), 0, "next row")
+	port.CellsSet(w, 35, 1)
+	port.AssertEq(emonT, semantic.SiOffsetRow(w, 0, 1, 150), 0, "unrelated reading")
+}
+
+func TestGroupedSummaryRequiresExactEquation(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("NetTaxTotal12000120013,200"))
+	sitBasketWord(w, 100, 100, 0, 0, 3)
+	sitBasketWord(w, 100, 250, 1, 3, 3)
+	sitBasketWord(w, 100, 400, 2, 6, 5)
+	sitBasketWord(w, 800, 100, 3, 11, 2)
+	sitBasketWord(w, 1250, 100, 3, 13, 3)
+	sitBasketWord(w, 800, 250, 4, 16, 1)
+	sitBasketWord(w, 1250, 250, 4, 17, 3)
+	sitBasketWord(w, 1250, 400, 5, 20, 6)
+	sitTip(rows, 0, 3, 1200)
+	port.CellsSet(rows, 0, 2)
+	sitTip(rows, 1, 5, 100)
+	port.CellsSet(rows, 11, 3)
+	sitTip(rows, 2, 7, 1320000)
+	port.CellsSet(rows, 22, 1)
+	port.CellsSet(s, 19, 49)
+	port.AssertEq(emonT, semantic.SiGroupedSummary(w, s, rows), -1, "one digit off")
+	port.AssertEq(emonT, port.CellsAt(rows, 8), 1200, "failed equation makes no changes")
+	port.CellsSet(s, 19, 48)
+	port.AssertEq(emonT, semantic.SiGroupedSummary(w, s, rows), 0, "complete equation")
+	port.AssertEq(emonT, port.CellsAt(rows, 8), 1200000, "grouped net")
+	port.AssertEq(emonT, port.CellsAt(rows, 19), 120000, "grouped tax")
+	port.AssertEq(emonT, port.CellsAt(rows, 21), 7, "both tax sources")
 }
 
 func TestTipOptionsStayOutOfSettlement(emonT *testing.T) {

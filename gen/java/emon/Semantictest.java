@@ -94,6 +94,21 @@ public final class Semantictest {
         emon.Port.cellsPush(w, 0);
         return 0;
     }
+    public static void testSeparatedPriceSources() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("12000980"));
+        sitPriceWord(w, 130, 150, 0, 0, 2);
+        emon.Port.cellsSet(w, 3, 140);
+        sitPriceWord(w, 100, 120, 0, 2, 3);
+        emon.Port.cellsSet(w, 20, 150);
+        sitPriceWord(w, 130, 150, 0, 5, 3);
+        emon.Port.cellsSet(w, 39, 150);
+        emon.Testport.assertEq(Semantic.siSplitValue(w, s, 0, 2), 1298000, "aligned parts");
+        emon.Testport.assertEq(Semantic.siSplitValue(w, s, 0, 1), -1, "intervening price is from another row");
+        emon.Port.cellsSet(w, 54, 1);
+        emon.Testport.assertEq(Semantic.siSplitValue(w, s, 0, 2), -1, "different OCR readings");
+    }
     public static void testDetachedThousandsInPurchaseColumn() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();
@@ -338,6 +353,72 @@ public final class Semantictest {
         emon.Port.cellsPush(rows, 0);
         emon.Port.cellsPush(rows, value + 1);
         return 0;
+    }
+    public static void testPaymentsBehindPriceMarkers() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("TOTALCASHCHANGE•12.00•20.00•8.00"));
+        sitBasketWord(w, 100, 100, 0, 0, 5);
+        sitBasketWord(w, 100, 250, 1, 5, 4);
+        sitBasketWord(w, 100, 400, 2, 9, 6);
+        sitBasketWord(w, 900, 100, 3, 15, 6);
+        sitBasketWord(w, 900, 250, 4, 21, 1);
+        sitBasketWord(w, 1320, 250, 4, 22, 5);
+        sitBasketWord(w, 900, 400, 5, 27, 5);
+        emon.Port.cellsSet(s, 28, 57);
+        emon.Testport.assertEq(Semantic.siMarkedTender(w, s, keys, idx, rows, raw, q, work, hits), 0, "change disagrees");
+        emon.Testport.assertEq(emon.Port.cellsLen(rows), 0, "no partial tender");
+        emon.Port.cellsSet(s, 28, 56);
+        emon.Testport.assertEq(Semantic.siMarkedTender(w, s, keys, idx, rows, raw, q, work, hits), 1, "cash minus change");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 8), 1200, "printed total");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 17), 5, "detached bullet is outside the price");
+    }
+    public static void testTiltedColumnAlignment() {
+        emon.Port.Cells w = emon.Port.newCells();
+        sitBasketWord(w, 100, 100, 0, 0, 1);
+        sitBasketWord(w, 1000, 175, 1, 1, 1);
+        sitBasketWord(w, 1000, 275, 2, 2, 1);
+        emon.Testport.assertEq(Semantic.siOffsetRow(w, 0, 1, 150), 1, "matching column displacement");
+        emon.Testport.assertEq(Semantic.siOffsetRow(w, 0, 2, 150), 0, "next row");
+        emon.Port.cellsSet(w, 35, 1);
+        emon.Testport.assertEq(Semantic.siOffsetRow(w, 0, 1, 150), 0, "unrelated reading");
+    }
+    public static void testGroupedSummaryRequiresExactEquation() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("NetTaxTotal12000120013,200"));
+        sitBasketWord(w, 100, 100, 0, 0, 3);
+        sitBasketWord(w, 100, 250, 1, 3, 3);
+        sitBasketWord(w, 100, 400, 2, 6, 5);
+        sitBasketWord(w, 800, 100, 3, 11, 2);
+        sitBasketWord(w, 1250, 100, 3, 13, 3);
+        sitBasketWord(w, 800, 250, 4, 16, 1);
+        sitBasketWord(w, 1250, 250, 4, 17, 3);
+        sitBasketWord(w, 1250, 400, 5, 20, 6);
+        sitTip(rows, 0, 3, 1200);
+        emon.Port.cellsSet(rows, 0, 2);
+        sitTip(rows, 1, 5, 100);
+        emon.Port.cellsSet(rows, 11, 3);
+        sitTip(rows, 2, 7, 1320000);
+        emon.Port.cellsSet(rows, 22, 1);
+        emon.Port.cellsSet(s, 19, 49);
+        emon.Testport.assertEq(Semantic.siGroupedSummary(w, s, rows), -1, "one digit off");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 8), 1200, "failed equation makes no changes");
+        emon.Port.cellsSet(s, 19, 48);
+        emon.Testport.assertEq(Semantic.siGroupedSummary(w, s, rows), 0, "complete equation");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 8), 1200000, "grouped net");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 19), 120000, "grouped tax");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 21), 7, "both tax sources");
     }
     public static void testTipOptionsStayOutOfSettlement() {
         emon.Port.Cells w = emon.Port.newCells();

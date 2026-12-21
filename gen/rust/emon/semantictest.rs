@@ -102,6 +102,22 @@ pub(crate) fn sit_price_word(mut w: &mut crate::port::Cells, y: i32, b: i32, run
     return 0;
 }
 #[test]
+fn test_separated_price_sources() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("12000980")[..]);
+    sit_price_word(w, 130, 150, 0, 0, 2);
+    crate::port::cells_set(w, 3, 140);
+    sit_price_word(w, 100, 120, 0, 2, 3);
+    crate::port::cells_set(w, 20, 150);
+    sit_price_word(w, 130, 150, 0, 5, 3);
+    crate::port::cells_set(w, 39, 150);
+    crate::testport::assert_eq(si_split_value(w, s, 0, 2), 1298000, "aligned parts");
+    crate::testport::assert_eq(si_split_value(w, s, 0, 1), -1, "intervening price is from another row");
+    crate::port::cells_set(w, 54, 1);
+    crate::testport::assert_eq(si_split_value(w, s, 0, 2), -1, "different OCR readings");
+}
+#[test]
 fn test_detached_thousands_in_purchase_column() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -354,6 +370,75 @@ pub(crate) fn sit_tip(mut rows: &mut crate::port::Cells, first: i32, value: i32,
     crate::port::cells_push(rows, 0);
     crate::port::cells_push(rows, value + 1);
     return 0;
+}
+#[test]
+fn test_payments_behind_price_markers() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("TOTALCASHCHANGE•12.00•20.00•8.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 100, 250, 1, 5, 4);
+    sit_basket_word(w, 100, 400, 2, 9, 6);
+    sit_basket_word(w, 900, 100, 3, 15, 6);
+    sit_basket_word(w, 900, 250, 4, 21, 1);
+    sit_basket_word(w, 1320, 250, 4, 22, 5);
+    sit_basket_word(w, 900, 400, 5, 27, 5);
+    crate::port::cells_set(s, 28, 57);
+    crate::testport::assert_eq(si_marked_tender(w, s, keys, idx, rows, raw, q, work, hits), 0, "change disagrees");
+    crate::testport::assert_eq(crate::port::cells_len(rows), 0, "no partial tender");
+    crate::port::cells_set(s, 28, 56);
+    crate::testport::assert_eq(si_marked_tender(w, s, keys, idx, rows, raw, q, work, hits), 1, "cash minus change");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 8), 1200, "printed total");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 17), 5, "detached bullet is outside the price");
+}
+#[test]
+fn test_tilted_column_alignment() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_basket_word(w, 100, 100, 0, 0, 1);
+    sit_basket_word(w, 1000, 175, 1, 1, 1);
+    sit_basket_word(w, 1000, 275, 2, 2, 1);
+    crate::testport::assert_eq(si_offset_row(w, 0, 1, 150), 1, "matching column displacement");
+    crate::testport::assert_eq(si_offset_row(w, 0, 2, 150), 0, "next row");
+    crate::port::cells_set(w, 35, 1);
+    crate::testport::assert_eq(si_offset_row(w, 0, 1, 150), 0, "unrelated reading");
+}
+#[test]
+fn test_grouped_summary_requires_exact_equation() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("NetTaxTotal12000120013,200")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 100, 250, 1, 3, 3);
+    sit_basket_word(w, 100, 400, 2, 6, 5);
+    sit_basket_word(w, 800, 100, 3, 11, 2);
+    sit_basket_word(w, 1250, 100, 3, 13, 3);
+    sit_basket_word(w, 800, 250, 4, 16, 1);
+    sit_basket_word(w, 1250, 250, 4, 17, 3);
+    sit_basket_word(w, 1250, 400, 5, 20, 6);
+    sit_tip(rows, 0, 3, 1200);
+    crate::port::cells_set(rows, 0, 2);
+    sit_tip(rows, 1, 5, 100);
+    crate::port::cells_set(rows, 11, 3);
+    sit_tip(rows, 2, 7, 1320000);
+    crate::port::cells_set(rows, 22, 1);
+    crate::port::cells_set(s, 19, 49);
+    crate::testport::assert_eq(si_grouped_summary(w, s, rows), -1, "one digit off");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 8), 1200, "failed equation makes no changes");
+    crate::port::cells_set(s, 19, 48);
+    crate::testport::assert_eq(si_grouped_summary(w, s, rows), 0, "complete equation");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 8), 1200000, "grouped net");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 19), 120000, "grouped tax");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 21), 7, "both tax sources");
 }
 #[test]
 fn test_tip_options_stay_out_of_settlement() {

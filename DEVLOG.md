@@ -401,7 +401,7 @@ unmatched counts. See GRAPH for split results and D1041 for limits.
 
 ### Existing benchmarks
 
-**Receipts 0.7** (CORD test, 15/99 clean Vision and 20/99 clean PP-OCR receipts on distinct scans)
+**Receipts 0.7** (CORD test, 16/99 clean Vision and 20/99 clean PP-OCR receipts on distinct scans)
 - [x] Keep separately priced purchases out of wrapped descriptions across OCR readings (D1108).
 - [x] Reconcile tilted coded baskets and tipped card slips (D1047).
 - [x] Separate four-digit payment suffixes from corroborated card and wallet prices (D1044–D1045).
@@ -18823,8 +18823,57 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] PP-OCR scores and Vision test scores were identical. All 136
   issue replays, 88 SDK tests, 1,732 laws per target and generated
   code drift checks passed.
-- [ ] NASI PUTIH has a 9 and 000 separated in reading order by
+- [x] Followed up in D1110. NASI PUTIH has a 9 and 000 separated in reading order by
   another row's 000. The existing contiguous price span cannot
   represent that without claiming unrelated text. Investigate
   separate source spans and single-item receipts with tilted columns.
+- [ ] **Signed off** (maintainer)
+
+### D1110 — Reconcile split prices and keep separate source ranges
+
+- [x] Followed up D1109 on CORD validation. Require the subtotal
+  and one or two labeled charges to share a price column and add up
+  exactly to the printed grouped total before joining detached groups.
+  Keep the clipped subtotal and tax as alternate readings.
+- [x] The NASI PUTIH price was split by a word from the preceding
+  purchase. Use the existing two-range cell representation after
+  verifying the remaining amount against the subtotal and the
+  observed count and description against the price row. The total
+  cell references words 132 and 134, excluding 133. All 17 fields
+  and four groups now match, with no extra predictions.
+- [ ] **Signed off** (maintainer)
+
+### D1111 — Recover short receipts with displaced or marked amounts
+
+- [x] Rejected a general layout change that ignored bullets beside
+  prices. It turned TL into a purchase and picked up wrong amounts.
+  Instead require a labeled cash payment and an exact settlement
+  before reading through repeated markers. Preserve the source
+  word and scalar offset when the marker is attached.
+- [x] A tilted receipt put the tax amount beside Total and the
+  subtotal beside Tax. Require matching offsets on three labeled
+  rows and verify the arithmetic before realigning the summary.
+- [x] Keep a product price from becoming a second inferred total when
+  the printed total already matches cash less change. Accept a rate
+  above a product only when the explicit multiplier and printed
+  extension agree. Keep the original source range for the rate.
+- [x] Replayed f0c8b07f and D1110–D1111 on 197 distinct CORD scans
+  with frozen observations per engine. The comparison includes
+  cases reviewed while rejecting variants. It is a regression
+  measurement, not an independent estimate for new merchants.
+
+  | Engine and split | Clean receipts | Correct fields | Complete groups | Extras |
+  | --- | --- | --- | --- | --- |
+  | Vision validation | 19 → 23 | 896 → 926 | 124 → 129 | 104 → 98 |
+  | Vision test | 15 → 16 | 858 → 868 | 106 → 108 | 217 → 216 |
+  | PP-OCR validation | 26 → 27 | 961 → 962 | 127 → 128 | 110 → 110 |
+  | PP-OCR test | 20 → 20 | 938 → 939 | 114 → 114 | 198 → 198 |
+
+- [x] No lost matches or new extras by scan, reference, role and group.
+  All 1,736 laws passed per target, plus drift, 88 SDK tests
+  and all 136 issue replays. Six alternating Rust runs over 400
+  recordings took a median 174.0 → 178.7 ms per batch including
+  dictionary loading and output. This timing excludes OCR.
+- [ ] Follow up on the tilted cash label and the tax above an
+  abbreviated total. Verify each using independent printed amounts.
 - [ ] **Signed off** (maintainer)
