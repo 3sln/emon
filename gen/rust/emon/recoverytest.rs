@@ -466,3 +466,126 @@ fn test_purchase_review_window() {
     crate::testport::assert_eq(crate::port::cells_at(jobs, 1), 2, "enlarged band");
     crate::testport::assert_eq(crate::port::cells_at(jobs, 6), 819200, "charge enlarged pixels");
 }
+pub(crate) fn rct_leaf(m: &mut crate::emon::enctx::Arenas, kind: i32, parent: i32, at: i32, size: i32, x: i32, y: i32, end: i32) -> i32 {
+    let n: i32 = node_new(&mut m.nodes, kind, parent);
+    node_set_text(&mut m.nodes, n, at, size);
+    node_add_region(&mut m.nodes, &mut m.regions, n, 1, x, y, x + 30, end);
+    return n;
+}
+pub(crate) fn rct_pair(m: &mut crate::emon::enctx::Arenas, refs: &mut crate::port::Cells, merged: i32, enabled: i32) -> i32 {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    if 1 < enabled {
+        text_append_utf8(s, &crate::testport::text_blob("060en--\tpie\n")[..], 0, 12);
+        lx_build(s, keys, idx, raw);
+        crate::port::cells_drop(s, 0);
+    }
+    text_append_utf8(s, &crate::testport::text_blob("TeaPie1.002.00")[..], 0, 14);
+    rct_word(w, 19, 10, 11, 40, 21, 0, 3);
+    rct_word(w, 19, 10, 23, 40, 33, 3, 3);
+    rct_word(w, 19, 70, 10, 100, 20, 6, 4);
+    rct_word(w, 19, 70, 22, 100, 32, 10, 4);
+    crate::port::cells_grow(items, 20, -1);
+    crate::port::cells_set(items, 0, 0);
+    crate::port::cells_set(items, 1, 1);
+    crate::port::cells_set(items, 2, 2);
+    crate::port::cells_set(items, 8, 3);
+    crate::port::cells_set(items, 10, 1);
+    crate::port::cells_set(items, 11, 2);
+    crate::port::cells_set(items, 12, 3);
+    crate::port::cells_set(items, 18, 4);
+    model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+    page_new(&mut m.pages, 1, 200, 200, 0, 1);
+    text_append_utf8(&mut m.text, &crate::testport::text_blob("Tea Pie1.00 2.00whitespace")[..], 0, 26);
+    if 0 < merged {
+        node_new(&mut m.nodes, nk_table(), 0);
+        node_set_attr_int(&mut m.nodes, &mut m.attrs, 1, fk_columns(), 2);
+        node_set_attr_text(&mut m.nodes, &mut m.attrs, 1, fk_profile(), 16, 10);
+        node_new(&mut m.nodes, nk_rowgroup(), 1);
+        node_set_sub(&mut m.nodes, 2, rl_body());
+        node_new(&mut m.nodes, nk_row(), 2);
+        rct_leaf(m, nk_cell(), 3, 0, 7, 10, 10, 33);
+        rct_leaf(m, nk_cell(), 3, 7, 9, 70, 10, 33);
+    } else {
+        rct_leaf(m, nk_paragraph(), 0, 7, 4, 70, 10, 20);
+        rct_leaf(m, nk_paragraph(), 0, 0, 3, 10, 11, 21);
+        rct_leaf(m, nk_paragraph(), 0, 12, 4, 70, 22, 32);
+        rct_leaf(m, nk_paragraph(), 0, 4, 3, 10, 23, 33);
+    }
+    return si_refine(w, s, keys, idx, rows, enabled % 2, items, refs, raw, &mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+}
+#[test]
+fn test_price_first_paragraph_pairs() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_push(refs, 2);
+    crate::port::cells_push(refs, 4);
+    crate::port::cells_push(refs, 1);
+    crate::port::cells_push(refs, 3);
+    crate::testport::assert_eq(rct_pair(m, refs, 0, 3), 0, "a tip caption cannot establish a product run");
+    crate::testport::assert_eq(rct_pair(m, refs, 0, 0), 0, "no financial context");
+    crate::testport::assert_eq(rct_pair(m, refs, 0, 1), 1, "two aligned price-first paragraphs per item");
+    crate::testport::assert_eq(node_kind(&mut m.nodes, 1), nk_table(), "one physical table");
+    crate::testport::assert_eq(node_text_start(&mut m.nodes, 4), 0, "description first");
+    crate::testport::assert_eq(node_text_start(&mut m.nodes, 5), 7, "price second");
+    crate::testport::assert_eq(node_text_start(&mut m.nodes, 7), 4, "next description");
+}
+#[test]
+fn test_two_products_in_one_grid_row() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_push(refs, 4);
+    crate::port::cells_push(refs, 4);
+    crate::port::cells_push(refs, 5);
+    crate::port::cells_push(refs, -1);
+    crate::testport::assert_eq(rct_pair(m, refs, 1, 1), 0, "one missing price leaves the grid alone");
+    crate::port::cells_set(refs, 3, 5);
+    crate::testport::assert_eq(rct_pair(m, refs, 1, 1), 1, "both sides explain the split");
+    crate::testport::assert_eq(node_kind(&mut m.nodes, 6), nk_row(), "second physical row");
+    crate::testport::assert_eq(node_text_start(&mut m.nodes, 8), 12, "second amount preserved");
+}
+#[test]
+fn test_grid_inference_needs_running_balances() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let schema: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut r: i32 = 0;
+    let mut amount: i32 = 0;
+    let mut balance: i32 = 0;
+    model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+    text_append_utf8(&mut m.text, &crate::testport::text_blob("1.0010.0011.00memo")[..], 0, 18);
+    node_new(&mut m.nodes, nk_table(), 0);
+    node_set_attr_int(&mut m.nodes, &mut m.attrs, 1, fk_columns(), 4);
+    node_new(&mut m.nodes, nk_rowgroup(), 1);
+    node_set_sub(&mut m.nodes, 2, rl_body());
+    while i < 8 {
+        r = node_new(&mut m.nodes, nk_row(), 2);
+        node_new(&mut m.nodes, nk_cell(), r);
+        amount = node_new(&mut m.nodes, nk_cell(), r);
+        balance = node_new(&mut m.nodes, nk_cell(), r);
+        if i < 1 {
+            amount = -1;
+        } else {
+            node_new(&mut m.nodes, nk_cell(), r);
+            node_set_text(&mut m.nodes, amount, 0, 4);
+            node_set_text(&mut m.nodes, balance, 4 + (5 * (i % 2)), 5);
+        }
+        r = node_new(&mut m.nodes, nk_row(), 2);
+        node_new(&mut m.nodes, nk_cell(), r);
+        amount = node_new(&mut m.nodes, nk_cell(), r);
+        node_set_text(&mut m.nodes, amount, 14, 4);
+        node_new(&mut m.nodes, nk_cell(), r);
+        node_new(&mut m.nodes, nk_cell(), r);
+        i += 1;
+    }
+    crate::testport::assert_eq(si_grid_ledger(&mut m.nodes, &mut m.attrs, &mut m.text, 1, 0, schema), 1, "irregular row does not hide six deltas");
+    crate::testport::assert_eq(crate::port::cells_at(schema, 3), 6, "ignore narrative continuations");
+    crate::testport::assert_eq(si_grid_ledger(&mut m.nodes, &mut m.attrs, &mut m.text, 1, -1, schema), 0, "disabled shard");
+    node_set_text(&mut m.nodes, 35, 0, 4);
+    crate::testport::assert_eq(si_grid_ledger(&mut m.nodes, &mut m.attrs, &mut m.text, 1, 0, schema), 0, "weak evidence alone cannot classify");
+}

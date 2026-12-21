@@ -474,3 +474,128 @@ func TestPurchaseReviewWindow(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(jobs, 1), 2, "enlarged band")
 	port.AssertEq(emonT, port.CellsAt(jobs, 6), 819200, "charge enlarged pixels")
 }
+
+func rctLeaf(m *enctx.Arenas, kind int32, parent int32, at int32, size int32, x int32, y int32, end int32) int32 {
+	var n int32 = model.NodeNew(m.Nodes, kind, parent)
+	model.NodeSetText(m.Nodes, n, at, size)
+	model.NodeAddRegion(m.Nodes, m.Regions, n, 1, x, y, x+30, end)
+	return n
+}
+
+func rctPair(m *enctx.Arenas, refs *port.Cells, merged int32, enabled int32) int32 {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var items *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var keys *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	if 1 < enabled {
+		model.TextAppendUtf8(s, port.TextBlob("060en--\tpie\n"), 0, 12)
+		lexicon.LxBuild(s, keys, idx, raw)
+		port.CellsDrop(s, 0)
+	}
+	model.TextAppendUtf8(s, port.TextBlob("TeaPie1.002.00"), 0, 14)
+	rctWord(w, 19, 10, 11, 40, 21, 0, 3)
+	rctWord(w, 19, 10, 23, 40, 33, 3, 3)
+	rctWord(w, 19, 70, 10, 100, 20, 6, 4)
+	rctWord(w, 19, 70, 22, 100, 32, 10, 4)
+	port.CellsGrow(items, 20, -1)
+	port.CellsSet(items, 0, 0)
+	port.CellsSet(items, 1, 1)
+	port.CellsSet(items, 2, 2)
+	port.CellsSet(items, 8, 3)
+	port.CellsSet(items, 10, 1)
+	port.CellsSet(items, 11, 2)
+	port.CellsSet(items, 12, 3)
+	port.CellsSet(items, 18, 4)
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.PageNew(m.Pages, 1, 200, 200, 0, 1)
+	model.TextAppendUtf8(m.Text, port.TextBlob("Tea Pie1.00 2.00whitespace"), 0, 26)
+	if 0 < merged {
+		model.NodeNew(m.Nodes, model.NkTable(), 0)
+		model.NodeSetAttrInt(m.Nodes, m.Attrs, 1, model.FkColumns(), 2)
+		model.NodeSetAttrText(m.Nodes, m.Attrs, 1, model.FkProfile(), 16, 10)
+		model.NodeNew(m.Nodes, model.NkRowgroup(), 1)
+		model.NodeSetSub(m.Nodes, 2, model.RlBody())
+		model.NodeNew(m.Nodes, model.NkRow(), 2)
+		rctLeaf(m, model.NkCell(), 3, 0, 7, 10, 10, 33)
+		rctLeaf(m, model.NkCell(), 3, 7, 9, 70, 10, 33)
+	} else {
+		rctLeaf(m, model.NkParagraph(), 0, 7, 4, 70, 10, 20)
+		rctLeaf(m, model.NkParagraph(), 0, 0, 3, 10, 11, 21)
+		rctLeaf(m, model.NkParagraph(), 0, 12, 4, 70, 22, 32)
+		rctLeaf(m, model.NkParagraph(), 0, 4, 3, 10, 23, 33)
+	}
+	return semantic.SiRefine(w, s, keys, idx, rows, enabled%2, items, refs, raw, m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+}
+
+func TestPriceFirstParagraphPairs(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var refs *port.Cells = port.NewCells()
+	port.CellsPush(refs, 2)
+	port.CellsPush(refs, 4)
+	port.CellsPush(refs, 1)
+	port.CellsPush(refs, 3)
+	port.AssertEq(emonT, rctPair(m, refs, 0, 3), 0, "a tip caption cannot establish a product run")
+	port.AssertEq(emonT, rctPair(m, refs, 0, 0), 0, "no financial context")
+	port.AssertEq(emonT, rctPair(m, refs, 0, 1), 1, "two aligned price-first paragraphs per item")
+	port.AssertEq(emonT, model.NodeKind(m.Nodes, 1), model.NkTable(), "one physical table")
+	port.AssertEq(emonT, model.NodeTextStart(m.Nodes, 4), 0, "description first")
+	port.AssertEq(emonT, model.NodeTextStart(m.Nodes, 5), 7, "price second")
+	port.AssertEq(emonT, model.NodeTextStart(m.Nodes, 7), 4, "next description")
+}
+
+func TestTwoProductsInOneGridRow(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var refs *port.Cells = port.NewCells()
+	port.CellsPush(refs, 4)
+	port.CellsPush(refs, 4)
+	port.CellsPush(refs, 5)
+	port.CellsPush(refs, -1)
+	port.AssertEq(emonT, rctPair(m, refs, 1, 1), 0, "one missing price leaves the grid alone")
+	port.CellsSet(refs, 3, 5)
+	port.AssertEq(emonT, rctPair(m, refs, 1, 1), 1, "both sides explain the split")
+	port.AssertEq(emonT, model.NodeKind(m.Nodes, 6), model.NkRow(), "second physical row")
+	port.AssertEq(emonT, model.NodeTextStart(m.Nodes, 8), 12, "second amount preserved")
+}
+
+func TestGridInferenceNeedsRunningBalances(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var schema *port.Cells = port.NewCells()
+	var i int32 = 0
+	var r int32 = 0
+	var amount int32 = 0
+	var balance int32 = 0
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.TextAppendUtf8(m.Text, port.TextBlob("1.0010.0011.00memo"), 0, 18)
+	model.NodeNew(m.Nodes, model.NkTable(), 0)
+	model.NodeSetAttrInt(m.Nodes, m.Attrs, 1, model.FkColumns(), 4)
+	model.NodeNew(m.Nodes, model.NkRowgroup(), 1)
+	model.NodeSetSub(m.Nodes, 2, model.RlBody())
+	for i < 8 {
+		r = model.NodeNew(m.Nodes, model.NkRow(), 2)
+		model.NodeNew(m.Nodes, model.NkCell(), r)
+		amount = model.NodeNew(m.Nodes, model.NkCell(), r)
+		balance = model.NodeNew(m.Nodes, model.NkCell(), r)
+		if i < 1 {
+			amount = -1
+		} else {
+			model.NodeNew(m.Nodes, model.NkCell(), r)
+			model.NodeSetText(m.Nodes, amount, 0, 4)
+			model.NodeSetText(m.Nodes, balance, 4+(5*(i%2)), 5)
+		}
+		r = model.NodeNew(m.Nodes, model.NkRow(), 2)
+		model.NodeNew(m.Nodes, model.NkCell(), r)
+		amount = model.NodeNew(m.Nodes, model.NkCell(), r)
+		model.NodeSetText(m.Nodes, amount, 14, 4)
+		model.NodeNew(m.Nodes, model.NkCell(), r)
+		model.NodeNew(m.Nodes, model.NkCell(), r)
+		i += 1
+	}
+	port.AssertEq(emonT, semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, 0, schema), 1, "irregular row does not hide six deltas")
+	port.AssertEq(emonT, port.CellsAt(schema, 3), 6, "ignore narrative continuations")
+	port.AssertEq(emonT, semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, -1, schema), 0, "disabled shard")
+	model.NodeSetText(m.Nodes, 35, 0, 4)
+	port.AssertEq(emonT, semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, 0, schema), 0, "weak evidence alone cannot classify")
+}

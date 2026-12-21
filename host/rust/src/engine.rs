@@ -3570,7 +3570,7 @@ pub mod interpretation {
 
         // Numeric metadata is derived only from a recognized physical grid.
         // Never replace the text used for rendering or the original cell geometry.
-        fn ledger_values(&mut self, a: &mut Arenas, group: i32, id: i32, schema: &Cells, offset: &mut i32) {
+        fn ledger_values(&mut self, a: &mut Arenas, group: i32, id: i32, width: i32, schema: &Cells, offset: &mut i32) {
             use crate::emon::semantic::{si_grid_missing, si_grid_money, si_grid_reverse};
             use Annotation::{Integer, Text};
             let (balance, up, down) = (cells_at(schema, 0), cells_at(schema, 1), cells_at(schema, 2));
@@ -3588,7 +3588,7 @@ pub mod interpretation {
                 let mut following = -1;
                 let mut next_balance = -1;
                 for r in [row, next] {
-                    if r < 0 { continue; }
+                    if r < 0 || crate::emon::semantic::si_grid_row(&mut a.nodes, &mut a.attrs, r, width) == 0 { continue; }
                     let mut cell = node_first_child(&mut a.nodes, r);
                     let mut pos = 0;
                     while cell >= 0 {
@@ -3671,7 +3671,7 @@ pub mod interpretation {
 
         // Retain physical tables even when no specialist recognized their purpose.
         // Use the first bound word for ordering and reuse the actual header cells.
-        fn structural_tables(&mut self, a: &mut Arenas, mut id: i32, statement: bool) {
+        fn structural_tables(&mut self, a: &mut Arenas, mut id: i32, scope: i32) {
             use Annotation::Integer;
             let mut tables = std::collections::BTreeMap::new();
             for n in 0..node_count(&mut a.nodes) {
@@ -3692,8 +3692,8 @@ pub mod interpretation {
             }
             let mut schema = Cells::new();
             for (table, first) in tables {
-                let ledger = statement && crate::emon::semantic::si_grid_ledger(
-                    &mut a.nodes, &mut a.attrs, &mut a.text, table, &mut schema,
+                let ledger = crate::emon::semantic::si_grid_ledger(
+                    &mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut schema,
                 ) == 1;
                 let key = if ledger { "transactions" } else { "table" };
                 let mut meta = record("table", key);
@@ -3708,7 +3708,8 @@ pub mod interpretation {
                 while group >= 0 {
                     if ledger && node_kind(&mut a.nodes, group) == nk_rowgroup()
                         && node_sub(&mut a.nodes, group) == rl_body() {
-                        self.ledger_values(a, group, id, &schema, &mut offset);
+                        let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
+                        self.ledger_values(a, group, id, width, &schema, &mut offset);
                     }
                     let head = node_kind(&mut a.nodes, group) == nk_rowgroup()
                         && node_sub(&mut a.nodes, group) == rl_head();
@@ -4159,7 +4160,7 @@ pub mod interpretation {
                     capture::Choice::Selected(plan) => Some(plan),
                 }
             } else { None };
-            let statement = crate::emon::semantic::si_statement_fields(&mut result.rows) == 1;
+            let scope = crate::emon::semantic::si_grid_scope(&mut dictionary.keys, &mut result.rows);
             use crate::emon::recovery::{rc_facet_order, rc_ledger_fields};
             let mut ledger_fields = Cells::new();
             rc_ledger_fields(&mut result.tape, cells_len(&result.rows) / 11, &mut ledger_fields);
@@ -4206,7 +4207,7 @@ pub mod interpretation {
                     id += 1;
                     at = cells_at(&tape, at);
                 }
-                binding.structural_tables(a, id, statement);
+                binding.structural_tables(a, id, scope);
                 for i in (0..cells_len(&rows)).step_by(11) {
                     // Include source geometry for rejected readings too.
                     for (from, to) in [(4, 5), (6, 10)] {

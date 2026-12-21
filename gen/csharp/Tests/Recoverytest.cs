@@ -462,4 +462,127 @@ public static class Recoverytest {
         emon.Testport.AssertEq(emon.Port.CellsAt(jobs, 1), 2, "enlarged band");
         emon.Testport.AssertEq(emon.Port.CellsAt(jobs, 6), 819200, "charge enlarged pixels");
     }
+    internal static int RctLeaf(emon.Enctx.Arenas m, int kind, int parent, int at, int size, int x, int y, int end) {
+        int n = Model.NodeNew(m.Nodes, kind, parent);
+        Model.NodeSetText(m.Nodes, n, at, size);
+        Model.NodeAddRegion(m.Nodes, m.Regions, n, 1, x, y, x + 30, end);
+        return n;
+    }
+    internal static int RctPair(emon.Enctx.Arenas m, emon.Port.Cells refs, int merged, int enabled) {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        if (1 < enabled) {
+            Model.TextAppendUtf8(s, emon.Testport.TextBlob("060en--\tpie\n"), 0, 12);
+            Lexicon.LxBuild(s, keys, idx, raw);
+            emon.Port.CellsDrop(s, 0);
+        }
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("TeaPie1.002.00"), 0, 14);
+        RctWord(w, 19, 10, 11, 40, 21, 0, 3);
+        RctWord(w, 19, 10, 23, 40, 33, 3, 3);
+        RctWord(w, 19, 70, 10, 100, 20, 6, 4);
+        RctWord(w, 19, 70, 22, 100, 32, 10, 4);
+        emon.Port.CellsGrow(items, 20, -1);
+        emon.Port.CellsSet(items, 0, 0);
+        emon.Port.CellsSet(items, 1, 1);
+        emon.Port.CellsSet(items, 2, 2);
+        emon.Port.CellsSet(items, 8, 3);
+        emon.Port.CellsSet(items, 10, 1);
+        emon.Port.CellsSet(items, 11, 2);
+        emon.Port.CellsSet(items, 12, 3);
+        emon.Port.CellsSet(items, 18, 4);
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.PageNew(m.Pages, 1, 200, 200, 0, 1);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("Tea Pie1.00 2.00whitespace"), 0, 26);
+        if (0 < merged) {
+            Model.NodeNew(m.Nodes, Model.NkTable(), 0);
+            Model.NodeSetAttrInt(m.Nodes, m.Attrs, 1, Model.FkColumns(), 2);
+            Model.NodeSetAttrText(m.Nodes, m.Attrs, 1, Model.FkProfile(), 16, 10);
+            Model.NodeNew(m.Nodes, Model.NkRowgroup(), 1);
+            Model.NodeSetSub(m.Nodes, 2, Model.RlBody());
+            Model.NodeNew(m.Nodes, Model.NkRow(), 2);
+            RctLeaf(m, Model.NkCell(), 3, 0, 7, 10, 10, 33);
+            RctLeaf(m, Model.NkCell(), 3, 7, 9, 70, 10, 33);
+        } else {
+            RctLeaf(m, Model.NkParagraph(), 0, 7, 4, 70, 10, 20);
+            RctLeaf(m, Model.NkParagraph(), 0, 0, 3, 10, 11, 21);
+            RctLeaf(m, Model.NkParagraph(), 0, 12, 4, 70, 22, 32);
+            RctLeaf(m, Model.NkParagraph(), 0, 4, 3, 10, 23, 33);
+        }
+        return Semantic.SiRefine(w, s, keys, idx, rows, enabled % 2, items, refs, raw, m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+    }
+    [Xunit.Fact]
+    public static void TestPriceFirstParagraphPairs() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.CellsPush(refs, 2);
+        emon.Port.CellsPush(refs, 4);
+        emon.Port.CellsPush(refs, 1);
+        emon.Port.CellsPush(refs, 3);
+        emon.Testport.AssertEq(RctPair(m, refs, 0, 3), 0, "a tip caption cannot establish a product run");
+        emon.Testport.AssertEq(RctPair(m, refs, 0, 0), 0, "no financial context");
+        emon.Testport.AssertEq(RctPair(m, refs, 0, 1), 1, "two aligned price-first paragraphs per item");
+        emon.Testport.AssertEq(Model.NodeKind(m.Nodes, 1), Model.NkTable(), "one physical table");
+        emon.Testport.AssertEq(Model.NodeTextStart(m.Nodes, 4), 0, "description first");
+        emon.Testport.AssertEq(Model.NodeTextStart(m.Nodes, 5), 7, "price second");
+        emon.Testport.AssertEq(Model.NodeTextStart(m.Nodes, 7), 4, "next description");
+    }
+    [Xunit.Fact]
+    public static void TestTwoProductsInOneGridRow() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.CellsPush(refs, 4);
+        emon.Port.CellsPush(refs, 4);
+        emon.Port.CellsPush(refs, 5);
+        emon.Port.CellsPush(refs, -1);
+        emon.Testport.AssertEq(RctPair(m, refs, 1, 1), 0, "one missing price leaves the grid alone");
+        emon.Port.CellsSet(refs, 3, 5);
+        emon.Testport.AssertEq(RctPair(m, refs, 1, 1), 1, "both sides explain the split");
+        emon.Testport.AssertEq(Model.NodeKind(m.Nodes, 6), Model.NkRow(), "second physical row");
+        emon.Testport.AssertEq(Model.NodeTextStart(m.Nodes, 8), 12, "second amount preserved");
+    }
+    [Xunit.Fact]
+    public static void TestGridInferenceNeedsRunningBalances() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells schema = emon.Port.NewCells();
+        int i = 0;
+        int r = 0;
+        int amount = 0;
+        int balance = 0;
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("1.0010.0011.00memo"), 0, 18);
+        Model.NodeNew(m.Nodes, Model.NkTable(), 0);
+        Model.NodeSetAttrInt(m.Nodes, m.Attrs, 1, Model.FkColumns(), 4);
+        Model.NodeNew(m.Nodes, Model.NkRowgroup(), 1);
+        Model.NodeSetSub(m.Nodes, 2, Model.RlBody());
+        while (i < 8) {
+            r = Model.NodeNew(m.Nodes, Model.NkRow(), 2);
+            Model.NodeNew(m.Nodes, Model.NkCell(), r);
+            amount = Model.NodeNew(m.Nodes, Model.NkCell(), r);
+            balance = Model.NodeNew(m.Nodes, Model.NkCell(), r);
+            if (i < 1) {
+                amount = -1;
+            } else {
+                Model.NodeNew(m.Nodes, Model.NkCell(), r);
+                Model.NodeSetText(m.Nodes, amount, 0, 4);
+                Model.NodeSetText(m.Nodes, balance, 4 + (5 * (i % 2)), 5);
+            }
+            r = Model.NodeNew(m.Nodes, Model.NkRow(), 2);
+            Model.NodeNew(m.Nodes, Model.NkCell(), r);
+            amount = Model.NodeNew(m.Nodes, Model.NkCell(), r);
+            Model.NodeSetText(m.Nodes, amount, 14, 4);
+            Model.NodeNew(m.Nodes, Model.NkCell(), r);
+            Model.NodeNew(m.Nodes, Model.NkCell(), r);
+            i += 1;
+        }
+        emon.Testport.AssertEq(Semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, 0, schema), 1, "irregular row does not hide six deltas");
+        emon.Testport.AssertEq(emon.Port.CellsAt(schema, 3), 6, "ignore narrative continuations");
+        emon.Testport.AssertEq(Semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, -1, schema), 0, "disabled shard");
+        Model.NodeSetText(m.Nodes, 35, 0, 4);
+        emon.Testport.AssertEq(Semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, 0, schema), 0, "weak evidence alone cannot classify");
+    }
 }

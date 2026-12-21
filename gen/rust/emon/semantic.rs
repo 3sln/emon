@@ -8351,7 +8351,66 @@ pub(crate) fn si_plain_pair(nodes: &mut crate::port::Cells, attrs: &mut crate::p
     }
     return 1;
 }
-pub(crate) fn si_pair_next(nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, plan: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+pub(crate) fn si_leaf_pair(w: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32, refs: &mut crate::port::Cells, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells) -> i32 {
+    let price: i32 = crate::port::cells_at(items, i + 2);
+    let a: i32 = crate::port::cells_at(refs, crate::port::cells_at(items, i));
+    let b: i32 = crate::port::cells_at(refs, price);
+    let mut n: i32 = a;
+    let mut r: i32 = 0;
+    let mut t0: i32 = 0;
+    let mut y: i32 = 0;
+    let mut z: i32 = 0;
+    let mut h: i32 = 0;
+    let mut j: i32 = crate::port::cells_at(items, i);
+    if (a < 0) || (b < 0) || (a == b) || (crate::port::cells_at(items, i + 8) != (price + 1)) || (node_text_len(nodes, b) != rd_get(w, price, hd_tlen())) {
+        return -1;
+    }
+    if b < a {
+        n = b;
+    }
+    if (node_next(nodes, n) != (n + 1)) || ((a != (n + 1)) && (b != (n + 1))) {
+        return -1;
+    }
+    while j < crate::port::cells_at(items, i + 1) {
+        if crate::port::cells_at(refs, j) != a {
+            return -1;
+        }
+        j += 1;
+    }
+    j = n;
+    while j <= (n + 1) {
+        if (node_kind(nodes, j) != nk_paragraph()) || (node_region_count(nodes, j) != 1) || (node_first_child(nodes, j) >= 0) {
+            return -1;
+        }
+        r = node_attr_head(nodes, j);
+        while r >= 0 {
+            if attr_key(attrs, r) != fk_align() {
+                return -1;
+            }
+            r = attr_next(attrs, r);
+        }
+        j += 1;
+    }
+    r = node_region_head(nodes, a);
+    t0 = node_region_head(nodes, b);
+    if (region_page(regions, r) != region_page(regions, t0)) || (region_x1(regions, r) >= region_x0(regions, t0)) {
+        return -1;
+    }
+    y = region_y0(regions, r);
+    z = region_y1(regions, r);
+    h = z - y;
+    if region_y0(regions, t0) > y {
+        y = region_y0(regions, t0);
+    }
+    if region_y1(regions, t0) < z {
+        z = region_y1(regions, t0);
+    }
+    if (z <= y) || ((2 * (z - y)) < h) || ((2 * (z - y)) < (region_y1(regions, t0) - region_y0(regions, t0))) {
+        return -1;
+    }
+    return n;
+}
+pub(crate) fn si_pair_next(nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, plan: &mut crate::port::Cells, counts: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
     let mut r: i32 = 0;
     let mut t0: i32 = 0;
     let mut h: i32 = 0;
@@ -8360,17 +8419,148 @@ pub(crate) fn si_pair_next(nodes: &mut crate::port::Cells, regions: &mut crate::
     if ((b + 1) >= node_count(nodes)) || (node_next(nodes, a + 1) != b) || (crate::port::cells_at(plan, b) < 0) || (node_kind(nodes, b) != nk_paragraph()) {
         return 0;
     }
+    if (crate::port::cells_at(counts, a) < 0) && (crate::port::cells_at(plan, b) != (crate::port::cells_at(plan, a) + 10)) {
+        return 0;
+    }
+    if ((crate::port::cells_at(counts, a) < 0) && (crate::port::cells_at(counts, b) >= 0)) || ((crate::port::cells_at(counts, a) >= 0) && (crate::port::cells_at(counts, b) < 0)) {
+        return 0;
+    }
     r = node_region_head(nodes, a + 1);
     t0 = node_region_head(nodes, b + 1);
+    if crate::port::cells_at(counts, a) == -2 {
+        r = node_region_head(nodes, a);
+    }
+    if crate::port::cells_at(counts, b) == -2 {
+        t0 = node_region_head(nodes, b);
+    }
     h = region_y1(regions, r) - region_y0(regions, r);
     gap = region_y0(regions, t0) - region_y1(regions, r);
     dx = region_x1(regions, r) - region_x1(regions, t0);
-    if (region_page(regions, r) != region_page(regions, t0)) || (gap < 0) || (gap > (3 * h)) || (dx > h) || (dx < (0 - h)) {
+    if (region_page(regions, r) != region_page(regions, t0)) || (gap < (0 - (h / 4))) || (gap > (3 * h)) || (dx > h) || (dx < (0 - h)) {
         return 0;
     }
     return 1;
 }
-pub(crate) fn si_refine(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, refs: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut on: &mut crate::port::Cells, mut oa: &mut crate::port::Cells, mut orr: &mut crate::port::Cells, text: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells) -> i32 {
+pub(crate) fn si_double_cut(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32, refs: &mut crate::port::Cells, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    let a: i32 = crate::port::cells_at(items, i);
+    let b: i32 = crate::port::cells_at(items, i + 10);
+    let p: i32 = crate::port::cells_at(items, i + 2);
+    let q: i32 = crate::port::cells_at(items, i + 12);
+    let left: i32 = crate::port::cells_at(refs, a);
+    let right: i32 = crate::port::cells_at(refs, p);
+    let mut row: i32 = 0;
+    let mut start: i32 = 0;
+    let mut j: i32 = 0;
+    let mut cut: i32 = 0;
+    let mut first: i32 = a;
+    let mut second: i32 = b;
+    let mut c: i32 = left;
+    let mut h: i32 = 0;
+    if (left < 0) || (right != (left + 1)) || (left != crate::port::cells_at(refs, b)) || (right != crate::port::cells_at(refs, q)) || (node_kind(nodes, left) != nk_cell()) || (node_next(nodes, left) != right) || (q != (p + 1)) || (q != crate::port::cells_at(items, i + 8)) || ((q + 1) != crate::port::cells_at(items, i + 18)) || (rd_align(w, a, p) == 0) || (rd_align(w, b, q) == 0) {
+        return 0;
+    }
+    row = node_parent(nodes, left);
+    if (node_kind(nodes, row) != nk_row()) || (row != (left - 1)) || (node_child_count(nodes, row) != 2) || (node_attr_head(nodes, row) >= 0) || (node_region_count(nodes, row) > 0) {
+        return 0;
+    }
+    h = rd_get(w, p, hd_y1()) - rd_get(w, p, hd_y0());
+    if (h <= 0) || ((rd_get(w, q, hd_y0()) - rd_get(w, p, hd_y0())) < (h / 2)) || ((rd_get(w, b, hd_y0()) - rd_get(w, a, hd_y0())) < (h / 2)) {
+        return 0;
+    }
+    if (a > 0) && (crate::port::cells_at(refs, a - 1) == left) && (rd_align(w, a - 1, p) == 1) {
+        first = a - 1;
+    }
+    if (b > 0) && (crate::port::cells_at(refs, b - 1) == left) && (rd_align(w, b - 1, q) == 1) && (si_digits(w, s, b - 1, 3) > 0) {
+        second = b - 1;
+    }
+    if (second != crate::port::cells_at(items, i + 1)) || (second <= first) {
+        return 0;
+    }
+    cut = si_label(w, s, first, second, 1, raw);
+    if cut <= 0 {
+        return 0;
+    }
+    si_label(w, s, first, crate::port::cells_at(items, i + 11), 1, raw);
+    while c <= right {
+        if (node_first_child(nodes, c) >= 0) || (node_region_count(nodes, c) != 1) || (crate::port::cells_len(raw) <= 0) || (node_text_len(nodes, c) != crate::port::cells_len(raw)) {
+            return 0;
+        }
+        j = 0;
+        start = node_text_start(nodes, c);
+        while j < crate::port::cells_len(raw) {
+            if crate::port::cells_at(text, start + j) != crate::port::cells_at(raw, j) {
+                return 0;
+            }
+            j += 1;
+        }
+        if c == left {
+            si_label(w, s, p, q + 1, 1, raw);
+        }
+        c += 1;
+    }
+    return cut;
+}
+pub(crate) fn si_unstack(on: &mut crate::port::Cells, orr: &mut crate::port::Cells, n: i32, parent: i32, left: i32, right: i32, mid: i32, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut nm: &mut crate::port::Cells) -> i32 {
+    let mut part: i32 = 0;
+    let mut row: i32 = 0;
+    let mut c: i32 = 0;
+    let mut out: i32 = 0;
+    let mut r: i32 = 0;
+    let mut start: i32 = 0;
+    let mut len0: i32 = 0;
+    let mut top: i32 = 0;
+    let mut bottom: i32 = 0;
+    let mut align: i32 = 0;
+    while part < 2 {
+        row = node_new(nodes, nk_row(), parent);
+        node_set_src(nodes, row, sr_infer());
+        node_set_conf(nodes, row, 600);
+        if part == 0 {
+            crate::port::cells_set(nm, n, row);
+        }
+        c = n + 1;
+        while c <= (n + 2) {
+            r = node_region_head(on, c);
+            top = region_y0(orr, r);
+            bottom = region_y1(orr, r);
+            if (mid <= top) || (mid >= bottom) {
+                return 0;
+            }
+            start = node_text_start(on, c);
+            len0 = left;
+            align = al_start();
+            if c == (n + 2) {
+                len0 = right;
+                align = al_end();
+            }
+            if part == 0 {
+                bottom = mid;
+            } else {
+                top = mid;
+                start = start + len0 + 1;
+                len0 = node_text_len(on, c) - len0 - 1;
+            }
+            if len0 <= 0 {
+                return 0;
+            }
+            out = node_new(nodes, nk_cell(), row);
+            if part == 0 {
+                crate::port::cells_set(nm, c, out);
+            }
+            node_set_text(nodes, out, start, len0);
+            node_set_src(nodes, out, node_src(on, c));
+            node_set_engine(nodes, out, node_engine(on, c));
+            node_set_conf(nodes, out, node_conf(on, c));
+            node_set_flags(nodes, out, node_flags(on, c));
+            node_set_align(nodes, attrs, out, align);
+            node_add_region(nodes, regions, out, region_page(orr, r), region_x0(orr, r), top, region_x1(orr, r), bottom);
+            c += 1;
+        }
+        part += 1;
+    }
+    return 1;
+}
+pub fn si_refine(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, rows: &mut crate::port::Cells, genre: i32, items: &mut crate::port::Cells, refs: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut on: &mut crate::port::Cells, mut oa: &mut crate::port::Cells, mut orr: &mut crate::port::Cells, text: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells) -> i32 {
     let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut group0: i32 = -1;
     let mut gap: i32 = -1;
@@ -8379,6 +8569,8 @@ pub(crate) fn si_refine(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     let plan: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let counts: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let nm: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lookup: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let matches: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -8406,6 +8598,25 @@ pub(crate) fn si_refine(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     crate::port::cells_grow(runs, nn, 0);
     while i < crate::port::cells_len(items) {
         c = si_product(w, s, items, i, refs, on, text, raw);
+        if (c < 0) && (genre != 2) {
+            k = crate::port::cells_at(items, i + 2);
+            n = si_leaf_pair(w, items, i, refs, on, oa, orr);
+            x = rd_get(w, k, hd_page());
+            y = rd_get(w, k, hd_y0());
+            if n >= 0 {
+                p = si_part(w, s, crate::port::cells_at(items, i), keys, idx, raw, lookup, matches);
+                if ((p > 0) && (p <= si_count())) || (p == si_due()) || (p == si_service()) {
+                    n = -1;
+                }
+            }
+            if (n >= 0) && ((genre == 1) || (si_target(w, rows, x, y, 2147483647) > 0)) {
+                crate::port::cells_set(plan, n, i);
+                crate::port::cells_set(counts, n, -1);
+                if n == crate::port::cells_at(refs, k) {
+                    crate::port::cells_set(counts, n, -2);
+                }
+            }
+        }
         if (c >= 0) && (crate::port::cells_at(plan, c) < 0) {
             if node_kind(on, c) == nk_paragraph() {
                 if si_plain_pair(on, oa, orr, c) == 1 {
@@ -8421,10 +8632,11 @@ pub(crate) fn si_refine(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
         }
         i += 10;
     }
+    n = 0;
     while n < nn {
         if (node_kind(on, n) == nk_paragraph()) && (crate::port::cells_at(plan, n) >= 0) {
             finish = n;
-            while si_pair_next(on, orr, plan, finish, finish + 2) == 1 {
+            while si_pair_next(on, orr, plan, counts, finish, finish + 2) == 1 {
                 finish += 2;
             }
             if finish > n {
@@ -8444,6 +8656,26 @@ pub(crate) fn si_refine(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
             }
         }
         n += 1;
+    }
+    i = 0;
+    while (genre == 1) && ((i + 10) < crate::port::cells_len(items)) {
+        k = si_double_cut(w, s, items, i, refs, on, oa, text, raw);
+        if k > 0 {
+            n = crate::port::cells_at(refs, crate::port::cells_at(items, i)) - 1;
+            t0 = si_table_of(on, n);
+            if (t0 >= 0) && (crate::port::cells_at(counts, t0) == 0) {
+                crate::port::cells_set(counts, t0, -3);
+                if si_simple_grid(on, oa, text, t0) == 1 {
+                    crate::port::cells_set(counts, t0, -4);
+                }
+            }
+            if (t0 >= 0) && (crate::port::cells_at(counts, t0) == -4) {
+                crate::port::cells_set(plan, n, i);
+                crate::port::cells_set(counts, n, 0 - k);
+                changed += 1;
+            }
+        }
+        i += 10;
     }
     if changed == 0 {
         return 0;
@@ -8470,10 +8702,33 @@ pub(crate) fn si_refine(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
                 table0 = node_new(nodes, nk_table(), p);
                 node_set_src(nodes, table0, sr_infer());
                 node_set_conf(nodes, table0, 600);
-                node_set_attr_int(nodes, attrs, table0, fk_columns(), 4);
-                r = node_region_head(on, n);
-                k = node_region_head(on, finish + 1);
-                node_add_region(nodes, regions, table0, region_page(orr, r), region_x0(orr, r), region_y0(orr, r), region_x1(orr, k), region_y1(orr, k));
+                k = 4;
+                if crate::port::cells_at(counts, n) < 0 {
+                    k = 2;
+                }
+                node_set_attr_int(nodes, attrs, table0, fk_columns(), k);
+                x = 2147483647;
+                y = 2147483647;
+                first = -2147483647;
+                last = -2147483647;
+                k = n;
+                while k <= (finish + 1) {
+                    r = node_region_head(on, k);
+                    if region_x0(orr, r) < x {
+                        x = region_x0(orr, r);
+                    }
+                    if region_y0(orr, r) < y {
+                        y = region_y0(orr, r);
+                    }
+                    if region_x1(orr, r) > first {
+                        first = region_x1(orr, r);
+                    }
+                    if region_y1(orr, r) > last {
+                        last = region_y1(orr, r);
+                    }
+                    k += 1;
+                }
+                node_add_region(nodes, regions, table0, region_page(orr, r), x, y, first, last);
                 group0 = node_new(nodes, nk_rowgroup(), table0);
                 node_set_sub(nodes, group0, rl_body());
                 node_set_src(nodes, group0, sr_infer());
@@ -8483,7 +8738,39 @@ pub(crate) fn si_refine(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
             node_set_src(nodes, p, sr_infer());
             node_set_conf(nodes, p, 600);
         }
-        if (finish > 0) || ((i >= 0) && (t0 >= 0) && (crate::port::cells_at(counts, t0) >= 2)) {
+        if (node_kind(on, n) == nk_row()) && (i >= 0) {
+            q = crate::port::cells_at(items, i + 2);
+            u = crate::port::cells_at(items, i + 12);
+            y = (rd_get(w, q, hd_y1()) / 2) + (rd_get(w, u, hd_y0()) / 2);
+            x = rd_get(w, q, hd_tlen());
+            k = 0 - crate::port::cells_at(counts, n);
+            if si_unstack(on, orr, n, p, k, x, y, nodes, attrs, regions, nm) == 0 {
+                return 0;
+            }
+            n += 2;
+        } else if (finish > 0) && (crate::port::cells_at(counts, n) < 0) {
+            k = al_start();
+            q = crate::port::cells_at(refs, crate::port::cells_at(items, i));
+            while q >= 0 {
+                r = node_region_head(on, q);
+                start = node_text_start(on, q);
+                last = node_text_len(on, q);
+                x = region_x0(orr, r);
+                y = region_x1(orr, r);
+                c = si_piece(on, orr, q, p, start, last, x, y, nodes, attrs, regions, k);
+                crate::port::cells_set(nm, q, c);
+                if k == al_end() {
+                    q = -1;
+                } else {
+                    k = al_end();
+                    q = crate::port::cells_at(refs, crate::port::cells_at(items, i + 2));
+                }
+            }
+            if n == finish {
+                group0 = -1;
+            }
+            n += 1;
+        } else if (finish > 0) || ((i >= 0) && (t0 >= 0) && (crate::port::cells_at(counts, t0) >= 2)) {
             q = crate::port::cells_at(items, i + 3);
             u = crate::port::cells_at(items, i + 4);
             last = rd_get(w, u, hd_tlen());
@@ -8877,7 +9164,47 @@ pub(crate) fn si_grid_direction(nodes: &mut crate::port::Cells, text: &mut crate
     }
     return 0;
 }
-pub fn si_grid_ledger(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, table: i32, mut result: &mut crate::port::Cells) -> i32 {
+pub fn si_grid_row(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, row: i32, width: i32) -> i32 {
+    let mut c: i32 = node_first_child(nodes, row);
+    if node_child_count(nodes, row) != width {
+        return 0;
+    }
+    while c >= 0 {
+        if node_attr_int_or(nodes, attrs, c, fk_colspan(), 1) != 1 {
+            return 0;
+        }
+        c = node_next(nodes, c);
+    }
+    return 1;
+}
+pub(crate) fn si_grid_note(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, row: i32) -> i32 {
+    let mut c: i32 = node_first_child(nodes, row);
+    let mut found: i32 = -1;
+    let mut blanks: i32 = 0;
+    if (c < 0) || (node_child_count(nodes, row) > 24) || (node_text_len(nodes, c) > 0) {
+        return 0;
+    }
+    while c >= 0 {
+        if node_first_child(nodes, c) >= 0 {
+            return 0;
+        }
+        if node_text_len(nodes, c) > 0 {
+            if found >= 0 {
+                return 0;
+            }
+            found = c;
+            blanks = 0;
+        } else {
+            blanks += 1;
+        }
+        c = node_next(nodes, c);
+    }
+    if (found >= 0) && (blanks >= 2) && (si_grid_money(nodes, text, found) == si_grid_missing()) {
+        return 1;
+    }
+    return 0;
+}
+pub fn si_grid_ledger(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, table: i32, scope: i32, mut result: &mut crate::port::Cells) -> i32 {
     let width: i32 = node_attr_int_or(nodes, attrs, table, fk_columns(), 0);
     let ids: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let vals: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -8902,26 +9229,35 @@ pub fn si_grid_ledger(nodes: &mut crate::port::Cells, attrs: &mut crate::port::C
     let mut best: i32 = 0;
     let mut score: i32 = 0;
     let mut tied: i32 = 0;
+    let mut seen: i32 = 0;
     crate::port::cells_drop(result, 0);
-    if (width < 2) || (width > 24) {
+    if (scope < 0) || (width < 2) || (width > 24) || ((scope == 0) && (width < 4)) {
         return 0;
     }
-    while (g >= 0) && (n < 64) {
+    while (g >= 0) && (seen < 64) {
         if (node_kind(nodes, g) == nk_rowgroup()) && (node_sub(nodes, g) == rl_body()) {
             row = node_first_child(nodes, g);
-            while (row >= 0) && (n < 64) {
-                if node_child_count(nodes, row) != width {
-                    return 0;
+            while (row >= 0) && (seen < 64) {
+                seen += 1;
+                if si_grid_note(nodes, text, row) == 0 {
+                    c = -1;
+                    i = 0;
+                    if si_grid_row(nodes, attrs, row, width) == 1 {
+                        c = node_first_child(nodes, row);
+                    }
+                    while i < width {
+                        crate::port::cells_push(ids, c);
+                        money = si_grid_missing();
+                        if c >= 0 {
+                            money = si_grid_money(nodes, text, c);
+                            c = node_next(nodes, c);
+                        }
+                        crate::port::cells_push(vals, (money / (100 as i64)) as i32);
+                        crate::port::cells_push(vals, (money % (100 as i64)) as i32);
+                        i += 1;
+                    }
+                    n += 1;
                 }
-                c = node_first_child(nodes, row);
-                while c >= 0 {
-                    crate::port::cells_push(ids, c);
-                    money = si_grid_money(nodes, text, c);
-                    crate::port::cells_push(vals, (money / (100 as i64)) as i32);
-                    crate::port::cells_push(vals, (money % (100 as i64)) as i32);
-                    c = node_next(nodes, c);
-                }
-                n += 1;
                 row = node_next(nodes, row);
             }
         }
@@ -8996,7 +9332,7 @@ pub fn si_grid_ledger(nodes: &mut crate::port::Cells, attrs: &mut crate::port::C
         }
         col += 1;
     }
-    if (tied == 1) || (best < 3) || ((best * 3) < (n - 1)) {
+    if (tied == 1) || (best < 3) || ((best * 3) < (n - 1)) || ((scope == 0) && ((best < 5) || ((best < 8) && ((crate::port::cells_at(result, 1) < 0) || (crate::port::cells_at(result, 2) < 0))))) {
         crate::port::cells_drop(result, 0);
         return 0;
     }
@@ -9021,6 +9357,15 @@ pub fn si_statement_fields(rows: &mut crate::port::Cells) -> i32 {
         i += 11;
     }
     return account * balance;
+}
+pub fn si_grid_scope(keys: &mut crate::port::Cells, rows: &mut crate::port::Cells) -> i32 {
+    if si_statement_fields(rows) == 1 {
+        return 1;
+    }
+    if si_has_role(keys, si_balance()) == 1 {
+        return 0;
+    }
+    return -1;
 }
 pub(crate) fn si_index_values(mut rows: &mut crate::port::Cells, doc: i32, fallback: i32, guessed: i32) -> i32 {
     let mut i: i32 = 0;
@@ -11785,7 +12130,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     si_complete_names(w, s, votes);
     if mode > 0 {
         i = si_bind(w, s, nodes, regions, text, page_count(pages), refs);
-        if (mode == 1) && (i == 0) && (si_refine(w, s, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout) > 0) {
+        if (mode == 1) && (i == 0) && (si_refine(w, s, keys, idx, rows, genre, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout) > 0) {
             i = si_bind(w, s, nodes, regions, text, page_count(pages), refs);
         }
         crate::port::text_ascii(t, ",\"bindingLimited\":");

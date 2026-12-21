@@ -2,15 +2,15 @@
   (:require [emon.lang :refer [I32 Text Cells Bitmap BitmapSet fd]]
             [emon.test :refer [deftest new-text assert-text new-ctx assert-eq new-cells new-bitmap-set text-blob]]
             [emon.port :refer [bms-put bitmap-set-u8 cells-grow cells-at cells-push cells-set cells-len cells-drop]]
-            [emon.model :refer [text-append-utf8 model-init node-new nk-table nk-rowgroup nk-row nk-cell nk-paragraph fk-metadata node-attr attr-find-next attr-value]]
+            [emon.model :refer [text-append-utf8 model-init node-new node-set-text node-add-region node-set-attr-int node-set-attr-text node-set-sub node-text-start node-kind fk-columns fk-profile rl-body page-new nk-table nk-rowgroup nk-row nk-cell nk-paragraph fk-metadata node-attr attr-find-next attr-value]]
             [emon.enctx :refer [Arenas]]
             [emon.continuity :refer [ct-amount ct-fraction]]
             [emon.reading :refer [rd-get rd-source-run]]
             [emon.lexicon :refer [lx-build]]
             [emon.evidence :refer [or-new ln-count wd-count]]
-            [emon.semantic :refer [si-line-items si-description si-line-total si-quantity si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
+            [emon.semantic :refer [si-refine si-grid-ledger si-line-items si-description si-line-total si-quantity si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
             [emon.recovery :refer [rc-review-plan rc-review-crop rc-review-text rc-review-stage rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
-            [kin.lang :refer [defn return let while do set if + - * <]]))
+            [kin.lang :refer [defn return let while do set if + - * rem <]]))
 
 (defn ^I32 rct-word [^:mut ^Cells w ^I32 stride ^I32 x ^I32 y ^I32 r ^I32 b ^I32 at ^I32 size]
   (let [^I32 base (cells-len w)]
@@ -322,3 +322,88 @@
     (assert-eq (rc-review-crop boxes 1600 1600 1 jobs) 1 "smaller band fits")
     (assert-eq (cells-at jobs 1) 2 "enlarged band")
     (assert-eq (cells-at jobs 6) 819200 "charge enlarged pixels")))
+
+(defn ^I32 rct-leaf [^Arenas m ^I32 kind ^I32 parent ^I32 at ^I32 size ^I32 x ^I32 y ^I32 end]
+  (let [^I32 n (node-new (fd m nodes) kind parent)]
+    (node-set-text (fd m nodes) n at size)
+    (node-add-region (fd m nodes) (fd m regions) n 1 x y (+ x 30) end)
+    (return n)))
+
+(defn ^I32 rct-pair [^Arenas m ^Cells refs ^I32 merged ^I32 enabled]
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells)
+        ^Cells items (new-cells) ^Cells raw (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)]
+    (if (< 1 enabled)
+      (do (text-append-utf8 s (text-blob "060en--\tpie\n") 0 12)
+          (lx-build s keys idx raw) (cells-drop s 0)))
+    (text-append-utf8 s (text-blob "TeaPie1.002.00") 0 14)
+    (rct-word w 19 10 11 40 21 0 3)
+    (rct-word w 19 10 23 40 33 3 3)
+    (rct-word w 19 70 10 100 20 6 4)
+    (rct-word w 19 70 22 100 32 10 4)
+    (cells-grow items 20 -1)
+    (cells-set items 0 0) (cells-set items 1 1) (cells-set items 2 2) (cells-set items 8 3)
+    (cells-set items 10 1) (cells-set items 11 2) (cells-set items 12 3) (cells-set items 18 4)
+    (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
+    (page-new (fd m pages) 1 200 200 0 1)
+    (text-append-utf8 (fd m text) (text-blob "Tea Pie1.00 2.00whitespace") 0 26)
+    (if (< 0 merged)
+      (do (node-new (fd m nodes) (nk-table) 0)
+          (node-set-attr-int (fd m nodes) (fd m attrs) 1 (fk-columns) 2)
+          (node-set-attr-text (fd m nodes) (fd m attrs) 1 (fk-profile) 16 10)
+          (node-new (fd m nodes) (nk-rowgroup) 1) (node-set-sub (fd m nodes) 2 (rl-body))
+          (node-new (fd m nodes) (nk-row) 2)
+          (rct-leaf m (nk-cell) 3 0 7 10 10 33) (rct-leaf m (nk-cell) 3 7 9 70 10 33))
+      (do (rct-leaf m (nk-paragraph) 0 7 4 70 10 20) (rct-leaf m (nk-paragraph) 0 0 3 10 11 21)
+          (rct-leaf m (nk-paragraph) 0 12 4 70 22 32) (rct-leaf m (nk-paragraph) 0 4 3 10 23 33)))
+    (return (si-refine w s keys idx rows (rem enabled 2) items refs raw (fd m nodes) (fd m attrs) (fd m regions)
+               (fd m text) (fd m pages) (fd m ledger) (fd m layout)))))
+
+(deftest test-price-first-paragraph-pairs
+  (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells)]
+    (cells-push refs 2) (cells-push refs 4) (cells-push refs 1) (cells-push refs 3)
+    (assert-eq (rct-pair m refs 0 3) 0 "a tip caption cannot establish a product run")
+    (assert-eq (rct-pair m refs 0 0) 0 "no financial context")
+    (assert-eq (rct-pair m refs 0 1) 1 "two aligned price-first paragraphs per item")
+    (assert-eq (node-kind (fd m nodes) 1) (nk-table) "one physical table")
+    (assert-eq (node-text-start (fd m nodes) 4) 0 "description first")
+    (assert-eq (node-text-start (fd m nodes) 5) 7 "price second")
+    (assert-eq (node-text-start (fd m nodes) 7) 4 "next description")))
+
+(deftest test-two-products-in-one-grid-row
+  (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells)]
+    (cells-push refs 4) (cells-push refs 4) (cells-push refs 5) (cells-push refs -1)
+    (assert-eq (rct-pair m refs 1 1) 0 "one missing price leaves the grid alone")
+    (cells-set refs 3 5)
+    (assert-eq (rct-pair m refs 1 1) 1 "both sides explain the split")
+    (assert-eq (node-kind (fd m nodes) 6) (nk-row) "second physical row")
+    (assert-eq (node-text-start (fd m nodes) 8) 12 "second amount preserved")))
+
+(deftest test-grid-inference-needs-running-balances
+  (let [^Arenas m (new-ctx Arenas) ^Cells schema (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 r 0
+        ^:mut ^I32 amount 0 ^:mut ^I32 balance 0]
+    (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
+    (text-append-utf8 (fd m text) (text-blob "1.0010.0011.00memo") 0 18)
+    (node-new (fd m nodes) (nk-table) 0)
+    (node-set-attr-int (fd m nodes) (fd m attrs) 1 (fk-columns) 4)
+    (node-new (fd m nodes) (nk-rowgroup) 1)
+    (node-set-sub (fd m nodes) 2 (rl-body))
+    (while (< i 8)
+      (do (set r (node-new (fd m nodes) (nk-row) 2))
+          (node-new (fd m nodes) (nk-cell) r)
+          (set amount (node-new (fd m nodes) (nk-cell) r))
+          (set balance (node-new (fd m nodes) (nk-cell) r))
+          (if (< i 1) (set amount -1)
+            (do (node-new (fd m nodes) (nk-cell) r) (node-set-text (fd m nodes) amount 0 4)
+                (node-set-text (fd m nodes) balance (+ 4 (* 5 (rem i 2))) 5)))
+          (set r (node-new (fd m nodes) (nk-row) 2))
+          (node-new (fd m nodes) (nk-cell) r)
+          (set amount (node-new (fd m nodes) (nk-cell) r))
+          (node-set-text (fd m nodes) amount 14 4)
+          (node-new (fd m nodes) (nk-cell) r)
+          (node-new (fd m nodes) (nk-cell) r)
+          (set i (+ i 1))))
+    (assert-eq (si-grid-ledger (fd m nodes) (fd m attrs) (fd m text) 1 0 schema) 1 "irregular row does not hide six deltas")
+    (assert-eq (cells-at schema 3) 6 "ignore narrative continuations")
+    (assert-eq (si-grid-ledger (fd m nodes) (fd m attrs) (fd m text) 1 -1 schema) 0 "disabled shard")
+    (node-set-text (fd m nodes) 35 0 4)
+    (assert-eq (si-grid-ledger (fd m nodes) (fd m attrs) (fd m text) 1 0 schema) 0 "weak evidence alone cannot classify")))

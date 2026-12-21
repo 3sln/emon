@@ -453,4 +453,124 @@ public final class Recoverytest {
         emon.Testport.assertEq(emon.Port.cellsAt(jobs, 1), 2, "enlarged band");
         emon.Testport.assertEq(emon.Port.cellsAt(jobs, 6), 819200, "charge enlarged pixels");
     }
+    public static int rctLeaf(emon.Enctx.Arenas m, int kind, int parent, int at, int size, int x, int y, int end) {
+        int n = Model.nodeNew(m.nodes, kind, parent);
+        Model.nodeSetText(m.nodes, n, at, size);
+        Model.nodeAddRegion(m.nodes, m.regions, n, 1, x, y, x + 30, end);
+        return n;
+    }
+    public static int rctPair(emon.Enctx.Arenas m, emon.Port.Cells refs, int merged, int enabled) {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        if (1 < enabled) {
+            Model.textAppendUtf8(s, emon.Testport.textBlob("060en--\tpie\n"), 0, 12);
+            Lexicon.lxBuild(s, keys, idx, raw);
+            emon.Port.cellsDrop(s, 0);
+        }
+        Model.textAppendUtf8(s, emon.Testport.textBlob("TeaPie1.002.00"), 0, 14);
+        rctWord(w, 19, 10, 11, 40, 21, 0, 3);
+        rctWord(w, 19, 10, 23, 40, 33, 3, 3);
+        rctWord(w, 19, 70, 10, 100, 20, 6, 4);
+        rctWord(w, 19, 70, 22, 100, 32, 10, 4);
+        emon.Port.cellsGrow(items, 20, -1);
+        emon.Port.cellsSet(items, 0, 0);
+        emon.Port.cellsSet(items, 1, 1);
+        emon.Port.cellsSet(items, 2, 2);
+        emon.Port.cellsSet(items, 8, 3);
+        emon.Port.cellsSet(items, 10, 1);
+        emon.Port.cellsSet(items, 11, 2);
+        emon.Port.cellsSet(items, 12, 3);
+        emon.Port.cellsSet(items, 18, 4);
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.pageNew(m.pages, 1, 200, 200, 0, 1);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("Tea Pie1.00 2.00whitespace"), 0, 26);
+        if (0 < merged) {
+            Model.nodeNew(m.nodes, Model.nkTable(), 0);
+            Model.nodeSetAttrInt(m.nodes, m.attrs, 1, Model.fkColumns(), 2);
+            Model.nodeSetAttrText(m.nodes, m.attrs, 1, Model.fkProfile(), 16, 10);
+            Model.nodeNew(m.nodes, Model.nkRowgroup(), 1);
+            Model.nodeSetSub(m.nodes, 2, Model.rlBody());
+            Model.nodeNew(m.nodes, Model.nkRow(), 2);
+            rctLeaf(m, Model.nkCell(), 3, 0, 7, 10, 10, 33);
+            rctLeaf(m, Model.nkCell(), 3, 7, 9, 70, 10, 33);
+        } else {
+            rctLeaf(m, Model.nkParagraph(), 0, 7, 4, 70, 10, 20);
+            rctLeaf(m, Model.nkParagraph(), 0, 0, 3, 10, 11, 21);
+            rctLeaf(m, Model.nkParagraph(), 0, 12, 4, 70, 22, 32);
+            rctLeaf(m, Model.nkParagraph(), 0, 4, 3, 10, 23, 33);
+        }
+        return Semantic.siRefine(w, s, keys, idx, rows, enabled % 2, items, refs, raw, m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+    }
+    public static void testPriceFirstParagraphPairs() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.cellsPush(refs, 2);
+        emon.Port.cellsPush(refs, 4);
+        emon.Port.cellsPush(refs, 1);
+        emon.Port.cellsPush(refs, 3);
+        emon.Testport.assertEq(rctPair(m, refs, 0, 3), 0, "a tip caption cannot establish a product run");
+        emon.Testport.assertEq(rctPair(m, refs, 0, 0), 0, "no financial context");
+        emon.Testport.assertEq(rctPair(m, refs, 0, 1), 1, "two aligned price-first paragraphs per item");
+        emon.Testport.assertEq(Model.nodeKind(m.nodes, 1), Model.nkTable(), "one physical table");
+        emon.Testport.assertEq(Model.nodeTextStart(m.nodes, 4), 0, "description first");
+        emon.Testport.assertEq(Model.nodeTextStart(m.nodes, 5), 7, "price second");
+        emon.Testport.assertEq(Model.nodeTextStart(m.nodes, 7), 4, "next description");
+    }
+    public static void testTwoProductsInOneGridRow() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.cellsPush(refs, 4);
+        emon.Port.cellsPush(refs, 4);
+        emon.Port.cellsPush(refs, 5);
+        emon.Port.cellsPush(refs, -1);
+        emon.Testport.assertEq(rctPair(m, refs, 1, 1), 0, "one missing price leaves the grid alone");
+        emon.Port.cellsSet(refs, 3, 5);
+        emon.Testport.assertEq(rctPair(m, refs, 1, 1), 1, "both sides explain the split");
+        emon.Testport.assertEq(Model.nodeKind(m.nodes, 6), Model.nkRow(), "second physical row");
+        emon.Testport.assertEq(Model.nodeTextStart(m.nodes, 8), 12, "second amount preserved");
+    }
+    public static void testGridInferenceNeedsRunningBalances() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells schema = emon.Port.newCells();
+        int i = 0;
+        int r = 0;
+        int amount = 0;
+        int balance = 0;
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("1.0010.0011.00memo"), 0, 18);
+        Model.nodeNew(m.nodes, Model.nkTable(), 0);
+        Model.nodeSetAttrInt(m.nodes, m.attrs, 1, Model.fkColumns(), 4);
+        Model.nodeNew(m.nodes, Model.nkRowgroup(), 1);
+        Model.nodeSetSub(m.nodes, 2, Model.rlBody());
+        while (i < 8) {
+            r = Model.nodeNew(m.nodes, Model.nkRow(), 2);
+            Model.nodeNew(m.nodes, Model.nkCell(), r);
+            amount = Model.nodeNew(m.nodes, Model.nkCell(), r);
+            balance = Model.nodeNew(m.nodes, Model.nkCell(), r);
+            if (i < 1) {
+                amount = -1;
+            } else {
+                Model.nodeNew(m.nodes, Model.nkCell(), r);
+                Model.nodeSetText(m.nodes, amount, 0, 4);
+                Model.nodeSetText(m.nodes, balance, 4 + (5 * (i % 2)), 5);
+            }
+            r = Model.nodeNew(m.nodes, Model.nkRow(), 2);
+            Model.nodeNew(m.nodes, Model.nkCell(), r);
+            amount = Model.nodeNew(m.nodes, Model.nkCell(), r);
+            Model.nodeSetText(m.nodes, amount, 14, 4);
+            Model.nodeNew(m.nodes, Model.nkCell(), r);
+            Model.nodeNew(m.nodes, Model.nkCell(), r);
+            i += 1;
+        }
+        emon.Testport.assertEq(Semantic.siGridLedger(m.nodes, m.attrs, m.text, 1, 0, schema), 1, "irregular row does not hide six deltas");
+        emon.Testport.assertEq(emon.Port.cellsAt(schema, 3), 6, "ignore narrative continuations");
+        emon.Testport.assertEq(Semantic.siGridLedger(m.nodes, m.attrs, m.text, 1, -1, schema), 0, "disabled shard");
+        Model.nodeSetText(m.nodes, 35, 0, 4);
+        emon.Testport.assertEq(Semantic.siGridLedger(m.nodes, m.attrs, m.text, 1, 0, schema), 0, "weak evidence alone cannot classify");
+    }
 }
