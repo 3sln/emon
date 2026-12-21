@@ -6255,6 +6255,28 @@ fn test_receipt_spaced_unit_prices_keep_their_product_names() {
     crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "exclusive receipt table ownership");
     crate::testport::assert_text(t, "T2w;Gb;R;Cs[Lemon Cake 1 X 4.50];C[4.50];R;Cs[Almond Cake 1 X 5.50];C[5.50];R;Cs[Total];C[10.00];R;Cs[Cash];C[10.00];", "keep the unit price and the separate extended price with each item");
 }
+pub(crate) fn tt_compact_product(mut t: &mut String, expression: &[u8], amount: &[u8]) -> i32 {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Tea")[..], &crate::testport::text_blob("1,00")[..], 3500, 0);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Paper")[..], &crate::testport::text_blob("Bags")[..], 7200, 5000, 12000, 5800);
+    tt_summary_ocr_line(wd, ln, et, expression, &crate::testport::text_blob("")[..], 10000, 5900, 13000, 6700);
+    tt_summary_ocr_line(wd, ln, et, amount, &crate::testport::text_blob("")[..], 18000, 5900, 20000, 6700);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Total")[..], &crate::testport::text_blob("1,30")[..], 7400, 0);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Cash")[..], &crate::testport::text_blob("1,30")[..], 8800, 0);
+    return tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1);
+}
+#[test]
+fn test_receipt_compact_product_needs_an_exact_extension() {
+    let good: &mut String = &mut crate::port::new_text();
+    let bad: &mut String = &mut crate::port::new_text();
+    crate::testport::assert_eq(tt_compact_product(good, &crate::testport::text_blob("3X0,10")[..], &crate::testport::text_blob("0,30")[..]), 0, "valid compact calculation");
+    crate::testport::assert_eq(tt_compact_product(bad, &crate::testport::text_blob("3X0,10")[..], &crate::testport::text_blob("0,31")[..]), 0, "valid conflicting price");
+    crate::testport::assert_text(good, "T2w;Gb;R;Cs[Tea];C[1,00];R;Cs[Paper Bags 3X0,10];C[0,30];R;Cs[Total];C[1,30];R;Cs[Cash];C[1,30];", "attach the exact calculation to the description");
+    crate::testport::assert_text(bad, "T2w;Gb;R;C[Tea];C[1,00];R;C[Paper Bags];C[];R;C[3X0,10];C[0,31];R;C[Total];C[1,30];R;C[Cash];C[1,30];", "one cent of disagreement prevents attachment");
+}
 #[test]
 fn test_an_offset_receipt_price_joins_the_first_item_quantity_and_label() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();

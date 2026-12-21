@@ -1057,16 +1057,16 @@
           "source": "https://github.com/user-attachments/assets/b8ad1ad0-8f9b-4b3e-8938-fdd678ff8ef4"
         }
       ],
-      "regression": "Gross total, savings and payable amount each retain their own aligned value.",
+      "regression": "Gross total, savings and payable amount each retain their own aligned value. Keep the 3X0,10 calculation and 0,30 with the bag description.",
       "flags": [
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "b3f2b5c02a220420bb19b4a2075f41cf4760088f117c27ceea4885a9b8c51ed8",
+      "model_sha256": "081876d3b2c9863e61ec432ac15e7fb15fe95282af6a732dcdd09b806068c023",
       "sha256": {
         "inputs/portuguese-004.jpg": "0407c16045eaca6c016d793a34e8ccbe88bd72849155c499ab0d09dcde35c09a",
-        "model.html": "b9e242f409aeabbc51354b16c7b86a4a29fa2614527f82375c02cd928da365dc",
-        "model.json": "3d48c0e2c57df4a4e65db681332eb92b33d0bc5bf760fdd2ae5f4cff5800822d",
+        "model.html": "aa27343525f5cabf42fafafb3914b11708e01eac9b85c66d41cbaaf8b98793f4",
+        "model.json": "081876d3b2c9863e61ec432ac15e7fb15fe95282af6a732dcdd09b806068c023",
         "transcript/bitmap-0001.png": "59a8b36bc9e7251421e4830b4e846d96f2b8096ba149a515d09c8642405ba71f",
         "transcript/transcript.edn": "ccad56fd60d9bd1d4d22f386aec3e53a5aa1f1852e204941a39e3dce59d1b08b"
       }

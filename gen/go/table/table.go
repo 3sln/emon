@@ -3444,6 +3444,56 @@ func tbGapsOver(rw *port.Cells, ra int32, rb int32, pitch int32) bool {
 	return n >= 2
 }
 
+func tbReceiptCents(wd *port.Cells, et *port.Cells, wl *port.Cells, start int32, end int32, product bool, separator int32) int32 {
+	// A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.
+	var i int32 = start
+	var qty int32 = 0
+	var value int32 = 0
+	var digits int32 = 0
+	var fraction int32 = -1
+	for i < end {
+		var w int32 = port.CellsAt(wl, i)
+		var j int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+		var stop int32 = j + evidence.WdGet(wd, w, evidence.HdTlen())
+		if evidence.WdGet(wd, w, evidence.HdLine()) != evidence.WdGet(wd, port.CellsAt(wl, start), evidence.HdLine()) {
+			return -1
+		}
+		for j < stop {
+			var cp int32 = port.CellsAt(et, j)
+			if (cp >= 48) && (cp <= 57) {
+				if digits >= 9 {
+					return -1
+				}
+				value = (value * 10) + (cp - 48)
+				digits += 1
+				if fraction >= 0 {
+					fraction += 1
+				}
+			} else if (cp == separator) && (digits > 0) && (fraction < 0) {
+				fraction = 0
+			} else if product && (qty == 0) && (value > 0) && (digits <= 3) && (fraction < 0) && ((cp == 88) || (cp == 120) || (cp == 215)) {
+				qty = value
+				value = 0
+				digits = 0
+			} else {
+				return -1
+			}
+			j += 1
+		}
+		i += 1
+	}
+	if (fraction != 2) || (value <= 0) {
+		return -1
+	}
+	if !product {
+		return value
+	}
+	if (qty <= 0) || (value > (999999999 / qty)) {
+		return -1
+	}
+	return qty * value
+}
+
 func tbReceiptProductAbove(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, priced int32) bool {
 	if priced <= 0 {
 		return 0 == 1
@@ -3451,12 +3501,33 @@ func tbReceiptProductAbove(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *p
 	var b int32 = priced * rws
 	var a int32 = b - rws
 	var start int32 = port.CellsAt(rw, b)
+	var count int32 = port.CellsAt(rw, b+1)
+	var last int32 = (start + count) - 1
 	var pitch int32 = port.CellsAt(rw, b+2) - port.CellsAt(rw, a+2)
 	var size int32 = port.CellsAt(rw, b+3)
-	if (port.CellsAt(rw, b+1) != 4) || (port.CellsAt(rw, a+9) != 1) || (port.CellsAt(rw, a+1) < 2) || (port.CellsAt(rw, a+1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) || (tbAbs(port.CellsAt(rw, a+4)-port.CellsAt(rw, b+4)) > (size / 2)) || (port.CellsAt(rw, a+5) > (evidence.WdGet(wd, port.CellsAt(wl, start+3), evidence.HdX0()) - size)) {
+	if (count < 2) || (count > 4) || (port.CellsAt(rw, a+9) != 1) || (port.CellsAt(rw, a+1) < 2) || (port.CellsAt(rw, a+1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) {
 		return 0 == 1
 	}
-	return tbReceiptSingleUnit(wd, et, port.CellsAt(wl, start), port.CellsAt(wl, start+1), port.CellsAt(wl, start+2), port.CellsAt(wl, start+3))
+	var amount int32 = port.CellsAt(wl, last)
+	var length int32 = evidence.WdGet(wd, amount, evidence.HdTlen())
+	var x int32 = evidence.WdGet(wd, amount, evidence.HdX0())
+	var left int32 = port.CellsAt(rw, b+4)
+	if ((evidence.WdGet(wd, amount, evidence.WfSrc()) & tbReceiptPrice) == 0) || (port.CellsAt(rw, a+5) > (x - size)) {
+		return 0 == 1
+	}
+	if (count == 4) && (tbAbs(port.CellsAt(rw, a+4)-left) <= (size / 2)) && tbReceiptSingleUnit(wd, et, port.CellsAt(wl, start), port.CellsAt(wl, start+1), port.CellsAt(wl, start+2), amount) {
+		return 1 == 1
+	}
+	// A compact calculation can be indented under the end of the description.
+	if (length < 4) || (left < (port.CellsAt(rw, a+4) - (size / 2))) || (left > port.CellsAt(rw, a+5)) || (evidence.WdGet(wd, port.CellsAt(wl, last-1), evidence.HdX1()) > (x - size)) {
+		return 0 == 1
+	}
+	var sep int32 = port.CellsAt(et, evidence.WdGet(wd, amount, evidence.HdTstart())+(length-3))
+	if (sep != 44) && (sep != 46) {
+		return 0 == 1
+	}
+	var total int32 = tbReceiptCents(wd, et, wl, last, last+1, 0 == 1, sep)
+	return (total > 0) && (total == tbReceiptCents(wd, et, wl, start, last, 1 == 1, sep))
 }
 
 func tbReceiptUnitLead(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, priced int32) bool {

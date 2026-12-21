@@ -18296,3 +18296,22 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] All 80 issue fixtures passed. Published the reviewed CORD-088
   JSON and HTML with the original image and transcript unchanged.
 - [ ] **Signed off** (maintainer)
+
+### D1087 — Attach indented receipt calculations to product descriptions
+
+- [x] In the single-page Portuguese #37 replay, the bag description
+  occupied a row with no amount. Its calculation and price now share
+  that row. The original OCR text and printed price remain intact.
+- [x] Require a positive integer count of up to three digits, an
+  explicit multiplication sign, matching decimal separators, two
+  fractional digits and exact agreement in cents. Check the product
+  fits before multiplication. Scan at most three expression words on
+  one OCR line. The existing one-unit rule still handles grouped prices.
+- [x] Compared Go HTML and JSON against fb2f758a on 44 receipts. Only
+  37-single changed. The other 15 single-image #49 cases and 28 #58
+  PP-OCR replays were byte-identical. This rule requires a table.
+  It leaves the paragraph-only item in 37-split unresolved.
+- [x] All 1,703 laws passed on four targets, including a one-cent
+  disagreement. Drift and all 80 issue fixtures passed. Published
+  the reviewed 37-single JSON and HTML to the issue replay corpus.
+- [ ] **Signed off** (maintainer)

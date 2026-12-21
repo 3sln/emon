@@ -6334,6 +6334,29 @@ func TestReceiptSpacedUnitPricesKeepTheirProductNames(emonT *testing.T) {
 	port.AssertText(emonT, t, "T2w;Gb;R;Cs[Lemon Cake 1 X 4.50];C[4.50];R;Cs[Almond Cake 1 X 5.50];C[5.50];R;Cs[Total];C[10.00];R;Cs[Cash];C[10.00];", "keep the unit price and the separate extended price with each item")
 }
 
+func ttCompactProduct(t *strings.Builder, expression []byte, amount []byte) int32 {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	ttReceiptRow(wd, ln, et, port.TextBlob("Tea"), port.TextBlob("1,00"), 3500, 0)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Paper"), port.TextBlob("Bags"), 7200, 5000, 12000, 5800)
+	ttSummaryOcrLine(wd, ln, et, expression, port.TextBlob(""), 10000, 5900, 13000, 6700)
+	ttSummaryOcrLine(wd, ln, et, amount, port.TextBlob(""), 18000, 5900, 20000, 6700)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Total"), port.TextBlob("1,30"), 7400, 0)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Cash"), port.TextBlob("1,30"), 8800, 0)
+	return ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 1)
+}
+
+func TestReceiptCompactProductNeedsAnExactExtension(emonT *testing.T) {
+	var good *strings.Builder = port.NewText()
+	var bad *strings.Builder = port.NewText()
+	port.AssertEq(emonT, ttCompactProduct(good, port.TextBlob("3X0,10"), port.TextBlob("0,30")), 0, "valid compact calculation")
+	port.AssertEq(emonT, ttCompactProduct(bad, port.TextBlob("3X0,10"), port.TextBlob("0,31")), 0, "valid conflicting price")
+	port.AssertText(emonT, good, "T2w;Gb;R;Cs[Tea];C[1,00];R;Cs[Paper Bags 3X0,10];C[0,30];R;Cs[Total];C[1,30];R;Cs[Cash];C[1,30];", "attach the exact calculation to the description")
+	port.AssertText(emonT, bad, "T2w;Gb;R;C[Tea];C[1,00];R;C[Paper Bags];C[];R;C[3X0,10];C[0,31];R;C[Total];C[1,30];R;C[Cash];C[1,30];", "one cent of disagreement prevents attachment")
+}
+
 func TestAnOffsetReceiptPriceJoinsTheFirstItemQuantityAndLabel(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

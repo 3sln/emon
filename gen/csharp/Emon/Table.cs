@@ -3252,6 +3252,55 @@ public static class Table {
         }
         return n >= 2;
     }
+    internal static int TbReceiptCents(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int start, int end, bool product, int separator) {
+        // A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.
+        int i = start;
+        int qty = 0;
+        int value = 0;
+        int digits = 0;
+        int fraction = -1;
+        while (i < end) {
+            int w = emon.Port.CellsAt(wl, i);
+            int j = Evidence.WdGet(wd, w, Evidence.HdTstart());
+            int stop = j + Evidence.WdGet(wd, w, Evidence.HdTlen());
+            if (Evidence.WdGet(wd, w, Evidence.HdLine()) != Evidence.WdGet(wd, emon.Port.CellsAt(wl, start), Evidence.HdLine())) {
+                return -1;
+            }
+            while (j < stop) {
+                int cp = emon.Port.CellsAt(et, j);
+                if ((cp >= 48) && (cp <= 57)) {
+                    if (digits >= 9) {
+                        return -1;
+                    }
+                    value = (value * 10) + (cp - 48);
+                    digits += 1;
+                    if (fraction >= 0) {
+                        fraction += 1;
+                    }
+                } else if ((cp == separator) && (digits > 0) && (fraction < 0)) {
+                    fraction = 0;
+                } else if (product && (qty == 0) && (value > 0) && (digits <= 3) && (fraction < 0) && ((cp == 88) || (cp == 120) || (cp == 215))) {
+                    qty = value;
+                    value = 0;
+                    digits = 0;
+                } else {
+                    return -1;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        if ((fraction != 2) || (value <= 0)) {
+            return -1;
+        }
+        if (!product) {
+            return value;
+        }
+        if ((qty <= 0) || (value > (999999999 / qty))) {
+            return -1;
+        }
+        return qty * value;
+    }
     internal static bool TbReceiptProductAbove(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int priced) {
         if (priced <= 0) {
             return 0 == 1;
@@ -3259,12 +3308,33 @@ public static class Table {
         int b = priced * Rws;
         int a = b - Rws;
         int start = emon.Port.CellsAt(rw, b);
+        int count = emon.Port.CellsAt(rw, b + 1);
+        int last = (start + count) - 1;
         int pitch = emon.Port.CellsAt(rw, b + 2) - emon.Port.CellsAt(rw, a + 2);
         int size = emon.Port.CellsAt(rw, b + 3);
-        if ((emon.Port.CellsAt(rw, b + 1) != 4) || (emon.Port.CellsAt(rw, a + 9) != 1) || (emon.Port.CellsAt(rw, a + 1) < 2) || (emon.Port.CellsAt(rw, a + 1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) || (TbAbs(emon.Port.CellsAt(rw, a + 4) - emon.Port.CellsAt(rw, b + 4)) > (size / 2)) || (emon.Port.CellsAt(rw, a + 5) > (Evidence.WdGet(wd, emon.Port.CellsAt(wl, start + 3), Evidence.HdX0()) - size))) {
+        if ((count < 2) || (count > 4) || (emon.Port.CellsAt(rw, a + 9) != 1) || (emon.Port.CellsAt(rw, a + 1) < 2) || (emon.Port.CellsAt(rw, a + 1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4))) {
             return 0 == 1;
         }
-        return TbReceiptSingleUnit(wd, et, emon.Port.CellsAt(wl, start), emon.Port.CellsAt(wl, start + 1), emon.Port.CellsAt(wl, start + 2), emon.Port.CellsAt(wl, start + 3));
+        int amount = emon.Port.CellsAt(wl, last);
+        int length = Evidence.WdGet(wd, amount, Evidence.HdTlen());
+        int x = Evidence.WdGet(wd, amount, Evidence.HdX0());
+        int left = emon.Port.CellsAt(rw, b + 4);
+        if (((Evidence.WdGet(wd, amount, Evidence.WfSrc()) & TbReceiptPrice) == 0) || (emon.Port.CellsAt(rw, a + 5) > (x - size))) {
+            return 0 == 1;
+        }
+        if ((count == 4) && (TbAbs(emon.Port.CellsAt(rw, a + 4) - left) <= (size / 2)) && TbReceiptSingleUnit(wd, et, emon.Port.CellsAt(wl, start), emon.Port.CellsAt(wl, start + 1), emon.Port.CellsAt(wl, start + 2), amount)) {
+            return 1 == 1;
+        }
+        // A compact calculation can be indented under the end of the description.
+        if ((length < 4) || (left < (emon.Port.CellsAt(rw, a + 4) - (size / 2))) || (left > emon.Port.CellsAt(rw, a + 5)) || (Evidence.WdGet(wd, emon.Port.CellsAt(wl, last - 1), Evidence.HdX1()) > (x - size))) {
+            return 0 == 1;
+        }
+        int sep = emon.Port.CellsAt(et, Evidence.WdGet(wd, amount, Evidence.HdTstart()) + (length - 3));
+        if ((sep != 44) && (sep != 46)) {
+            return 0 == 1;
+        }
+        int total = TbReceiptCents(wd, et, wl, last, last + 1, 0 == 1, sep);
+        return (total > 0) && (total == TbReceiptCents(wd, et, wl, start, last, 1 == 1, sep));
     }
     internal static bool TbReceiptUnitLead(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int priced) {
         if (TbReceiptProductAbove(wd, et, wl, rw, priced)) {

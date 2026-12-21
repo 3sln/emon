@@ -2715,19 +2715,56 @@
           (set r (+ r 1))))
     (return (>= n 2))))
 
+(defn ^I32 tb-receipt-cents [^Cells wd ^Cells et ^Cells wl ^I32 start ^I32 end ^Bool product ^I32 separator]
+  (comment "A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.")
+  (let [^:mut ^I32 i start ^:mut ^I32 qty 0 ^:mut ^I32 value 0 ^:mut ^I32 digits 0 ^:mut ^I32 fraction -1]
+    (while (< i end)
+      (do (let [^I32 w (cells-at wl i) ^:mut ^I32 j (wd-get wd w (hd-tstart))
+                ^I32 stop (+ j (wd-get wd w (hd-tlen)))]
+            (if (!= (wd-get wd w (hd-line)) (wd-get wd (cells-at wl start) (hd-line))) (return -1))
+            (while (< j stop)
+              (do (let [^I32 cp (cells-at et j)]
+                    (if (and (>= cp 48) (<= cp 57))
+                      (do (if (>= digits 9) (return -1))
+                          (set value (+ (* value 10) (- cp 48))) (set digits (+ digits 1))
+                          (if (>= fraction 0) (set fraction (+ fraction 1))))
+                      (if (and (== cp separator) (> digits 0) (< fraction 0))
+                        (set fraction 0)
+                        (if (and product (== qty 0) (> value 0) (<= digits 3) (< fraction 0)
+                                 (or (== cp 88) (== cp 120) (== cp 215)))
+                          (do (set qty value) (set value 0) (set digits 0))
+                          (return -1)))))
+                  (set j (+ j 1)))))
+          (set i (+ i 1))))
+    (if (or (!= fraction 2) (<= value 0)) (return -1))
+    (if (not product) (return value))
+    (if (or (<= qty 0) (> value (quot 999999999 qty))) (return -1))
+    (return (* qty value))))
+
 (defn ^Bool tb-receipt-product-above [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 priced]
   (if (<= priced 0) (return (== 0 1)))
   (let [^I32 b (* priced RWS) ^I32 a (- b RWS) ^I32 start (cells-at rw b)
+        ^I32 count (cells-at rw (+ b 1)) ^I32 last (- (+ start count) 1)
         ^I32 pitch (- (cells-at rw (+ b 2)) (cells-at rw (+ a 2)))
         ^I32 size (cells-at rw (+ b 3))]
-    (if (or (!= (cells-at rw (+ b 1)) 4) (!= (cells-at rw (+ a 9)) 1)
+    (if (or (< count 2) (> count 4) (!= (cells-at rw (+ a 9)) 1)
             (< (cells-at rw (+ a 1)) 2) (> (cells-at rw (+ a 1)) 8)
-            (<= pitch 0) (> pitch (quot (* size 5) 4))
-            (> (tb-abs (- (cells-at rw (+ a 4)) (cells-at rw (+ b 4)))) (quot size 2))
-            (> (cells-at rw (+ a 5)) (- (wd-get wd (cells-at wl (+ start 3)) (hd-x0)) size)))
-      (return (== 0 1)))
-    (return (tb-receipt-single-unit wd et (cells-at wl start) (cells-at wl (+ start 1))
-                                    (cells-at wl (+ start 2)) (cells-at wl (+ start 3))))))
+            (<= pitch 0) (> pitch (quot (* size 5) 4))) (return (== 0 1)))
+    (let [^I32 amount (cells-at wl last) ^I32 length (wd-get wd amount (hd-tlen))
+          ^I32 x (wd-get wd amount (hd-x0)) ^I32 left (cells-at rw (+ b 4))]
+      (if (or (== (bit-and (wd-get wd amount (wf-src)) TB_RECEIPT_PRICE) 0)
+              (> (cells-at rw (+ a 5)) (- x size))) (return (== 0 1)))
+      (if (and (== count 4) (<= (tb-abs (- (cells-at rw (+ a 4)) left)) (quot size 2))
+               (tb-receipt-single-unit wd et (cells-at wl start) (cells-at wl (+ start 1))
+                                       (cells-at wl (+ start 2)) amount)) (return (== 1 1)))
+      (comment "A compact calculation can be indented under the end of the description.")
+      (if (or (< length 4) (< left (- (cells-at rw (+ a 4)) (quot size 2)))
+              (> left (cells-at rw (+ a 5)))
+              (> (wd-get wd (cells-at wl (- last 1)) (hd-x1)) (- x size))) (return (== 0 1)))
+      (let [^I32 sep (cells-at et (+ (wd-get wd amount (hd-tstart)) (- length 3)))]
+        (if (and (!= sep 44) (!= sep 46)) (return (== 0 1)))
+        (let [^I32 total (tb-receipt-cents wd et wl last (+ last 1) (== 0 1) sep)]
+          (return (and (> total 0) (== total (tb-receipt-cents wd et wl start last (== 1 1) sep)))))))))
 
 (defn ^Bool tb-receipt-unit-lead [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 priced]
   (if (tb-receipt-product-above wd et wl rw priced) (return (== 1 1)))

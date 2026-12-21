@@ -4984,6 +4984,25 @@
     (assert-text t "T2w;Gb;R;Cs[Lemon Cake 1 X 4.50];C[4.50];R;Cs[Almond Cake 1 X 5.50];C[5.50];R;Cs[Total];C[10.00];R;Cs[Cash];C[10.00];"
                  "keep the unit price and the separate extended price with each item")))
 
+(defn ^I32 tt-compact-product [^:mut ^Text t ^Blob expression ^Blob amount]
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)]
+    (tt-receipt-row wd ln et (text-blob "Tea") (text-blob "1,00") 3500 0)
+    (tt-summary-ocr-line wd ln et (text-blob "Paper") (text-blob "Bags") 7200 5000 12000 5800)
+    (tt-summary-ocr-line wd ln et expression (text-blob "") 10000 5900 13000 6700)
+    (tt-summary-ocr-line wd ln et amount (text-blob "") 18000 5900 20000 6700)
+    (tt-receipt-row wd ln et (text-blob "Total") (text-blob "1,30") 7400 0)
+    (tt-receipt-row wd ln et (text-blob "Cash") (text-blob "1,30") 8800 0)
+    (return (tt-run-mode wd ln et pa t 1 (new-cells) 1 1))))
+
+(deftest test-receipt-compact-product-needs-an-exact-extension
+  (let [^Text good (new-text) ^Text bad (new-text)]
+    (assert-eq (tt-compact-product good (text-blob "3X0,10") (text-blob "0,30")) 0 "valid compact calculation")
+    (assert-eq (tt-compact-product bad (text-blob "3X0,10") (text-blob "0,31")) 0 "valid conflicting price")
+    (assert-text good "T2w;Gb;R;Cs[Tea];C[1,00];R;Cs[Paper Bags 3X0,10];C[0,30];R;Cs[Total];C[1,30];R;Cs[Cash];C[1,30];"
+                 "attach the exact calculation to the description")
+    (assert-text bad "T2w;Gb;R;C[Tea];C[1,00];R;C[Paper Bags];C[];R;C[3X0,10];C[0,31];R;C[Total];C[1,30];R;C[Cash];C[1,30];"
+                 "one cent of disagreement prevents attachment")))
+
 (deftest test-an-offset-receipt-price-joins-the-first-item-quantity-and-label
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
         ^Text body (new-text)]

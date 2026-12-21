@@ -6101,6 +6101,27 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1), 0, "exclusive receipt table ownership");
         emon.Testport.assertText(t, "T2w;Gb;R;Cs[Lemon Cake 1 X 4.50];C[4.50];R;Cs[Almond Cake 1 X 5.50];C[5.50];R;Cs[Total];C[10.00];R;Cs[Cash];C[10.00];", "keep the unit price and the separate extended price with each item");
     }
+    public static int ttCompactProduct(StringBuilder t, byte[] expression, byte[] amount) {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Tea"), emon.Testport.textBlob("1,00"), 3500, 0);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Paper"), emon.Testport.textBlob("Bags"), 7200, 5000, 12000, 5800);
+        ttSummaryOcrLine(wd, ln, et, expression, emon.Testport.textBlob(""), 10000, 5900, 13000, 6700);
+        ttSummaryOcrLine(wd, ln, et, amount, emon.Testport.textBlob(""), 18000, 5900, 20000, 6700);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Total"), emon.Testport.textBlob("1,30"), 7400, 0);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Cash"), emon.Testport.textBlob("1,30"), 8800, 0);
+        return ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1);
+    }
+    public static void testReceiptCompactProductNeedsAnExactExtension() {
+        StringBuilder good = emon.Testport.newText();
+        StringBuilder bad = emon.Testport.newText();
+        emon.Testport.assertEq(ttCompactProduct(good, emon.Testport.textBlob("3X0,10"), emon.Testport.textBlob("0,30")), 0, "valid compact calculation");
+        emon.Testport.assertEq(ttCompactProduct(bad, emon.Testport.textBlob("3X0,10"), emon.Testport.textBlob("0,31")), 0, "valid conflicting price");
+        emon.Testport.assertText(good, "T2w;Gb;R;Cs[Tea];C[1,00];R;Cs[Paper Bags 3X0,10];C[0,30];R;Cs[Total];C[1,30];R;Cs[Cash];C[1,30];", "attach the exact calculation to the description");
+        emon.Testport.assertText(bad, "T2w;Gb;R;C[Tea];C[1,00];R;C[Paper Bags];C[];R;C[3X0,10];C[0,31];R;C[Total];C[1,30];R;C[Cash];C[1,30];", "one cent of disagreement prevents attachment");
+    }
     public static void testAnOffsetReceiptPriceJoinsTheFirstItemQuantityAndLabel() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();
