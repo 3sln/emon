@@ -10859,6 +10859,159 @@ public static class Semantic {
         emon.Port.CellsSet(items, i + 9, Physical.RdEnd(w, s, rate));
         return 1;
     }
+    public static int SiChargedNet(emon.Port.Cells w, emon.Port.Cells rows, int at) {
+        // Check one reading. Multiple label candidates may refer to the same physical charge.
+        int word = emon.Port.CellsAt(rows, at + 6);
+        int net = emon.Port.CellsAt(rows, at + 8);
+        int i = 0;
+        int j = 0;
+        int p = 0;
+        int r = 0;
+        int due = 0;
+        int v = 0;
+        int remaining = 0;
+        int tax = -1;
+        int service = -1;
+        while (i < emon.Port.CellsLen(rows)) {
+            p = emon.Port.CellsAt(rows, i + 6);
+            due = emon.Port.CellsAt(rows, i + 8);
+            if ((emon.Port.CellsAt(rows, i) == SiTotal()) && (due > net) && (SiCloseRow(w, word, p, 10) == 1)) {
+                remaining = due - net;
+                j = 0;
+                tax = -1;
+                service = -1;
+                while (j < emon.Port.CellsLen(rows)) {
+                    r = emon.Port.CellsAt(rows, j + 6);
+                    v = emon.Port.CellsAt(rows, j + 8);
+                    if (((emon.Port.CellsAt(rows, j) == SiTax()) || (emon.Port.CellsAt(rows, j) == SiService())) && (SiCloseRow(w, word, r, 10) == 1) && (SiCloseRow(w, r, p, 10) == 1) && (r != tax) && (r != service) && (v > 0)) {
+                        if (v > remaining) {
+                            return 0;
+                        }
+                        if (emon.Port.CellsAt(rows, j) == SiTax()) {
+                            if (tax >= 0) {
+                                return 0;
+                            }
+                            tax = r;
+                        } else {
+                            if (service >= 0) {
+                                return 0;
+                            }
+                            service = r;
+                        }
+                        remaining -= v;
+                    }
+                    j += 11;
+                }
+                if (remaining == 0) {
+                    return 1;
+                }
+            }
+            i += 11;
+        }
+        return 0;
+    }
+    internal static int SiDiscountLine(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, int price, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // A separate quantity, discount label and signed price must share one physical row.
+        int a = price - 20;
+        if (a < 1) {
+            a = 1;
+        }
+        while (a < price) {
+            if ((SiDigits(w, s, a - 1, 1) == 1) && (Reading.RdGet(w, a - 1, 16) == Reading.RdGet(w, price, 16)) && (Reading.RdGet(w, a, 16) == Reading.RdGet(w, price, 16)) && (Physical.RdAlign(w, a - 1, price) == 1) && (Physical.RdAlign(w, a, price) == 1) && (Reading.RdGet(w, a - 1, Evidence.HdX0()) < Reading.RdGet(w, a, Evidence.HdX0())) && (Reading.RdGet(w, a, Evidence.HdX1()) < Reading.RdGet(w, price, Evidence.HdX0())) && (SiPart(w, s, a, keys, idx, q, work, hits) == SiDiscount())) {
+                return a;
+            }
+            a += 1;
+        }
+        return -1;
+    }
+    internal static int SiDiscountBalance(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int price, int net, emon.Port.Cells raw) {
+        int i = 0;
+        int j = 0;
+        int remaining = 0;
+        int v = 0;
+        SiLabel(w, s, price, price + 1, 0, raw);
+        remaining = SiNumber(raw, SiDiscount());
+        if ((remaining <= 0) || (net <= 0) || (remaining > (2147483647 - net))) {
+            return 0;
+        }
+        remaining += net;
+        while (i < emon.Port.CellsLen(items)) {
+            j = emon.Port.CellsAt(items, i + 2);
+            if ((Reading.RdGet(w, j, Evidence.HdPage()) != Reading.RdGet(w, price, Evidence.HdPage())) || (emon.Port.CellsAt(items, i + 6) >= 0) || (emon.Port.CellsAt(items, i + 7) >= 0)) {
+                return 0;
+            }
+            SiLabel(w, s, j, emon.Port.CellsAt(items, i + 8), 0, raw);
+            v = SiNumber(raw, SiTotal());
+            if ((v < 0) || (v > remaining)) {
+                return 0;
+            }
+            remaining -= v;
+            i += 10;
+        }
+        if (remaining == 0) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int SiPricedDiscount(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Include a negative basket adjustment only when it balances the printed net. Percentages alone do not qualify.
+        int n = emon.Port.CellsLen(items);
+        int i = 0;
+        int p = 0;
+        int start = 0;
+        int role = 0;
+        int a = -1;
+        int b = 0;
+        int price = 0;
+        if ((n < 20) || (n > 1280) || (emon.Port.CellsLen(rows) > 352)) {
+            return 0;
+        }
+        while (i < emon.Port.CellsLen(rows)) {
+            p = emon.Port.CellsAt(rows, i + 6);
+            role = emon.Port.CellsAt(rows, i);
+            if (((role == SiTotal()) || (role == SiSubtotal())) && (emon.Port.CellsAt(rows, i + 8) > 0)) {
+                price = p - 1;
+                while ((price >= 0) && (price > (p - 16))) {
+                    start = Reading.RdGet(w, price, Evidence.HdTstart());
+                    if ((Reading.RdGet(w, price, Evidence.HdTlen()) >= 3) && ((emon.Port.CellsAt(s, start) == 45) || (emon.Port.CellsAt(s, start) == 8722)) && (SiCloseRow(w, price, p, 5) == 1) && (SiCloseRow(w, emon.Port.CellsAt(items, n - 8), price, 3) == 1) && (SiDiscountBalance(w, s, items, price, emon.Port.CellsAt(rows, i + 8), raw) == 1)) {
+                        a = SiDiscountLine(w, s, keys, idx, price, q, work, hits);
+                    }
+                    if (a >= 0) {
+                        if (role == SiTotal()) {
+                            if ((SiChargedNet(w, rows, i) == 0) || (SiHasRole(keys, SiSubtotal()) == 0)) {
+                                return 0;
+                            }
+                            b = 0;
+                            while (b < emon.Port.CellsLen(rows)) {
+                                if ((emon.Port.CellsAt(rows, b) == SiTotal()) && (emon.Port.CellsAt(rows, b + 8) == emon.Port.CellsAt(rows, i + 8)) && (SiSame(w, p, emon.Port.CellsAt(rows, b + 6)) == 1)) {
+                                    emon.Port.CellsSet(rows, b, SiSubtotal());
+                                }
+                                b += 11;
+                            }
+                        }
+                        b = a + 1;
+                        while ((b < price) && ((b - a) < 10) && (Reading.RdGet(w, b, Evidence.HdLine()) == Reading.RdGet(w, a, Evidence.HdLine())) && (Physical.RdAlign(w, b, a) == 1) && (Reading.RdGet(w, b, Evidence.HdX1()) < Reading.RdGet(w, price, Evidence.HdX0()))) {
+                            b += 1;
+                        }
+                        emon.Port.CellsPush(items, a);
+                        emon.Port.CellsPush(items, b);
+                        emon.Port.CellsPush(items, price);
+                        emon.Port.CellsPush(items, a - 1);
+                        emon.Port.CellsPush(items, -1);
+                        emon.Port.CellsPush(items, -1);
+                        emon.Port.CellsPush(items, -1);
+                        emon.Port.CellsPush(items, -1);
+                        emon.Port.CellsPush(items, price + 1);
+                        emon.Port.CellsPush(items, -1);
+                        return 1;
+                    }
+                    price -= 1;
+                }
+            }
+            i += 11;
+        }
+        return 0;
+    }
     public static int SiProcess(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
         emon.Port.Cells links = emon.Port.NewCells();
         int shifted = -1;
@@ -10961,6 +11114,9 @@ public static class Semantic {
             genre = 1;
             family = 1;
             SiRateColumn(w, s, keys, idx, rows, q, work, hits);
+        }
+        if ((genre != 2) && (doc >= 0)) {
+            SiPricedDiscount(w, s, keys, idx, rows, votes, raw, q, work, hits);
         }
         SiProjectedItems(w, votes);
         if ((genre != 2) && (doc >= 0)) {

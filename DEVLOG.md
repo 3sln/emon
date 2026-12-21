@@ -18908,3 +18908,41 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   observations matched 4c5ffe29. No test split gain. All 1,738 laws
   passed per target, plus 88 SDK tests, 136 replays and drift.
 - [ ] **Signed off** (maintainer)
+
+### D1114 — Preserve a separately counted basket discount
+
+- [x] The negative line on CORD validation 21 has a printed quantity,
+  a discount label, a percentage and a signed amount. Keep it in
+  the purchase table when the signed adjustment reconciles all the
+  preceding purchases to the net. A row labeled Total becomes the
+  subtotal only if the later tax and service charges independently
+  explain the higher final total.
+- [x] The first attempt counted repeated readings of each charge.
+  Verify a single reading at a time, collapsing duplicate uses of
+  the same price word. Added tests for duplicate charges, a wrong
+  net and a positive amount. Both engines went from 13/17 to 17/17
+  fields and 3/4 to 4/4 groups. No other output changed across CORD,
+  SROIE or Nordic replays relative to 3faf78a7.
+- [x] Combined D1110–D1114 on the same frozen observations as D1111.
+  Relative to f0c8b07f, 55 more fields, 11 more complete groups and
+  seven fewer extras. No matched reference or group was lost and
+  no scan gained an extra prediction. The two engines share scans.
+
+  | Engine and split | Clean receipts | Correct fields | Complete groups | Extras |
+  | --- | --- | --- | --- | --- |
+  | Vision validation | 19 → 25 | 896 → 931 | 124 → 130 | 104 → 98 |
+  | Vision test | 15 → 17 | 858 → 869 | 106 → 108 | 217 → 216 |
+  | PP-OCR validation | 26 → 29 | 961 → 969 | 127 → 130 | 110 → 110 |
+  | PP-OCR test | 20 → 20 | 938 → 939 | 114 → 114 | 198 → 198 |
+
+- [x] All 1,740 laws per target, 88 offline SDK tests, 136 issue
+  replays and drift passed. Ten alternating Rust runs over the 400
+  CORD recordings including repeats took median 170.75 → 175.20 ms
+  per batch including dictionary loading and output, excluding OCR.
+- [ ] Five of D1108's 16 development groups still have no correct
+  quantity, description or line total. Vision 02 and 16 lack the
+  printed one in the frozen text. On 70 and PP-OCR 63 the useful
+  price and description occur in different readings. Vision 93
+  groups a bundle and multiple unpriced components together.
+  Investigate row alignment across runs and ownership of modifiers.
+- [ ] **Signed off** (maintainer)

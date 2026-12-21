@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -296,6 +296,51 @@
     (assert-eq (si-marked-tender w s keys idx rows raw q work hits) 1 "cash minus change")
     (assert-eq (cells-at rows 8) 1200 "printed total")
     (assert-eq (cells-at rows 17) 5 "detached bullet is outside the price")))
+
+(defn ^I32 sit-simple-price [^:mut ^Cells items ^I32 p]
+  (cells-push items p) (cells-push items (+ p 1)) (cells-push items p)
+  (cells-push items -1) (cells-push items -1) (cells-push items -1)
+  (cells-push items -1) (cells-push items -1) (cells-push items (+ p 1)) (cells-push items -1)
+  (return 0))
+
+(deftest test-charge-evidence-is-not-additive-across-passes
+  (let [^Cells w (new-cells) ^Cells rows (new-cells)]
+    (sit-basket-word w 100 100 0 0 1)
+    (sit-basket-word w 100 250 1 1 1)
+    (sit-basket-word w 100 400 2 2 1)
+    (sit-basket-word w 100 250 3 3 1)
+    (cells-set w 73 1)
+    (sit-tip rows 0 0 8000) (cells-set rows 0 1)
+    (sit-tip rows 1 1 800) (cells-set rows 11 3)
+    (sit-tip rows 1 1 800) (cells-set rows 22 3)
+    (sit-tip rows 3 3 800) (cells-set rows 33 3)
+    (sit-tip rows 2 2 8800) (cells-set rows 44 1)
+    (assert-eq (si-charged-net w rows 0) 1 "one printed charge")
+    (cells-set rows 52 9600)
+    (assert-eq (si-charged-net w rows 0) 0 "cannot count twice")))
+
+(deftest test-discount-line-must-be-signed-and-balance
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells items (new-cells)
+        ^Cells keys (new-cells) ^Cells idx (new-cells) ^Cells work (new-cells)
+        ^Cells q (new-cells) ^Cells hits (new-cells) ^Cells raw (new-cells)]
+    (sit-load s (text-blob "070en--\tdiscount\n020en--\tsubtotal\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "100501Discount-15135"))
+    (sit-basket-word w 1100 100 0 0 3)
+    (sit-basket-word w 1100 250 1 3 2)
+    (sit-basket-word w 0 400 2 5 1)
+    (sit-basket-word w 450 400 2 6 8)
+    (sit-basket-word w 1100 400 2 14 3)
+    (sit-basket-word w 1100 600 3 17 3)
+    (sit-simple-price items 0) (sit-simple-price items 1)
+    (sit-tip rows 5 5 13500) (cells-set rows 0 2)
+    (cells-set s 14 43)
+    (assert-eq (si-priced-discount w s keys idx rows items raw q work hits) 0 "positive amount")
+    (cells-set s 14 45) (cells-set rows 8 13501)
+    (assert-eq (si-priced-discount w s keys idx rows items raw q work hits) 0 "wrong net")
+    (cells-set rows 8 13500)
+    (assert-eq (si-priced-discount w s keys idx rows items raw q work hits) 1 "independent discount")
+    (assert-eq (cells-at items 22) 4 "printed negative price")))
 
 (deftest test-bulk-quantity-needs-column-and-count
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells)]

@@ -5786,6 +5786,102 @@
     (cells-set items (+ i 4) rate) (cells-set items (+ i 9) (rd-end w s rate))
     (return 1)))
 
+(defn ^:pub ^I32 si-charged-net [^Cells w ^Cells rows ^I32 at]
+  (comment "Check one reading. Multiple label candidates may refer to the same physical charge.")
+  (let [^I32 word (cells-at rows (+ at 6)) ^I32 net (cells-at rows (+ at 8))
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 p 0 ^:mut ^I32 r 0 ^:mut ^I32 due 0
+        ^:mut ^I32 v 0 ^:mut ^I32 remaining 0 ^:mut ^I32 tax -1 ^:mut ^I32 service -1]
+    (while (< i (cells-len rows))
+      (do (set p (cells-at rows (+ i 6))) (set due (cells-at rows (+ i 8)))
+          (if (and (== (cells-at rows i) (si-total)) (> due net) (== (si-close-row w word p 10) 1))
+            (do (set remaining (- due net)) (set j 0) (set tax -1) (set service -1)
+                (while (< j (cells-len rows))
+                  (do (set r (cells-at rows (+ j 6))) (set v (cells-at rows (+ j 8)))
+                      (if (and (or (== (cells-at rows j) (si-tax)) (== (cells-at rows j) (si-service)))
+                               (== (si-close-row w word r 10) 1) (== (si-close-row w r p 10) 1)
+                               (!= r tax) (!= r service) (> v 0))
+                        (do (if (> v remaining) (return 0))
+                            (if (== (cells-at rows j) (si-tax))
+                              (do (if (>= tax 0) (return 0)) (set tax r))
+                              (do (if (>= service 0) (return 0)) (set service r)))
+                            (set remaining (- remaining v))))
+                      (set j (+ j 11))))
+                (if (== remaining 0) (return 1))))
+          (set i (+ i 11))))
+    (return 0)))
+
+(defn ^I32 si-discount-line [^Cells w ^Cells s ^Cells keys ^Cells idx ^I32 price
+                            ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "A separate quantity, discount label and signed price must share one physical row.")
+  (let [^:mut ^I32 a (- price 20)]
+    (if (< a 1) (set a 1))
+    (while (< a price)
+      (do (if (and (== (si-digits w s (- a 1) 1) 1)
+                   (== (rd-get w (- a 1) 16) (rd-get w price 16)) (== (rd-get w a 16) (rd-get w price 16))
+                   (== (rd-align w (- a 1) price) 1) (== (rd-align w a price) 1)
+                   (< (rd-get w (- a 1) (hd-x0)) (rd-get w a (hd-x0)))
+                   (< (rd-get w a (hd-x1)) (rd-get w price (hd-x0)))
+                   (== (si-part w s a keys idx q work hits) (si-discount))) (return a))
+          (set a (+ a 1))))
+    (return -1)))
+
+(defn ^I32 si-discount-balance [^Cells w ^Cells s ^Cells items ^I32 price ^I32 net ^:mut ^Cells raw]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 remaining 0 ^:mut ^I32 v 0]
+    (si-label w s price (+ price 1) 0 raw)
+    (set remaining (si-number raw (si-discount)))
+    (if (or (<= remaining 0) (<= net 0) (> remaining (- 2147483647 net))) (return 0))
+    (set remaining (+ remaining net))
+    (while (< i (cells-len items))
+      (do (set j (cells-at items (+ i 2)))
+          (if (or (!= (rd-get w j (hd-page)) (rd-get w price (hd-page)))
+                  (>= (cells-at items (+ i 6)) 0) (>= (cells-at items (+ i 7)) 0)) (return 0))
+          (si-label w s j (cells-at items (+ i 8)) 0 raw)
+          (set v (si-number raw (si-total)))
+          (if (or (< v 0) (> v remaining)) (return 0))
+          (set remaining (- remaining v)) (set i (+ i 10))))
+    (if (== remaining 0) (return 1)))
+  (return 0))
+
+(defn ^:pub ^I32 si-priced-discount [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^:mut ^Cells items
+                                     ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "Include a negative basket adjustment only when it balances the printed net. Percentages alone do not qualify.")
+  (let [^I32 n (cells-len items) ^:mut ^I32 i 0 ^:mut ^I32 p 0 ^:mut ^I32 start 0 ^:mut ^I32 role 0
+        ^:mut ^I32 a -1 ^:mut ^I32 b 0 ^:mut ^I32 price 0]
+    (if (or (< n 20) (> n 1280) (> (cells-len rows) 352)) (return 0))
+    (while (< i (cells-len rows))
+      (do (set p (cells-at rows (+ i 6))) (set role (cells-at rows i))
+          (if (and (or (== role (si-total)) (== role (si-subtotal))) (> (cells-at rows (+ i 8)) 0))
+            (do (set price (- p 1))
+                (while (and (>= price 0) (> price (- p 16)))
+                  (do (set start (rd-get w price (hd-tstart)))
+                      (if (and (>= (rd-get w price (hd-tlen)) 3)
+                               (or (== (cells-at s start) 45) (== (cells-at s start) 8722))
+                               (== (si-close-row w price p 5) 1)
+                               (== (si-close-row w (cells-at items (- n 8)) price 3) 1)
+                               (== (si-discount-balance w s items price (cells-at rows (+ i 8)) raw) 1))
+                        (set a (si-discount-line w s keys idx price q work hits)))
+                      (if (>= a 0)
+                        (do (if (== role (si-total))
+                              (do (if (or (== (si-charged-net w rows i) 0) (== (si-has-role keys (si-subtotal)) 0)) (return 0))
+                                  (set b 0)
+                                  (while (< b (cells-len rows))
+                                    (do (if (and (== (cells-at rows b) (si-total))
+                                                 (== (cells-at rows (+ b 8)) (cells-at rows (+ i 8)))
+                                                 (== (si-same w p (cells-at rows (+ b 6))) 1))
+                                          (cells-set rows b (si-subtotal)))
+                                        (set b (+ b 11))))))
+                            (set b (+ a 1))
+                            (while (and (< b price) (< (- b a) 10) (== (rd-get w b (hd-line)) (rd-get w a (hd-line)))
+                                        (== (rd-align w b a) 1) (< (rd-get w b (hd-x1)) (rd-get w price (hd-x0))))
+                              (set b (+ b 1)))
+                            (cells-push items a) (cells-push items b) (cells-push items price)
+                            (cells-push items (- a 1)) (cells-push items -1) (cells-push items -1)
+                            (cells-push items -1) (cells-push items -1) (cells-push items (+ price 1)) (cells-push items -1)
+                            (return 1)))
+                      (set price (- price 1))))))
+          (set i (+ i 11))))
+    (return 0)))
+
 (defn ^:pub ^I32 si-process [^:mut ^Text t ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
@@ -5843,6 +5939,7 @@
     (if (== genre 1) (si-tipped-slip w s keys idx rows votes raw q work hits))
     (if (and (!= genre 2) (>= doc 0) (== (si-wide-total w s keys idx rows raw q work hits) 1))
       (do (set genre 1) (set family 1) (si-rate-column w s keys idx rows q work hits)))
+    (if (and (!= genre 2) (>= doc 0)) (si-priced-discount w s keys idx rows votes raw q work hits))
     (si-projected-items w votes)
     (if (and (!= genre 2) (>= doc 0))
       (do (set i (si-grouped-summary w s rows))

@@ -382,6 +382,74 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 8), 1200, "printed total");
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 17), 5, "detached bullet is outside the price");
     }
+    public static int sitSimplePrice(emon.Port.Cells items, int p) {
+        emon.Port.cellsPush(items, p);
+        emon.Port.cellsPush(items, p + 1);
+        emon.Port.cellsPush(items, p);
+        emon.Port.cellsPush(items, -1);
+        emon.Port.cellsPush(items, -1);
+        emon.Port.cellsPush(items, -1);
+        emon.Port.cellsPush(items, -1);
+        emon.Port.cellsPush(items, -1);
+        emon.Port.cellsPush(items, p + 1);
+        emon.Port.cellsPush(items, -1);
+        return 0;
+    }
+    public static void testChargeEvidenceIsNotAdditiveAcrossPasses() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        sitBasketWord(w, 100, 100, 0, 0, 1);
+        sitBasketWord(w, 100, 250, 1, 1, 1);
+        sitBasketWord(w, 100, 400, 2, 2, 1);
+        sitBasketWord(w, 100, 250, 3, 3, 1);
+        emon.Port.cellsSet(w, 73, 1);
+        sitTip(rows, 0, 0, 8000);
+        emon.Port.cellsSet(rows, 0, 1);
+        sitTip(rows, 1, 1, 800);
+        emon.Port.cellsSet(rows, 11, 3);
+        sitTip(rows, 1, 1, 800);
+        emon.Port.cellsSet(rows, 22, 3);
+        sitTip(rows, 3, 3, 800);
+        emon.Port.cellsSet(rows, 33, 3);
+        sitTip(rows, 2, 2, 8800);
+        emon.Port.cellsSet(rows, 44, 1);
+        emon.Testport.assertEq(Semantic.siChargedNet(w, rows, 0), 1, "one printed charge");
+        emon.Port.cellsSet(rows, 52, 9600);
+        emon.Testport.assertEq(Semantic.siChargedNet(w, rows, 0), 0, "cannot count twice");
+    }
+    public static void testDiscountLineMustBeSignedAndBalance() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("070en--\tdiscount\n020en--\tsubtotal\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("100501Discount-15135"));
+        sitBasketWord(w, 1100, 100, 0, 0, 3);
+        sitBasketWord(w, 1100, 250, 1, 3, 2);
+        sitBasketWord(w, 0, 400, 2, 5, 1);
+        sitBasketWord(w, 450, 400, 2, 6, 8);
+        sitBasketWord(w, 1100, 400, 2, 14, 3);
+        sitBasketWord(w, 1100, 600, 3, 17, 3);
+        sitSimplePrice(items, 0);
+        sitSimplePrice(items, 1);
+        sitTip(rows, 5, 5, 13500);
+        emon.Port.cellsSet(rows, 0, 2);
+        emon.Port.cellsSet(s, 14, 43);
+        emon.Testport.assertEq(Semantic.siPricedDiscount(w, s, keys, idx, rows, items, raw, q, work, hits), 0, "positive amount");
+        emon.Port.cellsSet(s, 14, 45);
+        emon.Port.cellsSet(rows, 8, 13501);
+        emon.Testport.assertEq(Semantic.siPricedDiscount(w, s, keys, idx, rows, items, raw, q, work, hits), 0, "wrong net");
+        emon.Port.cellsSet(rows, 8, 13500);
+        emon.Testport.assertEq(Semantic.siPricedDiscount(w, s, keys, idx, rows, items, raw, q, work, hits), 1, "independent discount");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 22), 4, "printed negative price");
+    }
     public static void testBulkQuantityNeedsColumnAndCount() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

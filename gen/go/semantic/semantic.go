@@ -11097,6 +11097,163 @@ func siCountRate(w *port.Cells, s *port.Cells, items *port.Cells, i int32, raw *
 	return 1
 }
 
+func SiChargedNet(w *port.Cells, rows *port.Cells, at int32) int32 {
+	// Check one reading. Multiple label candidates may refer to the same physical charge.
+	var word int32 = port.CellsAt(rows, at+6)
+	var net int32 = port.CellsAt(rows, at+8)
+	var i int32 = 0
+	var j int32 = 0
+	var p int32 = 0
+	var r int32 = 0
+	var due int32 = 0
+	var v int32 = 0
+	var remaining int32 = 0
+	var tax int32 = -1
+	var service int32 = -1
+	for i < port.CellsLen(rows) {
+		p = port.CellsAt(rows, i+6)
+		due = port.CellsAt(rows, i+8)
+		if (port.CellsAt(rows, i) == SiTotal()) && (due > net) && (siCloseRow(w, word, p, 10) == 1) {
+			remaining = due - net
+			j = 0
+			tax = -1
+			service = -1
+			for j < port.CellsLen(rows) {
+				r = port.CellsAt(rows, j+6)
+				v = port.CellsAt(rows, j+8)
+				if ((port.CellsAt(rows, j) == SiTax()) || (port.CellsAt(rows, j) == SiService())) && (siCloseRow(w, word, r, 10) == 1) && (siCloseRow(w, r, p, 10) == 1) && (r != tax) && (r != service) && (v > 0) {
+					if v > remaining {
+						return 0
+					}
+					if port.CellsAt(rows, j) == SiTax() {
+						if tax >= 0 {
+							return 0
+						}
+						tax = r
+					} else {
+						if service >= 0 {
+							return 0
+						}
+						service = r
+					}
+					remaining -= v
+				}
+				j += 11
+			}
+			if remaining == 0 {
+				return 1
+			}
+		}
+		i += 11
+	}
+	return 0
+}
+
+func siDiscountLine(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, price int32, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// A separate quantity, discount label and signed price must share one physical row.
+	var a int32 = price - 20
+	if a < 1 {
+		a = 1
+	}
+	for a < price {
+		if (siDigits(w, s, a-1, 1) == 1) && (reading.RdGet(w, a-1, 16) == reading.RdGet(w, price, 16)) && (reading.RdGet(w, a, 16) == reading.RdGet(w, price, 16)) && (physical.RdAlign(w, a-1, price) == 1) && (physical.RdAlign(w, a, price) == 1) && (reading.RdGet(w, a-1, evidence.HdX0()) < reading.RdGet(w, a, evidence.HdX0())) && (reading.RdGet(w, a, evidence.HdX1()) < reading.RdGet(w, price, evidence.HdX0())) && (siPart(w, s, a, keys, idx, q, work, hits) == SiDiscount()) {
+			return a
+		}
+		a += 1
+	}
+	return -1
+}
+
+func siDiscountBalance(w *port.Cells, s *port.Cells, items *port.Cells, price int32, net int32, raw *port.Cells) int32 {
+	var i int32 = 0
+	var j int32 = 0
+	var remaining int32 = 0
+	var v int32 = 0
+	siLabel(w, s, price, price+1, 0, raw)
+	remaining = siNumber(raw, SiDiscount())
+	if (remaining <= 0) || (net <= 0) || (remaining > (2147483647 - net)) {
+		return 0
+	}
+	remaining += net
+	for i < port.CellsLen(items) {
+		j = port.CellsAt(items, i+2)
+		if (reading.RdGet(w, j, evidence.HdPage()) != reading.RdGet(w, price, evidence.HdPage())) || (port.CellsAt(items, i+6) >= 0) || (port.CellsAt(items, i+7) >= 0) {
+			return 0
+		}
+		siLabel(w, s, j, port.CellsAt(items, i+8), 0, raw)
+		v = siNumber(raw, SiTotal())
+		if (v < 0) || (v > remaining) {
+			return 0
+		}
+		remaining -= v
+		i += 10
+	}
+	if remaining == 0 {
+		return 1
+	}
+	return 0
+}
+
+func SiPricedDiscount(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, items *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// Include a negative basket adjustment only when it balances the printed net. Percentages alone do not qualify.
+	var n int32 = port.CellsLen(items)
+	var i int32 = 0
+	var p int32 = 0
+	var start int32 = 0
+	var role int32 = 0
+	var a int32 = -1
+	var b int32 = 0
+	var price int32 = 0
+	if (n < 20) || (n > 1280) || (port.CellsLen(rows) > 352) {
+		return 0
+	}
+	for i < port.CellsLen(rows) {
+		p = port.CellsAt(rows, i+6)
+		role = port.CellsAt(rows, i)
+		if ((role == SiTotal()) || (role == SiSubtotal())) && (port.CellsAt(rows, i+8) > 0) {
+			price = p - 1
+			for (price >= 0) && (price > (p - 16)) {
+				start = reading.RdGet(w, price, evidence.HdTstart())
+				if (reading.RdGet(w, price, evidence.HdTlen()) >= 3) && ((port.CellsAt(s, start) == 45) || (port.CellsAt(s, start) == 8722)) && (siCloseRow(w, price, p, 5) == 1) && (siCloseRow(w, port.CellsAt(items, n-8), price, 3) == 1) && (siDiscountBalance(w, s, items, price, port.CellsAt(rows, i+8), raw) == 1) {
+					a = siDiscountLine(w, s, keys, idx, price, q, work, hits)
+				}
+				if a >= 0 {
+					if role == SiTotal() {
+						if (SiChargedNet(w, rows, i) == 0) || (siHasRole(keys, SiSubtotal()) == 0) {
+							return 0
+						}
+						b = 0
+						for b < port.CellsLen(rows) {
+							if (port.CellsAt(rows, b) == SiTotal()) && (port.CellsAt(rows, b+8) == port.CellsAt(rows, i+8)) && (siSame(w, p, port.CellsAt(rows, b+6)) == 1) {
+								port.CellsSet(rows, b, SiSubtotal())
+							}
+							b += 11
+						}
+					}
+					b = a + 1
+					for (b < price) && ((b - a) < 10) && (reading.RdGet(w, b, evidence.HdLine()) == reading.RdGet(w, a, evidence.HdLine())) && (physical.RdAlign(w, b, a) == 1) && (reading.RdGet(w, b, evidence.HdX1()) < reading.RdGet(w, price, evidence.HdX0())) {
+						b += 1
+					}
+					port.CellsPush(items, a)
+					port.CellsPush(items, b)
+					port.CellsPush(items, price)
+					port.CellsPush(items, a-1)
+					port.CellsPush(items, -1)
+					port.CellsPush(items, -1)
+					port.CellsPush(items, -1)
+					port.CellsPush(items, -1)
+					port.CellsPush(items, price+1)
+					port.CellsPush(items, -1)
+					return 1
+				}
+				price -= 1
+			}
+		}
+		i += 11
+	}
+	return 0
+}
+
 func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.Cells, keys *port.Cells, idx *port.Cells, locale *port.Cells, guess *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, columns *port.Cells, trace *port.Cells, regions *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, mode int32, refs *port.Cells) int32 {
 	var links *port.Cells = port.NewCells()
 	var shifted int32 = -1
@@ -11199,6 +11356,9 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		genre = 1
 		family = 1
 		siRateColumn(w, s, keys, idx, rows, q, work, hits)
+	}
+	if (genre != 2) && (doc >= 0) {
+		SiPricedDiscount(w, s, keys, idx, rows, votes, raw, q, work, hits)
 	}
 	siProjectedItems(w, votes)
 	if (genre != 2) && (doc >= 0) {

@@ -400,6 +400,76 @@ fn test_payments_behind_price_markers() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 8), 1200, "printed total");
     crate::testport::assert_eq(crate::port::cells_at(rows, 17), 5, "detached bullet is outside the price");
 }
+pub(crate) fn sit_simple_price(mut items: &mut crate::port::Cells, p: i32) -> i32 {
+    crate::port::cells_push(items, p);
+    crate::port::cells_push(items, p + 1);
+    crate::port::cells_push(items, p);
+    crate::port::cells_push(items, -1);
+    crate::port::cells_push(items, -1);
+    crate::port::cells_push(items, -1);
+    crate::port::cells_push(items, -1);
+    crate::port::cells_push(items, -1);
+    crate::port::cells_push(items, p + 1);
+    crate::port::cells_push(items, -1);
+    return 0;
+}
+#[test]
+fn test_charge_evidence_is_not_additive_across_passes() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_basket_word(w, 100, 100, 0, 0, 1);
+    sit_basket_word(w, 100, 250, 1, 1, 1);
+    sit_basket_word(w, 100, 400, 2, 2, 1);
+    sit_basket_word(w, 100, 250, 3, 3, 1);
+    crate::port::cells_set(w, 73, 1);
+    sit_tip(rows, 0, 0, 8000);
+    crate::port::cells_set(rows, 0, 1);
+    sit_tip(rows, 1, 1, 800);
+    crate::port::cells_set(rows, 11, 3);
+    sit_tip(rows, 1, 1, 800);
+    crate::port::cells_set(rows, 22, 3);
+    sit_tip(rows, 3, 3, 800);
+    crate::port::cells_set(rows, 33, 3);
+    sit_tip(rows, 2, 2, 8800);
+    crate::port::cells_set(rows, 44, 1);
+    crate::testport::assert_eq(si_charged_net(w, rows, 0), 1, "one printed charge");
+    crate::port::cells_set(rows, 52, 9600);
+    crate::testport::assert_eq(si_charged_net(w, rows, 0), 0, "cannot count twice");
+}
+#[test]
+fn test_discount_line_must_be_signed_and_balance() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("070en--\tdiscount\n020en--\tsubtotal\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("100501Discount-15135")[..]);
+    sit_basket_word(w, 1100, 100, 0, 0, 3);
+    sit_basket_word(w, 1100, 250, 1, 3, 2);
+    sit_basket_word(w, 0, 400, 2, 5, 1);
+    sit_basket_word(w, 450, 400, 2, 6, 8);
+    sit_basket_word(w, 1100, 400, 2, 14, 3);
+    sit_basket_word(w, 1100, 600, 3, 17, 3);
+    sit_simple_price(items, 0);
+    sit_simple_price(items, 1);
+    sit_tip(rows, 5, 5, 13500);
+    crate::port::cells_set(rows, 0, 2);
+    crate::port::cells_set(s, 14, 43);
+    crate::testport::assert_eq(si_priced_discount(w, s, keys, idx, rows, items, raw, q, work, hits), 0, "positive amount");
+    crate::port::cells_set(s, 14, 45);
+    crate::port::cells_set(rows, 8, 13501);
+    crate::testport::assert_eq(si_priced_discount(w, s, keys, idx, rows, items, raw, q, work, hits), 0, "wrong net");
+    crate::port::cells_set(rows, 8, 13500);
+    crate::testport::assert_eq(si_priced_discount(w, s, keys, idx, rows, items, raw, q, work, hits), 1, "independent discount");
+    crate::testport::assert_eq(crate::port::cells_at(items, 22), 4, "printed negative price");
+}
 #[test]
 fn test_bulk_quantity_needs_column_and_count() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();

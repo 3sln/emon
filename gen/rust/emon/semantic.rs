@@ -10868,6 +10868,159 @@ pub(crate) fn si_count_rate(w: &mut crate::port::Cells, s: &mut crate::port::Cel
     crate::port::cells_set(items, i + 9, rd_end(w, s, rate));
     return 1;
 }
+pub fn si_charged_net(w: &mut crate::port::Cells, rows: &mut crate::port::Cells, at: i32) -> i32 {
+    // Check one reading. Multiple label candidates may refer to the same physical charge.
+    let word: i32 = crate::port::cells_at(rows, at + 6);
+    let net: i32 = crate::port::cells_at(rows, at + 8);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut p: i32 = 0;
+    let mut r: i32 = 0;
+    let mut due: i32 = 0;
+    let mut v: i32 = 0;
+    let mut remaining: i32 = 0;
+    let mut tax: i32 = -1;
+    let mut service: i32 = -1;
+    while i < crate::port::cells_len(rows) {
+        p = crate::port::cells_at(rows, i + 6);
+        due = crate::port::cells_at(rows, i + 8);
+        if (crate::port::cells_at(rows, i) == si_total()) && (due > net) && (si_close_row(w, word, p, 10) == 1) {
+            remaining = due - net;
+            j = 0;
+            tax = -1;
+            service = -1;
+            while j < crate::port::cells_len(rows) {
+                r = crate::port::cells_at(rows, j + 6);
+                v = crate::port::cells_at(rows, j + 8);
+                if ((crate::port::cells_at(rows, j) == si_tax()) || (crate::port::cells_at(rows, j) == si_service())) && (si_close_row(w, word, r, 10) == 1) && (si_close_row(w, r, p, 10) == 1) && (r != tax) && (r != service) && (v > 0) {
+                    if v > remaining {
+                        return 0;
+                    }
+                    if crate::port::cells_at(rows, j) == si_tax() {
+                        if tax >= 0 {
+                            return 0;
+                        }
+                        tax = r;
+                    } else {
+                        if service >= 0 {
+                            return 0;
+                        }
+                        service = r;
+                    }
+                    remaining -= v;
+                }
+                j += 11;
+            }
+            if remaining == 0 {
+                return 1;
+            }
+        }
+        i += 11;
+    }
+    return 0;
+}
+pub(crate) fn si_discount_line(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, price: i32, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // A separate quantity, discount label and signed price must share one physical row.
+    let mut a: i32 = price - 20;
+    if a < 1 {
+        a = 1;
+    }
+    while a < price {
+        if (si_digits(w, s, a - 1, 1) == 1) && (rd_get(w, a - 1, 16) == rd_get(w, price, 16)) && (rd_get(w, a, 16) == rd_get(w, price, 16)) && (rd_align(w, a - 1, price) == 1) && (rd_align(w, a, price) == 1) && (rd_get(w, a - 1, hd_x0()) < rd_get(w, a, hd_x0())) && (rd_get(w, a, hd_x1()) < rd_get(w, price, hd_x0())) && (si_part(w, s, a, keys, idx, q, work, hits) == si_discount()) {
+            return a;
+        }
+        a += 1;
+    }
+    return -1;
+}
+pub(crate) fn si_discount_balance(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, price: i32, net: i32, mut raw: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut remaining: i32 = 0;
+    let mut v: i32 = 0;
+    si_label(w, s, price, price + 1, 0, raw);
+    remaining = si_number(raw, si_discount());
+    if (remaining <= 0) || (net <= 0) || (remaining > (2147483647 - net)) {
+        return 0;
+    }
+    remaining += net;
+    while i < crate::port::cells_len(items) {
+        j = crate::port::cells_at(items, i + 2);
+        if (rd_get(w, j, hd_page()) != rd_get(w, price, hd_page())) || (crate::port::cells_at(items, i + 6) >= 0) || (crate::port::cells_at(items, i + 7) >= 0) {
+            return 0;
+        }
+        si_label(w, s, j, crate::port::cells_at(items, i + 8), 0, raw);
+        v = si_number(raw, si_total());
+        if (v < 0) || (v > remaining) {
+            return 0;
+        }
+        remaining -= v;
+        i += 10;
+    }
+    if remaining == 0 {
+        return 1;
+    }
+    return 0;
+}
+pub fn si_priced_discount(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // Include a negative basket adjustment only when it balances the printed net. Percentages alone do not qualify.
+    let n: i32 = crate::port::cells_len(items);
+    let mut i: i32 = 0;
+    let mut p: i32 = 0;
+    let mut start: i32 = 0;
+    let mut role: i32 = 0;
+    let mut a: i32 = -1;
+    let mut b: i32 = 0;
+    let mut price: i32 = 0;
+    if (n < 20) || (n > 1280) || (crate::port::cells_len(rows) > 352) {
+        return 0;
+    }
+    while i < crate::port::cells_len(rows) {
+        p = crate::port::cells_at(rows, i + 6);
+        role = crate::port::cells_at(rows, i);
+        if ((role == si_total()) || (role == si_subtotal())) && (crate::port::cells_at(rows, i + 8) > 0) {
+            price = p - 1;
+            while (price >= 0) && (price > (p - 16)) {
+                start = rd_get(w, price, hd_tstart());
+                if (rd_get(w, price, hd_tlen()) >= 3) && ((crate::port::cells_at(s, start) == 45) || (crate::port::cells_at(s, start) == 8722)) && (si_close_row(w, price, p, 5) == 1) && (si_close_row(w, crate::port::cells_at(items, n - 8), price, 3) == 1) && (si_discount_balance(w, s, items, price, crate::port::cells_at(rows, i + 8), raw) == 1) {
+                    a = si_discount_line(w, s, keys, idx, price, q, work, hits);
+                }
+                if a >= 0 {
+                    if role == si_total() {
+                        if (si_charged_net(w, rows, i) == 0) || (si_has_role(keys, si_subtotal()) == 0) {
+                            return 0;
+                        }
+                        b = 0;
+                        while b < crate::port::cells_len(rows) {
+                            if (crate::port::cells_at(rows, b) == si_total()) && (crate::port::cells_at(rows, b + 8) == crate::port::cells_at(rows, i + 8)) && (si_same(w, p, crate::port::cells_at(rows, b + 6)) == 1) {
+                                crate::port::cells_set(rows, b, si_subtotal());
+                            }
+                            b += 11;
+                        }
+                    }
+                    b = a + 1;
+                    while (b < price) && ((b - a) < 10) && (rd_get(w, b, hd_line()) == rd_get(w, a, hd_line())) && (rd_align(w, b, a) == 1) && (rd_get(w, b, hd_x1()) < rd_get(w, price, hd_x0())) {
+                        b += 1;
+                    }
+                    crate::port::cells_push(items, a);
+                    crate::port::cells_push(items, b);
+                    crate::port::cells_push(items, price);
+                    crate::port::cells_push(items, a - 1);
+                    crate::port::cells_push(items, -1);
+                    crate::port::cells_push(items, -1);
+                    crate::port::cells_push(items, -1);
+                    crate::port::cells_push(items, -1);
+                    crate::port::cells_push(items, price + 1);
+                    crate::port::cells_push(items, -1);
+                    return 1;
+                }
+                price -= 1;
+            }
+        }
+        i += 11;
+    }
+    return 0;
+}
 pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, original: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, locale: &mut crate::port::Cells, guess: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut columns: &mut crate::port::Cells, trace: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, mode: i32, mut refs: &mut crate::port::Cells) -> i32 {
     let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut shifted: i32 = -1;
@@ -10970,6 +11123,9 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
         genre = 1;
         family = 1;
         si_rate_column(w, s, keys, idx, rows, q, work, hits);
+    }
+    if (genre != 2) && (doc >= 0) {
+        si_priced_discount(w, s, keys, idx, rows, votes, raw, q, work, hits);
     }
     si_projected_items(w, votes);
     if (genre != 2) && (doc >= 0) {
