@@ -17858,3 +17858,35 @@ Their generic attribute readers skip packed metadata, as Go does.
   Tesseract smoke checks were unavailable locally.
 - [ ] Share the remaining column and cell records and live crop requests.
 - [ ] **Signed off** (maintainer)
+
+### D1072 — Bind semantic table columns and cells in Kin
+
+Bind semantic tables directly from the same row descriptors used for
+context. Main rows determine the table owner and physical columns.
+Children retain their own sources. Wrapped descriptions and tax markers
+use one value reader. Rust now materializes rows for capture corrections
+only on the capture path. When registration selects no corrections, use
+ordinary resolution to keep the serialized result byte-identical.
+
+- [x] Compare 14 PDFs across Go, Java and C#. All three emitted identical
+  bytes. After omitting the facet backlink, 23 tables, 80 columns and
+  1,099 cells matched the prior Rust build, including a wrapped value
+  and a child. For the 12 PDFs from D1071, combined JSON grew from
+  2,404,215 to 2,520,683 bytes.
+- [x] Parsed Rust resolutions matched the previous build on 112 PDFs.
+  The held-out 180-statement audit was unchanged at 29,092 of 29,118
+  full rows and 156 complete sequences.
+- [x] Compare three private Vision photos to the previous build. All
+  three parsed resolutions matched, including 15 fields and six
+  alternatives. Only the longer Walmart photo yielded a line-item
+  table. All 44 cells agreed with context. Eight stayed on the root
+  without unique ownership.
+- [x] Run 1,693 laws per generated target, the native SDK tests and
+  checks for API compatibility, host boundaries and generated drift.
+  All 57 Rust engine tests and the installed JS package checks passed.
+  Interpretation Wasm grew from 5,954,710 to 5,968,315 bytes. Optional
+  PDFium and Tesseract smoke checks were unavailable locally.
+- [ ] Share live crop requests, generic physical table annotations and
+  the remaining capture-specific cell annotations across adapters.
+- [ ] Improve source ownership and recover the short Walmart item table.
+- [ ] **Signed off** (maintainer)

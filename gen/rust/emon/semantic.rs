@@ -5981,11 +5981,28 @@ pub(crate) fn si_ledgers(w: &mut crate::port::Cells, rows: &mut crate::port::Cel
     }
     return 0;
 }
+pub fn si_cell_value(tape: &mut crate::port::Cells, j: i32, w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    let mut spaces: i32 = 0;
+    let mut tail: i32 = 0;
+    let mut stop: i32 = 0;
+    let field: i32 = crate::port::cells_at(tape, j + 3);
+    if crate::port::cells_at(tape, j) == si_description() {
+        spaces = 2;
+    }
+    if field == -2 {
+        tail = crate::port::cells_at(tape, j + 4);
+        stop = crate::port::cells_at(tape, j + 5);
+    }
+    si_label_parts(w, s, crate::port::cells_at(tape, j + 1), crate::port::cells_at(tape, j + 2), tail, stop, spaces, raw);
+    if (field == -3) && (crate::port::cells_len(raw) > 0) {
+        crate::port::cells_drop(raw, crate::port::cells_len(raw) - 1);
+    }
+    return 0;
+}
 pub(crate) fn si_cells(mut t: &mut String, tape: &mut crate::port::Cells, row: i32, w: &mut crate::port::Cells, s: &mut crate::port::Cells, trace: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     let mut j: i32 = row + 2;
     let mut a: i32 = 0;
     let mut b: i32 = 0;
-    let mut spaces: i32 = 0;
     let mut tail: i32 = 0;
     let mut stop: i32 = 0;
     crate::port::text_ascii(t, "{\"annotations\":");
@@ -6012,10 +6029,7 @@ pub(crate) fn si_cells(mut t: &mut String, tape: &mut crate::port::Cells, row: i
             crate::port::text_ascii(t, ",\"fieldId\":");
             crate::port::text_i32(t, crate::port::cells_at(tape, j + 3));
         }
-        spaces = 0;
-        if crate::port::cells_at(tape, j) == si_description() {
-            spaces = 2;
-        }
+        si_cell_value(tape, j, w, s, raw);
         tail = 0;
         stop = 0;
         if crate::port::cells_at(tape, j + 3) == -2 {
@@ -6026,10 +6040,6 @@ pub(crate) fn si_cells(mut t: &mut String, tape: &mut crate::port::Cells, row: i
             crate::port::text_ascii(t, ",\"continuationEnd\":");
             crate::port::text_i32(t, stop);
             j += 2;
-        }
-        si_label_parts(w, s, a, b, tail, stop, spaces, raw);
-        if (stop == 0) && (crate::port::cells_at(tape, j + 3) == -3) && (crate::port::cells_len(raw) > 0) {
-            crate::port::cells_drop(raw, crate::port::cells_len(raw) - 1);
         }
         crate::port::text_ascii(t, ",\"value\":");
         js_str(t, raw, 0, crate::port::cells_len(raw));

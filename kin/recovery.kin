@@ -10,8 +10,8 @@
             [emon.trace :refer [tr-sort-keys]]
             [emon.engine :refer [en-kind-pdf en-finish]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
-            [emon.model :refer [model-init node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
-            [emon.semantic :refer [si-role-put-name si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
+            [emon.model :refer [model-init node-prev node-attr-int-or fk-colspan nk-cell node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
+            [emon.semantic :refer [si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
 (defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
@@ -502,33 +502,6 @@
           (set pos (+ pos 1)) (set i (+ i 1))))
     (return pos)))
 
-;; A semantic section points to a physical table only on agreement.
-;; Include both word ranges for a wrapped description.
-(defn ^I32 rc-table-owner [^Cells nodes ^Cells refs ^Cells tape ^I32 at]
-  (let [^:mut ^I32 row (cells-at tape (+ at 3)) ^:mut ^I32 cell 0 ^:mut ^I32 i 0
-        ^:mut ^I32 end 0 ^:mut ^I32 n 0 ^:mut ^I32 owner -1 ^:mut ^I32 parts 0 ^:mut ^I32 next 0]
-    (while (< row (cells-at tape at))
-      (do (set cell (+ row 2))
-          (while (< cell (cells-at tape row))
-            (do (set parts 1)
-                (if (== (cells-at tape (+ cell 3)) -2) (set parts 2))
-                (set next (+ cell (+ 2 (* 2 parts))))
-                (set cell (+ cell 1))
-                (while (> parts 0)
-                  (do (set i (cells-at tape cell)) (set end (cells-at tape (+ cell 1)))
-                      (if (or (< i 0) (> end (cells-len refs))) (return 0))
-                      (while (< i end)
-                        (do (set n (cells-at refs i))
-                            (while (and (> n 0) (!= (node-kind nodes n) (nk-table)))
-                              (set n (node-parent nodes n)))
-                            (if (or (<= n 0) (and (>= owner 0) (!= owner n))) (return 0))
-                            (set owner n) (set i (+ i 1))))
-                      (set cell (+ cell 2)) (set parts (- parts 1))
-                      (if (> parts 0) (set cell (+ cell 1)))))
-                (set cell next)))
-          (set row (cells-at tape row))))
-    (return owner)))
-
 ;; Metadata strings are scalar-counted, so offsets in fused OCR words
 ;; have the same meaning in a node record and the interpretation JSON.
 (defn ^I32 rc-int [^:mut ^Cells text ^I32 value]
@@ -540,8 +513,8 @@
     (while (< i stop) (do (cells-push text (cells-at raw i)) (set i (+ i 1)))))
   (return 0))
 
-(defn ^I32 rc-amount-record [^:mut ^Cells text ^I32 role ^I32 encoded ^I32 currency]
-  (let [^:mut ^I32 v encoded ^:mut ^I32 scale 100 ^:mut ^I32 at 0]
+(defn ^I32 rc-currency [^:mut ^Cells text ^I32 currency]
+  (let [^:mut ^I32 at 0]
     (if (> currency 0)
       (do (put-ascii text "currency") (cells-push text 3)
           (cells-push text (rem (quot currency 16384) 128))
@@ -551,6 +524,11 @@
           (if (== at 1) (put-ascii text "local")
             (if (== at 2) (put-ascii text "document")
               (if (== at 3) (put-ascii text "locale") (put-ascii text "locale-guess"))))))
+    (return 0)))
+
+(defn ^I32 rc-amount-record [^:mut ^Cells text ^I32 role ^I32 encoded ^I32 currency]
+  (let [^:mut ^I32 v encoded ^:mut ^I32 scale 100 ^:mut ^I32 at 0]
+    (rc-currency text currency)
     (if (or (< v 0) (and (>= role 8) (<= role 10))
             (and (>= role 15) (< role (si-rounding)) (!= role (si-interest-rate)))) (return 0))
     (if (== role (si-interest-rate)) (put-ascii text "percent") (put-ascii text "amount"))
@@ -647,22 +625,145 @@
           (set i (cells-at groups (+ g 1)))))
     (return n)))
 
+;; A wrapped value owns a cell only if both word spans agree.
+(defn ^I32 rc-cell-node [^Cells refs ^Cells tape ^I32 cell]
+  (let [^I32 n (rc-owner refs (cells-at tape (+ cell 1)) (cells-at tape (+ cell 2)) 0)]
+    (if (and (== (cells-at tape (+ cell 3)) -2)
+             (!= n (rc-owner refs (cells-at tape (+ cell 4)) (cells-at tape (+ cell 5)) 0))) (return -1))
+    (return n)))
+
+(defn ^I32 rc-next-cell [^Cells tape ^I32 cell]
+  (if (== (cells-at tape (+ cell 3)) -2) (return (+ cell 6)))
+  (return (+ cell 4)))
+
+(defn ^I32 rc-position [^Arenas m ^I32 n]
+  (let [^:mut ^I32 pos 0 ^:mut ^I32 prev 0]
+    (if (or (< n 0) (!= (node-kind (fd m nodes) n) (nk-cell))) (return -1))
+    (set prev (node-prev (fd m nodes) n))
+    (while (and (>= prev 0) (< pos 256))
+      (do (set pos (+ pos (node-attr-int-or (fd m nodes) (fd m attrs) prev (fk-colspan) 1)))
+          (set prev (node-prev (fd m nodes) prev))))
+    (if (>= prev 0) (return -1))
+    (return pos)))
+
+;; A column gets a physical position only when all main rows agree.
+;; Modifier rows are children and cannot move the enclosing table.
+(defn ^I32 rc-grid [^Arenas m ^Cells refs ^Cells tape ^I32 at ^:mut ^Cells positions]
+  (let [^I32 base (+ at 4) ^I32 limit (cells-at tape (+ at 3))
+        ^:mut ^I32 row limit ^:mut ^I32 cell 0 ^:mut ^I32 column 0
+        ^:mut ^I32 table -2 ^:mut ^I32 n 0 ^:mut ^I32 pos 0]
+    (cells-drop positions 0) (cells-grow positions (quot (- limit base) 5) -2)
+    (while (< row (cells-at tape at))
+      (do (if (!= (cells-at tape (+ row 1)) 1)
+            (do (set cell (+ row 2))
+                (while (< cell (cells-at tape row))
+                  (do (set n (rc-cell-node refs tape cell))
+                      (set column base)
+                      (while (and (< column limit) (!= (cells-at tape column) (cells-at tape cell)))
+                        (set column (+ column 5)))
+                      (if (< column limit)
+                        (do (set column (quot (- column base) 5))
+                            (set pos (rc-position m n))
+                            (if (== (cells-at positions column) -2) (cells-set positions column pos)
+                              (if (!= (cells-at positions column) pos) (cells-set positions column -1)))))
+                      (while (and (>= n 0) (!= (node-kind (fd m nodes) n) (nk-table)))
+                        (set n (node-parent (fd m nodes) n)))
+                      (if (== table -2) (set table n) (if (!= table n) (return 0)))
+                      (set cell (rc-next-cell tape cell))))))
+          (set row (cells-at tape row))))
+    (return (rc-max 0 table))))
+
+(defn ^I32 rc-table-key [^:mut ^Cells text ^I32 role ^I32 id ^I32 node]
+  (put-ascii text "key") (si-role-put-name text role)
+  (put-ascii text "tableId") (rc-int text id)
+  (if (== node 0) (do (put-ascii text "binding") (put-ascii text "unbound")))
+  (return 0))
+
+(defn ^I32 rc-bind-column [^Arenas m ^:mut ^Cells counts ^Cells tape ^I32 j ^I32 id ^I32 node ^I32 pos]
+  (let [^I32 start (cells-len (fd m text)) ^I32 kind (cells-at tape (+ j 1))
+        ^I32 sign (cells-at tape (+ j 3)) ^I32 header (cells-at tape (+ j 4))]
+    (put-ascii (fd m text) "kind") (put-ascii (fd m text) "column")
+    (rc-table-key (fd m text) (cells-at tape j) id node)
+    (put-ascii (fd m text) "type")
+    (if (== kind 0) (put-ascii (fd m text) "text")
+      (if (== kind 1) (put-ascii (fd m text) "number") (put-ascii (fd m text) "amount")))
+    (if (and (> node 0) (>= pos 0))
+      (do (put-ascii (fd m text) "physicalColumn") (rc-int (fd m text) pos)))
+    (if (>= header 0) (do (put-ascii (fd m text) "headerWord") (rc-int (fd m text) header)))
+    (if (!= sign 0) (do (put-ascii (fd m text) "defaultSign") (rc-int (fd m text) sign)))
+    (rc-currency (fd m text) (cells-at tape (+ j 2)))
+    (rc-attach m counts node start))
+  (return 0))
+
+(defn ^I32 rc-bind-cell [^Arenas m ^:mut ^Cells counts ^Cells refs ^Cells w ^Cells s ^Cells tape ^I32 j
+                    ^I32 id ^I32 row ^I32 child ^:mut ^Cells raw]
+  (let [^I32 start (cells-len (fd m text)) ^I32 field (cells-at tape (+ j 3))
+        ^I32 node (rc-max 0 (rc-cell-node refs tape j))]
+    (put-ascii (fd m text) "kind") (put-ascii (fd m text) "cell")
+    (rc-table-key (fd m text) (cells-at tape j) id node)
+    (put-ascii (fd m text) "row") (rc-int (fd m text) row)
+    (if (>= child 0) (do (put-ascii (fd m text) "child") (rc-int (fd m text) child)))
+    (if (>= field 0)
+      (do (put-ascii (fd m text) "fieldId") (rc-int (fd m text) field))
+      (do (si-cell-value tape j w s raw)
+          (put-ascii (fd m text) "value") (rc-slice (fd m text) raw 0 (cells-len raw))))
+    (put-ascii (fd m text) "valueWord") (rc-int (fd m text) (cells-at tape (+ j 1)))
+    (put-ascii (fd m text) "valueEnd") (rc-int (fd m text) (cells-at tape (+ j 2)))
+    (if (== field -2)
+      (do (put-ascii (fd m text) "continuationWord") (rc-int (fd m text) (cells-at tape (+ j 4)))
+          (put-ascii (fd m text) "continuationEnd") (rc-int (fd m text) (cells-at tape (+ j 5)))))
+    (rc-attach m counts node start))
+  (return 0))
+
+;; Locator holds node, metadata offset and first word. When the caller
+;; exports a sparse source list, append the contributing word ranges.
+(defn ^:pub ^I32 rc-table [^Arenas m ^:mut ^Cells counts ^Cells refs ^Cells w ^Cells s ^Cells tape
+                          ^I32 at ^I32 id ^I32 facet ^I32 capture ^:mut ^Cells raw ^:mut ^Cells locator]
+  (let [^I32 node (rc-grid m refs tape at raw) ^I32 start (cells-len (fd m text))
+        ^:mut ^I32 j (+ at 4) ^:mut ^I32 row (cells-at tape (+ at 3)) ^:mut ^I32 header 0
+        ^:mut ^I32 number -1 ^:mut ^I32 child -1 ^:mut ^I32 first 2147483647]
+    (cells-drop locator 0)
+    (cells-push locator node) (cells-push locator (cells-at counts node)) (cells-push locator first)
+    (put-ascii (fd m text) "kind") (put-ascii (fd m text) "table")
+    (rc-table-key (fd m text) (cells-at tape (+ at 2)) id node)
+    (if (>= facet 0) (do (put-ascii (fd m text) "facet") (rc-int (fd m text) facet)))
+    (rc-attach m counts node start)
+    (while (< j row)
+      (do (rc-bind-column m counts tape j id node (cells-at raw (quot (- j (+ at 4)) 5)))
+          (set header (cells-at tape (+ j 4)))
+          (if (and (< facet 0) (>= header 0))
+            (do (cells-push locator header) (cells-push locator (+ header 1))))
+          (set j (+ j 5))))
+    (while (< row (cells-at tape at))
+      (do (if (== (cells-at tape (+ row 1)) 1) (set child (+ child 1))
+            (do (set number (+ number 1)) (set child -1)))
+          (set j (+ row 2))
+          (while (< j (cells-at tape row))
+            (do (if (< child 0) (set first (rc-min first (cells-at tape (+ j 1)))))
+                (if (< facet 0)
+                  (do (cells-push locator (cells-at tape (+ j 1))) (cells-push locator (cells-at tape (+ j 2)))
+                      (if (== (cells-at tape (+ j 3)) -2)
+                        (do (cells-push locator (cells-at tape (+ j 4))) (cells-push locator (cells-at tape (+ j 5)))))))
+                (if (== capture 0) (rc-bind-cell m counts refs w s tape j id number child raw))
+                (set j (rc-next-cell tape j))))
+          (set row (cells-at tape row))))
+    (cells-set locator 2 first)
+    (return node)))
+
 ;; A section and its fields may share one physical owner.
-(defn ^I32 rc-facet [^:mut ^Text t ^Arenas m ^:mut ^Cells counts ^Cells refs ^Cells w ^Cells s ^Cells rows ^Cells groups
+(defn ^I32 rc-facet [^:mut ^Text t ^Arenas m ^:mut ^Cells counts ^Cells refs ^Cells w ^Cells s ^Cells rows ^Cells groups ^Cells tape
                      ^I32 at ^I32 role ^I32 ordinal ^I32 section ^I32 entry ^I32 parent ^:mut ^Cells raw ^:mut ^Cells locator]
   (let [^I32 start (cells-len (fd m text)) ^:mut ^I32 n 0 ^:mut ^I32 offset 0]
-    (if (and (== section 0) (>= role 0))
-      (do (set n (rc-field-group m counts refs w s rows groups at ordinal raw locator))
+    (if (>= role 0)
+      (do (if (== section 1)
+            (set n (rc-table m counts refs w s tape at entry ordinal 0 raw locator))
+            (set n (rc-field-group m counts refs w s rows groups at ordinal raw locator)))
           (set offset (cells-at locator 1)))
       (do (put-ascii (fd m text) "facet") (rc-int (fd m text) ordinal)
-          (put-ascii (fd m text) "kind")
-          (if (== section 1)
-            (do (set n (rc-max 0 at))
-                (put-ascii (fd m text) "table") (put-ascii (fd m text) "key") (si-role-put-name (fd m text) role)
-                (put-ascii (fd m text) "tableId") (rc-int (fd m text) entry))
-            (do (set n (rc-max 0 (rc-owner refs (cells-at rows (+ at 6)) (cells-at rows (+ at 10)) 1)))
-                (put-ascii (fd m text) "group") (put-ascii (fd m text) "key") (put-ascii (fd m text) "account")
-                (put-ascii (fd m text) "fieldId") (rc-int (fd m text) (quot at 11))))
+          (set n (rc-max 0 (rc-owner refs (cells-at rows (+ at 6)) (cells-at rows (+ at 10)) 1)))
+          (put-ascii (fd m text) "kind") (put-ascii (fd m text) "group")
+          (put-ascii (fd m text) "key") (put-ascii (fd m text) "account")
+          (put-ascii (fd m text) "fieldId") (rc-int (fd m text) (quot at 11))
           (if (== n 0) (do (put-ascii (fd m text) "binding") (put-ascii (fd m text) "unbound")))
           (set offset (cells-at counts n))
           (rc-attach m counts n start)))
@@ -687,7 +788,7 @@
     (while (< i (cells-len tape))
       (do (set j (cells-at tape (+ i 3)))
           (if (< (+ j 4) (cells-at tape i))
-            (do (cells-push words (cells-at tape (+ j 3))) (cells-push targets (rc-table-owner (fd m nodes) refs tape i))
+            (do (cells-push words (cells-at tape (+ j 3))) (cells-push targets i)
                 (cells-push roles (cells-at tape (+ i 2))) (cells-push entries (- -1 entry))))
           (set i (cells-at tape i)) (set entry (+ entry 1))))
     (set i 0) (set entry 0)
@@ -707,8 +808,8 @@
           (set section 0)
           (if (< entry 0) (do (set section 1) (set entry (- -1 entry))))
           (if (== parent k)
-            (set k (rc-facet t m counts refs w s rows groups (cells-at targets j) -1 k 0 entry -1 raw locator)))
-          (set k (rc-facet t m counts refs w s rows groups (cells-at targets j) (cells-at roles j) k section entry parent raw locator))
+            (set k (rc-facet t m counts refs w s rows groups tape (cells-at targets j) -1 k 0 entry -1 raw locator)))
+          (set k (rc-facet t m counts refs w s rows groups tape (cells-at targets j) (cells-at roles j) k section entry parent raw locator))
           (set i (+ i 1))))
     (emit-ascii t "],\"wordNodes\":[")
     (set i 0)

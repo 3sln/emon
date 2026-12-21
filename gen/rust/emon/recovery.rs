@@ -844,53 +844,6 @@ pub fn rc_facet_order(words: &mut crate::port::Cells, roles: &mut crate::port::C
     }
     return pos;
 }
-pub(crate) fn rc_table_owner(nodes: &mut crate::port::Cells, refs: &mut crate::port::Cells, tape: &mut crate::port::Cells, at: i32) -> i32 {
-    let mut row: i32 = crate::port::cells_at(tape, at + 3);
-    let mut cell: i32 = 0;
-    let mut i: i32 = 0;
-    let mut end: i32 = 0;
-    let mut n: i32 = 0;
-    let mut owner: i32 = -1;
-    let mut parts: i32 = 0;
-    let mut next: i32 = 0;
-    while row < crate::port::cells_at(tape, at) {
-        cell = row + 2;
-        while cell < crate::port::cells_at(tape, row) {
-            parts = 1;
-            if crate::port::cells_at(tape, cell + 3) == -2 {
-                parts = 2;
-            }
-            next = cell + (2 + (2 * parts));
-            cell += 1;
-            while parts > 0 {
-                i = crate::port::cells_at(tape, cell);
-                end = crate::port::cells_at(tape, cell + 1);
-                if (i < 0) || (end > crate::port::cells_len(refs)) {
-                    return 0;
-                }
-                while i < end {
-                    n = crate::port::cells_at(refs, i);
-                    while (n > 0) && (node_kind(nodes, n) != nk_table()) {
-                        n = node_parent(nodes, n);
-                    }
-                    if (n <= 0) || ((owner >= 0) && (owner != n)) {
-                        return 0;
-                    }
-                    owner = n;
-                    i += 1;
-                }
-                cell += 2;
-                parts -= 1;
-                if parts > 0 {
-                    cell += 1;
-                }
-            }
-            cell = next;
-        }
-        row = crate::port::cells_at(tape, row);
-    }
-    return owner;
-}
 pub(crate) fn rc_int(mut text: &mut crate::port::Cells, value: i32) -> i32 {
     crate::port::cells_push(text, -1);
     crate::port::cells_push(text, value);
@@ -906,9 +859,7 @@ pub(crate) fn rc_slice(mut text: &mut crate::port::Cells, raw: &mut crate::port:
     }
     return 0;
 }
-pub(crate) fn rc_amount_record(mut text: &mut crate::port::Cells, role: i32, encoded: i32, currency: i32) -> i32 {
-    let mut v: i32 = encoded;
-    let mut scale: i32 = 100;
+pub(crate) fn rc_currency(mut text: &mut crate::port::Cells, currency: i32) -> i32 {
     let mut at: i32 = 0;
     if currency > 0 {
         crate::port::cells_ascii(text, "currency");
@@ -928,6 +879,13 @@ pub(crate) fn rc_amount_record(mut text: &mut crate::port::Cells, role: i32, enc
             crate::port::cells_ascii(text, "locale-guess");
         }
     }
+    return 0;
+}
+pub(crate) fn rc_amount_record(mut text: &mut crate::port::Cells, role: i32, encoded: i32, currency: i32) -> i32 {
+    let mut v: i32 = encoded;
+    let mut scale: i32 = 100;
+    let mut at: i32 = 0;
+    rc_currency(text, currency);
     if (v < 0) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < si_rounding()) && (role != si_interest_rate())) {
         return 0;
     }
@@ -1106,32 +1064,237 @@ pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate
     }
     return n;
 }
-pub(crate) fn rc_facet(mut t: &mut String, m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, at: i32, role: i32, ordinal: i32, section: i32, entry: i32, parent: i32, mut raw: &mut crate::port::Cells, mut locator: &mut crate::port::Cells) -> i32 {
+pub(crate) fn rc_cell_node(refs: &mut crate::port::Cells, tape: &mut crate::port::Cells, cell: i32) -> i32 {
+    let n: i32 = rc_owner(refs, crate::port::cells_at(tape, cell + 1), crate::port::cells_at(tape, cell + 2), 0);
+    if (crate::port::cells_at(tape, cell + 3) == -2) && (n != rc_owner(refs, crate::port::cells_at(tape, cell + 4), crate::port::cells_at(tape, cell + 5), 0)) {
+        return -1;
+    }
+    return n;
+}
+pub(crate) fn rc_next_cell(tape: &mut crate::port::Cells, cell: i32) -> i32 {
+    if crate::port::cells_at(tape, cell + 3) == -2 {
+        return cell + 6;
+    }
+    return cell + 4;
+}
+pub(crate) fn rc_position(m: &mut crate::emon::enctx::Arenas, n: i32) -> i32 {
+    let mut pos: i32 = 0;
+    let mut prev: i32 = 0;
+    if (n < 0) || (node_kind(&mut m.nodes, n) != nk_cell()) {
+        return -1;
+    }
+    prev = node_prev(&mut m.nodes, n);
+    while (prev >= 0) && (pos < 256) {
+        pos += node_attr_int_or(&mut m.nodes, &mut m.attrs, prev, fk_colspan(), 1);
+        prev = node_prev(&mut m.nodes, prev);
+    }
+    if prev >= 0 {
+        return -1;
+    }
+    return pos;
+}
+pub(crate) fn rc_grid(m: &mut crate::emon::enctx::Arenas, refs: &mut crate::port::Cells, tape: &mut crate::port::Cells, at: i32, mut positions: &mut crate::port::Cells) -> i32 {
+    let base: i32 = at + 4;
+    let limit: i32 = crate::port::cells_at(tape, at + 3);
+    let mut row: i32 = limit;
+    let mut cell: i32 = 0;
+    let mut column: i32 = 0;
+    let mut table: i32 = -2;
+    let mut n: i32 = 0;
+    let mut pos: i32 = 0;
+    crate::port::cells_drop(positions, 0);
+    crate::port::cells_grow(positions, (limit - base) / 5, -2);
+    while row < crate::port::cells_at(tape, at) {
+        if crate::port::cells_at(tape, row + 1) != 1 {
+            cell = row + 2;
+            while cell < crate::port::cells_at(tape, row) {
+                n = rc_cell_node(refs, tape, cell);
+                column = base;
+                while (column < limit) && (crate::port::cells_at(tape, column) != crate::port::cells_at(tape, cell)) {
+                    column += 5;
+                }
+                if column < limit {
+                    column = (column - base) / 5;
+                    pos = rc_position(m, n);
+                    if crate::port::cells_at(positions, column) == -2 {
+                        crate::port::cells_set(positions, column, pos);
+                    } else if crate::port::cells_at(positions, column) != pos {
+                        crate::port::cells_set(positions, column, -1);
+                    }
+                }
+                while (n >= 0) && (node_kind(&mut m.nodes, n) != nk_table()) {
+                    n = node_parent(&mut m.nodes, n);
+                }
+                if table == -2 {
+                    table = n;
+                } else if table != n {
+                    return 0;
+                }
+                cell = rc_next_cell(tape, cell);
+            }
+        }
+        row = crate::port::cells_at(tape, row);
+    }
+    return rc_max(0, table);
+}
+pub(crate) fn rc_table_key(mut text: &mut crate::port::Cells, role: i32, id: i32, node: i32) -> i32 {
+    crate::port::cells_ascii(text, "key");
+    si_role_put_name(text, role);
+    crate::port::cells_ascii(text, "tableId");
+    rc_int(text, id);
+    if node == 0 {
+        crate::port::cells_ascii(text, "binding");
+        crate::port::cells_ascii(text, "unbound");
+    }
+    return 0;
+}
+pub(crate) fn rc_bind_column(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, tape: &mut crate::port::Cells, j: i32, id: i32, node: i32, pos: i32) -> i32 {
+    let start: i32 = crate::port::cells_len(&mut m.text);
+    let kind: i32 = crate::port::cells_at(tape, j + 1);
+    let sign: i32 = crate::port::cells_at(tape, j + 3);
+    let header: i32 = crate::port::cells_at(tape, j + 4);
+    crate::port::cells_ascii(&mut m.text, "kind");
+    crate::port::cells_ascii(&mut m.text, "column");
+    rc_table_key(&mut m.text, crate::port::cells_at(tape, j), id, node);
+    crate::port::cells_ascii(&mut m.text, "type");
+    if kind == 0 {
+        crate::port::cells_ascii(&mut m.text, "text");
+    } else if kind == 1 {
+        crate::port::cells_ascii(&mut m.text, "number");
+    } else {
+        crate::port::cells_ascii(&mut m.text, "amount");
+    }
+    if (node > 0) && (pos >= 0) {
+        crate::port::cells_ascii(&mut m.text, "physicalColumn");
+        rc_int(&mut m.text, pos);
+    }
+    if header >= 0 {
+        crate::port::cells_ascii(&mut m.text, "headerWord");
+        rc_int(&mut m.text, header);
+    }
+    if sign != 0 {
+        crate::port::cells_ascii(&mut m.text, "defaultSign");
+        rc_int(&mut m.text, sign);
+    }
+    rc_currency(&mut m.text, crate::port::cells_at(tape, j + 2));
+    rc_attach(m, counts, node, start);
+    return 0;
+}
+pub(crate) fn rc_bind_cell(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, tape: &mut crate::port::Cells, j: i32, id: i32, row: i32, child: i32, mut raw: &mut crate::port::Cells) -> i32 {
+    let start: i32 = crate::port::cells_len(&mut m.text);
+    let field: i32 = crate::port::cells_at(tape, j + 3);
+    let node: i32 = rc_max(0, rc_cell_node(refs, tape, j));
+    crate::port::cells_ascii(&mut m.text, "kind");
+    crate::port::cells_ascii(&mut m.text, "cell");
+    rc_table_key(&mut m.text, crate::port::cells_at(tape, j), id, node);
+    crate::port::cells_ascii(&mut m.text, "row");
+    rc_int(&mut m.text, row);
+    if child >= 0 {
+        crate::port::cells_ascii(&mut m.text, "child");
+        rc_int(&mut m.text, child);
+    }
+    if field >= 0 {
+        crate::port::cells_ascii(&mut m.text, "fieldId");
+        rc_int(&mut m.text, field);
+    } else {
+        si_cell_value(tape, j, w, s, raw);
+        crate::port::cells_ascii(&mut m.text, "value");
+        rc_slice(&mut m.text, raw, 0, crate::port::cells_len(raw));
+    }
+    crate::port::cells_ascii(&mut m.text, "valueWord");
+    rc_int(&mut m.text, crate::port::cells_at(tape, j + 1));
+    crate::port::cells_ascii(&mut m.text, "valueEnd");
+    rc_int(&mut m.text, crate::port::cells_at(tape, j + 2));
+    if field == -2 {
+        crate::port::cells_ascii(&mut m.text, "continuationWord");
+        rc_int(&mut m.text, crate::port::cells_at(tape, j + 4));
+        crate::port::cells_ascii(&mut m.text, "continuationEnd");
+        rc_int(&mut m.text, crate::port::cells_at(tape, j + 5));
+    }
+    rc_attach(m, counts, node, start);
+    return 0;
+}
+pub fn rc_table(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, tape: &mut crate::port::Cells, at: i32, id: i32, facet: i32, capture: i32, mut raw: &mut crate::port::Cells, mut locator: &mut crate::port::Cells) -> i32 {
+    let node: i32 = rc_grid(m, refs, tape, at, raw);
+    let start: i32 = crate::port::cells_len(&mut m.text);
+    let mut j: i32 = at + 4;
+    let mut row: i32 = crate::port::cells_at(tape, at + 3);
+    let mut header: i32 = 0;
+    let mut number: i32 = -1;
+    let mut child: i32 = -1;
+    let mut first: i32 = 2147483647;
+    crate::port::cells_drop(locator, 0);
+    crate::port::cells_push(locator, node);
+    crate::port::cells_push(locator, crate::port::cells_at(counts, node));
+    crate::port::cells_push(locator, first);
+    crate::port::cells_ascii(&mut m.text, "kind");
+    crate::port::cells_ascii(&mut m.text, "table");
+    rc_table_key(&mut m.text, crate::port::cells_at(tape, at + 2), id, node);
+    if facet >= 0 {
+        crate::port::cells_ascii(&mut m.text, "facet");
+        rc_int(&mut m.text, facet);
+    }
+    rc_attach(m, counts, node, start);
+    while j < row {
+        rc_bind_column(m, counts, tape, j, id, node, crate::port::cells_at(raw, (j - (at + 4)) / 5));
+        header = crate::port::cells_at(tape, j + 4);
+        if (facet < 0) && (header >= 0) {
+            crate::port::cells_push(locator, header);
+            crate::port::cells_push(locator, header + 1);
+        }
+        j += 5;
+    }
+    while row < crate::port::cells_at(tape, at) {
+        if crate::port::cells_at(tape, row + 1) == 1 {
+            child += 1;
+        } else {
+            number += 1;
+            child = -1;
+        }
+        j = row + 2;
+        while j < crate::port::cells_at(tape, row) {
+            if child < 0 {
+                first = rc_min(first, crate::port::cells_at(tape, j + 1));
+            }
+            if facet < 0 {
+                crate::port::cells_push(locator, crate::port::cells_at(tape, j + 1));
+                crate::port::cells_push(locator, crate::port::cells_at(tape, j + 2));
+                if crate::port::cells_at(tape, j + 3) == -2 {
+                    crate::port::cells_push(locator, crate::port::cells_at(tape, j + 4));
+                    crate::port::cells_push(locator, crate::port::cells_at(tape, j + 5));
+                }
+            }
+            if capture == 0 {
+                rc_bind_cell(m, counts, refs, w, s, tape, j, id, number, child, raw);
+            }
+            j = rc_next_cell(tape, j);
+        }
+        row = crate::port::cells_at(tape, row);
+    }
+    crate::port::cells_set(locator, 2, first);
+    return node;
+}
+pub(crate) fn rc_facet(mut t: &mut String, m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, tape: &mut crate::port::Cells, at: i32, role: i32, ordinal: i32, section: i32, entry: i32, parent: i32, mut raw: &mut crate::port::Cells, mut locator: &mut crate::port::Cells) -> i32 {
     let start: i32 = crate::port::cells_len(&mut m.text);
     let mut n: i32 = 0;
     let mut offset: i32 = 0;
-    if (section == 0) && (role >= 0) {
-        n = rc_field_group(m, counts, refs, w, s, rows, groups, at, ordinal, raw, locator);
+    if role >= 0 {
+        if section == 1 {
+            n = rc_table(m, counts, refs, w, s, tape, at, entry, ordinal, 0, raw, locator);
+        } else {
+            n = rc_field_group(m, counts, refs, w, s, rows, groups, at, ordinal, raw, locator);
+        }
         offset = crate::port::cells_at(locator, 1);
     } else {
         crate::port::cells_ascii(&mut m.text, "facet");
         rc_int(&mut m.text, ordinal);
+        n = rc_max(0, rc_owner(refs, crate::port::cells_at(rows, at + 6), crate::port::cells_at(rows, at + 10), 1));
         crate::port::cells_ascii(&mut m.text, "kind");
-        if section == 1 {
-            n = rc_max(0, at);
-            crate::port::cells_ascii(&mut m.text, "table");
-            crate::port::cells_ascii(&mut m.text, "key");
-            si_role_put_name(&mut m.text, role);
-            crate::port::cells_ascii(&mut m.text, "tableId");
-            rc_int(&mut m.text, entry);
-        } else {
-            n = rc_max(0, rc_owner(refs, crate::port::cells_at(rows, at + 6), crate::port::cells_at(rows, at + 10), 1));
-            crate::port::cells_ascii(&mut m.text, "group");
-            crate::port::cells_ascii(&mut m.text, "key");
-            crate::port::cells_ascii(&mut m.text, "account");
-            crate::port::cells_ascii(&mut m.text, "fieldId");
-            rc_int(&mut m.text, at / 11);
-        }
+        crate::port::cells_ascii(&mut m.text, "group");
+        crate::port::cells_ascii(&mut m.text, "key");
+        crate::port::cells_ascii(&mut m.text, "account");
+        crate::port::cells_ascii(&mut m.text, "fieldId");
+        rc_int(&mut m.text, at / 11);
         if n == 0 {
             crate::port::cells_ascii(&mut m.text, "binding");
             crate::port::cells_ascii(&mut m.text, "unbound");
@@ -1191,7 +1354,7 @@ pub(crate) fn rc_index(mut t: &mut String, m: &mut crate::emon::enctx::Arenas, r
         j = crate::port::cells_at(tape, i + 3);
         if (j + 4) < crate::port::cells_at(tape, i) {
             crate::port::cells_push(words, crate::port::cells_at(tape, j + 3));
-            crate::port::cells_push(targets, rc_table_owner(&mut m.nodes, refs, tape, i));
+            crate::port::cells_push(targets, i);
             crate::port::cells_push(roles, crate::port::cells_at(tape, i + 2));
             crate::port::cells_push(entries, -1 - entry);
         }
@@ -1227,9 +1390,9 @@ pub(crate) fn rc_index(mut t: &mut String, m: &mut crate::emon::enctx::Arenas, r
             entry = -1 - entry;
         }
         if parent == k {
-            k = rc_facet(t, m, counts, refs, w, s, rows, groups, crate::port::cells_at(targets, j), -1, k, 0, entry, -1, raw, locator);
+            k = rc_facet(t, m, counts, refs, w, s, rows, groups, tape, crate::port::cells_at(targets, j), -1, k, 0, entry, -1, raw, locator);
         }
-        k = rc_facet(t, m, counts, refs, w, s, rows, groups, crate::port::cells_at(targets, j), crate::port::cells_at(roles, j), k, section, entry, parent, raw, locator);
+        k = rc_facet(t, m, counts, refs, w, s, rows, groups, tape, crate::port::cells_at(targets, j), crate::port::cells_at(roles, j), k, section, entry, parent, raw, locator);
         i += 1;
     }
     crate::port::text_ascii(t, "],\"wordNodes\":[");

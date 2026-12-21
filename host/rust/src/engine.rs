@@ -3339,6 +3339,11 @@ pub mod interpretation {
                     plan.inserts.entry(before).or_default().insert(0, r.clone());
                 }
             }
+            // A registration without corrections must serialize exactly like
+            // ordinary resolution, including the order of metadata keys.
+            if plan.replacements.is_empty() && plan.inserts.is_empty() {
+                return Choice::Joined;
+            }
             let used: BTreeSet<_> = plan
                 .replacements
                 .values()
@@ -3745,58 +3750,13 @@ pub mod interpretation {
             owner
         }
 
-        fn table(&mut self, a: &mut Arenas, t: SemanticTable, id: i32, plan: Option<&capture::Selection>) {
+        fn capture_cells(&mut self, a: &mut Arenas, t: SemanticTable, id: i32, plan: &capture::Selection) {
             use Annotation::{Integer, Text};
-            let Some(Text(key)) = t.annotations.get("role") else { return; };
-            let mut table = None;
-            let mut first = i32::MAX;
-            let mut positions = std::collections::BTreeMap::new();
-            for row in &t.rows {
-                for cell in &row.cells {
-                    first = first.min(cell.words.start);
-                    let mut n = self.cell_owner(cell);
-                    // Only advertise a physical position when all rows agree.
-                    let mut pos = None;
-                    if n >= 0 && node_kind(&mut a.nodes, n) == nk_cell() {
-                        let mut prev = node_prev(&mut a.nodes, n);
-                        let mut col = 0;
-                        while prev >= 0 && col < 256 {
-                            col += node_attr_int_or(&mut a.nodes, &mut a.attrs, prev, fk_colspan(), 1);
-                            prev = node_prev(&mut a.nodes, prev);
-                        }
-                        if prev < 0 { pos = Some(col); }
-                    }
-                    let prior = positions.entry(&cell.column).or_insert(pos);
-                    if *prior != pos { *prior = None; }
-                    while n >= 0 && node_kind(&mut a.nodes, n) != nk_table() {
-                        n = node_parent(&mut a.nodes, n);
-                    }
-                    table = Some(if table.is_none_or(|old| old == n) { n } else { -1 });
-                }
-            }
-            let table = table.unwrap_or(-1);
-            let mut meta = record("table", key);
-            meta.insert("tableId".into(), Integer(id));
-            self.attach(a, table, meta, Some((first, -1, key.clone())));
-            for col in t.columns {
-                let mut meta = record("column", &col.key);
-                if let Some(Integer(word)) = col.annotations.get("headerWord") {
-                    self.used[*word as usize] = true;
-                }
-                if table >= 0 {
-                    if let Some(Some(pos)) = positions.get(&col.key) {
-                        meta.insert("physicalColumn".into(), Integer(*pos));
-                    }
-                }
-                meta.extend(col.annotations);
-                meta.insert("tableId".into(), Integer(id));
-                self.attach(a, table, meta, None);
-            }
             // Anchor the table using the stitched geometry only. An inserted
             // row has evidence on a photo but no corresponding layout node.
-            let offset = plan.map_or(0, |p| p.offsets[&id]);
+            let offset = plan.offsets[&id];
             let rows = (0..=t.rows.len()).flat_map(|i| {
-                let added = plan.and_then(|p| p.inserts.get(&(offset + i))).into_iter().flatten();
+                let added = plan.inserts.get(&(offset + i)).into_iter().flatten();
                 added.map(move |r| (i, r, true)).chain(t.rows.get(i).map(|r| (i, r, false)))
             });
             for (row_id, (i, row, added)) in rows.enumerate() {
@@ -3804,7 +3764,7 @@ pub mod interpretation {
                     for c in &part.cells {
                         let node = if added { -1 } else { self.cell_owner(c) };
                         let picked = if added { Some(c) } else if depth == 0 {
-                            plan.and_then(|p| p.replacements.get(&(offset + i, c.column.clone())))
+                            plan.replacements.get(&(offset + i, c.column.clone()))
                         } else { None };
                         let mut meta = record("cell", &c.column);
                         meta.insert("tableId".into(), Integer(id));
@@ -4206,17 +4166,42 @@ pub mod interpretation {
                 counts, facets: vec![],
                 ledger_fields,
             };
-            result.model.with(|a| {
+            // Only capture corrections need materialized rows. Ordinary sections
+            // bind directly from the descriptor tape used by the context writer.
+            let mut overlays = std::collections::BTreeMap::new();
+            if let Some(p) = &plan {
                 for (id, table) in result.sections().flat_map(|s| s.tables).enumerate() {
-                    let selections = plan.as_ref().filter(|p| p.offsets.contains_key(&(id as i32)));
-                    binding.table(a, table, id as i32, selections);
+                    if p.offsets.contains_key(&(id as i32)) {
+                        overlays.insert(id as i32, (table, p));
+                    }
                 }
-                binding.structural_tables(a, binding.facets.len() as i32, statement);
-            });
-            let Interpretation { mut rows, mut groups, annotations: context, order, .. } = result;
+            }
+            let Interpretation { mut rows, mut groups, mut tape, annotations: context, order, .. } = result;
             layout.model.with(|a| {
                 let mut raw = Cells::new();
                 let mut locator = Cells::new();
+                let mut at = 0;
+                let mut id = 0;
+                while at < cells_len(&tape) {
+                    let overlay = overlays.remove(&id);
+                    let node = crate::emon::recovery::rc_table(
+                        a, &mut binding.counts, binding.refs, &mut layout.words, &mut layout.text,
+                        &mut tape, at, id, -1, i32::from(overlay.is_some()), &mut raw, &mut locator,
+                    );
+                    let mut key = String::new();
+                    crate::emon::semantic::si_role_emit_name(&mut key, cells_at(&tape, at + 2));
+                    let metadata = cells_at(&locator, 1) as usize;
+                    binding.facets.push((cells_at(&locator, 2), -1, Facet { key, node, metadata, parent: None }));
+                    for j in (3..cells_len(&locator)).step_by(2) {
+                        binding.owner(cells_at(&locator, j)..cells_at(&locator, j + 1));
+                    }
+                    if let Some((table, selection)) = overlay {
+                        binding.capture_cells(a, table, id, selection);
+                    }
+                    id += 1;
+                    at = cells_at(&tape, at);
+                }
+                binding.structural_tables(a, id, statement);
                 for i in (0..cells_len(&rows)).step_by(11) {
                     // Include source geometry for rejected readings too.
                     for (from, to) in [(4, 5), (6, 10)] {

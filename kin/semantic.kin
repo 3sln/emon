@@ -2847,8 +2847,17 @@
           (set i (+ i 11))))
     (return 0)))
 
+;; Use the same wrapped span and trailing tax marker rules in both exports.
+(defn ^:pub ^I32 si-cell-value [^Cells tape ^I32 j ^Cells w ^Cells s ^:mut ^Cells raw]
+  (let [^:mut ^I32 spaces 0 ^:mut ^I32 tail 0 ^:mut ^I32 stop 0 ^I32 field (cells-at tape (+ j 3))]
+    (if (== (cells-at tape j) (si-description)) (set spaces 2))
+    (if (== field -2) (do (set tail (cells-at tape (+ j 4))) (set stop (cells-at tape (+ j 5)))))
+    (si-label-parts w s (cells-at tape (+ j 1)) (cells-at tape (+ j 2)) tail stop spaces raw)
+    (if (and (== field -3) (> (cells-len raw) 0)) (cells-drop raw (- (cells-len raw) 1))))
+  (return 0))
+
 (defn ^I32 si-cells [^:mut ^Text t ^Cells tape ^I32 row ^Cells w ^Cells s ^Cells trace ^:mut ^Cells raw]
-  (let [^:mut ^I32 j (+ row 2) ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 spaces 0
+  (let [^:mut ^I32 j (+ row 2) ^:mut ^I32 a 0 ^:mut ^I32 b 0
         ^:mut ^I32 tail 0 ^:mut ^I32 stop 0]
     (emit-ascii t "{\"annotations\":")
     (if (< (cells-at tape (+ row 1)) 0)
@@ -2862,16 +2871,13 @@
           (emit-ascii t "{\"column\":\"") (si-role-emit-name t (cells-at tape j)) (text-cp t 34)
           (if (>= (cells-at tape (+ j 3)) 0)
             (do (emit-ascii t ",\"fieldId\":") (text-i32 t (cells-at tape (+ j 3)))))
-          (set spaces 0) (if (== (cells-at tape j) (si-description)) (set spaces 2))
+          (si-cell-value tape j w s raw)
           (set tail 0) (set stop 0)
           (if (== (cells-at tape (+ j 3)) -2)
             (do (set tail (cells-at tape (+ j 4))) (set stop (cells-at tape (+ j 5)))
                 (emit-ascii t ",\"continuationWord\":") (text-i32 t tail)
                 (emit-ascii t ",\"continuationEnd\":") (text-i32 t stop)
                 (set j (+ j 2))))
-          (si-label-parts w s a b tail stop spaces raw)
-          (if (and (== stop 0) (== (cells-at tape (+ j 3)) -3) (> (cells-len raw) 0))
-            (cells-drop raw (- (cells-len raw) 1)))
           (emit-ascii t ",\"value\":") (js-str t raw 0 (cells-len raw))
           (emit-ascii t ",\"valueWord\":") (text-i32 t a)
           (emit-ascii t ",\"valueEnd\":") (text-i32 t b)

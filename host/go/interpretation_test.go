@@ -239,11 +239,48 @@ func TestStatementFacets(t *testing.T) {
 				if f.Section == nil || n.Kind().Name() != "table" {
 					t.Fatal("missing transaction table")
 				}
+				columns := map[string]map[string]any{}
+				for _, record := range n.Metadata() {
+					if record["kind"] == "column" && record["tableId"] == meta["tableId"] {
+						columns[record["key"].(string)] = record
+					}
+				}
+				for j, key := range []string{"debit", "credit", "balance"} {
+					col := columns[key]
+					if col["type"] != "amount" || col["physicalColumn"] != int32(j+3) || col["headerWord"] == nil {
+						t.Fatal("missing ledger column", key, col)
+					}
+				}
+				if columns["debit"]["defaultSign"] != int32(-1) || columns["credit"]["defaultSign"] != int32(1) || columns["balance"]["defaultSign"] != nil {
+					t.Fatal("ledger signs", columns)
+				}
 				tables++
 				rows += len(idx.Context.Sections[*f.Section].Tables[0].Rows)
 			}
 		case "credit", "debit", "balance":
 			t.Fatal("duplicate top-level ledger field", f.Key)
+		}
+	}
+	fields := map[any]map[string]any{}
+	var cells []map[string]any
+	for id := 0; id < r.Document.NodeCount(); id++ {
+		node, _ := r.Document.Node(int32(id))
+		for _, m := range node.Metadata() {
+			if m["kind"] == "field" {
+				fields[m["fieldId"]] = m
+			}
+			if m["kind"] == "cell" {
+				cells = append(cells, m)
+			}
+		}
+	}
+	if len(cells) != 220 {
+		t.Fatal("ledger cells", len(cells))
+	}
+	for _, c := range cells {
+		field := fields[c["fieldId"]]
+		if c["value"] != nil || field["key"] != c["key"] || field["valueWord"] != c["valueWord"] || field["valueEnd"] != c["valueEnd"] {
+			t.Fatal("invalid ledger reference", c, field)
 		}
 	}
 	if tables != 3 || rows != 110 {

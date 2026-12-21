@@ -47,7 +47,28 @@ for (const facet of index.facets) {
   assert.equal(nodes.get(facet.node).metadata[facet.metadata].key, facet.key);
 }
 assert(index.context.rows.some(r => r.fieldKey === 'total' && Array.isArray(r.alternatives)));
-assert(index.context.sections.some(s => s.tables.some(t => t.annotations.role === 'line_items')));
+const tables = index.context.sections.flatMap(section => section.tables);
+const items = index.facets.find(facet => facet.key === 'line_items');
+const itemTable = nodes.get(items.node).metadata[items.metadata];
+assert.equal(itemTable.kind, 'table');
+const table = tables[itemTable.tableId];
+assert.equal(table.annotations.role, 'line_items');
+const records = [...nodes.values()].flatMap(node => node.metadata ?? [])
+  .filter(record => record.tableId === itemTable.tableId);
+assert.deepEqual(records.filter(record => record.kind === 'column').map(record => record.key),
+  table.columns.map(column => column.key));
+const cells = records.filter(record => record.kind === 'cell');
+assert(cells.length > 0);
+for (const record of cells) {
+  const parent = table.rows[record.row];
+  const row = record.child == null ? parent : parent.children[record.child];
+  const cell = row.cells.find(candidate => candidate.column === record.key);
+  assert.equal(record.valueWord, cell.valueWord);
+  assert.equal(record.valueEnd, cell.valueEnd);
+  assert.equal(record.fieldId, cell.fieldId);
+  assert.equal(record.fieldId == null ? record.value :
+    index.context.rows.find(field => field.fieldId === record.fieldId).value, cell.value);
+}
 const pdf = await readFile('receipt.pdf');
 const bytes = await resolveDocument(emon, pdf, EVERYTHING, {lazy: true, ocr: 0, output: 'utf8'});
 assert.deepEqual(JSON.parse(new TextDecoder().decode(bytes)), {document, index});

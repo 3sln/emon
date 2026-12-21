@@ -5973,11 +5973,28 @@ public static class Semantic {
         }
         return 0;
     }
+    public static int SiCellValue(emon.Port.Cells tape, int j, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells raw) {
+        int spaces = 0;
+        int tail = 0;
+        int stop = 0;
+        int field = emon.Port.CellsAt(tape, j + 3);
+        if (emon.Port.CellsAt(tape, j) == SiDescription()) {
+            spaces = 2;
+        }
+        if (field == -2) {
+            tail = emon.Port.CellsAt(tape, j + 4);
+            stop = emon.Port.CellsAt(tape, j + 5);
+        }
+        SiLabelParts(w, s, emon.Port.CellsAt(tape, j + 1), emon.Port.CellsAt(tape, j + 2), tail, stop, spaces, raw);
+        if ((field == -3) && (emon.Port.CellsLen(raw) > 0)) {
+            emon.Port.CellsDrop(raw, emon.Port.CellsLen(raw) - 1);
+        }
+        return 0;
+    }
     internal static int SiCells(System.Text.StringBuilder t, emon.Port.Cells tape, int row, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells trace, emon.Port.Cells raw) {
         int j = row + 2;
         int a = 0;
         int b = 0;
-        int spaces = 0;
         int tail = 0;
         int stop = 0;
         emon.Port.TextAscii(t, "{\"annotations\":");
@@ -6004,10 +6021,7 @@ public static class Semantic {
                 emon.Port.TextAscii(t, ",\"fieldId\":");
                 emon.Port.TextI32(t, emon.Port.CellsAt(tape, j + 3));
             }
-            spaces = 0;
-            if (emon.Port.CellsAt(tape, j) == SiDescription()) {
-                spaces = 2;
-            }
+            SiCellValue(tape, j, w, s, raw);
             tail = 0;
             stop = 0;
             if (emon.Port.CellsAt(tape, j + 3) == -2) {
@@ -6018,10 +6032,6 @@ public static class Semantic {
                 emon.Port.TextAscii(t, ",\"continuationEnd\":");
                 emon.Port.TextI32(t, stop);
                 j += 2;
-            }
-            SiLabelParts(w, s, a, b, tail, stop, spaces, raw);
-            if ((stop == 0) && (emon.Port.CellsAt(tape, j + 3) == -3) && (emon.Port.CellsLen(raw) > 0)) {
-                emon.Port.CellsDrop(raw, emon.Port.CellsLen(raw) - 1);
             }
             emon.Port.TextAscii(t, ",\"value\":");
             Json.JsStr(t, raw, 0, emon.Port.CellsLen(raw));

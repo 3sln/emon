@@ -119,6 +119,22 @@ A field spanning several nodes has `binding: "multipart"` and individual
 with `binding: "unbound"`. The score ranks candidates. It is not a
 probability.
 
+Table, column and cell records share a zero-based `tableId`. One physical
+table can contain several semantic groups. A group binds to a physical
+table when all main-row cells agree on the owner. Modifier rows do not
+change that decision. An unbound group stays on the root, and individual
+cells can still point to their own source nodes.
+
+* Columns specify a `type` of `text`, `number` or `amount`. When supported by
+  evidence, they include `headerWord`, `defaultSign`, `currency` and
+  `currencySource`. The zero-based `physicalColumn` accounts for column
+  spans and appears only when the observed positions agree.
+* Cells carry a zero-based `row`, an optional zero-based `child` within that
+  row, and either a `value` or a `fieldId` referencing a context row.
+  The source range starts at `valueWord` and excludes `valueEnd`. Wrapped
+  descriptions can add a second range from `continuationWord` up to but
+  excluding `continuationEnd`.
+
 Go, Java and C# take dictionary text and an optional locale guess (empty
 string if unknown). They return a Model and a JSON string for the index.
 To read a facet's metadata without serializing again, use
@@ -130,9 +146,7 @@ are detached from the underlying document.
 
 An indexed record also contains the zero-based `facet` position in
 `index.facets`. The facet's `row` or `section` selects the complete
-annotation in context. A section points to a physical table when all cell
-ranges agree on its owner. Otherwise it stays on the root with an unbound
-annotation. `index.wordNodes[word]` gives each word's block ID or -1 for no
+annotation in context. `index.wordNodes[word]` gives each word's block ID or -1 for no
 unique match. These adapters use the configured OCR provider. They do not
 automatically request purchase crops.
 
@@ -178,10 +192,7 @@ reading so that node IDs are assigned before applications receive any pointers.
   distinct source ranges. Include both furniture and body in the ID lookup.
   Ambiguous bindings retain evidence on node 0 with `binding` set to `unbound`.
   A node match alone is insufficient for redaction.
-* Table, column and cell records share a `tableId`. One physical table can
-  contain multiple semantic groups. Column records give a zero-based
-  `physicalColumn` where positions agree. Cells carry a row number and a
-  value or field reference. A physical table with no recognized purpose
+* A physical table with no recognized purpose
   gets the generic facet key `table`. For a single header row, column
   records point to the printed heading via `headerNode`. Multiple header
   rows retain their full structure in the document.

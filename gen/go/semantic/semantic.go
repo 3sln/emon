@@ -6095,11 +6095,29 @@ func siLedgers(w *port.Cells, rows *port.Cells, groups *port.Cells, tape *port.C
 	return 0
 }
 
+func SiCellValue(tape *port.Cells, j int32, w *port.Cells, s *port.Cells, raw *port.Cells) int32 {
+	var spaces int32 = 0
+	var tail int32 = 0
+	var stop int32 = 0
+	var field int32 = port.CellsAt(tape, j+3)
+	if port.CellsAt(tape, j) == SiDescription() {
+		spaces = 2
+	}
+	if field == -2 {
+		tail = port.CellsAt(tape, j+4)
+		stop = port.CellsAt(tape, j+5)
+	}
+	siLabelParts(w, s, port.CellsAt(tape, j+1), port.CellsAt(tape, j+2), tail, stop, spaces, raw)
+	if (field == -3) && (port.CellsLen(raw) > 0) {
+		port.CellsDrop(raw, port.CellsLen(raw)-1)
+	}
+	return 0
+}
+
 func siCells(t *strings.Builder, tape *port.Cells, row int32, w *port.Cells, s *port.Cells, trace *port.Cells, raw *port.Cells) int32 {
 	var j int32 = row + 2
 	var a int32 = 0
 	var b int32 = 0
-	var spaces int32 = 0
 	var tail int32 = 0
 	var stop int32 = 0
 	port.TextAscii(t, "{\"annotations\":")
@@ -6126,10 +6144,7 @@ func siCells(t *strings.Builder, tape *port.Cells, row int32, w *port.Cells, s *
 			port.TextAscii(t, ",\"fieldId\":")
 			port.TextI32(t, port.CellsAt(tape, j+3))
 		}
-		spaces = 0
-		if port.CellsAt(tape, j) == SiDescription() {
-			spaces = 2
-		}
+		SiCellValue(tape, j, w, s, raw)
 		tail = 0
 		stop = 0
 		if port.CellsAt(tape, j+3) == -2 {
@@ -6140,10 +6155,6 @@ func siCells(t *strings.Builder, tape *port.Cells, row int32, w *port.Cells, s *
 			port.TextAscii(t, ",\"continuationEnd\":")
 			port.TextI32(t, stop)
 			j += 2
-		}
-		siLabelParts(w, s, a, b, tail, stop, spaces, raw)
-		if (stop == 0) && (port.CellsAt(tape, j+3) == -3) && (port.CellsLen(raw) > 0) {
-			port.CellsDrop(raw, port.CellsLen(raw)-1)
 		}
 		port.TextAscii(t, ",\"value\":")
 		json.JsStr(t, raw, 0, port.CellsLen(raw))
