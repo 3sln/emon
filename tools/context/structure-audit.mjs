@@ -1,0 +1,226 @@
+// Offline audit of paired native driver outputs. See STRUCTURE.md.
+// Only counts and case IDs leave the input directory. No document text.
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const read = path => JSON.parse(readFileSync(path, 'utf8'))
+const distinct = xs => new Set(xs).size
+const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+const price = s => String(s ?? '').replace(/[^0-9-]/g, '')
+const summary = new Set(['subtotal', 'amount_due', 'total', 'tax', 'tip', 'change', 'card_payment', 'cash_payment'])
+
+// A diagnostic for the simplest paragraph-repair candidates. Treat
+// right-before-left as a separate case. Do not assume either is safe.
+function adjacent(a, b) {
+  if (a.n.kind !== 'paragraph' || b.n.kind !== 'paragraph' ||
+      a.parent !== b.parent || Math.abs(a.order - b.order) !== 1 ||
+      a.n.at?.length !== 1 || b.n.at?.length !== 1) return false
+  const [p, , y, right, end] = a.n.at[0]
+  const [q, left, z, , bottom] = b.n.at[0]
+  const overlap = Math.min(end, bottom) - Math.max(y, z)
+  return p === q && right < left && overlap > 0 && 2 * overlap >= Math.min(end - y, bottom - z)
+}
+
+function text(n) {
+  return [n.text ?? '', ...(n.children ?? []).map(text)].join(' ').replace(/\s+/gu, ' ').trim()
+}
+
+function shape(n) {
+  return [n.kind, n.role, n.columns, n.colspan, n.rowspan, n.children?.map(shape)]
+}
+
+export function audit(before, { document, index }, menu = []) {
+  const out = {
+    pages: document.pages.length, changed: +(JSON.stringify(shape(before.body)) !== JSON.stringify(shape(document.body))),
+    textChanged: +(text(before.body) !== text(document.body)), textNodes: 0, grids: 0, gridRows: 0, facets: 0, broken: 0, badLinks: 0, limited: +!!(index.context.bindingLimited || index.context.limited),
+    fields: 0, unbound: 0, multipart: 0, labelled: 0, missingLabel: 0, splitField: 0, summaryConflict: 0,
+    tables: 0, rooted: 0, transactions: 0, ledgers: 0, furnitureRows: 0, bodyRows: 0, columns: 0, mapped: 0, wrongColumn: 0, complete: 0, fragmented: 0,
+    rows: 0, missing: 0, outside: 0, split: 0, together: 0, collapsed: 0, shared: 0, reversed: 0, strict: 0,
+    modifiers: 0, detached: 0, pairs: 0, intact: 0, reversedPairs: 0, adjacent: 0, priceFirst: 0, goldAdjacent: 0, goldPriceFirst: 0, gold: menu.length, matched: 0, preserved: 0, goldMissing: 0, goldOutside: 0, goldSplit: 0, goldMerged: 0, inText: 0, uniqueGold: 0
+  }
+  const nodes = new Map(), meta = [], tables = new Map(), owners = new Map(), summaries = new Set()
+  function walk(n, table, row, cell, parent, position) {
+    if (n.kind === 'table') { table = n.id; row = cell = undefined; out.grids++ }
+    if (n.kind === 'row') { row = n.id; cell = undefined; out.gridRows++ }
+    if (n.kind === 'cell') cell = n.id
+    if (n.text?.trim()) out.textNodes++
+    const loc = { n, table, row, cell, parent, position, order: nodes.size }
+    if (nodes.has(n.id)) throw Error('duplicate node')
+    nodes.set(n.id, loc)
+    for (const m of n.metadata ?? []) {
+      meta.push({ ...loc, m })
+      if (m.kind === 'table' && m.key !== 'table') {
+        if (tables.has(m.tableId)) throw Error('duplicate semantic table')
+        tables.set(m.tableId, { ...loc, m, rows: new Map(), columns: new Map() })
+      }
+    }
+    let offset = 0
+    for (const c of n.children ?? []) {
+      walk(c, table, row, cell, n.id, offset)
+      offset += c.colspan ?? 1
+    }
+  }
+  walk(document.body)
+  for (const f of document.furniture ?? []) walk(f)
+  for (const [i, f] of index.facets.entries()) {
+    out.facets++
+    if (nodes.get(f.node)?.n.metadata?.[f.metadata]?.key !== f.key ||
+        (f.parent != null && !(Number.isInteger(f.parent) && f.parent >= 0 && f.parent < i))) out.broken++
+  }
+  for (const loc of meta) {
+    const { m, row } = loc
+    for (const key of ['sourceNode', 'nextNode', 'labelNode', 'headerNode']) {
+      if (key in m && !nodes.has(m[key])) out.badLinks++
+    }
+    if (m.kind === 'field') {
+      out.fields++
+      if (m.binding === 'unbound') out.unbound++
+      if (m.binding === 'multipart') out.multipart++
+      if (summary.has(m.key) && row != null) summaries.add(row)
+      if (m.label) {
+        out.labelled++
+        const label = nodes.get(m.labelNode)
+        if (!label) out.missingLabel++
+        else if (row != null && label.row != null && label.row !== row) out.splitField++
+      }
+    }
+    if (m.kind === 'column' && tables.has(m.tableId)) {
+      out.columns++
+      if (m.physicalColumn != null) {
+        out.mapped++
+        tables.get(m.tableId).columns.set(m.key, m.physicalColumn)
+      }
+    }
+    if (m.kind !== 'cell') continue
+    const t = tables.get(m.tableId)
+    if (!t) throw Error('orphan cell')
+    if (!t.rows.has(m.row)) t.rows.set(m.row, { main: [], children: new Map() })
+    const r = t.rows.get(m.row)
+    if (m.child != null) {
+      if (!r.children.has(m.child)) r.children.set(m.child, [])
+      r.children.get(m.child).push(loc)
+    } else {
+      r.main.push(loc)
+      if (row != null) {
+        if (!owners.has(row)) owners.set(row, new Set())
+        owners.get(row).add(r)
+      }
+    }
+  }
+  const expected = index.context.sections.flatMap(s => s.tables ?? [])
+  if (expected.length !== [...tables.values()].filter(t => t.m.balanceMatches == null).length) throw Error('table count mismatch')
+  const used = new Set()
+  for (const [id, t] of tables) {
+    const ref = t.m.balanceMatches == null ? expected[id] : undefined
+    if (t.m.balanceMatches != null) out.ledgers++
+    else {
+      if (ref?.annotations.role !== t.m.key) throw Error('table mismatch')
+      for (let j = 0; j < ref.rows.length; j++) {
+        if (!t.rows.has(j)) throw Error('missing semantic row')
+      }
+    }
+    out.tables++
+    if (t.m.key === 'transactions') out.transactions++
+    if (t.table == null) out.rooted++
+    if (t.m.balanceMatches != null) {
+      for (const g of t.n.children ?? []) {
+        if (g.kind === 'rowgroup' && g.role === 'body') out.bodyRows += g.children.length
+      }
+    }
+    const grids = new Set()
+    let high = -1, complete = !!t.table && t.rows.size > 0 && (!ref || ref.rows.length === t.rows.size)
+    for (const [i, r] of [...t.rows].sort(([a], [b]) => a - b)) {
+      const cells = r.main, row = cells[0].row
+      const check = (group, source) => {
+        const signature = (key, x) => [key, x.valueWord, x.valueEnd].join('/')
+        if (group.map(x => signature(x.m.key, x.m)).sort().join('|') !==
+            source.cells.map(x => signature(x.column, x)).sort().join('|')) throw Error('cell mismatch')
+      }
+      if (ref) check(cells, ref.rows[i])
+      if (ref && r.children.size !== (ref.rows[i].children?.length ?? 0)) throw Error('modifier mismatch')
+      for (const [j, child] of r.children) {
+        check(child, ref.rows[i].children[j])
+        out.modifiers++
+        if (cells[0].table == null || child.some(c => c.table !== cells[0].table)) out.detached++
+      }
+      out.rows++
+      for (const c of cells) {
+        if (c.table != null) grids.add(c.table)
+        const pos = t.columns.get(c.m.key)
+        if (pos != null && nodes.get(c.cell)?.position !== pos) out.wrongColumn++
+      }
+      if (cells.some(c => !c.n.kind)) out.furnitureRows++
+      let strict = false
+      if (cells.some(c => c.m.binding === 'unbound')) out.missing++
+      else if (cells.some(c => c.cell == null || c.row == null)) out.outside++
+      else if (cells.some(c => c.row !== row)) out.split++
+      else {
+        out.together++
+        const collapsed = distinct(cells.map(c => c.cell)) < cells.length
+        const shared = owners.get(row).size > 1
+        const order = nodes.get(row).order
+        if (collapsed) out.collapsed++
+        if (shared) out.shared++
+        if (order < high) out.reversed++
+        if (summaries.has(row) && t.m.key === 'line_items') out.summaryConflict++
+        strict = !collapsed && !shared && order >= high
+        high = Math.max(high, order)
+        if (strict) out.strict++
+      }
+      if (!strict || cells[0].table !== t.table) complete = false
+      const a = cells.find(c => c.m.key === 'description'), b = cells.find(c => c.m.key === 'line_total')
+      if (!a || !b) continue
+      out.pairs++
+      const intact = a.cell != null && b.cell != null && a.cell !== b.cell && a.row === b.row
+      if (intact) out.intact++
+      if (a.n.id && b.n.id && a.order > b.order) out.reversedPairs++
+      const aligned = adjacent(a, b)
+      if (aligned) {
+        out.adjacent++
+        if (a.order > b.order) out.priceFirst++
+      }
+      const k = menu.findIndex((x, j) => !used.has(j) && norm(x.nm) === norm(a.m.value) && price(x.price) === price(b.m.value))
+      if (k < 0) continue
+      used.add(k)
+      out.matched++
+      if (aligned) {
+        out.goldAdjacent++
+        if (a.order > b.order) out.goldPriceFirst++
+      }
+      if (!a.n.id || !b.n.id) out.goldMissing++
+      else if (a.cell == null || b.cell == null) out.goldOutside++
+      else if (a.row !== b.row) out.goldSplit++
+      else if (a.cell === b.cell) out.goldMerged++
+      else {
+        out.preserved++
+        if (norm(a.n.text).includes(norm(menu[k].nm)) && price(b.n.text) === price(menu[k].price)) {
+          out.inText++
+          if (owners.get(a.row).size === 1) out.uniqueGold++
+        }
+      }
+    }
+    if (complete) out.complete++
+    if (grids.size > 1) out.fragmented++
+  }
+  return out
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [, , dir, cord] = process.argv
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.resolved.json')).sort()) {
+    const id = file.slice(0, -'.resolved.json'.length)
+    const m = /^cord(test|validation)_(\d+)$/.exec(id)
+    let menu = []
+    if (m && cord) {
+      const label = read(join(cord, m[1], 'cord_' + m[2].padStart(5, '0') + '.json'))
+      menu = [JSON.parse(label.ground_truth).gt_parse.menu].flat().filter(x => norm(x?.nm) && price(x?.price))
+    }
+    try {
+      console.log(JSON.stringify({ id, ...audit(read(join(dir, id + '.reconstructed.json')), read(join(dir, file)), menu) }))
+    } catch (e) {
+      console.error(id, e.message)
+      process.exitCode = 1
+    }
+  }
+}

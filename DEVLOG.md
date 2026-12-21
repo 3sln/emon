@@ -19052,3 +19052,23 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   engine tests, 136 issue replays, both #59 invoices and the deck
   smoke checks (56/56, 6.40 MiB first load).
 - [ ] **Signed off** (maintainer)
+
+### D1120 — Audit how interpretation reaches the document tree
+
+- [x] Compared reconstruction and resolution at 16ca75d9 on 735
+  text-bearing cases (2,029 pages), excluding 200 blank scan controls.
+  [Report and rerun instructions](tools/context/STRUCTURE.md).
+  All 5,878 facet targets resolved. Only six synthetic receipts
+  changed structure. No normalized body text changed.
+- [x] On CORD, 170 of 325 matched name and price pairs reached
+  distinct cells in one row. Only 150 also passed the text and
+  unique-row checks. Confirmed the gap in HTML on test 41 and 70.
+  All 200 digital Agami ledgers aligned. Neither paired scan and
+  none of seven Arq and benchmark PDFs received a transaction role.
+- [x] Five audit tests and the existing 110-file resolution check
+  passed. No runtime changes.
+- [ ] Trial repeated aligned paragraph pairs in Kin, including price
+  first, with invoice summaries and duplicate purchases as controls.
+- [ ] Evaluate statement header and grid continuity signals on the
+  two paired scan layouts and seven unclassified statements.
+- [ ] **Signed off** (maintainer)
