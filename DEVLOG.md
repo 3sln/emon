@@ -19026,3 +19026,29 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   crawl, invoice conversion, gallery and redirects. The stripped
   module passed the two #59 fixtures and retained both printed dues.
 - [ ] **Signed off** (maintainer)
+
+### D1119 — Recover a subtotal on a slope and a clipped cash total
+
+- [x] When consecutive prices share a tax label, check for a printed
+  subtotal between tax and total. Require consistent offsets and
+  aligned right edges. Vision 02 now preserves 1,818 tax and 18,181
+  subtotal. The printed total is 20,000 so the equations disagree by
+  one. Preserve the readings without claiming reconciliation.
+- [x] For a single purchase with corroborated prices and payment,
+  bind a tender match to a short suffix of zeros on the total line.
+  Require agreement on the amount and currency, plus a unique clipped
+  box per supporting run. Preserve the raw alternatives. JSON
+  `supportWord` and Rust `Row.support_word` identify the intact word.
+  The first experiment assigned all candidates to one run. Rejected
+  that version and checked all three pairs through WebAssembly.
+- [x] Versus 47bc8f18, Vision validation 02 improved from 7/9 to
+  8/9 and 16 from 5/7 to 6/7. Neither has the printed quantity in
+  the OCR. Correct fields rose 963 → 965, extras fell 98 → 96,
+  clean receipts remained 25/98. No change on the reused test split,
+  PP-OCR or any other CORD, SROIE or Nordic recording. These two
+  cases are development examples. Ten alternating 400-recording
+  Rust batches took median 180.2 → 179.1 ms excluding OCR.
+- [x] Passed 1,747 laws on each target, drift, 88 SDK tests, 57 Rust
+  engine tests, 136 issue replays, both #59 invoices and the deck
+  smoke checks (56/56, 6.40 MiB first load).
+- [ ] **Signed off** (maintainer)

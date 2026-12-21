@@ -354,6 +354,78 @@ public final class Semantictest {
         emon.Port.cellsPush(rows, value + 1);
         return 0;
     }
+    public static void testSharedTaxLabel() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        sitBasketWord(w, 20, 200, 0, 0, 1);
+        sitBasketWord(w, 20, 320, 1, 0, 1);
+        sitBasketWord(w, 20, 440, 2, 0, 1);
+        sitBasketWord(w, 900, 160, 3, 0, 1);
+        sitBasketWord(w, 900, 280, 4, 0, 1);
+        sitBasketWord(w, 900, 400, 5, 0, 1);
+        sitTip(rows, 0, 3, 500);
+        emon.Port.cellsSet(rows, 0, 3);
+        emon.Port.cellsSet(rows, 5, 1);
+        sitTip(rows, 0, 4, 5000);
+        emon.Port.cellsSet(rows, 11, 3);
+        emon.Port.cellsSet(rows, 16, 1);
+        sitTip(rows, 2, 5, 5500);
+        emon.Port.cellsSet(rows, 22, 1);
+        emon.Port.cellsSet(rows, 27, 3);
+        emon.Port.cellsSet(rows, 15, 1);
+        emon.Testport.assertEq(Semantic.siSharedTaxLabel(w, rows, 0, 1), 0, "independent tax labels");
+        emon.Port.cellsSet(rows, 15, 0);
+        emon.Testport.assertEq(Semantic.siSharedTaxLabel(w, rows, 0, 1), 1, "three parallel rows");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 11), 2, "second amount belongs to subtotal");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 15), 1, "use actual subtotal label");
+    }
+    public static void testTenderTotalKeepsTheObservedAlternative() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("12,000000TOTAL"));
+        sitBasketWord(w, 500, 100, 0, 0, 6);
+        sitBasketWord(w, 0, 200, 1, 9, 5);
+        sitBasketWord(w, 570, 200, 1, 6, 3);
+        sitBasketWord(w, 500, 300, 2, 0, 6);
+        sitBasketWord(w, 500, 400, 3, 0, 6);
+        sitTip(rows, 1, 2, 0);
+        emon.Port.cellsSet(rows, 0, 1);
+        sitTip(rows, 1, 3, 1500000);
+        emon.Port.cellsSet(rows, 11, 4);
+        sitTip(rows, 1, 4, 300000);
+        emon.Port.cellsSet(rows, 22, 5);
+        sitTip(rows, 0, 0, 1200000);
+        emon.Port.cellsSet(rows, 33, 1);
+        sitTip(rows, 1, 3, 1400000);
+        emon.Port.cellsSet(rows, 44, 4);
+        emon.Testport.assertEq(Semantic.siBindTenderTotal(w, s, rows, 0, 0, 1200000), 0, "conflicting tender blocks recovery");
+        emon.Port.cellsDrop(rows, 44);
+        emon.Port.cellsSet(w, 16, 1);
+        emon.Testport.assertEq(Semantic.siBindTenderTotal(w, s, rows, 0, 0, 1200000), 0, "no cross-run binding");
+        emon.Port.cellsSet(w, 16, 0);
+        emon.Testport.assertEq(Semantic.siBindTenderTotal(w, s, rows, 0, 0, 1200000), 1, "matched tender and suffix");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 39), 2, "corrected value anchored to clipped total");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 35), 0, "intact supporting price");
+        Semantic.siPrinted(w, s, rows, 33, 0, raw);
+        emon.Testport.assertEq(emon.Port.cellsLen(raw), 6, "complete value");
+        Semantic.siPrinted(w, s, rows, 0, 0, raw);
+        emon.Testport.assertEq(emon.Port.cellsLen(raw), 3, "clipped reading remains available");
+    }
+    public static void testClippedTotalSuffix() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("12,00000012,500"));
+        sitBasketWord(w, 500, 100, 0, 0, 6);
+        sitBasketWord(w, 570, 200, 1, 6, 3);
+        emon.Testport.assertEq(Semantic.siTotalFragment(w, s, 0, 1), 1, "shorter aligned suffix");
+        emon.Port.cellsSet(w, 11, 9);
+        emon.Testport.assertEq(Semantic.siTotalFragment(w, s, 0, 1), 0, "disagreeing suffix");
+        emon.Port.cellsSet(w, 11, 0);
+        emon.Port.cellsSet(w, 20, 500);
+        emon.Testport.assertEq(Semantic.siTotalFragment(w, s, 0, 1), 0, "full-width zeros");
+    }
     public static void testPaymentsBehindPriceMarkers() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

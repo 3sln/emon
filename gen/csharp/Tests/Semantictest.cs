@@ -369,6 +369,81 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestSharedTaxLabel() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitBasketWord(w, 20, 200, 0, 0, 1);
+        SitBasketWord(w, 20, 320, 1, 0, 1);
+        SitBasketWord(w, 20, 440, 2, 0, 1);
+        SitBasketWord(w, 900, 160, 3, 0, 1);
+        SitBasketWord(w, 900, 280, 4, 0, 1);
+        SitBasketWord(w, 900, 400, 5, 0, 1);
+        SitTip(rows, 0, 3, 500);
+        emon.Port.CellsSet(rows, 0, 3);
+        emon.Port.CellsSet(rows, 5, 1);
+        SitTip(rows, 0, 4, 5000);
+        emon.Port.CellsSet(rows, 11, 3);
+        emon.Port.CellsSet(rows, 16, 1);
+        SitTip(rows, 2, 5, 5500);
+        emon.Port.CellsSet(rows, 22, 1);
+        emon.Port.CellsSet(rows, 27, 3);
+        emon.Port.CellsSet(rows, 15, 1);
+        emon.Testport.AssertEq(Semantic.SiSharedTaxLabel(w, rows, 0, 1), 0, "independent tax labels");
+        emon.Port.CellsSet(rows, 15, 0);
+        emon.Testport.AssertEq(Semantic.SiSharedTaxLabel(w, rows, 0, 1), 1, "three parallel rows");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 11), 2, "second amount belongs to subtotal");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 15), 1, "use actual subtotal label");
+    }
+    [Xunit.Fact]
+    public static void TestTenderTotalKeepsTheObservedAlternative() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("12,000000TOTAL"));
+        SitBasketWord(w, 500, 100, 0, 0, 6);
+        SitBasketWord(w, 0, 200, 1, 9, 5);
+        SitBasketWord(w, 570, 200, 1, 6, 3);
+        SitBasketWord(w, 500, 300, 2, 0, 6);
+        SitBasketWord(w, 500, 400, 3, 0, 6);
+        SitTip(rows, 1, 2, 0);
+        emon.Port.CellsSet(rows, 0, 1);
+        SitTip(rows, 1, 3, 1500000);
+        emon.Port.CellsSet(rows, 11, 4);
+        SitTip(rows, 1, 4, 300000);
+        emon.Port.CellsSet(rows, 22, 5);
+        SitTip(rows, 0, 0, 1200000);
+        emon.Port.CellsSet(rows, 33, 1);
+        SitTip(rows, 1, 3, 1400000);
+        emon.Port.CellsSet(rows, 44, 4);
+        emon.Testport.AssertEq(Semantic.SiBindTenderTotal(w, s, rows, 0, 0, 1200000), 0, "conflicting tender blocks recovery");
+        emon.Port.CellsDrop(rows, 44);
+        emon.Port.CellsSet(w, 16, 1);
+        emon.Testport.AssertEq(Semantic.SiBindTenderTotal(w, s, rows, 0, 0, 1200000), 0, "no cross-run binding");
+        emon.Port.CellsSet(w, 16, 0);
+        emon.Testport.AssertEq(Semantic.SiBindTenderTotal(w, s, rows, 0, 0, 1200000), 1, "matched tender and suffix");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 39), 2, "corrected value anchored to clipped total");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 35), 0, "intact supporting price");
+        Semantic.SiPrinted(w, s, rows, 33, 0, raw);
+        emon.Testport.AssertEq(emon.Port.CellsLen(raw), 6, "complete value");
+        Semantic.SiPrinted(w, s, rows, 0, 0, raw);
+        emon.Testport.AssertEq(emon.Port.CellsLen(raw), 3, "clipped reading remains available");
+    }
+    [Xunit.Fact]
+    public static void TestClippedTotalSuffix() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("12,00000012,500"));
+        SitBasketWord(w, 500, 100, 0, 0, 6);
+        SitBasketWord(w, 570, 200, 1, 6, 3);
+        emon.Testport.AssertEq(Semantic.SiTotalFragment(w, s, 0, 1), 1, "shorter aligned suffix");
+        emon.Port.CellsSet(w, 11, 9);
+        emon.Testport.AssertEq(Semantic.SiTotalFragment(w, s, 0, 1), 0, "disagreeing suffix");
+        emon.Port.CellsSet(w, 11, 0);
+        emon.Port.CellsSet(w, 20, 500);
+        emon.Testport.AssertEq(Semantic.SiTotalFragment(w, s, 0, 1), 0, "full-width zeros");
+    }
+    [Xunit.Fact]
     public static void TestPaymentsBehindPriceMarkers() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

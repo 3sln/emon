@@ -1279,6 +1279,12 @@ public final class Recovery {
         int offset = Semantic.siPrinted(w, s, rows, i, 1, raw);
         emon.Port.cellsAscii(text, "label");
         rcSlice(text, raw, offset, emon.Port.cellsLen(raw));
+        if (emon.Port.cellsAt(rows, i + 9) == 10) {
+            emon.Port.cellsAscii(text, "inference");
+            emon.Port.cellsAscii(text, "tender-match");
+            emon.Port.cellsAscii(text, "supportWord");
+            rcInt(text, emon.Port.cellsAt(rows, i + 2));
+        }
         offset = Semantic.siPrinted(w, s, rows, i, 0, raw);
         emon.Port.cellsAscii(text, "value");
         rcSlice(text, raw, offset, emon.Port.cellsLen(raw));

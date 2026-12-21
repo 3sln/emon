@@ -1289,6 +1289,12 @@ pub(crate) fn rc_printed(mut text: &mut crate::port::Cells, w: &mut crate::port:
     let mut offset: i32 = si_printed(w, s, rows, i, 1, raw);
     crate::port::cells_ascii(text, "label");
     rc_slice(text, raw, offset, crate::port::cells_len(raw));
+    if crate::port::cells_at(rows, i + 9) == 10 {
+        crate::port::cells_ascii(text, "inference");
+        crate::port::cells_ascii(text, "tender-match");
+        crate::port::cells_ascii(text, "supportWord");
+        rc_int(text, crate::port::cells_at(rows, i + 2));
+    }
     offset = si_printed(w, s, rows, i, 0, raw);
     crate::port::cells_ascii(text, "value");
     rc_slice(text, raw, offset, crate::port::cells_len(raw));

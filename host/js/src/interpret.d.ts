@@ -37,6 +37,9 @@ export interface SemanticTable {
 }
 export interface SemanticSection { page: number; tables: SemanticTable[] }
 export interface FieldReading extends PrintedField {
+  /** Complete amount supporting a clipped total. valueWord still locates the fragment. */
+  supportWord?: number;
+  inference?: string;
   fieldId: number;
   fieldKey: string;
   sensitivity: string;

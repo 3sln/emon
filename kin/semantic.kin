@@ -3083,6 +3083,7 @@
           (if (== (cells-at rows (+ i 9)) 7) (do (set check 7) (set score (+ score 120))))
           (if (== (cells-at rows (+ i 9)) 8) (set check 8))
           (if (== (cells-at rows (+ i 9)) 9) (do (set check 9) (set score (+ score 400))))
+          (if (== (cells-at rows (+ i 9)) 10) (set check 10))
           (cells-set rows (+ i 3) score) (cells-set rows (+ i 9) check)
           (set conf (rd-get w value (hd-conf))) (set k (+ value 1))
           (while (< k (cells-at rows (+ i 10)))
@@ -3438,7 +3439,9 @@
             (if (and (< mark -2) (== end (+ value 1)))
               (set stop (+ (- stop (rd-get w value (hd-tlen))) (- -2 mark))))))
       (do (if (and (>= role 15) (< role (si-rounding))) (set spaces 2))
-          (si-label w s value (cells-at rows (+ i 10)) spaces raw)
+          (if (== (cells-at rows (+ i 9)) 10)
+            (si-label w s mark (+ mark 1) spaces raw)
+            (si-label w s value (cells-at rows (+ i 10)) spaces raw))
           (set stop (cells-len raw))
           (if (< mark -100) (set stop (- -100 mark))
             (if (< mark -2) (set from (- -2 mark))))))
@@ -3475,6 +3478,8 @@
     (emit-ascii t ",\"edits\":") (text-i32 t (cells-at rows (+ i 1)))
     (emit-ascii t ",\"score\":") (text-i32 t (cells-at rows (+ i 3)))
     (emit-ascii t ",\"selected\":") (if (!= (cells-at groups g) i) (emit-ascii t "false") (emit-ascii t "true"))
+    (if (== selected 10)
+      (do (emit-ascii t ",\"inference\":\"tender-match\",\"supportWord\":") (text-i32 t (cells-at rows (+ i 2)))))
     (if (== selected 9) (emit-ascii t ",\"check\":\"subtotal-plus-charges\""))
     (if (== selected 8) (emit-ascii t ",\"inference\":\"total-and-rates\""))
     (if (== selected 7) (emit-ascii t ",\"corroboration\":\"matches-payment-total\""))
@@ -5854,6 +5859,39 @@
              (<= delta (quot h 2)) (>= delta (- 0 (quot h 2)))) (return 1)))
   (return 0))
 
+(defn ^:pub ^I32 si-shared-tax-label [^Cells w ^:mut ^Cells rows ^I32 i ^I32 sub]
+  (comment "Two consecutive amounts can be assigned to the first label on a sloping scan. Check all three offsets against the printed Total.")
+  (let [^I32 tax (cells-at rows (+ i 4)) ^I32 total (cells-at rows (+ i 26))
+        ^I32 a (cells-at rows (+ i 6)) ^I32 b (cells-at rows (+ i 17)) ^I32 c (cells-at rows (+ i 28))
+        ^I32 offset (si-centre-delta w c total) ^I32 h (- (rd-get w total (hd-y1)) (rd-get w total (hd-y0)))
+        ^I32 charge (cells-at rows (+ i 8)) ^I32 base (cells-at rows (+ i 19)) ^I32 gross (cells-at rows (+ i 30))]
+    (if (or (!= (cells-at rows i) (si-tax)) (!= (cells-at rows (+ i 11)) (si-tax))
+            (!= (cells-at rows (+ i 22)) (si-total)) (!= (cells-at rows (+ i 15)) tax)
+            (!= (cells-at rows (+ i 5)) sub) (!= (cells-at rows (+ i 16)) sub)
+            (!= total (+ sub 1)) (<= charge 0) (<= base charge) (<= gross base)
+            (== (si-close-row w tax sub 2) 0) (== (si-close-row w sub total 2) 0)
+            (== (si-close-row w a b 2) 0) (== (si-close-row w b c 2) 0)
+            (== (si-under w (- (cells-at rows (+ i 10)) 1) c) 0)
+            (== (si-under w (- (cells-at rows (+ i 21)) 1) c) 0)
+            (> offset 0) (< offset (- 0 (* h 2)))
+            (== (si-offset-row w tax a offset) 0) (== (si-offset-row w sub b offset) 0)
+            (== (si-offset-row w total c offset) 0)) (return 0))
+    (cells-set rows (+ i 11) (si-subtotal)) (cells-set rows (+ i 15) sub)
+    (cells-set rows (+ i 16) total) (cells-set rows (+ i 13) -2)
+    (return 1)))
+
+(defn ^I32 si-untangle-tax [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
+                           ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 sub 0]
+    (while (<= (+ i 33) (cells-len rows))
+      (do (if (and (== (cells-at rows i) (si-tax)) (== (cells-at rows (+ i 11)) (si-tax))
+                   (== (cells-at rows (+ i 22)) (si-total)))
+            (do (set sub (cells-at rows (+ i 5)))
+                (if (and (< sub (rd-count w)) (== (si-part w s sub keys idx q work hits) (si-subtotal)))
+                  (si-shared-tax-label w rows i sub))))
+          (set i (+ i 11)))))
+  (return 0))
+
 (defn ^I32 si-offset-cash [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 label ^I32 price
                           ^I32 offset ^I32 total ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "A clearer pass can supply the cash label. Both the amount and its label must follow the verified slope in that pass.")
@@ -5943,7 +5981,67 @@
             (<= (rd-get w rate (hd-y1)) (+ (rd-get w price (hd-y0)) (quot h 4)))) (return 1))
     (return 0)))
 
-(defn ^I32 si-lone-purchase [^Cells w ^Cells s ^Cells keys ^Cells idx ^Cells rows ^:mut ^Cells items
+(defn ^:pub ^I32 si-total-fragment [^Cells w ^Cells s ^I32 price ^I32 fragment]
+  (let [^I32 n (rd-get w fragment (hd-tlen)) ^I32 size (rd-get w price (hd-tlen))
+        ^I32 h (- (rd-get w price (hd-y1)) (rd-get w price (hd-y0)))
+        ^I32 dx (- (rd-get w price (hd-x1)) (rd-get w fragment (hd-x1)))
+        ^:mut ^I32 i 0]
+    (if (or (< n 2) (!= (si-digits w s fragment 3) 0) (== (si-grouped-amount w s price) 0)
+            (== (si-close-row w price fragment 2) 0) (> dx h) (< dx (- 0 h))
+            (<= (rd-get w fragment (hd-x0)) (rd-get w price (hd-x0)))) (return 0))
+    (while (< i n)
+      (do (if (!= (cells-at s (+ (rd-get w price (hd-tstart)) (- size n) i)) 48) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 si-fragment-row [^Cells w ^Cells s ^Cells rows ^I32 price]
+  (let [^:mut ^I32 j 0 ^:mut ^I32 found -1]
+    (while (< j (cells-len rows))
+      (do (if (and (== (cells-at rows j) (si-total)) (== (cells-at rows (+ j 8)) 0)
+                   (== (cells-at rows (+ j 1)) 0) (< (cells-at rows (+ j 4)) (cells-at rows (+ j 5)))
+                   (== (cells-at rows (+ j 10)) (+ (cells-at rows (+ j 6)) 1))
+                   (== (si-total-fragment w s price (cells-at rows (+ j 6))) 1))
+            (do (if (>= found 0) (return -1)) (set found j)))
+          (set j (+ j 11))))
+    (return found)))
+
+(defn ^:pub ^I32 si-bind-tender-total [^Cells w ^Cells s ^:mut ^Cells rows ^I32 at ^I32 price ^I32 net]
+  (comment "For one reconciled purchase only, anchor each tender inference at the clipped total in its own run. Keep raw zeros as alternatives. For check 10 slot 2 holds the intact supporting word.")
+  (let [^I32 fragment (cells-at rows (+ at 6)) ^:mut ^I32 currency 0 ^:mut ^I32 money 0
+        ^I32 cash (cells-at rows (+ at 19)) ^I32 change (cells-at rows (+ at 30))
+        ^:mut ^I32 i 0 ^:mut ^I32 support 0 ^:mut ^I32 p 0 ^:mut ^I32 j 0 ^:mut ^I32 role 0 ^:mut ^I32 v 0]
+    (if (or (> (cells-len rows) 352) (<= net 0) (!= (- cash change) net)
+            (!= (si-fragment-row w s rows price) at)
+            (== (si-close-row w fragment (cells-at rows (+ at 17)) 2) 0)
+            (== (si-close-row w (cells-at rows (+ at 17)) (cells-at rows (+ at 28)) 2) 0)) (return 0))
+    (while (< i (cells-len rows))
+      (do (set role (cells-at rows i)) (set v (cells-at rows (+ i 8)))
+          (if (or (== role (si-total)) (== role (si-due)) (== role (si-cash)) (== role (si-change)))
+            (do (set money (cells-at rows (+ i 7)))
+                (if (or (== money -4) (and (!= currency 0) (!= money 0) (!= currency money))) (return 0))
+                (if (!= money 0) (set currency money))))
+          (if (and (> v 0) (or (and (== role (si-cash)) (!= v cash)) (and (== role (si-change)) (!= v change))
+                                (and (== role (si-due)) (!= v net)))) (return 0))
+          (if (== role (si-total))
+            (do (set p (cells-at rows (+ i 6)))
+                (if (== (cells-at rows (+ i 4)) (cells-at rows (+ i 5)))
+                  (do (if (or (!= v net) (== (si-observation w s price p) 0) (< (si-fragment-row w s rows p) 0)) (return 0))
+                      (if (== p price) (set support 1)))
+                  (if (or (!= v 0) (== (si-same w fragment p) 0)) (return 0)))))
+          (set i (+ i 11))))
+    (if (== support 0) (return 0))
+    (set i 0)
+    (while (< i (cells-len rows))
+      (do (if (and (== (cells-at rows i) (si-total)) (== (cells-at rows (+ i 4)) (cells-at rows (+ i 5))))
+            (do (set p (cells-at rows (+ i 6))) (set j (si-fragment-row w s rows p))
+                (cells-set rows (+ i 2) p)
+                (cells-set rows (+ i 4) (cells-at rows (+ j 4))) (cells-set rows (+ i 5) (cells-at rows (+ j 5)))
+                (cells-set rows (+ i 6) (cells-at rows (+ j 6))) (cells-set rows (+ i 10) (cells-at rows (+ j 10)))
+                (cells-set rows (+ i 9) 10)))
+          (set i (+ i 11))))
+    (return 1)))
+
+(defn ^I32 si-lone-purchase [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^:mut ^Cells items
                             ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "A short slip may lose the quantity entirely. Require two printed prices above Total and independent agreement with cash less change.")
   (let [^I32 n (rd-count w) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 label 0 ^:mut ^I32 net 0
@@ -5982,6 +6080,7 @@
                         (do (set stop (+ name 1))
                             (if (and (< stop label) (== (si-percentage w s stop) 1) (== (si-close-row w name stop 2) 1)
                                      (<= (rd-get w stop (hd-x1)) (rd-get w name (hd-x1)))) (set stop (+ stop 1)))
+                            (si-bind-tender-total w s rows i price net)
                             (cells-push items name) (cells-push items stop) (cells-push items price)
                             (cells-push items -1) (cells-push items rate) (cells-push items -1)
                             (cells-push items -1) (cells-push items -1)
@@ -6160,6 +6259,7 @@
     (if (and (!= genre 2) (>= doc 0) (> (si-offset-summary w s keys idx rows raw q work hits) 0))
       (do (set shifted (cells-at rows (+ i 4))) (set shifted-price (cells-at rows (+ i 6)))
           (set shifted-net (cells-at rows (+ i 8))) (set genre 1) (set family 1)))
+    (if (!= genre 2) (si-untangle-tax w s keys idx rows q work hits))
     (if (!= genre 2) (si-skew w s keys idx rows raw q work hits votes))
     (if (and (>= doc 0) (!= genre 2)) (si-tender-gaps w s keys idx rows raw q work hits))
     (if (and (>= doc 0) (!= genre 2)) (si-recover w s rows raw))

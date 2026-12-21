@@ -372,6 +372,81 @@ pub(crate) fn sit_tip(mut rows: &mut crate::port::Cells, first: i32, value: i32,
     return 0;
 }
 #[test]
+fn test_shared_tax_label() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_basket_word(w, 20, 200, 0, 0, 1);
+    sit_basket_word(w, 20, 320, 1, 0, 1);
+    sit_basket_word(w, 20, 440, 2, 0, 1);
+    sit_basket_word(w, 900, 160, 3, 0, 1);
+    sit_basket_word(w, 900, 280, 4, 0, 1);
+    sit_basket_word(w, 900, 400, 5, 0, 1);
+    sit_tip(rows, 0, 3, 500);
+    crate::port::cells_set(rows, 0, 3);
+    crate::port::cells_set(rows, 5, 1);
+    sit_tip(rows, 0, 4, 5000);
+    crate::port::cells_set(rows, 11, 3);
+    crate::port::cells_set(rows, 16, 1);
+    sit_tip(rows, 2, 5, 5500);
+    crate::port::cells_set(rows, 22, 1);
+    crate::port::cells_set(rows, 27, 3);
+    crate::port::cells_set(rows, 15, 1);
+    crate::testport::assert_eq(si_shared_tax_label(w, rows, 0, 1), 0, "independent tax labels");
+    crate::port::cells_set(rows, 15, 0);
+    crate::testport::assert_eq(si_shared_tax_label(w, rows, 0, 1), 1, "three parallel rows");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 11), 2, "second amount belongs to subtotal");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 15), 1, "use actual subtotal label");
+}
+#[test]
+fn test_tender_total_keeps_the_observed_alternative() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("12,000000TOTAL")[..]);
+    sit_basket_word(w, 500, 100, 0, 0, 6);
+    sit_basket_word(w, 0, 200, 1, 9, 5);
+    sit_basket_word(w, 570, 200, 1, 6, 3);
+    sit_basket_word(w, 500, 300, 2, 0, 6);
+    sit_basket_word(w, 500, 400, 3, 0, 6);
+    sit_tip(rows, 1, 2, 0);
+    crate::port::cells_set(rows, 0, 1);
+    sit_tip(rows, 1, 3, 1500000);
+    crate::port::cells_set(rows, 11, 4);
+    sit_tip(rows, 1, 4, 300000);
+    crate::port::cells_set(rows, 22, 5);
+    sit_tip(rows, 0, 0, 1200000);
+    crate::port::cells_set(rows, 33, 1);
+    sit_tip(rows, 1, 3, 1400000);
+    crate::port::cells_set(rows, 44, 4);
+    crate::testport::assert_eq(si_bind_tender_total(w, s, rows, 0, 0, 1200000), 0, "conflicting tender blocks recovery");
+    crate::port::cells_drop(rows, 44);
+    crate::port::cells_set(w, 16, 1);
+    crate::testport::assert_eq(si_bind_tender_total(w, s, rows, 0, 0, 1200000), 0, "no cross-run binding");
+    crate::port::cells_set(w, 16, 0);
+    crate::testport::assert_eq(si_bind_tender_total(w, s, rows, 0, 0, 1200000), 1, "matched tender and suffix");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 39), 2, "corrected value anchored to clipped total");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 35), 0, "intact supporting price");
+    si_printed(w, s, rows, 33, 0, raw);
+    crate::testport::assert_eq(crate::port::cells_len(raw), 6, "complete value");
+    si_printed(w, s, rows, 0, 0, raw);
+    crate::testport::assert_eq(crate::port::cells_len(raw), 3, "clipped reading remains available");
+}
+#[test]
+fn test_clipped_total_suffix() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("12,00000012,500")[..]);
+    sit_basket_word(w, 500, 100, 0, 0, 6);
+    sit_basket_word(w, 570, 200, 1, 6, 3);
+    crate::testport::assert_eq(si_total_fragment(w, s, 0, 1), 1, "shorter aligned suffix");
+    crate::port::cells_set(w, 11, 9);
+    crate::testport::assert_eq(si_total_fragment(w, s, 0, 1), 0, "disagreeing suffix");
+    crate::port::cells_set(w, 11, 0);
+    crate::port::cells_set(w, 20, 500);
+    crate::testport::assert_eq(si_total_fragment(w, s, 0, 1), 0, "full-width zeros");
+}
+#[test]
 fn test_payments_behind_price_markers() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

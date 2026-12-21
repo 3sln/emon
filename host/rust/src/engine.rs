@@ -2840,7 +2840,10 @@ pub mod interpretation {
         pub score: i32,
         pub selected: bool,
         pub support: Option<Support>,
-        /// Printed label and joined value, with the original ranges above.
+        /// Word supplying the complete amount when the labelled value is clipped.
+        /// The original fragment remains in value_words and the alternatives.
+        pub support_word: Option<i32>,
+        /// Printed label and selected value, with the original ranges above.
         pub label: String,
         pub value: String,
         /// Canonical decimal for an amount or rate in percentage points. Printed text stays in value.
@@ -2973,7 +2976,9 @@ pub mod interpretation {
                 range.filter_map(|id| reading::word_text(self.words, self.text, id))
                     .collect::<Vec<_>>().join(separator)
             };
-            let mut value = printed(field(6)..field(10), if (15..55).contains(&field(0)) { " " } else { "" });
+            let support_word = (field(9) == 10).then(|| field(2));
+            let source = support_word.map_or(field(6)..field(10), |word| word..word + 1);
+            let mut value = printed(source, if (15..55).contains(&field(0)) { " " } else { "" });
             let mut label = printed(field(4)..field(5), " ");
             // Fused labels and values share a source word. The offset counts
             // Unicode scalars, so a UTF-8 byte slice would be incorrect.
@@ -2999,13 +3004,14 @@ pub mod interpretation {
                 role,
                 label_words: field(4)..field(5),
                 value_words: field(6)..field(10),
+                support_word,
                 label,
                 value,
                 edits: field(1),
                 score: field(3),
                 selected: decision(0) == i,
                 support: match field(9) {
-                    1 => Some(Support::CashMinusChange),
+                    1 | 10 => Some(Support::CashMinusChange),
                     2 => Some(Support::SubtotalWithAdjustments),
                     3 => Some(Support::MatchesCash),
                     4 => Some(Support::Settlement),

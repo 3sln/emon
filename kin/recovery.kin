@@ -792,6 +792,9 @@
 (defn ^I32 rc-printed [^:mut ^Cells text ^Cells w ^Cells s ^Cells rows ^I32 i ^:mut ^Cells raw]
   (let [^:mut ^I32 offset (si-printed w s rows i 1 raw)]
     (put-ascii text "label") (rc-slice text raw offset (cells-len raw))
+    (if (== (cells-at rows (+ i 9)) 10)
+      (do (put-ascii text "inference") (put-ascii text "tender-match")
+          (put-ascii text "supportWord") (rc-int text (cells-at rows (+ i 2)))))
     (set offset (si-printed w s rows i 0 raw))
     (put-ascii text "value") (rc-slice text raw offset (cells-len raw))
     (if (< (cells-at rows (+ i 2)) -100)

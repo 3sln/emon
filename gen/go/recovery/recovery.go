@@ -1354,6 +1354,12 @@ func rcPrinted(text *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells,
 	var offset int32 = semantic.SiPrinted(w, s, rows, i, 1, raw)
 	port.CellsAscii(text, "label")
 	rcSlice(text, raw, offset, port.CellsLen(raw))
+	if port.CellsAt(rows, i+9) == 10 {
+		port.CellsAscii(text, "inference")
+		port.CellsAscii(text, "tender-match")
+		port.CellsAscii(text, "supportWord")
+		rcInt(text, port.CellsAt(rows, i+2))
+	}
 	offset = semantic.SiPrinted(w, s, rows, i, 0, raw)
 	port.CellsAscii(text, "value")
 	rcSlice(text, raw, offset, port.CellsLen(raw))

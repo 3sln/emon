@@ -702,6 +702,13 @@ the labelled total, cash and change reconcile in the same OCR pass. A
 standalone range is insufficient evidence.
 
 A printed amount matching cash minus change can yield `tender-match`.
+On a short receipt, a clipped total such as `000` may be recoverable
+when the unit price, line total and cash less change all agree. In that
+case `valueWord` and `valueEnd` locate the fragment. The selected `value`
+comes from `supportWord` (Rust `Row.support_word`), the intact price in
+the same reading. The raw fragment remains available as an alternative.
+For review or redaction, inspect both locations.
+
 Some receipts end at a subtotal. When the nearby cash and change confirm
 that subtotal without a competing total or another payment, `subtotal`
 and an inferred `total` can point to the same source words. Count that

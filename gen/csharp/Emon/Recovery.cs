@@ -1279,6 +1279,12 @@ public static class Recovery {
         int offset = Semantic.SiPrinted(w, s, rows, i, 1, raw);
         emon.Port.CellsAscii(text, "label");
         RcSlice(text, raw, offset, emon.Port.CellsLen(raw));
+        if (emon.Port.CellsAt(rows, i + 9) == 10) {
+            emon.Port.CellsAscii(text, "inference");
+            emon.Port.CellsAscii(text, "tender-match");
+            emon.Port.CellsAscii(text, "supportWord");
+            RcInt(text, emon.Port.CellsAt(rows, i + 2));
+        }
         offset = Semantic.SiPrinted(w, s, rows, i, 0, raw);
         emon.Port.CellsAscii(text, "value");
         RcSlice(text, raw, offset, emon.Port.CellsLen(raw));
