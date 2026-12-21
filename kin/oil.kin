@@ -182,6 +182,13 @@
     (let [^I32 n (oil-get c at (oh-nlines))] (oil-set c at (oh-nlines) (+ n 1))))
   (return 0))
 
+(defn ^:pub ^I32 oil-reading-line [^:mut ^Cells c ^I32 at ^I32 count]
+  (comment "App adapters supply one block per nonempty line. After all blocks, append the lines in the same order, then all words.")
+  (let [^I32 n (oil-get c at (oh-nlines)) ^I32 p (oil-block-at c at n)
+        ^I32 x (cells-at c p) ^I32 y (cells-at c (+ p 1))
+        ^I32 w (cells-at c (+ p 2)) ^I32 h (cells-at c (+ p 3))]
+    (return (oil-line c at x y w h n count -1 0 x (+ y h) (+ x w) (+ y h) -1 -1 -1 0 0 0 0 0 0 0 0 0))))
+
 (defn ^:pub ^I32 oil-word [^:mut ^Cells c ^I32 at ^I32 x ^I32 y ^I32 w ^I32 h
                            ^I32 line ^I32 conf ^I32 lang ^I32 style ^I32 psize ^I32 lex]
   (let [^I32 start (cells-len c) ^I32 caps (oil-get c at (oh-caps))]

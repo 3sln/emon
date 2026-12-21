@@ -184,7 +184,7 @@ func TestARemoteAdapterAndItsTranscriptReplaysWithTheServerGone(t *testing.T) {
 	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
-		fmt.Fprint(w, `{"Lines":[[{"Text":"Hello","X":2,"Y":4,"W":20,"H":8,"Conf":900},{"Text":"remote","X":24,"Y":4,"W":20,"H":8,"Conf":880}]]}`)
+		fmt.Fprint(w, `{"Lines":[[{"Text":"Hello","X":2,"Y":4,"W":20,"H":8,"Conf":900},{"Text":"remote","X":24,"Y":4,"W":20,"H":8,"Conf":880}],[],[{"Text":"Second","X":2,"Y":20,"W":26,"H":8,"Conf":915}]]}`)
 	}))
 	engines := NewEngines()
 	engines.AllowRemote(true)
@@ -196,7 +196,7 @@ func TestARemoteAdapterAndItsTranscriptReplaysWithTheServerGone(t *testing.T) {
 	in := imageFx(t, "png-phys300.png")
 	m, tr, err := NewEngine(c).Record(one(BytesInput(in)), DefaultOptions())
 	m = must(t, m, err)
-	if hits == 0 || !strings.Contains(js(m), "Hello remote") {
+	if hits == 0 || !strings.Contains(js(m), "Hello remote") || !strings.Contains(js(m), "Second") {
 		t.Fatalf("the service was not read (hits %d): %s", hits, js(m))
 	}
 	prod := fmt.Sprint(tr.Producer)

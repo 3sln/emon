@@ -21,7 +21,6 @@ public final class Readings {
     public static OcrEngines.Reading lines(Planrun.Request req, List<List<Word>> lines) {
         Port.Cells c = Port.newCells();
         int at = emon.Oil.oilTessBegin(c, req.id(), 3, 0, 0, 0, 0, 0, -1, 0, -1, -1, 0);
-        int n = 0;
         for (List<Word> words : lines) {
             if (words.isEmpty()) {
                 continue;
@@ -34,7 +33,13 @@ public final class Readings {
                 y1 = Math.max(y1, w.y() + w.h());
             }
             emon.Oil.oilTessBlock(c, at, x0, y0, x1 - x0, y1 - y0, -1, 0, 0, 0, 0);
-            emon.Oil.oilLine(c, at, x0, y0, x1 - x0, y1 - y0, n, words.size(), -1, 0, x0, y1, x1, y1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+        for (List<Word> words : lines) {
+            if (!words.isEmpty()) emon.Oil.oilReadingLine(c, at, words.size());
+        }
+        int n = 0;
+        for (List<Word> words : lines) {
+            if (words.isEmpty()) continue;
             for (Word w : words) {
                 int wi = emon.Oil.oilWord(c, at, w.x(), w.y(), w.w(), w.h(), n, w.conf(), 0, 0, -1, 1);
                 w.text().codePoints().forEach(cp -> emon.Oil.oilWordCp(c, at, wi, cp));

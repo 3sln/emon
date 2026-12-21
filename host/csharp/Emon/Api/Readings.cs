@@ -15,7 +15,7 @@ public static class Readings {
     public static Reading Lines(emon.Planrun.Request req, IEnumerable<IReadOnlyList<ReadWord>> lines) {
         emon.Port.Cells c = emon.Port.NewCells();
         int at = emon.Oil.OilTessBegin(c, req.Id(), 3, 0, 0, 0, 0, 0, -1, 0, -1, -1, 0);
-        int n = 0;
+        var rows = new List<IReadOnlyList<ReadWord>>();
         foreach (IReadOnlyList<ReadWord> words in lines) {
             if (words.Count == 0) continue;
             int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue;
@@ -26,7 +26,11 @@ public static class Readings {
                 y1 = Math.Max(y1, w.Y + w.H);
             }
             emon.Oil.OilTessBlock(c, at, x0, y0, x1 - x0, y1 - y0, -1, 0, 0, 0, 0);
-            emon.Oil.OilLine(c, at, x0, y0, x1 - x0, y1 - y0, n, words.Count, -1, 0, x0, y1, x1, y1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            rows.Add(words);
+        }
+        foreach (var words in rows) emon.Oil.OilReadingLine(c, at, words.Count);
+        int n = 0;
+        foreach (var words in rows) {
             foreach (ReadWord w in words) {
                 int wi = emon.Oil.OilWord(c, at, w.X, w.Y, w.W, w.H, n, w.Conf, 0, 0, -1, 1);
                 foreach (System.Text.Rune r in w.Text.EnumerateRunes()) emon.Oil.OilWordCp(c, at, wi, r.Value);

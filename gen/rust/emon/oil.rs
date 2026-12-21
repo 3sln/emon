@@ -710,6 +710,16 @@ pub fn oil_line(mut c: &mut crate::port::Cells, at: i32, x: i32, y: i32, w: i32,
     oil_set(c, at, oh_nlines(), n + 1);
     return 0;
 }
+pub fn oil_reading_line(mut c: &mut crate::port::Cells, at: i32, count: i32) -> i32 {
+    // App adapters supply one block per nonempty line. After all blocks, append the lines in the same order, then all words.
+    let n: i32 = oil_get(c, at, oh_nlines());
+    let p: i32 = oil_block_at(c, at, n);
+    let x: i32 = crate::port::cells_at(c, p);
+    let y: i32 = crate::port::cells_at(c, p + 1);
+    let w: i32 = crate::port::cells_at(c, p + 2);
+    let h: i32 = crate::port::cells_at(c, p + 3);
+    return oil_line(c, at, x, y, w, h, n, count, -1, 0, x, y + h, x + w, y + h, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+}
 pub fn oil_word(mut c: &mut crate::port::Cells, at: i32, x: i32, y: i32, w: i32, h: i32, line: i32, conf: i32, lang: i32, style: i32, psize: i32, lex: i32) -> i32 {
     let start: i32 = crate::port::cells_len(c);
     let caps: i32 = oil_get(c, at, oh_caps());

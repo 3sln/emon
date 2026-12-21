@@ -767,6 +767,17 @@ func OilLine(c *port.Cells, at int32, x int32, y int32, w int32, h int32, block 
 	return 0
 }
 
+func OilReadingLine(c *port.Cells, at int32, count int32) int32 {
+	// App adapters supply one block per nonempty line. After all blocks, append the lines in the same order, then all words.
+	var n int32 = OilGet(c, at, OhNlines())
+	var p int32 = OilBlockAt(c, at, n)
+	var x int32 = port.CellsAt(c, p)
+	var y int32 = port.CellsAt(c, p+1)
+	var w int32 = port.CellsAt(c, p+2)
+	var h int32 = port.CellsAt(c, p+3)
+	return OilLine(c, at, x, y, w, h, n, count, -1, 0, x, y+h, x+w, y+h, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+
 func OilWord(c *port.Cells, at int32, x int32, y int32, w int32, h int32, line int32, conf int32, lang int32, style int32, psize int32, lex int32) int32 {
 	var start int32 = port.CellsLen(c)
 	var caps int32 = OilGet(c, at, OhCaps())

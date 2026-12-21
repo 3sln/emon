@@ -710,6 +710,16 @@ public final class Oil {
         oilSet(c, at, ohNlines(), n + 1);
         return 0;
     }
+    public static int oilReadingLine(emon.Port.Cells c, int at, int count) {
+        // App adapters supply one block per nonempty line. After all blocks, append the lines in the same order, then all words.
+        int n = oilGet(c, at, ohNlines());
+        int p = oilBlockAt(c, at, n);
+        int x = emon.Port.cellsAt(c, p);
+        int y = emon.Port.cellsAt(c, p + 1);
+        int w = emon.Port.cellsAt(c, p + 2);
+        int h = emon.Port.cellsAt(c, p + 3);
+        return oilLine(c, at, x, y, w, h, n, count, -1, 0, x, y + h, x + w, y + h, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    }
     public static int oilWord(emon.Port.Cells c, int at, int x, int y, int w, int h, int line, int conf, int lang, int style, int psize, int lex) {
         int start = emon.Port.cellsLen(c);
         int caps = oilGet(c, at, ohCaps());

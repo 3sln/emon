@@ -18224,3 +18224,16 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   1,699 laws passed on Go, Rust, Java and C#. Drift passed. Live Rust
   PP-OCR matched Go replay byte for byte at both resolutions.
 - [ ] **Signed off** (maintainer)
+
+### D1083 — Preserve multiline custom OCR readings
+
+- [x] Reproduced a Go word traversal panic while replaying the #58
+  first-pass readings. Go, Java and C# interleaved each block with
+  its line and words. Write all blocks, then lines, then words.
+  Kin derives each line from its block. Empty lines consume no IDs.
+- [x] Added multiline coverage with an intervening empty line in all
+  three remote reader tests. The four-host fast slice passed.
+- [x] All 28 first passes ran through the Go custom reader after
+  clipping two out-of-bounds boxes in the diagnostic input. This
+  exercise omitted targeted OCR responses and the Android adapter.
+- [ ] **Signed off** (maintainer)

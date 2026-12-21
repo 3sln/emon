@@ -22,7 +22,6 @@ type ReadWord struct {
 func LinesReading(req port.PlanRequest, lines [][]ReadWord) Reading {
 	c := port.NewCells()
 	at := oil.OilTessBegin(c, req.ID(), 3, 0, 0, 0, 0, 0, -1, 0, -1, -1, 0)
-	n := int32(0)
 	for _, words := range lines {
 		if len(words) == 0 {
 			continue
@@ -33,7 +32,17 @@ func LinesReading(req port.PlanRequest, lines [][]ReadWord) Reading {
 			x1, y1 = max(x1, w.X+w.W), max(y1, w.Y+w.H)
 		}
 		oil.OilTessBlock(c, at, x0, y0, x1-x0, y1-y0, -1, 0, 0, 0, 0)
-		oil.OilLine(c, at, x0, y0, x1-x0, y1-y0, n, int32(len(words)), -1, 0, x0, y1, x1, y1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+	}
+	for _, words := range lines {
+		if len(words) > 0 {
+			oil.OilReadingLine(c, at, int32(len(words)))
+		}
+	}
+	n := int32(0)
+	for _, words := range lines {
+		if len(words) == 0 {
+			continue
+		}
 		for _, w := range words {
 			wi := oil.OilWord(c, at, w.X, w.Y, w.W, w.H, n, w.Conf, 0, 0, -1, 1)
 			for _, cp := range w.Text {

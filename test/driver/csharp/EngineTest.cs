@@ -1123,7 +1123,9 @@ public static class EngineTest {
                 string[] f = w.Split(',');
                 line.Add(new ReadWord(f[0], int.Parse(f[1]), int.Parse(f[2]), int.Parse(f[3]), int.Parse(f[4]), int.Parse(f[5])));
             }
-            return Readings.Lines(req, new[] { (IReadOnlyList<ReadWord>) line });
+            return Readings.Lines(req, new IReadOnlyList<ReadWord>[] {
+                line, Array.Empty<ReadWord>(), new[] { new ReadWord("Second", 2, 20, 26, 8, 915) }
+            });
         }
         public void Dispose() { client.Dispose(); }
     }
@@ -1195,7 +1197,7 @@ public static class EngineTest {
         Options o = Options.Defaults();
         Engine.Converted rec = new Engine(cfg).Record(One(Input.Bytes(input)), o);
         string j = Js(rec.Model);
-        Check(hits > 0 && j.Contains("Hello remote"), "the service was read: " + hits);
+        Check(hits > 0 && j.Contains("Hello remote") && j.Contains("Second"), "the service was read: " + hits);
         Dictionary<string, byte[]> fs = Files(rec.Transcript);
         Check(Utf8.GetString(fs["transcript.edn"]).Contains("cloud-ocr 2.1"), "the transcript says which service read it");
         listener.Stop();

@@ -1003,7 +1003,8 @@ public class EngineTest {
                     String[] f = w.split(",");
                     line.add(new emon.api.Readings.Word(f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5])));
                 }
-                out.complete(emon.api.Readings.lines(req, List.of(line)));
+                out.complete(emon.api.Readings.lines(req, List.of(line, List.of(),
+                        List.of(new emon.api.Readings.Word("Second", 2, 20, 26, 8, 915)))));
             });
             out.whenComplete((r, t) -> {
                 if (out.isCancelled()) {
@@ -1086,7 +1087,7 @@ public class EngineTest {
         Options o = Options.defaults();
         Engine.Converted rec = new Engine(cfg).record(one(Input.bytes(in)), o);
         String j = js(rec.model);
-        check(hits[0] > 0 && j.contains("Hello remote"), "the service was read: " + hits[0]);
+        check(hits[0] > 0 && j.contains("Hello remote") && j.contains("Second"), "the service was read: " + hits[0]);
         Map<String, byte[]> fs = files(rec.transcript);
         String edn = new String(fs.get("transcript.edn"), StandardCharsets.UTF_8);
         check(edn.contains("cloud-ocr 2.1"), "the transcript says which service read it");
