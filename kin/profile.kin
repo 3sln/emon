@@ -150,6 +150,34 @@
     (if (== hits 1) (return 1))
     (return 0)))
 
+(defdata pf-terminal-cues
+  :emitter kin.lang/flat-array
+  :stride 15
+  :data [
+         4 1 97 117 116 104 0 0 0 0 0 0 0 0 0 ;; auth
+         13 1 97 117 116 104 111 114 105 122 97 116 105 111 110 ;; authorization
+         13 1 97 117 116 104 111 114 105 115 97 116 105 111 110 ;; authorisation
+         4 2 99 104 105 112 0 0 0 0 0 0 0 0 0 ;; chip
+         11 2 99 111 110 116 97 99 116 108 101 115 115 0 0 ;; contactless
+         5 2 115 119 105 112 101 0 0 0 0 0 0 0 0 ;; swipe
+         ]
+  :accessors {^I32 pf-cue-count [^I32 ignored]
+              ^I32 pf-cue-at [^I32 ignored ^I32 row ^I32 field]})
+
+(defn ^:pub ^I32 pf-terminal-cue [^Cells text ^I32 start ^I32 count]
+  (comment "Local authorization and card entry cues do not contribute to document classification.")
+  (let [^:mut ^I32 lo start ^:mut ^I32 hi (+ start count) ^:mut ^I32 row 0 ^:mut ^I32 k 0]
+    (while (and (< lo hi) (pf-punctuation (cells-at text lo))) (set lo (+ lo 1)))
+    (while (and (< lo hi) (pf-punctuation (cells-at text (- hi 1)))) (set hi (- hi 1)))
+    (while (< row (pf-cue-count 0))
+      (do (if (== (- hi lo) (pf-cue-at 0 row 0))
+            (do (set k 0)
+                (while (and (< k (- hi lo)) (== (pf-fold (cells-at text (+ lo k))) (pf-cue-at 0 row (+ k 2))))
+                  (set k (+ k 1)))
+                (if (== k (- hi lo)) (return (pf-cue-at 0 row 1)))))
+          (set row (+ row 1))))
+    (return 0)))
+
 (defn ^:pub ^I32 pf-word-term [^Cells text ^I32 start ^I32 count]
   (let [^:mut ^I32 lo start ^:mut ^I32 hi (+ start count)
         ^:mut ^I32 row 0 ^:mut ^I32 k 0]

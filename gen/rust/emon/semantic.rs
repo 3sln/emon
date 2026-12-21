@@ -9102,6 +9102,118 @@ pub(crate) fn si_tender_gaps(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     return 0;
 }
+pub(crate) fn si_card_suffix(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, at: i32) -> i32 {
+    // Return -1 for ambiguous payments, 0 for a suffix, or the word holding a separate chip payment.
+    let v: i32 = crate::port::cells_at(rows, at + 6);
+    let label: i32 = crate::port::cells_at(rows, at + 4);
+    let h: i32 = rd_get(w, v, hd_y1()) - rd_get(w, v, hd_y0());
+    let mut i: i32 = at - 264;
+    let mut role: i32 = 0;
+    let mut j: i32 = 0;
+    let mut cue: i32 = 0;
+    let mut paid: i32 = -1;
+    let mut total: i32 = -1;
+    let mut end: i32 = 0;
+    if (crate::port::cells_at(rows, at + 1) != 0) || (crate::port::cells_at(rows, at + 7) != 0) || (crate::port::cells_at(rows, at + 10) != (v + 1)) || ((label + 1) != v) || (crate::port::cells_at(rows, at + 5) != v) || (rd_get(w, v, hd_tlen()) != 4) || (si_digits(w, s, v, 4) < 0) || (rd_neighbor(w, label, v) == 0) || ((rd_get(w, v, hd_x0()) - rd_get(w, label, hd_x1())) > h) {
+        return -1;
+    }
+    if i < 0 {
+        i = 0;
+    }
+    while (i < crate::port::cells_len(rows)) && (i <= (at + 264)) {
+        role = crate::port::cells_at(rows, i);
+        j = crate::port::cells_at(rows, i + 6);
+        if (rd_get(w, j, hd_page()) == rd_get(w, v, hd_page())) && (rd_get(w, j, 16) == rd_get(w, v, 16)) {
+            if ((role == si_total()) || (role == si_due())) && (crate::port::cells_at(rows, i + 8) > 0) {
+                if (total > 0) && (total != crate::port::cells_at(rows, i + 8)) {
+                    return -1;
+                }
+                total = crate::port::cells_at(rows, i + 8);
+                if crate::port::cells_at(rows, at + 8) <= total {
+                    return -1;
+                }
+            }
+            if (role == si_payment()) && (crate::port::cells_at(rows, i + 4) == (v + 1)) && (rd_neighbor(w, v, v + 1) == 1) && (si_item_adjacent(w, v, j) == 1) {
+                paid = crate::port::cells_at(rows, i + 8);
+            }
+        }
+        i += 11;
+    }
+    if (paid > 0) && (paid == total) {
+        return 0;
+    }
+    i = v - 5;
+    if i < 0 {
+        i = 0;
+    }
+    while (i < rd_count(w)) && (i <= (v + 4)) {
+        cue = pf_terminal_cue(s, rd_get(w, i, hd_tstart()), rd_get(w, i, hd_tlen()));
+        if (cue == 1) && (total > 0) && ((si_close_row(w, i, v, 3) == 1) || (si_close_row(w, v, i, 3) == 1)) {
+            return 0;
+        }
+        if (cue == 2) && (i == (v + 1)) && (rd_neighbor(w, v, i) == 1) {
+            j = i + 1;
+            if (j < rd_count(w)) && (rd_get(w, j, hd_page()) == rd_get(w, v, hd_page())) && (rd_get(w, j, 16) == rd_get(w, v, 16)) && (rd_get(w, j, hd_y0()) < rd_get(w, i, hd_y1())) && (rd_get(w, i, hd_y0()) < rd_get(w, j, hd_y1())) && (rd_get(w, j, hd_x0()) > rd_get(w, i, hd_x1())) && (rd_number(w, s, j) == 1) && (rd_get(w, j, hd_tlen()) >= 5) && (si_code(w, s, j) != 0) && (rd_end(w, s, j) == (j + 1)) {
+                end = rd_get(w, j, hd_tstart()) + rd_get(w, j, hd_tlen());
+                if (crate::port::cells_at(s, end - 3) == 46) || (crate::port::cells_at(s, end - 3) == 44) {
+                    return j;
+                }
+            }
+        }
+        i += 1;
+    }
+    return -1;
+}
+pub(crate) fn si_card_details(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut out: i32 = 0;
+    let mut j: i32 = 0;
+    let mut price: i32 = 0;
+    let mut allow: i32 = -1;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut amount: i32 = 0;
+    let mut target: i32 = 0;
+    let limit: i32 = crate::port::cells_len(rows);
+    while i < crate::port::cells_len(rows) {
+        price = -1;
+        if (i < limit) && (crate::port::cells_at(rows, i) == si_card_payment()) {
+            price = si_card_suffix(w, s, rows, i);
+        }
+        if price >= 0 {
+            if allow < 0 {
+                allow = si_has_role(keys, si_card_number());
+            }
+            if price > 0 {
+                si_label(w, s, price, price + 1, 0, raw);
+                amount = si_number(raw, si_card_payment());
+                if amount > 0 {
+                    target = crate::port::cells_len(rows);
+                    si_infer(rows, si_card_payment(), price, price + 1, 900, si_local(w, s, price), amount);
+                    a = crate::port::cells_at(rows, i + 4);
+                    b = crate::port::cells_at(rows, i + 5);
+                    crate::port::cells_set(rows, target + 4, a);
+                    crate::port::cells_set(rows, target + 5, b);
+                }
+            }
+            crate::port::cells_set(rows, i, si_card_number());
+            crate::port::cells_set(rows, i + 8, -1);
+        }
+        if (price < 0) || (allow == 1) {
+            if out != i {
+                j = 0;
+                while j < 11 {
+                    crate::port::cells_set(rows, out + j, crate::port::cells_at(rows, i + j));
+                    j += 1;
+                }
+            }
+            out += 11;
+        }
+        i += 11;
+    }
+    crate::port::cells_drop(rows, out);
+    return 0;
+}
 pub(crate) fn si_quantity_sum(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, first: i32, end: i32, count: i32) -> i32 {
     // A number beside Total needs a complete sum of observed quantities in the same column.
     let mut i: i32 = first;
@@ -9940,6 +10052,10 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     si_heading(w, s, keys, idx, rows, q, work, hits);
     si_filter_tip_options(w, s, rows, columns);
     si_receipt(columns, w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
+    // The card line still bounds the basket even when the digits identify the card.
+    if genre != 2 {
+        si_card_details(w, s, keys, rows, raw);
+    }
     if (genre != 2) && (si_reconciled_basket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1) {
         genre = 1;
     }

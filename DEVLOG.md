@@ -18615,6 +18615,23 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   targeted tests passed, including mismatched sums, conflicting
   totals and a tip guide. All 80 locked replays matched. Rust, Go,
   Java and C# passed 1,720 laws each and drift passed.
-- [ ] Distinguish card suffixes from tender amounts. SRD 1085, 1094,
+- [x] Distinguish card suffixes from tender amounts. SRD 1085, 1094,
   1136 and 1190 show four-digit payment candidates in both layouts.
+- [ ] **Signed off** (maintainer)
+
+### D1101 — Separate card suffixes from receipt payments (#58)
+
+- [x] In Kin, check a tightly spaced four-digit card candidate after
+  basket assembly. Look for a separate matching payment, nearby
+  authorization with a smaller total, or a card entry method with a
+  distinct currency amount. Preserve ambiguous and split payments.
+  Emit the suffix as sensitive card_number text when enabled.
+- [x] Compared with 5ff46e27 on 200 SRD scans in each of two OCR
+  layouts. Both corrected the four D1100 cases and recovered the
+  printed $16.23 chip payment on 1094. No purchase or unrelated
+  field changed. All 200 CORD/SROIE annotation replays were unchanged.
+  The entry method and authorization cues cover English terms so far.
+- [x] The previous Go SDK failed eight cases across the two dictionary
+  configurations. All nine targeted tests and 80 locked replays passed.
+  Rust, Go, Java and C# passed 1,720 laws each. Drift passed.
 - [ ] **Signed off** (maintainer)

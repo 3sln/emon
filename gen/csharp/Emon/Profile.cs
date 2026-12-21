@@ -154,6 +154,40 @@ public static class Profile {
         }
         return 0;
     }
+    internal static readonly int[] PfTerminalCues = new int[] {
+        4, 1, 97, 117, 116, 104, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        13, 1, 97, 117, 116, 104, 111, 114, 105, 122, 97, 116, 105, 111, 110,
+        13, 1, 97, 117, 116, 104, 111, 114, 105, 115, 97, 116, 105, 111, 110,
+        4, 2, 99, 104, 105, 112, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        11, 2, 99, 111, 110, 116, 97, 99, 116, 108, 101, 115, 115, 0, 0,
+        5, 2, 115, 119, 105, 112, 101, 0, 0, 0, 0, 0, 0, 0, 0
+    };
+    public static int PfTerminalCue(emon.Port.Cells text, int start, int count) {
+        // Local authorization and card entry cues do not contribute to document classification.
+        int lo = start;
+        int hi = start + count;
+        int row = 0;
+        int k = 0;
+        while ((lo < hi) && PfPunctuation(emon.Port.CellsAt(text, lo))) {
+            lo += 1;
+        }
+        while ((lo < hi) && PfPunctuation(emon.Port.CellsAt(text, hi - 1))) {
+            hi -= 1;
+        }
+        while (row < 6) {
+            if ((hi - lo) == PfTerminalCues[row * 15 + 0]) {
+                k = 0;
+                while ((k < (hi - lo)) && (PfFold(emon.Port.CellsAt(text, lo + k)) == PfTerminalCues[row * 15 + (k + 2)])) {
+                    k += 1;
+                }
+                if (k == (hi - lo)) {
+                    return PfTerminalCues[row * 15 + 1];
+                }
+            }
+            row += 1;
+        }
+        return 0;
+    }
     public static int PfWordTerm(emon.Port.Cells text, int start, int count) {
         int lo = start;
         int hi = start + count;

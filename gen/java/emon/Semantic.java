@@ -9093,6 +9093,118 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siCardSuffix(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int at) {
+        // Return -1 for ambiguous payments, 0 for a suffix, or the word holding a separate chip payment.
+        int v = emon.Port.cellsAt(rows, at + 6);
+        int label = emon.Port.cellsAt(rows, at + 4);
+        int h = Reading.rdGet(w, v, Evidence.hdY1()) - Reading.rdGet(w, v, Evidence.hdY0());
+        int i = at - 264;
+        int role = 0;
+        int j = 0;
+        int cue = 0;
+        int paid = -1;
+        int total = -1;
+        int end = 0;
+        if ((emon.Port.cellsAt(rows, at + 1) != 0) || (emon.Port.cellsAt(rows, at + 7) != 0) || (emon.Port.cellsAt(rows, at + 10) != (v + 1)) || ((label + 1) != v) || (emon.Port.cellsAt(rows, at + 5) != v) || (Reading.rdGet(w, v, Evidence.hdTlen()) != 4) || (siDigits(w, s, v, 4) < 0) || (Physical.rdNeighbor(w, label, v) == 0) || ((Reading.rdGet(w, v, Evidence.hdX0()) - Reading.rdGet(w, label, Evidence.hdX1())) > h)) {
+            return -1;
+        }
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i < emon.Port.cellsLen(rows)) && (i <= (at + 264))) {
+            role = emon.Port.cellsAt(rows, i);
+            j = emon.Port.cellsAt(rows, i + 6);
+            if ((Reading.rdGet(w, j, Evidence.hdPage()) == Reading.rdGet(w, v, Evidence.hdPage())) && (Reading.rdGet(w, j, 16) == Reading.rdGet(w, v, 16))) {
+                if (((role == siTotal()) || (role == siDue())) && (emon.Port.cellsAt(rows, i + 8) > 0)) {
+                    if ((total > 0) && (total != emon.Port.cellsAt(rows, i + 8))) {
+                        return -1;
+                    }
+                    total = emon.Port.cellsAt(rows, i + 8);
+                    if (emon.Port.cellsAt(rows, at + 8) <= total) {
+                        return -1;
+                    }
+                }
+                if ((role == siPayment()) && (emon.Port.cellsAt(rows, i + 4) == (v + 1)) && (Physical.rdNeighbor(w, v, v + 1) == 1) && (siItemAdjacent(w, v, j) == 1)) {
+                    paid = emon.Port.cellsAt(rows, i + 8);
+                }
+            }
+            i += 11;
+        }
+        if ((paid > 0) && (paid == total)) {
+            return 0;
+        }
+        i = v - 5;
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i < Reading.rdCount(w)) && (i <= (v + 4))) {
+            cue = Profile.pfTerminalCue(s, Reading.rdGet(w, i, Evidence.hdTstart()), Reading.rdGet(w, i, Evidence.hdTlen()));
+            if ((cue == 1) && (total > 0) && ((siCloseRow(w, i, v, 3) == 1) || (siCloseRow(w, v, i, 3) == 1))) {
+                return 0;
+            }
+            if ((cue == 2) && (i == (v + 1)) && (Physical.rdNeighbor(w, v, i) == 1)) {
+                j = i + 1;
+                if ((j < Reading.rdCount(w)) && (Reading.rdGet(w, j, Evidence.hdPage()) == Reading.rdGet(w, v, Evidence.hdPage())) && (Reading.rdGet(w, j, 16) == Reading.rdGet(w, v, 16)) && (Reading.rdGet(w, j, Evidence.hdY0()) < Reading.rdGet(w, i, Evidence.hdY1())) && (Reading.rdGet(w, i, Evidence.hdY0()) < Reading.rdGet(w, j, Evidence.hdY1())) && (Reading.rdGet(w, j, Evidence.hdX0()) > Reading.rdGet(w, i, Evidence.hdX1())) && (Physical.rdNumber(w, s, j) == 1) && (Reading.rdGet(w, j, Evidence.hdTlen()) >= 5) && (siCode(w, s, j) != 0) && (Physical.rdEnd(w, s, j) == (j + 1))) {
+                    end = Reading.rdGet(w, j, Evidence.hdTstart()) + Reading.rdGet(w, j, Evidence.hdTlen());
+                    if ((emon.Port.cellsAt(s, end - 3) == 46) || (emon.Port.cellsAt(s, end - 3) == 44)) {
+                        return j;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return -1;
+    }
+    public static int siCardDetails(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells rows, emon.Port.Cells raw) {
+        int i = 0;
+        int out = 0;
+        int j = 0;
+        int price = 0;
+        int allow = -1;
+        int a = 0;
+        int b = 0;
+        int amount = 0;
+        int target = 0;
+        int limit = emon.Port.cellsLen(rows);
+        while (i < emon.Port.cellsLen(rows)) {
+            price = -1;
+            if ((i < limit) && (emon.Port.cellsAt(rows, i) == siCardPayment())) {
+                price = siCardSuffix(w, s, rows, i);
+            }
+            if (price >= 0) {
+                if (allow < 0) {
+                    allow = siHasRole(keys, siCardNumber());
+                }
+                if (price > 0) {
+                    siLabel(w, s, price, price + 1, 0, raw);
+                    amount = siNumber(raw, siCardPayment());
+                    if (amount > 0) {
+                        target = emon.Port.cellsLen(rows);
+                        siInfer(rows, siCardPayment(), price, price + 1, 900, siLocal(w, s, price), amount);
+                        a = emon.Port.cellsAt(rows, i + 4);
+                        b = emon.Port.cellsAt(rows, i + 5);
+                        emon.Port.cellsSet(rows, target + 4, a);
+                        emon.Port.cellsSet(rows, target + 5, b);
+                    }
+                }
+                emon.Port.cellsSet(rows, i, siCardNumber());
+                emon.Port.cellsSet(rows, i + 8, -1);
+            }
+            if ((price < 0) || (allow == 1)) {
+                if (out != i) {
+                    j = 0;
+                    while (j < 11) {
+                        emon.Port.cellsSet(rows, out + j, emon.Port.cellsAt(rows, i + j));
+                        j += 1;
+                    }
+                }
+                out += 11;
+            }
+            i += 11;
+        }
+        emon.Port.cellsDrop(rows, out);
+        return 0;
+    }
     public static int siQuantitySum(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int first, int end, int count) {
         // A number beside Total needs a complete sum of observed quantities in the same column.
         int i = first;
@@ -9931,6 +10043,10 @@ public final class Semantic {
         siHeading(w, s, keys, idx, rows, q, work, hits);
         siFilterTipOptions(w, s, rows, columns);
         siReceipt(columns, w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
+        // The card line still bounds the basket even when the digits identify the card.
+        if (genre != 2) {
+            siCardDetails(w, s, keys, rows, raw);
+        }
         if ((genre != 2) && (siReconciledBasket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1)) {
             genre = 1;
         }

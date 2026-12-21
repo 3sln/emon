@@ -469,15 +469,70 @@ func TestSuggestedGratuityTotalColumn(t *testing.T) {
 	}
 }
 
+func TestReceiptCardSuffix(t *testing.T) {
+	const pack = "010en--\ttotal\n601en--\tvisa\n601en--\tmastercard\n690en--\tpayment\n621en--\treceipt\n"
+	for _, tc := range []struct{ lines, card, paid string }{
+		{"Total 13.13|Visa 7286|Authorization 123456", "7286", ""},
+		{"Total 118.46|Auth 118.46|Mastercard 0148", "0148", ""},
+		{"Total 228.92|Visa 8414 Payment 228.92", "8414", ""},
+		{"Visa 0642 (Chip) $16.23", "0642", "$16.23"},
+		{"Total 1400|Visa 1400|Authorization 123456", "", "1400"},
+		{"Total 2400|Visa 1400|Authorization 123456", "", "1400"},
+		{"Visa 1400", "", "1400"},
+		{"Total 13.13|Visa 7286 (Chip)|$16.23", "", "7286"},
+		{"Total 13.13|Visa $7286|Authorization 123456", "", "$7286"},
+		{"Total 13.13|Visa 7286", "", "7286"},
+	} {
+		for _, extra := range []string{"", "220en--\tcard number\n"} {
+			var result struct {
+				Rows []struct {
+					Role, Value, Sensitivity, Amount string
+					Selected                         bool
+					Sources                          []json.RawMessage
+				}
+			}
+			if err := json.Unmarshal(receiptRowsWithPack(t, tc.lines, pack+extra, false), &result); err != nil {
+				t.Fatal(err)
+			}
+			card, paid, want := "", "", tc.card
+			if extra == "" {
+				want = ""
+			}
+			for _, r := range result.Rows {
+				switch r.Role {
+				case "card_number":
+					card += r.Value
+					if !r.Selected || r.Amount != "" || r.Sensitivity != "sensitive" || len(r.Sources) != 1 {
+						t.Errorf("unexpected card metadata %+v", r)
+					}
+				case "card_payment":
+					paid += r.Value
+					if !r.Selected || r.Amount == "" || len(r.Sources) != 1 {
+						t.Errorf("unexpected payment metadata %+v", r)
+					}
+				}
+			}
+			if card != want || paid != tc.paid {
+				t.Errorf("%q with card key %t gave card %q and payment %q, want %q and %q", tc.lines, extra != "", card, paid, want, tc.paid)
+			}
+		}
+	}
+}
+
 func receiptRows(t *testing.T, lines string) []byte {
 	t.Helper()
 	const pack = "010en--\ttotal\n020en--\tsubtotal\n030en--\ttax\n061en--\ttip\n061en--\tgratuity\n621en--\treceipt\n"
+	return receiptRowsWithPack(t, lines, pack, true)
+}
+
+func receiptRowsWithPack(t *testing.T, lines, pack string, alignPrices bool) []byte {
+	t.Helper()
 	var words []OcrObservation
 	for i, line := range strings.Split("RECEIPT|"+lines, "|") {
 		parts := strings.Fields(line)
 		for j, part := range parts {
 			x, y := int32(j*3600), int32(i*1700)
-			if j == len(parts)-1 {
+			if alignPrices && j == len(parts)-1 {
 				x = 10000
 			}
 			words = append(words, OcrObservation{Text: part, Page: 1, Line: y, Left: x, Top: y, Right: x + 3100, Bottom: y + 1000, Confidence: 990})

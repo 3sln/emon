@@ -155,6 +155,40 @@ pub fn pf_damaged_reference(text: &mut crate::port::Cells, start: i32, n: i32) -
     }
     return 0;
 }
+pub(crate) static PF_TERMINAL_CUES: [i32; 90] = [
+    4, 1, 97, 117, 116, 104, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    13, 1, 97, 117, 116, 104, 111, 114, 105, 122, 97, 116, 105, 111, 110,
+    13, 1, 97, 117, 116, 104, 111, 114, 105, 115, 97, 116, 105, 111, 110,
+    4, 2, 99, 104, 105, 112, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    11, 2, 99, 111, 110, 116, 97, 99, 116, 108, 101, 115, 115, 0, 0,
+    5, 2, 115, 119, 105, 112, 101, 0, 0, 0, 0, 0, 0, 0, 0
+];
+pub fn pf_terminal_cue(text: &mut crate::port::Cells, start: i32, count: i32) -> i32 {
+    // Local authorization and card entry cues do not contribute to document classification.
+    let mut lo: i32 = start;
+    let mut hi: i32 = start + count;
+    let mut row: i32 = 0;
+    let mut k: i32 = 0;
+    while (lo < hi) && pf_punctuation(crate::port::cells_at(text, lo)) {
+        lo += 1;
+    }
+    while (lo < hi) && pf_punctuation(crate::port::cells_at(text, hi - 1)) {
+        hi -= 1;
+    }
+    while row < 6 {
+        if (hi - lo) == PF_TERMINAL_CUES[(row * 15 + 0) as usize] {
+            k = 0;
+            while (k < (hi - lo)) && (pf_fold(crate::port::cells_at(text, lo + k)) == PF_TERMINAL_CUES[(row * 15 + (k + 2)) as usize]) {
+                k += 1;
+            }
+            if k == (hi - lo) {
+                return PF_TERMINAL_CUES[(row * 15 + 1) as usize];
+            }
+        }
+        row += 1;
+    }
+    return 0;
+}
 pub fn pf_word_term(text: &mut crate::port::Cells, start: i32, count: i32) -> i32 {
     let mut lo: i32 = start;
     let mut hi: i32 = start + count;

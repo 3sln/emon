@@ -9291,6 +9291,120 @@ func siTenderGaps(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cell
 	return 0
 }
 
+func siCardSuffix(w *port.Cells, s *port.Cells, rows *port.Cells, at int32) int32 {
+	// Return -1 for ambiguous payments, 0 for a suffix, or the word holding a separate chip payment.
+	var v int32 = port.CellsAt(rows, at+6)
+	var label int32 = port.CellsAt(rows, at+4)
+	var h int32 = reading.RdGet(w, v, evidence.HdY1()) - reading.RdGet(w, v, evidence.HdY0())
+	var i int32 = at - 264
+	var role int32 = 0
+	var j int32 = 0
+	var cue int32 = 0
+	var paid int32 = -1
+	var total int32 = -1
+	var end int32 = 0
+	if (port.CellsAt(rows, at+1) != 0) || (port.CellsAt(rows, at+7) != 0) || (port.CellsAt(rows, at+10) != (v + 1)) || ((label + 1) != v) || (port.CellsAt(rows, at+5) != v) || (reading.RdGet(w, v, evidence.HdTlen()) != 4) || (siDigits(w, s, v, 4) < 0) || (physical.RdNeighbor(w, label, v) == 0) || ((reading.RdGet(w, v, evidence.HdX0()) - reading.RdGet(w, label, evidence.HdX1())) > h) {
+		return -1
+	}
+	if i < 0 {
+		i = 0
+	}
+	for (i < port.CellsLen(rows)) && (i <= (at + 264)) {
+		role = port.CellsAt(rows, i)
+		j = port.CellsAt(rows, i+6)
+		if (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, v, evidence.HdPage())) && (reading.RdGet(w, j, 16) == reading.RdGet(w, v, 16)) {
+			if ((role == SiTotal()) || (role == SiDue())) && (port.CellsAt(rows, i+8) > 0) {
+				if (total > 0) && (total != port.CellsAt(rows, i+8)) {
+					return -1
+				}
+				total = port.CellsAt(rows, i+8)
+				if port.CellsAt(rows, at+8) <= total {
+					return -1
+				}
+			}
+			if (role == SiPayment()) && (port.CellsAt(rows, i+4) == (v + 1)) && (physical.RdNeighbor(w, v, v+1) == 1) && (siItemAdjacent(w, v, j) == 1) {
+				paid = port.CellsAt(rows, i+8)
+			}
+		}
+		i += 11
+	}
+	if (paid > 0) && (paid == total) {
+		return 0
+	}
+	i = v - 5
+	if i < 0 {
+		i = 0
+	}
+	for (i < reading.RdCount(w)) && (i <= (v + 4)) {
+		cue = profile.PfTerminalCue(s, reading.RdGet(w, i, evidence.HdTstart()), reading.RdGet(w, i, evidence.HdTlen()))
+		if (cue == 1) && (total > 0) && ((siCloseRow(w, i, v, 3) == 1) || (siCloseRow(w, v, i, 3) == 1)) {
+			return 0
+		}
+		if (cue == 2) && (i == (v + 1)) && (physical.RdNeighbor(w, v, i) == 1) {
+			j = i + 1
+			if (j < reading.RdCount(w)) && (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, v, evidence.HdPage())) && (reading.RdGet(w, j, 16) == reading.RdGet(w, v, 16)) && (reading.RdGet(w, j, evidence.HdY0()) < reading.RdGet(w, i, evidence.HdY1())) && (reading.RdGet(w, i, evidence.HdY0()) < reading.RdGet(w, j, evidence.HdY1())) && (reading.RdGet(w, j, evidence.HdX0()) > reading.RdGet(w, i, evidence.HdX1())) && (physical.RdNumber(w, s, j) == 1) && (reading.RdGet(w, j, evidence.HdTlen()) >= 5) && (siCode(w, s, j) != 0) && (physical.RdEnd(w, s, j) == (j + 1)) {
+				end = reading.RdGet(w, j, evidence.HdTstart()) + reading.RdGet(w, j, evidence.HdTlen())
+				if (port.CellsAt(s, end-3) == 46) || (port.CellsAt(s, end-3) == 44) {
+					return j
+				}
+			}
+		}
+		i += 1
+	}
+	return -1
+}
+
+func siCardDetails(w *port.Cells, s *port.Cells, keys *port.Cells, rows *port.Cells, raw *port.Cells) int32 {
+	var i int32 = 0
+	var out int32 = 0
+	var j int32 = 0
+	var price int32 = 0
+	var allow int32 = -1
+	var a int32 = 0
+	var b int32 = 0
+	var amount int32 = 0
+	var target int32 = 0
+	var limit int32 = port.CellsLen(rows)
+	for i < port.CellsLen(rows) {
+		price = -1
+		if (i < limit) && (port.CellsAt(rows, i) == SiCardPayment()) {
+			price = siCardSuffix(w, s, rows, i)
+		}
+		if price >= 0 {
+			if allow < 0 {
+				allow = siHasRole(keys, SiCardNumber())
+			}
+			if price > 0 {
+				siLabel(w, s, price, price+1, 0, raw)
+				amount = siNumber(raw, SiCardPayment())
+				if amount > 0 {
+					target = port.CellsLen(rows)
+					siInfer(rows, SiCardPayment(), price, price+1, 900, siLocal(w, s, price), amount)
+					a = port.CellsAt(rows, i+4)
+					b = port.CellsAt(rows, i+5)
+					port.CellsSet(rows, target+4, a)
+					port.CellsSet(rows, target+5, b)
+				}
+			}
+			port.CellsSet(rows, i, SiCardNumber())
+			port.CellsSet(rows, i+8, -1)
+		}
+		if (price < 0) || (allow == 1) {
+			if out != i {
+				j = 0
+				for j < 11 {
+					port.CellsSet(rows, out+j, port.CellsAt(rows, i+j))
+					j += 1
+				}
+			}
+			out += 11
+		}
+		i += 11
+	}
+	port.CellsDrop(rows, out)
+	return 0
+}
+
 func siQuantitySum(w *port.Cells, s *port.Cells, items *port.Cells, first int32, end int32, count int32) int32 {
 	// A number beside Total needs a complete sum of observed quantities in the same column.
 	var i int32 = first
@@ -10142,6 +10256,10 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	siHeading(w, s, keys, idx, rows, q, work, hits)
 	SiFilterTipOptions(w, s, rows, columns)
 	siReceipt(columns, w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits)
+	// The card line still bounds the basket even when the digits identify the card.
+	if genre != 2 {
+		siCardDetails(w, s, keys, rows, raw)
+	}
 	if (genre != 2) && (siReconciledBasket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1) {
 		genre = 1
 	}

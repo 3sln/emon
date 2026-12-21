@@ -2,7 +2,7 @@
 (ns emon.semantic
   (:require [emon.lang :refer [I32 I64 i32 i64 add64 mul64 Cells Text new-cells defenum emit-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
-            [emon.profile :refer [pf-damaged-reference pf-word-term]]
+            [emon.profile :refer [pf-damaged-reference pf-terminal-cue pf-word-term]]
             [emon.reading :refer [rd-source-run rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
             [emon.ordinal :refer [ord-number ord-ending]]
             [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
@@ -4683,6 +4683,74 @@
           (set i (+ i 11))))
     (return 0)))
 
+(defn ^I32 si-card-suffix [^Cells w ^Cells s ^Cells rows ^I32 at]
+  (comment "Return -1 for ambiguous payments, 0 for a suffix, or the word holding a separate chip payment.")
+  (let [^I32 v (cells-at rows (+ at 6)) ^I32 label (cells-at rows (+ at 4))
+        ^I32 h (- (rd-get w v (hd-y1)) (rd-get w v (hd-y0)))
+        ^:mut ^I32 i (- at 264) ^:mut ^I32 role 0 ^:mut ^I32 j 0 ^:mut ^I32 cue 0
+        ^:mut ^I32 paid -1 ^:mut ^I32 total -1 ^:mut ^I32 end 0]
+    (if (or (!= (cells-at rows (+ at 1)) 0) (!= (cells-at rows (+ at 7)) 0)
+            (!= (cells-at rows (+ at 10)) (+ v 1)) (!= (+ label 1) v) (!= (cells-at rows (+ at 5)) v)
+            (!= (rd-get w v (hd-tlen)) 4) (< (si-digits w s v 4) 0) (== (rd-neighbor w label v) 0)
+            (> (- (rd-get w v (hd-x0)) (rd-get w label (hd-x1))) h)) (return -1))
+    (if (< i 0) (set i 0))
+    (while (and (< i (cells-len rows)) (<= i (+ at 264)))
+      (do (set role (cells-at rows i)) (set j (cells-at rows (+ i 6)))
+          (if (and (== (rd-get w j (hd-page)) (rd-get w v (hd-page))) (== (rd-get w j 16) (rd-get w v 16)))
+            (do (if (and (or (== role (si-total)) (== role (si-due))) (> (cells-at rows (+ i 8)) 0))
+                  (do (if (and (> total 0) (!= total (cells-at rows (+ i 8)))) (return -1))
+                      (set total (cells-at rows (+ i 8)))
+                      (if (<= (cells-at rows (+ at 8)) total) (return -1))))
+                (if (and (== role (si-payment)) (== (cells-at rows (+ i 4)) (+ v 1))
+                         (== (rd-neighbor w v (+ v 1)) 1) (== (si-item-adjacent w v j) 1))
+                  (set paid (cells-at rows (+ i 8))))))
+          (set i (+ i 11))))
+    (if (and (> paid 0) (== paid total)) (return 0))
+    (set i (- v 5)) (if (< i 0) (set i 0))
+    (while (and (< i (rd-count w)) (<= i (+ v 4)))
+      (do (set cue (pf-terminal-cue s (rd-get w i (hd-tstart)) (rd-get w i (hd-tlen))))
+          (if (and (== cue 1) (> total 0)
+                   (or (== (si-close-row w i v 3) 1) (== (si-close-row w v i 3) 1))) (return 0))
+          (if (and (== cue 2) (== i (+ v 1)) (== (rd-neighbor w v i) 1))
+            (do (set j (+ i 1))
+                (if (and (< j (rd-count w)) (== (rd-get w j (hd-page)) (rd-get w v (hd-page)))
+                         (== (rd-get w j 16) (rd-get w v 16))
+                         (< (rd-get w j (hd-y0)) (rd-get w i (hd-y1))) (< (rd-get w i (hd-y0)) (rd-get w j (hd-y1)))
+                         (> (rd-get w j (hd-x0)) (rd-get w i (hd-x1))) (== (rd-number w s j) 1)
+                         (>= (rd-get w j (hd-tlen)) 5) (!= (si-code w s j) 0) (== (rd-end w s j) (+ j 1)))
+                  (do (set end (+ (rd-get w j (hd-tstart)) (rd-get w j (hd-tlen))))
+                      (if (or (== (cells-at s (- end 3)) 46) (== (cells-at s (- end 3)) 44)) (return j))))))
+          (set i (+ i 1))))
+    (return -1)))
+
+(defn ^I32 si-card-details [^Cells w ^Cells s ^Cells keys ^:mut ^Cells rows ^:mut ^Cells raw]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 out 0 ^:mut ^I32 j 0 ^:mut ^I32 price 0 ^:mut ^I32 allow -1
+        ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 amount 0 ^:mut ^I32 target 0 ^I32 limit (cells-len rows)]
+    (while (< i (cells-len rows))
+      (do (set price -1)
+          (if (and (< i limit) (== (cells-at rows i) (si-card-payment)))
+            (set price (si-card-suffix w s rows i)))
+          (if (>= price 0)
+            (do (if (< allow 0) (set allow (si-has-role keys (si-card-number))))
+                (if (> price 0)
+                  (do (si-label w s price (+ price 1) 0 raw)
+                      (set amount (si-number raw (si-card-payment)))
+                      (if (> amount 0)
+                        (do (set target (cells-len rows))
+                            (si-infer rows (si-card-payment) price (+ price 1) 900 (si-local w s price) amount)
+                            (set a (cells-at rows (+ i 4))) (set b (cells-at rows (+ i 5)))
+                            (cells-set rows (+ target 4) a) (cells-set rows (+ target 5) b)))))
+                (cells-set rows i (si-card-number)) (cells-set rows (+ i 8) -1)))
+          (if (or (< price 0) (== allow 1))
+            (do (if (!= out i)
+                  (do (set j 0)
+                      (while (< j 11)
+                        (do (cells-set rows (+ out j) (cells-at rows (+ i j))) (set j (+ j 1))))))
+                (set out (+ out 11))))
+          (set i (+ i 11))))
+    (cells-drop rows out)
+    (return 0)))
+
 (defn ^I32 si-quantity-sum [^Cells w ^Cells s ^Cells items ^I32 first ^I32 end ^I32 count]
   (comment "A number beside Total needs a complete sum of observed quantities in the same column.")
   (let [^:mut ^I32 i first ^:mut ^I32 q 0 ^:mut ^I32 v 0 ^:mut ^I32 sum 0 ^:mut ^I32 dx 0
@@ -5174,6 +5242,8 @@
     (si-heading w s keys idx rows q work hits)
     (si-filter-tip-options w s rows columns)
     (si-receipt columns w s keys idx rows genre doc votes raw q work hits)
+    (comment "The card line still bounds the basket even when the digits identify the card.")
+    (if (!= genre 2) (si-card-details w s keys rows raw))
     (if (and (!= genre 2) (== (si-reconciled-basket w s keys idx rows votes raw q work hits) 1))
       (set genre 1))
     (if (== genre 1) (si-tipped-slip w s keys idx rows votes raw q work hits))
