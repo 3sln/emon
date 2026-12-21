@@ -414,6 +414,45 @@ pub(crate) fn sit_simple_price(mut items: &mut crate::port::Cells, p: i32) -> i3
     return 0;
 }
 #[test]
+fn test_distinct_prices_for_an_uncounted_product() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("15,00050%")[..]);
+    sit_basket_word(w, 100, 200, 0, 0, 6);
+    sit_basket_word(w, 600, 195, 1, 0, 6);
+    sit_basket_word(w, 10, 300, 2, 6, 3);
+    crate::testport::assert_eq(si_price_pair(w, s, 0, 1), 1, "two printed columns");
+    crate::testport::assert_eq(si_percentage(w, s, 2), 1, "percentage in a description");
+    crate::port::cells_set(w, 20, 250);
+    crate::port::cells_set(w, 22, 650);
+    crate::testport::assert_eq(si_price_pair(w, s, 0, 1), 0, "overlapping readings");
+    crate::port::cells_set(w, 21, 285);
+    crate::port::cells_set(w, 23, 385);
+    crate::testport::assert_eq(si_price_pair(w, s, 0, 1), 1, "staggered prices");
+    crate::port::cells_set(w, 35, 1);
+    crate::testport::assert_eq(si_price_pair(w, s, 0, 1), 0, "different runs");
+}
+#[test]
+fn test_sloping_bundle_price() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("1BoxTea12,000")[..]);
+    sit_basket_word(w, 0, 100, 0, 0, 1);
+    sit_basket_word(w, 460, 100, 0, 1, 3);
+    sit_basket_word(w, 200, 240, 1, 0, 1);
+    sit_basket_word(w, 660, 240, 1, 4, 3);
+    sit_basket_word(w, 210, 360, 2, 0, 1);
+    sit_basket_word(w, 670, 360, 2, 4, 3);
+    sit_basket_word(w, 1500, 160, 3, 7, 6);
+    crate::testport::assert_eq(si_parent_end(w, s, 0, 6), 2, "components are inset together");
+    crate::port::cells_set(w, 77, 0);
+    crate::testport::assert_eq(si_parent_end(w, s, 0, 6), -1, "one inset row is insufficient");
+    crate::port::cells_set(w, 77, 210);
+    crate::port::cells_set(w, 116, 170);
+    crate::port::cells_set(w, 118, 270);
+    crate::testport::assert_eq(si_parent_end(w, s, 0, 6), -1, "equidistant price remains ambiguous");
+}
+#[test]
 fn test_detached_price_needs_an_unambiguous_observation() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

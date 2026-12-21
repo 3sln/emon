@@ -1452,6 +1452,31 @@
     (if (== sum total) (return 1)))
   (return 0))
 
+(defn ^:pub ^I32 si-parent-end [^Cells w ^Cells s ^I32 qty ^I32 price]
+  (comment "A sloping price between a bundle and its first component must be closer to the parent. Require two successive indented quantity lines.")
+  (if (or (< qty 0) (>= (+ qty 5) price) (== (si-grouped-amount w s price) 0)
+          (<= (si-digits w s qty 2) 0) (== (si-item-adjacent w qty price) 0)) (return -1))
+  (let [^I32 h (- (rd-get w qty (hd-y1)) (rd-get w qty (hd-y0)))
+        ^:mut ^I32 start qty ^:mut ^I32 i qty ^:mut ^I32 child -1 ^:mut ^I32 dx 0]
+    (while (or (< child 0) (== start child))
+      (do (set i (+ start 1))
+          (while (and (< i price) (== (rd-get w i (hd-line)) (rd-get w start (hd-line))))
+            (do (if (or (> (- i start) 12) (== (rd-align w start i) 0) (== (si-letters w s i) 0)
+                        (>= (rd-get w i (hd-x1)) (rd-get w price (hd-x0)))) (return -1))
+                (set i (+ i 1))))
+          (if (or (<= i (+ start 1)) (>= (+ i 1) price) (== (si-close-row w start i 2) 0)
+                  (<= (si-digits w s i 2) 0) (!= (rd-get w i (hd-line)) (rd-get w (+ i 1) (hd-line)))
+                  (< (si-letters w s (+ i 1)) 2)) (return -1))
+          (if (== start qty)
+            (do (if (or (< (- (rd-get w i (hd-x0)) (rd-get w qty (hd-x0))) h)
+                        (>= (si-row-distance w qty price) (si-row-distance w i price))
+                        (>= (rd-get w price (hd-y0)) (rd-get w i (hd-y0)))) (return -1))
+                (set child i))
+            (do (set dx (- (rd-get w i (hd-x0)) (rd-get w child (hd-x0))))
+                (if (or (> (* dx 2) h) (< (* dx 2) (- 0 h))) (return -1))))
+          (set start i)))
+    (return child)))
+
 (defn ^I32 si-item [^Cells w ^Cells s ^Cells rows ^I32 first ^I32 end ^I32 price ^I32 stop ^:mut ^Cells items ^:mut ^Cells raw]
   (comment "Work back from the rightmost amount. A quantity can precede the name or follow it.")
   (let [^:mut ^I32 i (- price 56) ^:mut ^I32 a -1 ^:mut ^I32 b 0 ^:mut ^I32 qty -1 ^:mut ^I32 unit -1
@@ -1507,6 +1532,10 @@
                                     (if (and (> n 1) (< dist best))
                                       (do (set a i) (set b (+ i 1)) (set letters n) (set best dist))))))))))))
           (set i (+ i 1)) (if (> last i) (set i last))))
+    (if (and (< a 0) (>= qty first) (< code 0) (< unit 0))
+      (do (set last (si-parent-end w s qty price))
+          (if (> last 0)
+            (do (set a (+ qty 1)) (set b last) (set letters (si-letters w s a))))))
     (comment "Follow the OCR baseline through a sloping label. Never cross a numeric column.")
     (if (and (>= a 0) (>= (rd-get w a (hd-line)) 0))
       (do (while (and (> a first) (< (- b a) 14) (!= (- a 1) price)
@@ -1907,6 +1936,28 @@
                    (== (si-same-name w s a j 2) 1)) (return 1))
           (set j (+ j 1))))
     (return 0)))
+
+(defn ^:pub ^I32 si-percentage [^Cells w ^Cells s ^I32 word]
+  (let [^I32 n (rd-get w word (hd-tlen)) ^I32 start (rd-get w word (hd-tstart))
+        ^:mut ^I32 i 0 ^:mut ^I32 digit 0]
+    (if (or (< n 2) (> n 3) (!= (cells-at s (+ start n -1)) 37)) (return 0))
+    (while (< i (- n 1))
+      (do (set digit (cells-at s (+ start i)))
+          (if (or (< digit 48) (> digit 57)) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 si-complete-names [^Cells w ^Cells s ^:mut ^Cells items]
+  (comment "Only after nesting. A leading percentage alone would otherwise turn a counted product into a modifier.")
+  (let [^:mut ^I32 i 0]
+    (while (< i (cells-len items))
+      (let [^I32 a (cells-at items i) ^I32 b (cells-at items (+ i 1)) ^I32 q (cells-at items (+ i 3))]
+        (if (and (>= q 0) (== (+ q 2) a) (> (- b a) 1) (== (si-percentage w s (- a 1)) 1)
+                 (== (rd-get w q (hd-line)) (rd-get w a (hd-line))) (== (rd-align w q a) 1)
+                 (== (si-name-pair w s (- a 1)) 1))
+          (cells-set items i (- a 1)))
+        (set i (+ i 10)))))
+  (return 0))
 
 (defn ^I32 si-name-edges [^Cells w ^Cells s ^:mut ^Cells items ^I32 i]
   (comment "The price on a following line can cut the preceding name short. Never extend through numeric cells.")
@@ -5880,6 +5931,65 @@
     (cells-push items -1) (cells-push items -1) (cells-push items price) (cells-push items -1)
     (return 1)))
 
+(defn ^:pub ^I32 si-price-pair [^Cells w ^Cells s ^I32 rate ^I32 price]
+  (comment "Separate unit and extended prices can be level or staggered. Never read a single box twice.")
+  (let [^I32 h (- (rd-get w price (hd-y1)) (rd-get w price (hd-y0)))
+        ^I32 dx (- (rd-get w price (hd-x1)) (rd-get w rate (hd-x1)))]
+    (if (or (<= h 0) (< dx h) (> dx (* 7 h)) (!= (rd-source-run w rate) (rd-source-run w price))
+            (!= (rd-get w rate (hd-page)) (rd-get w price (hd-page)))
+            (> (si-row-distance w rate price) (* h 2))
+            (== (si-grouped-amount w s price) 0) (== (si-same-name w s rate price 1) 0)) (return 0))
+    (if (or (<= (rd-get w rate (hd-x1)) (rd-get w price (hd-x0)))
+            (<= (rd-get w rate (hd-y1)) (+ (rd-get w price (hd-y0)) (quot h 4)))) (return 1))
+    (return 0)))
+
+(defn ^I32 si-lone-purchase [^Cells w ^Cells s ^Cells keys ^Cells idx ^Cells rows ^:mut ^Cells items
+                            ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "A short slip may lose the quantity entirely. Require two printed prices above Total and independent agreement with cash less change.")
+  (let [^I32 n (rd-count w) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 label 0 ^:mut ^I32 net 0
+        ^:mut ^I32 first 0 ^:mut ^I32 rate -1 ^:mut ^I32 price -1 ^:mut ^I32 name -1 ^:mut ^I32 stop 0
+        ^:mut ^I32 h 0]
+    (if (or (< n 7) (> n 160) (> (cells-len rows) 352)
+            (!= (rd-get w 0 (hd-page)) (rd-get w (- n 1) (hd-page)))) (return 0))
+    (while (<= (+ i 33) (cells-len rows))
+      (do (set label (cells-at rows (+ i 4)))
+          (set net (- (cells-at rows (+ i 19)) (cells-at rows (+ i 30))))
+          (if (and (== (cells-at rows i) (si-total)) (< label (cells-at rows (+ i 5)))
+                   (== (cells-at rows (+ i 11)) (si-cash)) (== (cells-at rows (+ i 22)) (si-change))
+                   (== (si-close-row w label (cells-at rows (+ i 15)) 3) 1)
+                   (== (si-close-row w (cells-at rows (+ i 15)) (cells-at rows (+ i 26)) 3) 1)
+                   (> net 0) (> (cells-at rows (+ i 30)) 0)
+                   (or (== (cells-at rows (+ i 8)) net) (== (cells-at rows (+ i 8)) 0)))
+            (do (set first label)
+                (while (and (> first 0) (== (rd-get w (- first 1) 16) (rd-get w label 16))) (set first (- first 1)))
+                (set j first) (set rate -1) (set price -1)
+                (while (and (< j n) (== (rd-get w j 16) (rd-get w label 16)))
+                  (do (if (and (< (rd-get w j (hd-y1)) (rd-get w label (hd-y0))) (== (si-grouped-amount w s j) 1))
+                        (do (si-label w s j (+ j 1) 0 raw)
+                            (if (== (si-number raw (si-total)) net)
+                              (if (< rate 0) (set rate j) (if (< price 0) (set price j) (return 0))))))
+                      (set j (+ j 1))))
+                (if (and (>= price 0) (== (si-price-pair w s rate price) 1) (== (si-close-row w price label 6) 1))
+                  (do (set h (- (rd-get w price (hd-y1)) (rd-get w price (hd-y0))))
+                      (set j first) (set name -1)
+                      (while (< j label)
+                        (do (if (and (>= (si-letters w s j) 2) (< (rd-get w j (hd-x1)) (rd-get w rate (hd-x0)))
+                                     (<= (si-row-distance w j price) (* h 2))
+                                     (<= (si-row-distance w j rate) (* h 4)))
+                              (if (< name 0) (set name j) (set name n)))
+                            (set j (+ j 1))))
+                      (if (and (>= name 0) (< name label) (== (si-part w s name keys idx q work hits) 0))
+                        (do (set stop (+ name 1))
+                            (if (and (< stop label) (== (si-percentage w s stop) 1) (== (si-close-row w name stop 2) 1)
+                                     (<= (rd-get w stop (hd-x1)) (rd-get w name (hd-x1)))) (set stop (+ stop 1)))
+                            (cells-push items name) (cells-push items stop) (cells-push items price)
+                            (cells-push items -1) (cells-push items rate) (cells-push items -1)
+                            (cells-push items -1) (cells-push items -1)
+                            (cells-push items (+ price 1)) (cells-push items (+ rate 1))
+                            (return 1)))))))
+          (set i (+ i 11))))
+    (return 0)))
+
 (defn ^I32 si-count-rate [^Cells w ^Cells s ^:mut ^Cells items ^I32 i ^:mut ^Cells raw]
   (comment "An explicit count-times marker above a product can be followed by a split unit price. Require the exact extension.")
   (let [^I32 q (cells-at items (+ i 3)) ^I32 p (cells-at items (+ i 2)) ^I32 a (cells-at items i)
@@ -6075,6 +6185,7 @@
     (while (< i (cells-len votes))
       (do (si-count-rate w s votes i raw) (set i (+ i 10))))
     (if (!= genre 2) (si-detached-column w s keys idx rows votes q work hits))
+    (if (and (!= genre 2) (== (cells-len votes) 0)) (si-lone-purchase w s keys idx rows votes raw q work hits))
     (si-trim-wraps w votes)
     (si-footer-counts w s keys idx rows votes q work hits)
     (emit-ascii t "{\"emon-interpretation\":2,\"genre\":")
@@ -6115,6 +6226,7 @@
     (si-select w s rows work doc columns q hits)
     (si-children w s votes hits raw)
     (si-count-support w s rows votes)
+    (si-complete-names w s votes)
     (if (> mode 0)
       (do (set i (si-bind w s nodes regions text (page-count pages) refs))
           (if (and (== mode 1) (== i 0) (> (si-refine w s votes refs raw nodes attrs regions text pages ledger layout) 0))

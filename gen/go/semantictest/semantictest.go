@@ -424,6 +424,45 @@ func sitSimplePrice(items *port.Cells, p int32) int32 {
 	return 0
 }
 
+func TestDistinctPricesForAnUncountedProduct(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("15,00050%"))
+	sitBasketWord(w, 100, 200, 0, 0, 6)
+	sitBasketWord(w, 600, 195, 1, 0, 6)
+	sitBasketWord(w, 10, 300, 2, 6, 3)
+	port.AssertEq(emonT, semantic.SiPricePair(w, s, 0, 1), 1, "two printed columns")
+	port.AssertEq(emonT, semantic.SiPercentage(w, s, 2), 1, "percentage in a description")
+	port.CellsSet(w, 20, 250)
+	port.CellsSet(w, 22, 650)
+	port.AssertEq(emonT, semantic.SiPricePair(w, s, 0, 1), 0, "overlapping readings")
+	port.CellsSet(w, 21, 285)
+	port.CellsSet(w, 23, 385)
+	port.AssertEq(emonT, semantic.SiPricePair(w, s, 0, 1), 1, "staggered prices")
+	port.CellsSet(w, 35, 1)
+	port.AssertEq(emonT, semantic.SiPricePair(w, s, 0, 1), 0, "different runs")
+}
+
+func TestSlopingBundlePrice(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("1BoxTea12,000"))
+	sitBasketWord(w, 0, 100, 0, 0, 1)
+	sitBasketWord(w, 460, 100, 0, 1, 3)
+	sitBasketWord(w, 200, 240, 1, 0, 1)
+	sitBasketWord(w, 660, 240, 1, 4, 3)
+	sitBasketWord(w, 210, 360, 2, 0, 1)
+	sitBasketWord(w, 670, 360, 2, 4, 3)
+	sitBasketWord(w, 1500, 160, 3, 7, 6)
+	port.AssertEq(emonT, semantic.SiParentEnd(w, s, 0, 6), 2, "components are inset together")
+	port.CellsSet(w, 77, 0)
+	port.AssertEq(emonT, semantic.SiParentEnd(w, s, 0, 6), -1, "one inset row is insufficient")
+	port.CellsSet(w, 77, 210)
+	port.CellsSet(w, 116, 170)
+	port.CellsSet(w, 118, 270)
+	port.AssertEq(emonT, semantic.SiParentEnd(w, s, 0, 6), -1, "equidistant price remains ambiguous")
+}
+
 func TestDetachedPriceNeedsAnUnambiguousObservation(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

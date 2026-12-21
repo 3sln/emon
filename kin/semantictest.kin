@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -302,6 +302,38 @@
   (cells-push items -1) (cells-push items -1) (cells-push items -1)
   (cells-push items -1) (cells-push items -1) (cells-push items (+ p 1)) (cells-push items -1)
   (return 0))
+
+(deftest test-distinct-prices-for-an-uncounted-product
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "15,00050%"))
+    (sit-basket-word w 100 200 0 0 6)
+    (sit-basket-word w 600 195 1 0 6)
+    (sit-basket-word w 10 300 2 6 3)
+    (assert-eq (si-price-pair w s 0 1) 1 "two printed columns")
+    (assert-eq (si-percentage w s 2) 1 "percentage in a description")
+    (cells-set w 20 250) (cells-set w 22 650)
+    (assert-eq (si-price-pair w s 0 1) 0 "overlapping readings")
+    (cells-set w 21 285) (cells-set w 23 385)
+    (assert-eq (si-price-pair w s 0 1) 1 "staggered prices")
+    (cells-set w 35 1)
+    (assert-eq (si-price-pair w s 0 1) 0 "different runs")))
+
+(deftest test-sloping-bundle-price
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "1BoxTea12,000"))
+    (sit-basket-word w 0 100 0 0 1)
+    (sit-basket-word w 460 100 0 1 3)
+    (sit-basket-word w 200 240 1 0 1)
+    (sit-basket-word w 660 240 1 4 3)
+    (sit-basket-word w 210 360 2 0 1)
+    (sit-basket-word w 670 360 2 4 3)
+    (sit-basket-word w 1500 160 3 7 6)
+    (assert-eq (si-parent-end w s 0 6) 2 "components are inset together")
+    (cells-set w 77 0)
+    (assert-eq (si-parent-end w s 0 6) -1 "one inset row is insufficient")
+    (cells-set w 77 210)
+    (cells-set w 116 170) (cells-set w 118 270)
+    (assert-eq (si-parent-end w s 0 6) -1 "equidistant price remains ambiguous")))
 
 (deftest test-detached-price-needs-an-unambiguous-observation
   (let [^Cells w (new-cells) ^Cells s (new-cells)]

@@ -3758,6 +3758,43 @@ func SiBulkCount(w *port.Cells, s *port.Cells, rows *port.Cells, word int32, pri
 	return 0
 }
 
+func SiParentEnd(w *port.Cells, s *port.Cells, qty int32, price int32) int32 {
+	// A sloping price between a bundle and its first component must be closer to the parent. Require two successive indented quantity lines.
+	if (qty < 0) || ((qty + 5) >= price) || (siGroupedAmount(w, s, price) == 0) || (siDigits(w, s, qty, 2) <= 0) || (siItemAdjacent(w, qty, price) == 0) {
+		return -1
+	}
+	var h int32 = reading.RdGet(w, qty, evidence.HdY1()) - reading.RdGet(w, qty, evidence.HdY0())
+	var start int32 = qty
+	var i int32 = qty
+	var child int32 = -1
+	var dx int32 = 0
+	for (child < 0) || (start == child) {
+		i = start + 1
+		for (i < price) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, start, evidence.HdLine())) {
+			if ((i - start) > 12) || (physical.RdAlign(w, start, i) == 0) || (siLetters(w, s, i) == 0) || (reading.RdGet(w, i, evidence.HdX1()) >= reading.RdGet(w, price, evidence.HdX0())) {
+				return -1
+			}
+			i += 1
+		}
+		if (i <= (start + 1)) || ((i + 1) >= price) || (siCloseRow(w, start, i, 2) == 0) || (siDigits(w, s, i, 2) <= 0) || (reading.RdGet(w, i, evidence.HdLine()) != reading.RdGet(w, i+1, evidence.HdLine())) || (siLetters(w, s, i+1) < 2) {
+			return -1
+		}
+		if start == qty {
+			if ((reading.RdGet(w, i, evidence.HdX0()) - reading.RdGet(w, qty, evidence.HdX0())) < h) || (siRowDistance(w, qty, price) >= siRowDistance(w, i, price)) || (reading.RdGet(w, price, evidence.HdY0()) >= reading.RdGet(w, i, evidence.HdY0())) {
+				return -1
+			}
+			child = i
+		} else {
+			dx = reading.RdGet(w, i, evidence.HdX0()) - reading.RdGet(w, child, evidence.HdX0())
+			if ((dx * 2) > h) || ((dx * 2) < (0 - h)) {
+				return -1
+			}
+		}
+		start = i
+	}
+	return child
+}
+
 func siItem(w *port.Cells, s *port.Cells, rows *port.Cells, first int32, end int32, price int32, stop int32, items *port.Cells, raw *port.Cells) int32 {
 	// Work back from the rightmost amount. A quantity can precede the name or follow it.
 	var i int32 = price - 56
@@ -3861,6 +3898,14 @@ func siItem(w *port.Cells, s *port.Cells, rows *port.Cells, first int32, end int
 		i += 1
 		if last > i {
 			i = last
+		}
+	}
+	if (a < 0) && (qty >= first) && (code < 0) && (unit < 0) {
+		last = SiParentEnd(w, s, qty, price)
+		if last > 0 {
+			a = qty + 1
+			b = last
+			letters = siLetters(w, s, a)
 		}
 	}
 	// Follow the OCR baseline through a sloping label. Never cross a numeric column.
@@ -4494,6 +4539,39 @@ func siNamePair(w *port.Cells, s *port.Cells, a int32) int32 {
 			return 1
 		}
 		j += 1
+	}
+	return 0
+}
+
+func SiPercentage(w *port.Cells, s *port.Cells, word int32) int32 {
+	var n int32 = reading.RdGet(w, word, evidence.HdTlen())
+	var start int32 = reading.RdGet(w, word, evidence.HdTstart())
+	var i int32 = 0
+	var digit int32 = 0
+	if (n < 2) || (n > 3) || (port.CellsAt(s, start+n+-1) != 37) {
+		return 0
+	}
+	for i < (n - 1) {
+		digit = port.CellsAt(s, start+i)
+		if (digit < 48) || (digit > 57) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func siCompleteNames(w *port.Cells, s *port.Cells, items *port.Cells) int32 {
+	// Only after nesting. A leading percentage alone would otherwise turn a counted product into a modifier.
+	var i int32 = 0
+	for i < port.CellsLen(items) {
+		var a int32 = port.CellsAt(items, i)
+		var b int32 = port.CellsAt(items, i+1)
+		var q int32 = port.CellsAt(items, i+3)
+		if (q >= 0) && ((q + 2) == a) && ((b - a) > 1) && (SiPercentage(w, s, a-1) == 1) && (reading.RdGet(w, q, evidence.HdLine()) == reading.RdGet(w, a, evidence.HdLine())) && (physical.RdAlign(w, q, a) == 1) && (siNamePair(w, s, a-1) == 1) {
+			port.CellsSet(items, i, a-1)
+		}
+		i += 10
 	}
 	return 0
 }
@@ -11268,6 +11346,99 @@ func siOffsetItem(w *port.Cells, s *port.Cells, sub int32, price int32, amount i
 	return 1
 }
 
+func SiPricePair(w *port.Cells, s *port.Cells, rate int32, price int32) int32 {
+	// Separate unit and extended prices can be level or staggered. Never read a single box twice.
+	var h int32 = reading.RdGet(w, price, evidence.HdY1()) - reading.RdGet(w, price, evidence.HdY0())
+	var dx int32 = reading.RdGet(w, price, evidence.HdX1()) - reading.RdGet(w, rate, evidence.HdX1())
+	if (h <= 0) || (dx < h) || (dx > (7 * h)) || (reading.RdSourceRun(w, rate) != reading.RdSourceRun(w, price)) || (reading.RdGet(w, rate, evidence.HdPage()) != reading.RdGet(w, price, evidence.HdPage())) || (siRowDistance(w, rate, price) > (h * 2)) || (siGroupedAmount(w, s, price) == 0) || (siSameName(w, s, rate, price, 1) == 0) {
+		return 0
+	}
+	if (reading.RdGet(w, rate, evidence.HdX1()) <= reading.RdGet(w, price, evidence.HdX0())) || (reading.RdGet(w, rate, evidence.HdY1()) <= (reading.RdGet(w, price, evidence.HdY0()) + (h / 4))) {
+		return 1
+	}
+	return 0
+}
+
+func siLonePurchase(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, items *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// A short slip may lose the quantity entirely. Require two printed prices above Total and independent agreement with cash less change.
+	var n int32 = reading.RdCount(w)
+	var i int32 = 0
+	var j int32 = 0
+	var label int32 = 0
+	var net int32 = 0
+	var first int32 = 0
+	var rate int32 = -1
+	var price int32 = -1
+	var name int32 = -1
+	var stop int32 = 0
+	var h int32 = 0
+	if (n < 7) || (n > 160) || (port.CellsLen(rows) > 352) || (reading.RdGet(w, 0, evidence.HdPage()) != reading.RdGet(w, n-1, evidence.HdPage())) {
+		return 0
+	}
+	for (i + 33) <= port.CellsLen(rows) {
+		label = port.CellsAt(rows, i+4)
+		net = port.CellsAt(rows, i+19) - port.CellsAt(rows, i+30)
+		if (port.CellsAt(rows, i) == SiTotal()) && (label < port.CellsAt(rows, i+5)) && (port.CellsAt(rows, i+11) == SiCash()) && (port.CellsAt(rows, i+22) == SiChange()) && (siCloseRow(w, label, port.CellsAt(rows, i+15), 3) == 1) && (siCloseRow(w, port.CellsAt(rows, i+15), port.CellsAt(rows, i+26), 3) == 1) && (net > 0) && (port.CellsAt(rows, i+30) > 0) && ((port.CellsAt(rows, i+8) == net) || (port.CellsAt(rows, i+8) == 0)) {
+			first = label
+			for (first > 0) && (reading.RdGet(w, first-1, 16) == reading.RdGet(w, label, 16)) {
+				first -= 1
+			}
+			j = first
+			rate = -1
+			price = -1
+			for (j < n) && (reading.RdGet(w, j, 16) == reading.RdGet(w, label, 16)) {
+				if (reading.RdGet(w, j, evidence.HdY1()) < reading.RdGet(w, label, evidence.HdY0())) && (siGroupedAmount(w, s, j) == 1) {
+					siLabel(w, s, j, j+1, 0, raw)
+					if siNumber(raw, SiTotal()) == net {
+						if rate < 0 {
+							rate = j
+						} else if price < 0 {
+							price = j
+						} else {
+							return 0
+						}
+					}
+				}
+				j += 1
+			}
+			if (price >= 0) && (SiPricePair(w, s, rate, price) == 1) && (siCloseRow(w, price, label, 6) == 1) {
+				h = reading.RdGet(w, price, evidence.HdY1()) - reading.RdGet(w, price, evidence.HdY0())
+				j = first
+				name = -1
+				for j < label {
+					if (siLetters(w, s, j) >= 2) && (reading.RdGet(w, j, evidence.HdX1()) < reading.RdGet(w, rate, evidence.HdX0())) && (siRowDistance(w, j, price) <= (h * 2)) && (siRowDistance(w, j, rate) <= (h * 4)) {
+						if name < 0 {
+							name = j
+						} else {
+							name = n
+						}
+					}
+					j += 1
+				}
+				if (name >= 0) && (name < label) && (siPart(w, s, name, keys, idx, q, work, hits) == 0) {
+					stop = name + 1
+					if (stop < label) && (SiPercentage(w, s, stop) == 1) && (siCloseRow(w, name, stop, 2) == 1) && (reading.RdGet(w, stop, evidence.HdX1()) <= reading.RdGet(w, name, evidence.HdX1())) {
+						stop += 1
+					}
+					port.CellsPush(items, name)
+					port.CellsPush(items, stop)
+					port.CellsPush(items, price)
+					port.CellsPush(items, -1)
+					port.CellsPush(items, rate)
+					port.CellsPush(items, -1)
+					port.CellsPush(items, -1)
+					port.CellsPush(items, -1)
+					port.CellsPush(items, price+1)
+					port.CellsPush(items, rate+1)
+					return 1
+				}
+			}
+		}
+		i += 11
+	}
+	return 0
+}
+
 func siCountRate(w *port.Cells, s *port.Cells, items *port.Cells, i int32, raw *port.Cells) int32 {
 	// An explicit count-times marker above a product can be followed by a split unit price. Require the exact extension.
 	var q int32 = port.CellsAt(items, i+3)
@@ -11611,6 +11782,9 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	if genre != 2 {
 		siDetachedColumn(w, s, keys, idx, rows, votes, q, work, hits)
 	}
+	if (genre != 2) && (port.CellsLen(votes) == 0) {
+		siLonePurchase(w, s, keys, idx, rows, votes, raw, q, work, hits)
+	}
 	siTrimWraps(w, votes)
 	siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits)
 	port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":")
@@ -11704,6 +11878,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	siSelect(w, s, rows, work, doc, columns, q, hits)
 	siChildren(w, s, votes, hits, raw)
 	siCountSupport(w, s, rows, votes)
+	siCompleteNames(w, s, votes)
 	if mode > 0 {
 		i = siBind(w, s, nodes, regions, text, model.PageCount(pages), refs)
 		if (mode == 1) && (i == 0) && (siRefine(w, s, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout) > 0) {

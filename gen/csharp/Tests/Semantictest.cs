@@ -411,6 +411,45 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestDistinctPricesForAnUncountedProduct() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("15,00050%"));
+        SitBasketWord(w, 100, 200, 0, 0, 6);
+        SitBasketWord(w, 600, 195, 1, 0, 6);
+        SitBasketWord(w, 10, 300, 2, 6, 3);
+        emon.Testport.AssertEq(Semantic.SiPricePair(w, s, 0, 1), 1, "two printed columns");
+        emon.Testport.AssertEq(Semantic.SiPercentage(w, s, 2), 1, "percentage in a description");
+        emon.Port.CellsSet(w, 20, 250);
+        emon.Port.CellsSet(w, 22, 650);
+        emon.Testport.AssertEq(Semantic.SiPricePair(w, s, 0, 1), 0, "overlapping readings");
+        emon.Port.CellsSet(w, 21, 285);
+        emon.Port.CellsSet(w, 23, 385);
+        emon.Testport.AssertEq(Semantic.SiPricePair(w, s, 0, 1), 1, "staggered prices");
+        emon.Port.CellsSet(w, 35, 1);
+        emon.Testport.AssertEq(Semantic.SiPricePair(w, s, 0, 1), 0, "different runs");
+    }
+    [Xunit.Fact]
+    public static void TestSlopingBundlePrice() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("1BoxTea12,000"));
+        SitBasketWord(w, 0, 100, 0, 0, 1);
+        SitBasketWord(w, 460, 100, 0, 1, 3);
+        SitBasketWord(w, 200, 240, 1, 0, 1);
+        SitBasketWord(w, 660, 240, 1, 4, 3);
+        SitBasketWord(w, 210, 360, 2, 0, 1);
+        SitBasketWord(w, 670, 360, 2, 4, 3);
+        SitBasketWord(w, 1500, 160, 3, 7, 6);
+        emon.Testport.AssertEq(Semantic.SiParentEnd(w, s, 0, 6), 2, "components are inset together");
+        emon.Port.CellsSet(w, 77, 0);
+        emon.Testport.AssertEq(Semantic.SiParentEnd(w, s, 0, 6), -1, "one inset row is insufficient");
+        emon.Port.CellsSet(w, 77, 210);
+        emon.Port.CellsSet(w, 116, 170);
+        emon.Port.CellsSet(w, 118, 270);
+        emon.Testport.AssertEq(Semantic.SiParentEnd(w, s, 0, 6), -1, "equidistant price remains ambiguous");
+    }
+    [Xunit.Fact]
     public static void TestDetachedPriceNeedsAnUnambiguousObservation() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

@@ -18985,3 +18985,31 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   five benchmark, 20 smallest Agami). These two invoice examples
   share a template. Other summary layouts remain unmeasured.
 - [ ] **Signed off** (maintainer)
+
+### D1117 — Recover bundle parents and single purchases on short slips
+
+- [x] Infer the parent of a tilted price only when it is closer than
+  the first of two indented quantity lines. Complete a counted name
+  with a corroborated percentage after assigning modifiers. Doing it
+  before nesting moved a separate product into the preceding bundle.
+- [x] Where no purchase survived, look for distinct printed unit and
+  extended amounts above Total matching cash less change. No synthetic
+  quantity cell. Vision 02 has a separate inferredQuantity annotation
+  from the ratio. Vision 16 lacks aligned prices for that inference.
+- [x] Against 41649df8, correct fields on Vision validation rose from
+  4/9 to 7/9 on 02, 2/7 to 5/7 on 16 and 3/29 to 26/29 on 93.
+  All 16 groups tracked from D1108 now have at least one correct
+  quantity, description or line total. Across D1115 and D1117 versus
+  fabad410, +35 correct fields, +1 complete group, two fewer extras.
+  No per-group loss of a correct field or increase in extras by role.
+  Gains were on reused validation documents. No change in clean
+  receipts, test scores or the 1,322 SROIE and Nordic outputs.
+- [x] Passed 1,744 laws per target, drift, 88 SDK tests and all 136
+  issue replays. Ten alternating 400-recording Rust batches including
+  dictionary load and output, excluding OCR, had medians of 177.32 ms
+  before and 178.13 ms after D1115–D1117.
+- [ ] Remaining errors include the second product price and tax on
+  93, and a misspelled component. Three high-confidence readings say
+  CRARSTICK, one lower-confidence reading says CRABSTICK. The total
+  on 16 and subtotal on 02 also remain unresolved.
+- [ ] **Signed off** (maintainer)
