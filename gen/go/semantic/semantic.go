@@ -3643,7 +3643,56 @@ func SiParallelCount(w *port.Cells, s *port.Cells, first int32, end int32, qty i
 	return 0
 }
 
-func siItem(w *port.Cells, s *port.Cells, first int32, end int32, price int32, items *port.Cells, raw *port.Cells) int32 {
+func siGroupedAmount(w *port.Cells, s *port.Cells, j int32) int32 {
+	var n int32 = reading.RdGet(w, j, evidence.HdTlen())
+	var off int32 = reading.RdGet(w, j, evidence.HdTstart())
+	var k int32 = 0
+	var c int32 = 0
+	if (n < 5) || (n > 7) {
+		return 0
+	}
+	for k < n {
+		c = port.CellsAt(s, off+k)
+		if k == (n - 4) {
+			if (c != 44) && (c != 46) {
+				return 0
+			}
+		} else if (c < 48) || (c > 57) {
+			return 0
+		}
+		k += 1
+	}
+	return 1
+}
+
+func SiPurchaseEnd(w *port.Cells, s *port.Cells, i int32, end int32) int32 {
+	// Only join a detached 000 with evidence of grouping in this price column. Prefer an intact reading of the row.
+	var stop int32 = physical.RdEnd(w, s, i)
+	var tail int32 = i + 1
+	var h int32 = reading.RdGet(w, i, evidence.HdY1()) - reading.RdGet(w, i, evidence.HdY0())
+	var j int32 = i - 192
+	var witness int32 = 0
+	if (stop != tail) || (tail >= end) || (reading.RdGet(w, tail, evidence.HdTlen()) != 3) || (siDigits(w, s, tail, 3) != 0) || (siDigits(w, s, i, 3) <= 0) || (reading.RdGet(w, i, 16) != reading.RdGet(w, tail, 16)) || (physical.RdAlign(w, i, tail) == 0) || (reading.RdGet(w, tail, evidence.HdX0()) < reading.RdGet(w, i, evidence.HdX1())) || (reading.RdGet(w, tail, evidence.HdX0()) > (reading.RdGet(w, i, evidence.HdX1()) + h)) {
+		return stop
+	}
+	if j < 0 {
+		j = 0
+	}
+	for (j < reading.RdCount(w)) && (j < (i + 193)) {
+		if (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, i, evidence.HdPage())) && (reading.RdGet(w, j, evidence.HdX0()) <= (reading.RdGet(w, i, evidence.HdX0()) + h)) && (reading.RdGet(w, j, evidence.HdX0()) >= (reading.RdGet(w, i, evidence.HdX0()) - (2 * h))) && (reading.RdGet(w, j, evidence.HdX1()) <= (reading.RdGet(w, tail, evidence.HdX1()) + (h / 2))) && (reading.RdGet(w, j, evidence.HdX1()) >= (reading.RdGet(w, tail, evidence.HdX1()) - (h / 2))) && (siGroupedAmount(w, s, j) == 1) {
+			if physical.RdAlign(w, i, j) == 1 {
+				return stop
+			}
+			if (reading.RdGet(w, j, 16) == reading.RdGet(w, i, 16)) && (j >= (i - 24)) && (j <= (i + 24)) {
+				witness = 1
+			}
+		}
+		j += 1
+	}
+	return stop + witness
+}
+
+func siItem(w *port.Cells, s *port.Cells, first int32, end int32, price int32, stop int32, items *port.Cells, raw *port.Cells) int32 {
 	// Work back from the rightmost amount. A quantity can precede the name or follow it.
 	var i int32 = price - 56
 	var a int32 = -1
@@ -3661,7 +3710,6 @@ func siItem(w *port.Cells, s *port.Cells, first int32, end int32, price int32, i
 	var best int32 = 2147483647
 	var dist int32 = 0
 	var pieces int32 = -1
-	var stop int32 = physical.RdEnd(w, s, price)
 	var last int32 = 0
 	if i < first {
 		i = first
@@ -5526,7 +5574,7 @@ func siReceipt(skip *port.Cells, w *port.Cells, s *port.Cells, keys *port.Cells,
 				n = port.CellsLen(items)
 				i = first
 				for i < end {
-					stop = physical.RdEnd(w, s, i)
+					stop = SiPurchaseEnd(w, s, i, end)
 					if ((i - first) < 40) && (siPart(w, s, i, keys, idx, q, work, hits) == SiReceiptTitle()) {
 						receipt = 1
 					}
@@ -5536,7 +5584,7 @@ func siReceipt(skip *port.Cells, w *port.Cells, s *port.Cells, keys *port.Cells,
 						// An isolated 000 is usually the tail of a split thousands group. A free item can have a single zero or a decimal price.
 						if ((amount > 0) && (port.CellsLen(raw) >= 3) && (port.CellsLen(raw) <= 12)) || ((amount == 0) && ((port.CellsLen(raw) == 1) || ((port.CellsLen(raw) == 4) && ((port.CellsAt(raw, 1) == 46) || (port.CellsAt(raw, 1) == 44))))) {
 							pos = port.CellsLen(items)
-							if siItem(w, s, first, end, i, items, raw) == 1 {
+							if siItem(w, s, first, end, i, stop, items, raw) == 1 {
 								role = siPart(w, s, port.CellsAt(items, pos), keys, idx, q, work, hits)
 								printed = siItemSubtotalLabel(w, s, items, pos, keys, idx, q, work, hits, raw)
 								if (printed == 1) && (genre != 2) && (doc >= 0) && (hasSubtotal == 0) {

@@ -3577,7 +3577,54 @@ pub fn si_parallel_count(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     }
     return 0;
 }
-pub(crate) fn si_item(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, price: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+pub(crate) fn si_grouped_amount(w: &mut crate::port::Cells, s: &mut crate::port::Cells, j: i32) -> i32 {
+    let n: i32 = rd_get(w, j, hd_tlen());
+    let off: i32 = rd_get(w, j, hd_tstart());
+    let mut k: i32 = 0;
+    let mut c: i32 = 0;
+    if (n < 5) || (n > 7) {
+        return 0;
+    }
+    while k < n {
+        c = crate::port::cells_at(s, off + k);
+        if k == (n - 4) {
+            if (c != 44) && (c != 46) {
+                return 0;
+            }
+        } else if (c < 48) || (c > 57) {
+            return 0;
+        }
+        k += 1;
+    }
+    return 1;
+}
+pub fn si_purchase_end(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    // Only join a detached 000 with evidence of grouping in this price column. Prefer an intact reading of the row.
+    let stop: i32 = rd_end(w, s, i);
+    let tail: i32 = i + 1;
+    let h: i32 = rd_get(w, i, hd_y1()) - rd_get(w, i, hd_y0());
+    let mut j: i32 = i - 192;
+    let mut witness: i32 = 0;
+    if (stop != tail) || (tail >= end) || (rd_get(w, tail, hd_tlen()) != 3) || (si_digits(w, s, tail, 3) != 0) || (si_digits(w, s, i, 3) <= 0) || (rd_get(w, i, 16) != rd_get(w, tail, 16)) || (rd_align(w, i, tail) == 0) || (rd_get(w, tail, hd_x0()) < rd_get(w, i, hd_x1())) || (rd_get(w, tail, hd_x0()) > (rd_get(w, i, hd_x1()) + h)) {
+        return stop;
+    }
+    if j < 0 {
+        j = 0;
+    }
+    while (j < rd_count(w)) && (j < (i + 193)) {
+        if (rd_get(w, j, hd_page()) == rd_get(w, i, hd_page())) && (rd_get(w, j, hd_x0()) <= (rd_get(w, i, hd_x0()) + h)) && (rd_get(w, j, hd_x0()) >= (rd_get(w, i, hd_x0()) - (2 * h))) && (rd_get(w, j, hd_x1()) <= (rd_get(w, tail, hd_x1()) + (h / 2))) && (rd_get(w, j, hd_x1()) >= (rd_get(w, tail, hd_x1()) - (h / 2))) && (si_grouped_amount(w, s, j) == 1) {
+            if rd_align(w, i, j) == 1 {
+                return stop;
+            }
+            if (rd_get(w, j, 16) == rd_get(w, i, 16)) && (j >= (i - 24)) && (j <= (i + 24)) {
+                witness = 1;
+            }
+        }
+        j += 1;
+    }
+    return stop + witness;
+}
+pub(crate) fn si_item(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, price: i32, stop: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Work back from the rightmost amount. A quantity can precede the name or follow it.
     let mut i: i32 = price - 56;
     let mut a: i32 = -1;
@@ -3595,7 +3642,6 @@ pub(crate) fn si_item(w: &mut crate::port::Cells, s: &mut crate::port::Cells, fi
     let mut best: i32 = 2147483647;
     let mut dist: i32 = 0;
     let mut pieces: i32 = -1;
-    let stop: i32 = rd_end(w, s, price);
     let mut last: i32 = 0;
     if i < first {
         i = first;
@@ -5421,7 +5467,7 @@ pub(crate) fn si_receipt(skip: &mut crate::port::Cells, w: &mut crate::port::Cel
                 n = crate::port::cells_len(items);
                 i = first;
                 while i < end {
-                    stop = rd_end(w, s, i);
+                    stop = si_purchase_end(w, s, i, end);
                     if ((i - first) < 40) && (si_part(w, s, i, keys, idx, q, work, hits) == si_receipt_title()) {
                         receipt = 1;
                     }
@@ -5431,7 +5477,7 @@ pub(crate) fn si_receipt(skip: &mut crate::port::Cells, w: &mut crate::port::Cel
                         // An isolated 000 is usually the tail of a split thousands group. A free item can have a single zero or a decimal price.
                         if ((amount > 0) && (crate::port::cells_len(raw) >= 3) && (crate::port::cells_len(raw) <= 12)) || ((amount == 0) && ((crate::port::cells_len(raw) == 1) || ((crate::port::cells_len(raw) == 4) && ((crate::port::cells_at(raw, 1) == 46) || (crate::port::cells_at(raw, 1) == 44))))) {
                             pos = crate::port::cells_len(items);
-                            if si_item(w, s, first, end, i, items, raw) == 1 {
+                            if si_item(w, s, first, end, i, stop, items, raw) == 1 {
                                 role = si_part(w, s, crate::port::cells_at(items, pos), keys, idx, q, work, hits);
                                 printed = si_item_subtotal_label(w, s, items, pos, keys, idx, q, work, hits, raw);
                                 if (printed == 1) && (genre != 2) && (doc >= 0) && (has_subtotal == 0) {

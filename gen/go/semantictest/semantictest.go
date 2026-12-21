@@ -109,6 +109,24 @@ func sitPriceWord(w *port.Cells, y int32, b int32, run int32, off int32, size in
 	return 0
 }
 
+func TestDetachedThousandsInPurchaseColumn(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("2500025.000"))
+	sitPriceWord(w, 100, 130, 0, 0, 2)
+	port.CellsSet(w, 3, 150)
+	sitPriceWord(w, 100, 130, 0, 2, 3)
+	port.CellsSet(w, 20, 165)
+	port.AssertEq(emonT, semantic.SiPurchaseEnd(w, s, 0, 2), 1, "no intact witness")
+	sitPriceWord(w, 150, 180, 0, 5, 6)
+	port.AssertEq(emonT, semantic.SiPurchaseEnd(w, s, 0, 3), 2, "grouped price on another row")
+	port.CellsSet(w, 20, 210)
+	port.AssertEq(emonT, semantic.SiPurchaseEnd(w, s, 0, 3), 1, "separate numeric columns")
+	port.CellsSet(w, 20, 165)
+	sitPriceWord(w, 100, 130, 1, 5, 6)
+	port.AssertEq(emonT, semantic.SiPurchaseEnd(w, s, 0, 3), 1, "intact reading in another pass")
+}
+
 func TestDescriptionOwnershipAcrossReadings(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	sitPriceWord(w, 100, 130, 0, 0, 4)

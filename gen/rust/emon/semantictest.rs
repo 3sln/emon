@@ -102,6 +102,24 @@ pub(crate) fn sit_price_word(mut w: &mut crate::port::Cells, y: i32, b: i32, run
     return 0;
 }
 #[test]
+fn test_detached_thousands_in_purchase_column() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("2500025.000")[..]);
+    sit_price_word(w, 100, 130, 0, 0, 2);
+    crate::port::cells_set(w, 3, 150);
+    sit_price_word(w, 100, 130, 0, 2, 3);
+    crate::port::cells_set(w, 20, 165);
+    crate::testport::assert_eq(si_purchase_end(w, s, 0, 2), 1, "no intact witness");
+    sit_price_word(w, 150, 180, 0, 5, 6);
+    crate::testport::assert_eq(si_purchase_end(w, s, 0, 3), 2, "grouped price on another row");
+    crate::port::cells_set(w, 20, 210);
+    crate::testport::assert_eq(si_purchase_end(w, s, 0, 3), 1, "separate numeric columns");
+    crate::port::cells_set(w, 20, 165);
+    sit_price_word(w, 100, 130, 1, 5, 6);
+    crate::testport::assert_eq(si_purchase_end(w, s, 0, 3), 1, "intact reading in another pass");
+}
+#[test]
 fn test_description_ownership_across_readings() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     sit_price_word(w, 100, 130, 0, 0, 4);

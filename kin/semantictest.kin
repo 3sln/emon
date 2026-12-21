@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -76,6 +76,22 @@
   (cells-push w 0) (cells-push w off) (cells-push w size) (cells-push w 10) (cells-push w 900)
   (cells-push w 0) (cells-push w run) (cells-push w 0) (cells-push w 0)
   (return 0))
+
+(deftest test-detached-thousands-in-purchase-column
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "2500025.000"))
+    (sit-price-word w 100 130 0 0 2)
+    (cells-set w 3 150)
+    (sit-price-word w 100 130 0 2 3)
+    (cells-set w 20 165)
+    (assert-eq (si-purchase-end w s 0 2) 1 "no intact witness")
+    (sit-price-word w 150 180 0 5 6)
+    (assert-eq (si-purchase-end w s 0 3) 2 "grouped price on another row")
+    (cells-set w 20 210)
+    (assert-eq (si-purchase-end w s 0 3) 1 "separate numeric columns")
+    (cells-set w 20 165)
+    (sit-price-word w 100 130 1 5 6)
+    (assert-eq (si-purchase-end w s 0 3) 1 "intact reading in another pass")))
 
 (deftest test-description-ownership-across-readings
   (let [^Cells w (new-cells)]

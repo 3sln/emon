@@ -18800,3 +18800,31 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   three PP-OCR receipts. Check geometry and repeated group labels
   before counting these as recoverable purchases.
 - [ ] **Signed off** (maintainer)
+
+### D1109 — Recover receipt prices with a detached thousands group
+
+- [x] Reviewed the D1108 missing groups. On two development scans,
+  Vision split prices into a short integer and 000 without punctuation.
+  The first experiment joined them with support from a grouped price
+  in the same column. It also duplicated a unit price as a purchase
+  on validation and displaced a correct quantity on test. Rejected it.
+- [x] In Kin purchase extraction only, prefer an intact grouped amount
+  at the same location across readings. Otherwise require aligned
+  adjacent tokens in one reading, a gap no larger than one word
+  height and a nearby grouped amount in that column in the same
+  reading. Keep both source words. Added positive and negative tests.
+- [x] Compared with 2ba35608 using frozen CORD observations. On the
+  98 validation scans Vision recovered Teh Tawar Dingin, Soto Betawi
+  and Sate Padang plus one item count. Matched groups went from
+  121 to 124 of 219 and fields from 886 to 896 with extras steady
+  at 104. No clean receipt gain. Only those two scans changed.
+  The 99 test scans were also used to check the rejected variant,
+  so these results are regression checks rather than a fresh holdout.
+- [x] PP-OCR scores and Vision test scores were identical. All 136
+  issue replays, 88 SDK tests, 1,732 laws per target and generated
+  code drift checks passed.
+- [ ] NASI PUTIH has a 9 and 000 separated in reading order by
+  another row's 000. The existing contiguous price span cannot
+  represent that without claiming unrelated text. Investigate
+  separate source spans and single-item receipts with tilted columns.
+- [ ] **Signed off** (maintainer)

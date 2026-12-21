@@ -99,6 +99,24 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestDetachedThousandsInPurchaseColumn() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("2500025.000"));
+        SitPriceWord(w, 100, 130, 0, 0, 2);
+        emon.Port.CellsSet(w, 3, 150);
+        SitPriceWord(w, 100, 130, 0, 2, 3);
+        emon.Port.CellsSet(w, 20, 165);
+        emon.Testport.AssertEq(Semantic.SiPurchaseEnd(w, s, 0, 2), 1, "no intact witness");
+        SitPriceWord(w, 150, 180, 0, 5, 6);
+        emon.Testport.AssertEq(Semantic.SiPurchaseEnd(w, s, 0, 3), 2, "grouped price on another row");
+        emon.Port.CellsSet(w, 20, 210);
+        emon.Testport.AssertEq(Semantic.SiPurchaseEnd(w, s, 0, 3), 1, "separate numeric columns");
+        emon.Port.CellsSet(w, 20, 165);
+        SitPriceWord(w, 100, 130, 1, 5, 6);
+        emon.Testport.AssertEq(Semantic.SiPurchaseEnd(w, s, 0, 3), 1, "intact reading in another pass");
+    }
+    [Xunit.Fact]
     public static void TestDescriptionOwnershipAcrossReadings() {
         emon.Port.Cells w = emon.Port.NewCells();
         SitPriceWord(w, 100, 130, 0, 0, 4);

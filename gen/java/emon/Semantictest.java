@@ -94,6 +94,23 @@ public final class Semantictest {
         emon.Port.cellsPush(w, 0);
         return 0;
     }
+    public static void testDetachedThousandsInPurchaseColumn() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("2500025.000"));
+        sitPriceWord(w, 100, 130, 0, 0, 2);
+        emon.Port.cellsSet(w, 3, 150);
+        sitPriceWord(w, 100, 130, 0, 2, 3);
+        emon.Port.cellsSet(w, 20, 165);
+        emon.Testport.assertEq(Semantic.siPurchaseEnd(w, s, 0, 2), 1, "no intact witness");
+        sitPriceWord(w, 150, 180, 0, 5, 6);
+        emon.Testport.assertEq(Semantic.siPurchaseEnd(w, s, 0, 3), 2, "grouped price on another row");
+        emon.Port.cellsSet(w, 20, 210);
+        emon.Testport.assertEq(Semantic.siPurchaseEnd(w, s, 0, 3), 1, "separate numeric columns");
+        emon.Port.cellsSet(w, 20, 165);
+        sitPriceWord(w, 100, 130, 1, 5, 6);
+        emon.Testport.assertEq(Semantic.siPurchaseEnd(w, s, 0, 3), 1, "intact reading in another pass");
+    }
     public static void testDescriptionOwnershipAcrossReadings() {
         emon.Port.Cells w = emon.Port.newCells();
         sitPriceWord(w, 100, 130, 0, 0, 4);

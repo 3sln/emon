@@ -3568,7 +3568,54 @@ public final class Semantic {
         }
         return 0;
     }
-    public static int siItem(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int price, emon.Port.Cells items, emon.Port.Cells raw) {
+    public static int siGroupedAmount(emon.Port.Cells w, emon.Port.Cells s, int j) {
+        int n = Reading.rdGet(w, j, Evidence.hdTlen());
+        int off = Reading.rdGet(w, j, Evidence.hdTstart());
+        int k = 0;
+        int c = 0;
+        if ((n < 5) || (n > 7)) {
+            return 0;
+        }
+        while (k < n) {
+            c = emon.Port.cellsAt(s, off + k);
+            if (k == (n - 4)) {
+                if ((c != 44) && (c != 46)) {
+                    return 0;
+                }
+            } else if ((c < 48) || (c > 57)) {
+                return 0;
+            }
+            k += 1;
+        }
+        return 1;
+    }
+    public static int siPurchaseEnd(emon.Port.Cells w, emon.Port.Cells s, int i, int end) {
+        // Only join a detached 000 with evidence of grouping in this price column. Prefer an intact reading of the row.
+        int stop = Physical.rdEnd(w, s, i);
+        int tail = i + 1;
+        int h = Reading.rdGet(w, i, Evidence.hdY1()) - Reading.rdGet(w, i, Evidence.hdY0());
+        int j = i - 192;
+        int witness = 0;
+        if ((stop != tail) || (tail >= end) || (Reading.rdGet(w, tail, Evidence.hdTlen()) != 3) || (siDigits(w, s, tail, 3) != 0) || (siDigits(w, s, i, 3) <= 0) || (Reading.rdGet(w, i, 16) != Reading.rdGet(w, tail, 16)) || (Physical.rdAlign(w, i, tail) == 0) || (Reading.rdGet(w, tail, Evidence.hdX0()) < Reading.rdGet(w, i, Evidence.hdX1())) || (Reading.rdGet(w, tail, Evidence.hdX0()) > (Reading.rdGet(w, i, Evidence.hdX1()) + h))) {
+            return stop;
+        }
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j < Reading.rdCount(w)) && (j < (i + 193))) {
+            if ((Reading.rdGet(w, j, Evidence.hdPage()) == Reading.rdGet(w, i, Evidence.hdPage())) && (Reading.rdGet(w, j, Evidence.hdX0()) <= (Reading.rdGet(w, i, Evidence.hdX0()) + h)) && (Reading.rdGet(w, j, Evidence.hdX0()) >= (Reading.rdGet(w, i, Evidence.hdX0()) - (2 * h))) && (Reading.rdGet(w, j, Evidence.hdX1()) <= (Reading.rdGet(w, tail, Evidence.hdX1()) + (h / 2))) && (Reading.rdGet(w, j, Evidence.hdX1()) >= (Reading.rdGet(w, tail, Evidence.hdX1()) - (h / 2))) && (siGroupedAmount(w, s, j) == 1)) {
+                if (Physical.rdAlign(w, i, j) == 1) {
+                    return stop;
+                }
+                if ((Reading.rdGet(w, j, 16) == Reading.rdGet(w, i, 16)) && (j >= (i - 24)) && (j <= (i + 24))) {
+                    witness = 1;
+                }
+            }
+            j += 1;
+        }
+        return stop + witness;
+    }
+    public static int siItem(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int price, int stop, emon.Port.Cells items, emon.Port.Cells raw) {
         // Work back from the rightmost amount. A quantity can precede the name or follow it.
         int i = price - 56;
         int a = -1;
@@ -3586,7 +3633,6 @@ public final class Semantic {
         int best = 2147483647;
         int dist = 0;
         int pieces = -1;
-        int stop = Physical.rdEnd(w, s, price);
         int last = 0;
         if (i < first) {
             i = first;
@@ -5412,7 +5458,7 @@ public final class Semantic {
                     n = emon.Port.cellsLen(items);
                     i = first;
                     while (i < end) {
-                        stop = Physical.rdEnd(w, s, i);
+                        stop = siPurchaseEnd(w, s, i, end);
                         if (((i - first) < 40) && (siPart(w, s, i, keys, idx, q, work, hits) == siReceiptTitle())) {
                             receipt = 1;
                         }
@@ -5422,7 +5468,7 @@ public final class Semantic {
                             // An isolated 000 is usually the tail of a split thousands group. A free item can have a single zero or a decimal price.
                             if (((amount > 0) && (emon.Port.cellsLen(raw) >= 3) && (emon.Port.cellsLen(raw) <= 12)) || ((amount == 0) && ((emon.Port.cellsLen(raw) == 1) || ((emon.Port.cellsLen(raw) == 4) && ((emon.Port.cellsAt(raw, 1) == 46) || (emon.Port.cellsAt(raw, 1) == 44)))))) {
                                 pos = emon.Port.cellsLen(items);
-                                if (siItem(w, s, first, end, i, items, raw) == 1) {
+                                if (siItem(w, s, first, end, i, stop, items, raw) == 1) {
                                     role = siPart(w, s, emon.Port.cellsAt(items, pos), keys, idx, q, work, hits);
                                     printed = siItemSubtotalLabel(w, s, items, pos, keys, idx, q, work, hits, raw);
                                     if ((printed == 1) && (genre != 2) && (doc >= 0) && (hasSubtotal == 0)) {
