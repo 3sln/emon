@@ -1,5 +1,55 @@
 # Does interpretation change the reconstructed document?
 
+## Statement feedback audit · D1122
+
+**Zero of 214 statement cases changed the reconstructed body** at
+`544fc16c`. After removing node metadata, the complete JSON body was
+deep-equal to the pre-interpretation body in every case, including text,
+regions, headers, row groups, spans and order. These 1,234 pages came
+from the same audit as D1121. The sample is heavily weighted toward two
+digital layouts.
+
+| Cases | Documents | Statement genre | Physical grids | Transaction grids |
+| --- | ---: | ---: | ---: | ---: |
+| Digital Agami | 200 | 200 | 400 | 200 |
+| Scanned Agami | 2 | 0 | 9 | 9 |
+| Bank benchmark | 5 | 2 | 21 | 3 |
+| Fictional Arq | 2 | 0 | 5 | 0 |
+| Deck statements | 4 | 2 | 4 | 0 |
+| Synthetic bank statement | 1 | 1 | 1 | 3 |
+
+For all 212 digital cases the ordered HTML tags for sections, headings,
+paragraphs, tables, row groups, rows and cells (including span and scope
+attributes) agreed across `html`, `semantic-html` and `resolved-html`.
+Inline markup can still change. The synthetic statement adds parsed
+`time` elements. The scan comparison used the DOM only.
+
+Some earlier work influences the initial layout. For example,
+[`tb-trim-end`](../../kin/table.kin) retains plausible continuations of
+the last row. In [`si-process`](../../kin/semantic.kin), the structural
+refinement consumes purchase candidates before `si-ledgers` builds
+transaction descriptors. The Rust resolver then recognizes existing
+grids and adds ledger metadata. The D1121 improvement lets the arithmetic
+look past isolated description rows. It leaves them visible as separate
+rows. A recognized ledger can therefore still be a fragmented table.
+
+The Type 2 scan has 188 physical body rows across four grids, 99 rows
+with financial cell annotations and 88 isolated interior text rows
+(first cell blank, one nonempty cell, final two blank). To check likely
+ownership, align complete amount and balance pairs to the digital
+reference in order. Normalize text with NFKC, lowercase and keep only
+letters and digits. Search each fragment of six or more characters as
+a substring of every reference description. **51** fragments uniquely
+matched the following transaction, **19** the preceding one and **2**
+another transaction. **16** matched multiple descriptions. These are
+diagnostic matches on one scan. A blanket upward join would be unsafe.
+
+Next test both neighbors using page geometry, column positions and
+transaction boundaries. Require independent evidence before moving
+text. Preserve the original fragment and its source when ownership is
+ambiguous. Score description ownership and actual HTML rows separately
+from arithmetic and metadata coverage.
+
 ## D1121 follow-up · December 21, 2026
 
 The baseline below remains frozen at `16ca75d9`. At `544fc16c` the same

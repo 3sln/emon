@@ -19101,3 +19101,17 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [ ] Review the 109 complete scan pairs with no direction and the
   five remaining Arq and benchmark PDFs with no transaction role.
 - [ ] **Signed off** (maintainer)
+
+### D1122 — Separate statement recognition from reconstruction
+
+- [x] [Statement feedback audit](tools/context/STRUCTURE.md) at
+  544fc16c. All 214 statement bodies were unchanged after removing
+  metadata. All 212 digital cases had the same block and table
+  structure in ordinary, semantic and resolved HTML. Earlier layout
+  heuristics still help before semantic interpretation starts.
+- [x] On the paired Type 2 scan, 51 isolated text fragments matched
+  only the next transaction description and 19 only the previous
+  one. Two matched another transaction and 16 were ambiguous.
+- [ ] Trial two-sided description attachment in Kin with source
+  preservation and an explicit abstention path. Verify DOM and HTML.
+- [ ] **Signed off** (maintainer)
