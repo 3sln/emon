@@ -611,7 +611,7 @@ pub(crate) fn rc_confident_pairs(w: &mut crate::port::Cells, n: i32, ids: &mut c
     }
     return 1;
 }
-pub(crate) fn rc_apply_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, height: i32, extra: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells, automatic: i32) -> i32 {
+pub(crate) fn rc_apply_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, height: i32, extra: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells, automatic: i32, embedded: i32) -> i32 {
     let n: i32 = rd_count(w);
     let size: i32 = crate::port::cells_len(s);
     let plan: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -630,7 +630,7 @@ pub(crate) fn rc_apply_prices(mut t: &mut String, mut w: &mut crate::port::Cells
         crate::port::cells_drop(ids, 0);
         return 0;
     }
-    if automatic == 1 {
+    if embedded == 1 {
         crate::port::text_ascii(t, "\"priceRows\":");
     }
     rc_evidence_start(t, n, ids);
@@ -658,7 +658,13 @@ pub(crate) fn rc_apply_prices(mut t: &mut String, mut w: &mut crate::port::Cells
     return rd_count(projected);
 }
 pub fn rc_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, height: i32, extra: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells) -> i32 {
-    return rc_apply_prices(t, w, s, run, height, extra, projected, ids, 0);
+    return rc_apply_prices(t, w, s, run, height, extra, projected, ids, 0, 0);
+}
+pub fn rc_port_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, boxes: &mut crate::port::Cells, extra: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells, embedded: i32) -> i32 {
+    if (crate::port::cells_len(boxes) == 0) || (crate::port::cells_len(extra) == 0) {
+        return 0;
+    }
+    return rc_apply_prices(t, w, s, run, crate::port::cells_at(boxes, crate::port::cells_len(boxes) - 1), extra, projected, ids, 1, embedded);
 }
 pub fn rc_amount(s: &mut crate::port::Cells, at: i32, size: i32, tagged: i32) -> i32 {
     let mut end: i32 = at + size;
@@ -1766,7 +1772,7 @@ pub fn rc_document(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::
     if (crate::port::cells_len(boxes) > 0) && (crate::port::cells_len(extra) > 0) {
         let projected: &mut crate::port::Cells = &mut crate::port::Cells::new();
         let ids: &mut crate::port::Cells = &mut crate::port::Cells::new();
-        if rc_apply_prices(t, w, s, or_count(&mut ev.oruns), crate::port::cells_at(boxes, crate::port::cells_len(boxes) - 1), extra, projected, ids, 1) > 0 {
+        if rc_port_prices(t, w, s, or_count(&mut ev.oruns), boxes, extra, projected, ids, 1) > 0 {
             crate::port::cells_swap(w, projected);
             crate::port::text_ascii(t, ",");
         }

@@ -250,6 +250,9 @@ impl Session {
         t.check_inputs(&[(self.idx as i32, self.cache.length() as i32)]).map_err(Error::Plan)?;
         self.replayer = Some(Replayer::new(&t));
         self.replay = true;
+        #[cfg(target_arch = "wasm32")]
+        #[cfg(emon_interpret)]
+        if let Some(run) = &mut self.run { run.resolve_pages = false; }
         self.files = BTreeMap::new();
         Ok(())
     }
@@ -455,6 +458,12 @@ impl Session {
         let mut flat = cells_of(flat);
         let mut out = Cells::new();
         if emon::oil::oil_flat_in_bitmap(&mut flat, id, bitmap.width(), bitmap.height(), &mut out) != 0 {
+            // Reject malformed optional evidence without losing a valid page.
+            #[cfg(target_arch = "wasm32")]
+            #[cfg(emon_interpret)]
+            if run.optional_crop(id) {
+                return self.answer(vec![4, plan::KIND_OCR, id, plan::STATUS_FAILED]);
+            }
             return Err(Fault::Usage("the ocr form is malformed".to_string()));
         }
         self.answer(cells_vec(&out))
@@ -528,6 +537,13 @@ impl Session {
 
     pub(crate) fn observe_pages(&mut self) {
         self.run.as_mut().expect("new session").observe_pages();
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    #[cfg(emon_interpret)]
+    pub(crate) fn resolve_pages(&mut self) {
+        self.observe_pages();
+        self.run.as_mut().expect("new session").resolve_pages = self.js_ocr && self.recording.is_none();
     }
 
     pub(crate) fn finish_reading(&mut self, guess: Option<String>) -> Result<crate::engine::reading::Reading, Fault> {

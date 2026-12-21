@@ -80,6 +80,15 @@ export interface Document {
   [key: string]: unknown;
 }
 export interface Index {
+  /** Projected word IDs map to original words or appended price observations. */
+  priceRows?: {
+    originalCount: number;
+    sourceIds: number[];
+    observations: {
+      id: number; region: number; kind: 'merged' | 'upper' | 'lower' | 'alternative';
+      page: number; run: number; line: number; confidence: number; box: number[]; text: string;
+    }[];
+  };
   facets: {key: string; node: number; metadata: number; parent?: number}[];
   sources: {word: number; page: number; box: number[]; [key: string]: unknown}[];
   context: ReturnType<typeof interpretOcr> & {bindingLimited: boolean};
@@ -88,7 +97,7 @@ export interface Index {
 export function resolvePdf(emon: Emon, pdf: Uint8Array, shards: Iterable<string>,
   options?: {localeGuess?: string}): {document: Document; index: Index};
 
-/** Resolve live or replayed pages in a single recognition pass. */
+/** Resolve live or replayed pages. Live images may request bounded price rereads. */
 export function resolveDocument(emon: Emon, input: Input | InputWithPassword | readonly Input[],
   shards: Iterable<string>, options: ReadingOptions & {localeGuess?: string; output: 'utf8'}): Promise<Uint8Array>;
 export function resolveDocument(emon: Emon, input: Input | InputWithPassword | readonly Input[],

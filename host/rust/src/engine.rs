@@ -1142,6 +1142,9 @@ fn locale_cells(opts: &Options) -> Cells {
 // What the document pass leaves for the page units and the document unit (P7.U, D195): kin's contexts (`emon.enctx`), and what the input said it is.
 // `doc.kind` says whether it is a PDF (the text layer's arenas, the catalogue's extras, the plan of what each page's unit will ask) or a raster input.
 struct UnitDoc {
+    #[cfg(target_arch = "wasm32")]
+    #[cfg(emon_interpret)]
+    port_crops: (Cells, Cells),
     #[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
     prices: Option<crate::vision::price_rows::Plan>,
     m: Arenas,
@@ -1284,7 +1287,11 @@ fn dispatch(view: &Src, pw: &Src, answers: &mut Cells, rq: &mut Cells, idx: usiz
         RStep::Done(Outcome::Intake(intake_of(&doc, len)))
     } else {
         let info = intake_of(&doc, len);
-        RStep::Doc(Box::new(UnitDoc { m, ev, doc, info, #[cfg(all(feature = "vision", not(target_arch = "wasm32")))] prices: None }))
+        RStep::Doc(Box::new(UnitDoc { m, ev, doc, info,
+            #[cfg(target_arch = "wasm32")]
+            #[cfg(emon_interpret)]
+            port_crops: Default::default(),
+            #[cfg(all(feature = "vision", not(target_arch = "wasm32")))] prices: None }))
     }
 }
 
@@ -1733,6 +1740,9 @@ impl Engine {
         Run {
             overlays: Default::default(),
             trace: false,
+            #[cfg(target_arch = "wasm32")]
+            #[cfg(emon_interpret)]
+            resolve_pages: false,
             #[cfg(all(feature = "vision", not(target_arch = "wasm32")))] capture_prices: false,
             finish,
             idx,
@@ -1768,6 +1778,9 @@ impl Engine {
 // `ph-finish`, `ph-figures`, `ph-done`), advanced by the Machine, and this Run is the driver of each unit.
 
 pub struct Run {
+    #[cfg(target_arch = "wasm32")]
+    #[cfg(emon_interpret)]
+    pub(crate) resolve_pages: bool,
     #[cfg(all(feature = "vision", not(target_arch = "wasm32")))] capture_prices: bool,
     pub(crate) overlays: crate::render::Overlays,
     trace: bool,
@@ -2032,6 +2045,15 @@ impl Run {
                 let mut unit_p = |answers: &mut Cells, rq: &mut Cells, bms: &BitmapSet, _payload: &mut Buf| -> i32 {
                     let r = catch_unwind(AssertUnwindSafe(|| match &mut self.docslot {
                         Some(doc) => {
+                            #[cfg(target_arch = "wasm32")]
+                            #[cfg(emon_interpret)]
+                            if self.resolve_pages {
+                                let (boxes, extra) = &mut doc.port_crops;
+                                return crate::emon::recovery::rc_page(
+                                    &mut cfg_of(&self.opts), &mut doc.doc, &mut doc.ev, &mut doc.m,
+                                    i as i32, idx as i32, len as i32, answers, rq, bms, boxes, extra,
+                                );
+                            }
                             let status = unit_page(doc, i, idx, len, &self.opts, false, answers, rq, bms);
                             #[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
                             if status == 0 && self.capture_prices && doc.info.pages == 1 &&
@@ -2267,6 +2289,12 @@ pub mod reading {
     }
 
     impl Run {
+        #[cfg(target_arch = "wasm32")]
+        #[cfg(emon_interpret)]
+        pub(crate) fn optional_crop(&self, id: i32) -> bool {
+            self.resolve_pages && crate::emon::recovery::rc_optional_crop(id) == 1
+        }
+
         pub(crate) fn observe_pages(&mut self) {
             self.trace = true;
             self.finish = |doc, _| Outcome::Observed(doc);
@@ -2558,7 +2586,6 @@ pub mod processing {
     pub(super) fn project_prices(words: &mut Cells, text: &mut Cells, run: i32, height: i32,
                                  rereads: &[PriceReread<'_>]) -> Option<PriceRows> {
         if !(2..=32).contains(&rereads.len()) { return None; }
-        let n = crate::emon::reading::rd_count(words);
         let mut extra = Cells::new();
         for r in rereads {
             let size = r.text.chars().take(33).count();
@@ -2569,10 +2596,18 @@ pub mod processing {
             cells_push(&mut extra, size as i32);
             for cp in r.text.chars() { cells_push(&mut extra, cp as i32); }
         }
+        apply_projection(words, text, |evidence, w, s, projected, ids| {
+            crate::emon::recovery::rc_prices(evidence, w, s, run, height, &mut extra, projected, ids)
+        })
+    }
+
+    pub(super) fn apply_projection(words: &mut Cells, text: &mut Cells,
+        project: impl FnOnce(&mut String, &mut Cells, &mut Cells, &mut Cells, &mut Cells) -> i32,
+    ) -> Option<PriceRows> {
+        let n = crate::emon::reading::rd_count(words);
         let (mut projected, mut source_ids) = (Cells::new(), Cells::new());
         let mut evidence = String::new();
-        if crate::emon::recovery::rc_prices(&mut evidence, words, text, run, height,
-                                             &mut extra, &mut projected, &mut source_ids) == 0 {
+        if project(&mut evidence, words, text, &mut projected, &mut source_ids) == 0 {
             return None;
         }
         *words = projected;
@@ -4049,6 +4084,17 @@ pub mod interpretation {
                     return reading.resolve_with_price_rows(dictionary, height, &rereads);
                 }
             }
+            #[cfg(target_arch = "wasm32")]
+            #[cfg(emon_interpret)]
+            if cells_len(&reading.unit.port_crops.1) > 0 {
+                let (mut boxes, mut extra) = std::mem::take(&mut reading.unit.port_crops);
+                let run = crate::emon::evidence::or_count(&mut reading.unit.ev.oruns);
+                return reading.resolve_projection(dictionary, |layout| {
+                    processing::apply_projection(&mut layout.words, &mut layout.text, |out, w, s, projected, ids| {
+                        crate::emon::recovery::rc_port_prices(out, w, s, run, &mut boxes, &mut extra, projected, ids, 0)
+                    })
+                });
+            }
             reading.resolve_with_price_rows(dictionary, 0, &[])
         }
 
@@ -4058,8 +4104,16 @@ pub mod interpretation {
         pub fn resolve_with_price_rows(mut self, dictionary: &mut Dictionary, height: i32,
                                        rereads: &[processing::PriceReread<'_>]) -> Result<Resolution, Error> {
             let run = crate::emon::evidence::or_count(&mut self.unit.ev.oruns);
+            self.resolve_projection(dictionary, |layout| {
+                processing::project_prices(&mut layout.words, &mut layout.text, run, height, rereads)
+            })
+        }
+
+        fn resolve_projection(self, dictionary: &mut Dictionary,
+            project: impl FnOnce(&mut Layout) -> Option<processing::PriceRows>,
+        ) -> Result<Resolution, Error> {
             let mut layout = self.reconstruct()?;
-            let price_rows = processing::project_prices(&mut layout.words, &mut layout.text, run, height, rereads);
+            let price_rows = project(&mut layout);
             if price_rows.is_some() {
                 port::cells_drop(&mut layout.links, 0);
                 crate::emon::physical::rd_layout(&mut layout.words, &mut layout.text, &mut layout.links);

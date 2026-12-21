@@ -78,8 +78,8 @@ await assert.rejects(resolveDocument(basic, pdf, EVERYTHING), /interpret.wasm/);
 await assert.rejects(resolveDocument(emon, pdf, ['invalid']), /dictionary|lexicon|line|shard/i);
 assert.deepEqual(await resolveDocument(emon, pdf, EVERYTHING, {lazy: true, ocr: 0}), {document, index});
 
-// An OCR adapter can make multiple requests per recognition. Direct resolution
-// must issue exactly the same sequence, and a transcript must issue none.
+// An OCR adapter can make multiple requests per recognition. Without a merged price,
+// resolution must issue exactly the same sequence, and a transcript must issue none.
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAAAAADqLubWAAAAHElEQVR42mP4TyJgGNUwqmFUw6iGUQ2jGoaGBgCg6bmb04n7TwAAAABJRU5ErkJggg==', 'base64');
 const calls = [];
 const options = {ocr: 4, ports: {ocr: async req => {
@@ -116,3 +116,58 @@ for (const [bytes, expected] of [
   assert.equal(bytes.byteLength, 0);
   assert.deepEqual(JSON.parse(new TextDecoder().decode(moved)), expected);
 }
+
+// Two separated ink bands under one tall primary observation. Port
+// coordinates are local to each PNG, even when the answers arrive reversed.
+const bands = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAMgAAAB4CAAAAACS+eI3AAAAxUlEQVR4nOzZMQqEMBBA0d0l97/y2lpYCAp5DP/VFvkEzMCs/2eG3+4DvKUQTSGaQjSFaArRFKIpRFOIphBNIZpCNIVoCtEUolm7D3D2vffZ5QJhzI0UoilEU4hmTAj1ID5ZlY+5kUI0hWiov1ZjfCGgQjSFaMaEUA9iY3whoEI0hWgK0RSiKURTiKYQTSGaQjSFaArRFKIpRFOIphBNIZpCNIVoCtEUoilEU4imEE0hmkI0hWgK0RSiKURTiKYQzREAAP//gEcF+H9AUacAAAAASUVORK5CYII=', 'base64');
+let crops = 0;
+let mode = 'good';
+const cropOptions = {lazy: true, ports: {ocr: async req => {
+  const bytes = req.bitmap();
+  const header = new DataView(bytes.buffer, bytes.byteOffset);
+  const width = header.getUint32(16), height = header.getUint32(20);
+  let tokens, conf = 990;
+  if (width === 200 && height === 120 && req.psm === 3) {
+    tokens = [['Item',10,10,40,10], ['12.00',135,10,45,10], ['Total',10,30,40,10],
+      ['12.0000',135,28,45,30], ['Cash',10,45,40,10]];
+  } else if (width === 60 && height === 11 && req.psm === 7) {
+    const first = ++crops % 2 === 1;
+    if (first) await new Promise(resolve => setTimeout(resolve, 5));
+    if (!first && mode === 'error') throw Error('optional read failed');
+    if (!first && mode === 'weak') conf = 899;
+    tokens = [[first ? '12.00' : '20.00',mode === 'invalid' ? 90 : 10,1,39,9]];
+  } else return null;
+  return {
+    blocks: [{box: [0,0,width,height]}],
+    lines: tokens.map(([, ...box]) => ({box, block: 0, paragraph: 0, type: 0})),
+    words: tokens.map(([text, ...box], line) => ({text, box, conf, line, block: 0})),
+  };
+}}};
+const rawBands = await emon.recognize(bands, cropOptions);
+assert(rawBands.words.some(w => w.text === '12.0000'));
+const unchanged = await resolveDocument(emon, bands, EVERYTHING, {...cropOptions, ocrReadings: 'off'});
+assert.equal(crops, 0);
+const split = await resolveDocument(emon, bands, EVERYTHING, cropOptions);
+assert.equal(crops, 2);
+const prices = split.index.priceRows;
+assert.deepEqual(prices.sourceIds, [0,1,2,5,6,4]);
+assert.deepEqual(prices.observations.map(o => [o.kind, o.text]), [
+  ['merged','12.0000'], ['upper','12.00'], ['lower','20.00'],
+]);
+assert.deepEqual(prices.observations[1].box, [3360,720,4296,936]);
+assert.deepEqual(prices.observations[2].box, [3360,1080,4296,1296]);
+const total = split.index.context.rows.find(row => row.selected && row.fieldKey === 'total');
+assert.equal(total.value, '12.00');
+assert.equal(total.sources[0].run, prices.observations[1].run);
+assert.equal(total.sources[0].run, 1);
+const encoded = await resolveDocument(emon, bands, EVERYTHING, {...cropOptions, output: 'utf8'});
+assert.deepEqual(JSON.parse(new TextDecoder().decode(encoded)), split);
+for (mode of ['error','weak','invalid']) {
+  assert.deepEqual(await resolveDocument(emon, bands, EVERYTHING, cropOptions), unchanged);
+}
+assert.equal(crops, 10);
+const recorded = await basic.convert(bands, {...cropOptions, record: true});
+const bandTranscript = recorded.transcript();
+recorded.dispose();
+assert.deepEqual(await resolveDocument(emon, bands, EVERYTHING, {transcript: bandTranscript}), unchanged);
+assert.equal(crops, 10);

@@ -77,5 +77,5 @@ export async function resolveDocument(emon, input, shards, options = {}) {
   const pack = compose(shards);
   return emon._observe(input, options, session =>
     w.withText(pack, (p, n) => w.withText(localeGuess, (h, size) =>
-      w.x.emon_finish_resolution(session, p, n, h, size))));
+      w.x.emon_finish_resolution(session, p, n, h, size))), 3);
 }

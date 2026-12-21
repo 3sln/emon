@@ -645,7 +645,7 @@ func rcConfidentPairs(w *port.Cells, n int32, ids *port.Cells) int32 {
 	return 1
 }
 
-func rcApplyPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, height int32, extra *port.Cells, projected *port.Cells, ids *port.Cells, automatic int32) int32 {
+func rcApplyPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, height int32, extra *port.Cells, projected *port.Cells, ids *port.Cells, automatic int32, embedded int32) int32 {
 	var n int32 = reading.RdCount(w)
 	var size int32 = port.CellsLen(s)
 	var plan *port.Cells = port.NewCells()
@@ -664,7 +664,7 @@ func rcApplyPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, 
 		port.CellsDrop(ids, 0)
 		return 0
 	}
-	if automatic == 1 {
+	if embedded == 1 {
 		port.TextAscii(t, "\"priceRows\":")
 	}
 	rcEvidenceStart(t, n, ids)
@@ -693,7 +693,14 @@ func rcApplyPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, 
 }
 
 func RcPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, height int32, extra *port.Cells, projected *port.Cells, ids *port.Cells) int32 {
-	return rcApplyPrices(t, w, s, run, height, extra, projected, ids, 0)
+	return rcApplyPrices(t, w, s, run, height, extra, projected, ids, 0, 0)
+}
+
+func RcPortPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, boxes *port.Cells, extra *port.Cells, projected *port.Cells, ids *port.Cells, embedded int32) int32 {
+	if (port.CellsLen(boxes) == 0) || (port.CellsLen(extra) == 0) {
+		return 0
+	}
+	return rcApplyPrices(t, w, s, run, port.CellsAt(boxes, port.CellsLen(boxes)-1), extra, projected, ids, 1, embedded)
 }
 
 func RcAmount(s *port.Cells, at int32, size int32, tagged int32) int32 {
@@ -1842,7 +1849,7 @@ func RcDocument(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas,
 	if (port.CellsLen(boxes) > 0) && (port.CellsLen(extra) > 0) {
 		var projected *port.Cells = port.NewCells()
 		var ids *port.Cells = port.NewCells()
-		if rcApplyPrices(t, w, s, evidence.OrCount(ev.Oruns), port.CellsAt(boxes, port.CellsLen(boxes)-1), extra, projected, ids, 1) > 0 {
+		if RcPortPrices(t, w, s, evidence.OrCount(ev.Oruns), boxes, extra, projected, ids, 1) > 0 {
 			port.CellsSwap(w, projected)
 			port.TextAscii(t, ",")
 		}

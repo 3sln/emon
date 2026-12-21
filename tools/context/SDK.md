@@ -768,11 +768,13 @@ image and OCR service can fulfill requests.
 For live calls use `rc-live-plan` with the page and run tapes. It rejects
 a missing or transformed primary run and a mismatch between the page
 size and the bitmap at 24 centipoints per pixel. Rust with Apple Vision retains
-the crops until resolution. Go, Java and C# use `rc-page` during resolution.
+the crops until resolution. Go, Java, C# and the interpretation Wasm build use `rc-page` during
+resolution.
 After committing the primary page it schedules one round of single-line
 OCR requests in slots 120–127. Each view has its own pixel hash. Keep
-the box and observation tapes on the resolution request until
-`rc-document` runs. Missing, failed or out-of-bounds responses discard
+the box and observation tapes until `rc-port-prices` runs during binding.
+Wasm mode 3 enables these requests for live JS OCR. Mode 2 observes
+raw pages. Switching to replay disables the extra round. Missing, failed or out-of-bounds responses discard
 the auxiliary pass. The next round consumes only the crop responses.
 Every selected crop word needs at least 900/1000 confidence on this
 path. Pairing sees all words first so ambiguous readings stay ambiguous.

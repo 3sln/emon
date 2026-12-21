@@ -157,7 +157,7 @@ pub extern "C" fn emon_clock(ms: f64) {
 // ------------------------------------------------------------------------------------------------ sessions
 
 // Open a session over an input of `len` bytes (a number: an input over the engine's bound is refused by name, not wrapped, and before
-// its chunks are allocated), read in chunks of `chunk` bytes. `mode`: 0 convert, 1 intake only, 2 observe pages. Answers a handle (> 0) or -1 with
+// its chunks are allocated), read in chunks of `chunk` bytes. `mode`: 0 convert, 1 intake only, 2 observe pages, 3 resolve pages. Answers a handle (> 0) or -1 with
 // the error in OUT.
 #[no_mangle]
 pub unsafe extern "C" fn emon_open(len: f64, chunk: u32, mode: u32, password_ptr: u32, password_len: u32, opts_ptr: u32, opts_len: u32) -> i32 {
@@ -168,6 +168,8 @@ pub unsafe extern "C" fn emon_open(len: f64, chunk: u32, mode: u32, password_ptr
         match Session::open(len as u64, Some(chunk), mode == 1, password, text(opts_ptr, opts_len)) {
             Ok(mut s) => world(|w| {
                 if mode == 2 { s.observe_pages(); }
+                #[cfg(emon_interpret)]
+                if mode == 3 { s.resolve_pages(); }
                 w.sessions.push(Some(Box::new(s)));
                 w.sessions.len() as i32
             }),

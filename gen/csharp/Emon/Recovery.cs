@@ -601,7 +601,7 @@ public static class Recovery {
         }
         return 1;
     }
-    internal static int RcApplyPrices(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids, int automatic) {
+    internal static int RcApplyPrices(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids, int automatic, int embedded) {
         int n = Reading.RdCount(w);
         int size = emon.Port.CellsLen(s);
         emon.Port.Cells plan = emon.Port.NewCells();
@@ -620,7 +620,7 @@ public static class Recovery {
             emon.Port.CellsDrop(ids, 0);
             return 0;
         }
-        if (automatic == 1) {
+        if (embedded == 1) {
             emon.Port.TextAscii(t, "\"priceRows\":");
         }
         RcEvidenceStart(t, n, ids);
@@ -648,7 +648,13 @@ public static class Recovery {
         return Reading.RdCount(projected);
     }
     public static int RcPrices(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids) {
-        return RcApplyPrices(t, w, s, run, height, extra, projected, ids, 0);
+        return RcApplyPrices(t, w, s, run, height, extra, projected, ids, 0, 0);
+    }
+    public static int RcPortPrices(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, emon.Port.Cells boxes, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids, int embedded) {
+        if ((emon.Port.CellsLen(boxes) == 0) || (emon.Port.CellsLen(extra) == 0)) {
+            return 0;
+        }
+        return RcApplyPrices(t, w, s, run, emon.Port.CellsAt(boxes, emon.Port.CellsLen(boxes) - 1), extra, projected, ids, 1, embedded);
     }
     public static int RcAmount(emon.Port.Cells s, int at, int size, int tagged) {
         int end = at + size;
@@ -1756,7 +1762,7 @@ public static class Recovery {
         if ((emon.Port.CellsLen(boxes) > 0) && (emon.Port.CellsLen(extra) > 0)) {
             emon.Port.Cells projected = emon.Port.NewCells();
             emon.Port.Cells ids = emon.Port.NewCells();
-            if (RcApplyPrices(t, w, s, Evidence.OrCount(ev.Oruns), emon.Port.CellsAt(boxes, emon.Port.CellsLen(boxes) - 1), extra, projected, ids, 1) > 0) {
+            if (RcPortPrices(t, w, s, Evidence.OrCount(ev.Oruns), boxes, extra, projected, ids, 1) > 0) {
                 emon.Port.CellsSwap(w, projected);
                 emon.Port.TextAscii(t, ",");
             }

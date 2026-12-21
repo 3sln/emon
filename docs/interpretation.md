@@ -149,7 +149,7 @@ An indexed record also contains the zero-based `facet` position in
 annotation in context. `index.wordNodes[word]` gives each word's block ID or -1 for no
 unique match.
 
-When resolving a single PNG or JPEG, Go, Java and C# may ask the
+When resolving a single PNG or JPEG, Go, Java, C# and JavaScript may ask the
 configured OCR provider to reread a merged price column. A request
 contains a cropped bitmap. Return coordinates relative to that bitmap.
 The SDK translates them to the original page. At most eight crops
@@ -1058,7 +1058,15 @@ const { document, index } = await resolveDocument(emon, file, EVERYTHING, option
 ```
 
 `resolveDocument` runs recognition and reconstruction together, preserving
-layout and provenance. Call it directly to avoid a second OCR run. To reuse
+layout and provenance. For a single PNG or JPEG, the OCR port can receive
+up to eight additional single-line price requests totaling at most 1 MiB
+of pixels. Each `req.bitmap()` returns a cropped PNG. Return boxes relative
+to that image. Set `ocrReadings: 'off'` to skip these requests, for example
+when an OCR service charges per call.
+
+On success, `index.priceRows` maps corrected words to the original and
+replacement observations. See [price row recovery](#price-row-recovery).
+`recognize`, `convert` and transcript replay skip these rereads. To reuse
 a previously recorded conversion, supply its `transcript` in place of
 `ports`. Recording and asset extraction use `convert`. The synchronous
 `resolvePdf` remains available for text-layer-only input up to 16 MiB.

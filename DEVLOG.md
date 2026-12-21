@@ -17953,3 +17953,32 @@ against their auxiliary observations, including the context sources.
   Browser live crop requests and automatic whole purchase blocks remain
   separate work.
 - [ ] **Signed off** (maintainer)
+
+### D1075 — Recover merged prices during live browser resolution
+
+Use the same Kin page requests, confidence checks and price projection as
+Go, Java and C# when resolveDocument has a live JS OCR port. Keep the
+original reading, projected source IDs and run numbers in the index.
+Recognition, conversion, transcript replay and readings off skip the extra
+calls. Keep the 8-crop and 1 MiB pixel limits. The OCR-only Wasm build
+stayed at 5,413,225 bytes. Interpretation grew by 20,971 to 5,988,817.
+
+- [x] Exercise reversed answers, page coordinates, source runs and UTF-8
+  output in the installed SDK and Chrome. A failed call, confidence 899
+  or an out-of-bounds box each preserved the original result. Chrome
+  linear memory stayed at 21,954,560 bytes for 25 more resolutions of
+  the small fixture after warm-up.
+- [x] Replay saved primary observations on the same 23 development scans
+  as D1074 in Node with fresh Tesseract CLI line reads. Both ports asked
+  for 67 crops. JS accepted one matching pair, Go two. Peak observed
+  Wasm capacity after resolution was 313,851,904 bytes across the scans.
+  On the differing JPEG, the upper crop differed by at most one channel
+  level. Both read 30.00 but confidence was 893 versus 900. Substituting
+  Go's crop pixels reproduced Go's decision in JS. Keep the threshold.
+  This comparison does not establish end-to-end accuracy.
+- [x] Check 1,694 laws per generated target, 57 Rust engine tests, drift,
+  API, docs and installed JS consumer. Optional JS PDFium and Tesseract.js
+  smoke tests were unavailable.
+- [ ] Profile large-scan memory and evaluate automatic whole purchase
+  block recovery separately.
+- [ ] **Signed off** (maintainer)

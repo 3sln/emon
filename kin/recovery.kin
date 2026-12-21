@@ -375,7 +375,7 @@
 
 ;; A rejected request leaves both arenas and the JSON stream unchanged.
 (defn ^I32 rc-apply-prices [^:mut ^Text t ^:mut ^Cells w ^:mut ^Cells s ^I32 run ^I32 height
-                            ^Cells extra ^:mut ^Cells projected ^:mut ^Cells ids ^I32 automatic]
+                            ^Cells extra ^:mut ^Cells projected ^:mut ^Cells ids ^I32 automatic ^I32 embedded]
   (let [^I32 n (rd-count w) ^I32 size (cells-len s) ^Cells plan (new-cells)
         ^:mut ^I32 i 0 ^:mut ^I32 owner 0 ^:mut ^I32 comma 0]
     (cells-drop ids 0) (cells-drop projected 0)
@@ -385,7 +385,7 @@
             (and (== automatic 1) (== (rc-confident-pairs w n ids) 0)))
       (do (cells-drop w (* n 19)) (cells-drop s size)
           (cells-drop projected 0) (cells-drop ids 0) (return 0)))
-    (if (== automatic 1) (emit-ascii t "\"priceRows\":"))
+    (if (== embedded 1) (emit-ascii t "\"priceRows\":"))
     (rc-evidence-start t n ids)
     (while (< i n)
       (do (set owner (cells-at plan (* i 3)))
@@ -403,7 +403,14 @@
 
 (defn ^:pub ^I32 rc-prices [^:mut ^Text t ^:mut ^Cells w ^:mut ^Cells s ^I32 run ^I32 height
                             ^Cells extra ^:mut ^Cells projected ^:mut ^Cells ids]
-  (return (rc-apply-prices t w s run height extra projected ids 0)))
+  (return (rc-apply-prices t w s run height extra projected ids 0 0)))
+
+;; The browser and native ports use the same staged observations. The
+;; browser writes the field name separately when serializing the index.
+(defn ^:pub ^I32 rc-port-prices [^:mut ^Text t ^:mut ^Cells w ^:mut ^Cells s ^I32 run ^Cells boxes
+                                 ^Cells extra ^:mut ^Cells projected ^:mut ^Cells ids ^I32 embedded]
+  (if (or (== (cells-len boxes) 0) (== (cells-len extra) 0)) (return 0))
+  (return (rc-apply-prices t w s run (cells-at boxes (- (cells-len boxes) 1)) extra projected ids 1 embedded)))
 
 ;; Purchase evidence is the primary reading followed by description/price
 ;; pairs and three summary crops. The subtotal label reuses a primary ID.
@@ -1055,8 +1062,7 @@
     (emit-ascii t "{")
     (if (and (> (cells-len boxes) 0) (> (cells-len extra) 0))
       (let [^Cells projected (new-cells) ^Cells ids (new-cells)]
-        (if (> (rc-apply-prices t w s (or-count (fd ev oruns)) (cells-at boxes (- (cells-len boxes) 1))
-                               extra projected ids 1) 0)
+        (if (> (rc-port-prices t w s (or-count (fd ev oruns)) boxes extra projected ids 1) 0)
           (do (cells-swap w projected) (emit-ascii t ",")))))
     (rd-layout w s links)
     (emit-ascii t "\"context\":")

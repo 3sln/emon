@@ -601,7 +601,7 @@ public final class Recovery {
         }
         return 1;
     }
-    public static int rcApplyPrices(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids, int automatic) {
+    public static int rcApplyPrices(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids, int automatic, int embedded) {
         int n = Reading.rdCount(w);
         int size = emon.Port.cellsLen(s);
         emon.Port.Cells plan = emon.Port.newCells();
@@ -620,7 +620,7 @@ public final class Recovery {
             emon.Port.cellsDrop(ids, 0);
             return 0;
         }
-        if (automatic == 1) {
+        if (embedded == 1) {
             emon.Port.textAscii(t, "\"priceRows\":");
         }
         rcEvidenceStart(t, n, ids);
@@ -648,7 +648,13 @@ public final class Recovery {
         return Reading.rdCount(projected);
     }
     public static int rcPrices(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids) {
-        return rcApplyPrices(t, w, s, run, height, extra, projected, ids, 0);
+        return rcApplyPrices(t, w, s, run, height, extra, projected, ids, 0, 0);
+    }
+    public static int rcPortPrices(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, emon.Port.Cells boxes, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids, int embedded) {
+        if ((emon.Port.cellsLen(boxes) == 0) || (emon.Port.cellsLen(extra) == 0)) {
+            return 0;
+        }
+        return rcApplyPrices(t, w, s, run, emon.Port.cellsAt(boxes, emon.Port.cellsLen(boxes) - 1), extra, projected, ids, 1, embedded);
     }
     public static int rcAmount(emon.Port.Cells s, int at, int size, int tagged) {
         int end = at + size;
@@ -1756,7 +1762,7 @@ public final class Recovery {
         if ((emon.Port.cellsLen(boxes) > 0) && (emon.Port.cellsLen(extra) > 0)) {
             emon.Port.Cells projected = emon.Port.newCells();
             emon.Port.Cells ids = emon.Port.newCells();
-            if (rcApplyPrices(t, w, s, Evidence.orCount(ev.oruns), emon.Port.cellsAt(boxes, emon.Port.cellsLen(boxes) - 1), extra, projected, ids, 1) > 0) {
+            if (rcPortPrices(t, w, s, Evidence.orCount(ev.oruns), boxes, extra, projected, ids, 1) > 0) {
                 emon.Port.cellsSwap(w, projected);
                 emon.Port.textAscii(t, ",");
             }

@@ -703,7 +703,7 @@ export class Emon {
 
   // A synchronous finish consumes the page arenas once. No Model or reading
   // handle escapes, even when a dictionary or JSON decoder rejects the result.
-  async _observe(input, options, finish) {
+  async _observe(input, options, finish, mode = 2) {
     if (options.output !== undefined && options.output !== 'utf8' && options.output !== 'object') {
       throw new TypeError('Expected output to be object or utf8');
     }
@@ -713,8 +713,8 @@ export class Emon {
     const { src, password } = this._input(input);
     const w = this.w;
     const source = await toSource(src, { lazy: options.lazy, max: options.limits?.['input-bytes'] ?? w.inputBytes });
-    const { h, chunk } = this._open(source, password, 2, options);
-    await this._run(h, source, chunk, options, 2, password);
+    const { h, chunk } = this._open(source, password, mode, options);
+    await this._run(h, source, chunk, options, mode, password);
     let json;
     try {
       const rc = finish(h);
