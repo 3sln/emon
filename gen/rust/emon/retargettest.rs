@@ -1097,3 +1097,88 @@ fn test_footer_crop_must_have_an_independent_witness() {
     crate::testport::assert_eq(rt_notice_reading(runs, lines, words, text, scr, 1, 0, 0, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "the full reading confirms the split");
     crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base()), 1, "select the recorded clean crop");
 }
+#[test]
+fn test_payment_needs_a_recorded_reading_and_zero_change() {
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    sc_prep(scr);
+    // TOTAL CHANGE 7.45 0.00 95
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 79);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 76);
+    crate::port::cells_push(text, 67);
+    crate::port::cells_push(text, 72);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 78);
+    crate::port::cells_push(text, 71);
+    crate::port::cells_push(text, 69);
+    crate::port::cells_push(text, 55);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 52);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 57);
+    crate::port::cells_push(text, 53);
+    rtt_priced_line(lines, words, 100, 100, 0, 5, 1);
+    rtt_priced_line(lines, words, 100, 400, 5, 6, 1);
+    rtt_priced_line(lines, words, 800, 100, 11, 4, 1);
+    rtt_priced_line(lines, words, 800, 400, 15, 4, 1);
+    rtt_priced_line(lines, words, 800, 250, 11, 2, 2);
+    ow_set(words, 5, hd_tstart(), 19);
+    ow_set(words, 4, hd_conf(), 410);
+    ow_set(words, 5, hd_conf(), 360);
+    while i < 5 {
+        crate::port::cells_set(scr, sc_sel_base() + i, i);
+        ol_set(lines, i, olf_run(), 0);
+        i += 1;
+    }
+    rtt_priced_line(lines, words, 800, 100, 11, 4, 1);
+    ol_set(lines, 5, olf_run(), 1);
+    crate::testport::assert_eq(rt_reconcile_payment(lines, words, text, scr, 5, 0), 0, "a reread of the total is not evidence at the payment");
+    rtt_priced_line(lines, words, 800, 250, 11, 4, 1);
+    ol_set(lines, 6, olf_run(), 1);
+    crate::port::cells_set(text, 18, 53);
+    crate::testport::assert_eq(rt_reconcile_payment(lines, words, text, scr, 5, 0), 0, "positive change");
+    crate::port::cells_set(text, 18, 48);
+    crate::port::cells_set(text, 20, 57);
+    crate::testport::assert_eq(rt_reconcile_payment(lines, words, text, scr, 5, 0), 0, "both cents digits differ");
+    crate::port::cells_set(text, 20, 53);
+    crate::testport::assert_eq(rt_reconcile_payment(lines, words, text, scr, 5, 0), 1, "a stronger recorded payment matches the total");
+    crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base() + 4), 6, "use the payment box");
+}
+#[test]
+fn test_mask_cannot_damage_a_total_label() {
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 79);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 76);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 67);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 76);
+    rtt_priced_line(lines, words, 100, 100, 0, 5, 1);
+    rtt_run(runs, lines, words, 0, 0);
+    rtt_priced_line(lines, words, 100, 100, 5, 5, 1);
+    rtt_run(runs, lines, words, 1, 1);
+    ol_set(lines, 0, olf_run(), 0);
+    ol_set(lines, 1, olf_run(), 1);
+    ow_set(words, 0, hd_conf(), 750);
+    ow_set(words, 1, hd_conf(), 400);
+    crate::testport::assert_eq(rt_mask_weakens_word(runs, lines, words, text, 0, 1), 1, "retain TOTAL over TCTAL");
+    crate::port::cells_set(text, 0, 88);
+    crate::testport::assert_eq(rt_mask_weakens_word(runs, lines, words, text, 0, 1), 0, "ordinary words still require stronger confidence");
+}

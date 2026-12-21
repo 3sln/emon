@@ -764,6 +764,7 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 		if noticeTop >= 0 {
 			retarget.RtNoticeReading(oruns, olines, owords, etext, scr, nsel, l0, noticeTop, s2, s3, s4)
 		}
+		retarget.RtReconcilePayment(olines, owords, etext, scr, nsel, l0)
 		retarget.RtReconcileItems(olines, owords, etext, scr, nsel, l0, s2)
 	}
 	retarget.RtUpright(rtp, run, epages, i+1)

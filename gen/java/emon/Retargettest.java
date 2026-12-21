@@ -1053,4 +1053,87 @@ public final class Retargettest {
         emon.Testport.assertEq(Retarget.rtNoticeReading(runs, lines, words, text, scr, 1, 0, 0, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 1, "the full reading confirms the split");
         emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scSelBase()), 1, "select the recorded clean crop");
     }
+    public static void testPaymentNeedsARecordedReadingAndZeroChange() {
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        int i = 0;
+        Scan.scPrep(scr);
+        // TOTAL CHANGE 7.45 0.00 95
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 79);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 65);
+        emon.Port.cellsPush(text, 76);
+        emon.Port.cellsPush(text, 67);
+        emon.Port.cellsPush(text, 72);
+        emon.Port.cellsPush(text, 65);
+        emon.Port.cellsPush(text, 78);
+        emon.Port.cellsPush(text, 71);
+        emon.Port.cellsPush(text, 69);
+        emon.Port.cellsPush(text, 55);
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 52);
+        emon.Port.cellsPush(text, 53);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 57);
+        emon.Port.cellsPush(text, 53);
+        rttPricedLine(lines, words, 100, 100, 0, 5, 1);
+        rttPricedLine(lines, words, 100, 400, 5, 6, 1);
+        rttPricedLine(lines, words, 800, 100, 11, 4, 1);
+        rttPricedLine(lines, words, 800, 400, 15, 4, 1);
+        rttPricedLine(lines, words, 800, 250, 11, 2, 2);
+        Evidence.owSet(words, 5, Evidence.hdTstart(), 19);
+        Evidence.owSet(words, 4, Evidence.hdConf(), 410);
+        Evidence.owSet(words, 5, Evidence.hdConf(), 360);
+        while (i < 5) {
+            emon.Port.cellsSet(scr, Scan.scSelBase() + i, i);
+            Evidence.olSet(lines, i, Evidence.olfRun(), 0);
+            i += 1;
+        }
+        rttPricedLine(lines, words, 800, 100, 11, 4, 1);
+        Evidence.olSet(lines, 5, Evidence.olfRun(), 1);
+        emon.Testport.assertEq(Retarget.rtReconcilePayment(lines, words, text, scr, 5, 0), 0, "a reread of the total is not evidence at the payment");
+        rttPricedLine(lines, words, 800, 250, 11, 4, 1);
+        Evidence.olSet(lines, 6, Evidence.olfRun(), 1);
+        emon.Port.cellsSet(text, 18, 53);
+        emon.Testport.assertEq(Retarget.rtReconcilePayment(lines, words, text, scr, 5, 0), 0, "positive change");
+        emon.Port.cellsSet(text, 18, 48);
+        emon.Port.cellsSet(text, 20, 57);
+        emon.Testport.assertEq(Retarget.rtReconcilePayment(lines, words, text, scr, 5, 0), 0, "both cents digits differ");
+        emon.Port.cellsSet(text, 20, 53);
+        emon.Testport.assertEq(Retarget.rtReconcilePayment(lines, words, text, scr, 5, 0), 1, "a stronger recorded payment matches the total");
+        emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scSelBase() + 4), 6, "use the payment box");
+    }
+    public static void testMaskCannotDamageATotalLabel() {
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 79);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 65);
+        emon.Port.cellsPush(text, 76);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 67);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 65);
+        emon.Port.cellsPush(text, 76);
+        rttPricedLine(lines, words, 100, 100, 0, 5, 1);
+        rttRun(runs, lines, words, 0, 0);
+        rttPricedLine(lines, words, 100, 100, 5, 5, 1);
+        rttRun(runs, lines, words, 1, 1);
+        Evidence.olSet(lines, 0, Evidence.olfRun(), 0);
+        Evidence.olSet(lines, 1, Evidence.olfRun(), 1);
+        Evidence.owSet(words, 0, Evidence.hdConf(), 750);
+        Evidence.owSet(words, 1, Evidence.hdConf(), 400);
+        emon.Testport.assertEq(Retarget.rtMaskWeakensWord(runs, lines, words, text, 0, 1), 1, "retain TOTAL over TCTAL");
+        emon.Port.cellsSet(text, 0, 88);
+        emon.Testport.assertEq(Retarget.rtMaskWeakensWord(runs, lines, words, text, 0, 1), 0, "ordinary words still require stronger confidence");
+    }
 }

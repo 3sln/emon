@@ -2428,7 +2428,7 @@ pub fn rt_mask_weakens_word(runs: &mut crate::port::Cells, lines: &mut crate::po
     while i < count {
         let score: i32 = ow_get(words, a, hd_conf());
         let masked_score: i32 = ow_get(words, b, hd_conf());
-        if (score >= rt_confident_word()) && (masked_score >= 0) && ((score - masked_score) >= 125) && (rt_receipt_word_equal(words, text, a, b) != 1) && (ev_overlap_small(ow_get(words, a, hd_x0()), ow_get(words, a, hd_y0()), ow_get(words, a, hd_x1()), ow_get(words, a, hd_y1()), ow_get(words, b, hd_x0()), ow_get(words, b, hd_y0()), ow_get(words, b, hd_x1()), ow_get(words, b, hd_y1())) >= 750) {
+        if ((score >= rt_confident_word()) || ((count == 1) && (score >= 700) && ((score - masked_score) >= 300) && ((pf_word_term(text, ow_get(words, a, hd_tstart()), ow_get(words, a, hd_tlen())) & 48) == 16))) && (masked_score >= 0) && ((score - masked_score) >= 125) && (rt_receipt_word_equal(words, text, a, b) != 1) && (ev_overlap_small(ow_get(words, a, hd_x0()), ow_get(words, a, hd_y0()), ow_get(words, a, hd_x1()), ow_get(words, a, hd_y1()), ow_get(words, b, hd_x0()), ow_get(words, b, hd_y0()), ow_get(words, b, hd_x1()), ow_get(words, b, hd_y1())) >= 750) {
             return 1;
         }
         a += 1;
@@ -2899,14 +2899,14 @@ pub(crate) fn rt_price(words: &mut crate::port::Cells, text: &mut crate::port::C
     }
     return v;
 }
-pub(crate) fn rt_price_at_row(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, scr: &mut crate::port::Cells, n: i32, label: i32, maxwords: i32) -> i32 {
+pub(crate) fn rt_price_at_row(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, scr: &mut crate::port::Cells, n: i32, label: i32, maxwords: i32, minimum: i32) -> i32 {
     let y: i32 = (ol_get(lines, label, lh_y0()) + ol_get(lines, label, lh_y1())) / 2;
     let mut k: i32 = 0;
     let mut found: i32 = -1;
     while k < n {
         let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
         let count: i32 = ol_get(lines, l, lh_count());
-        if (count > 0) && (count <= maxwords) && (ol_get(lines, l, lh_x0()) > ol_get(lines, label, lh_x1())) && (ol_get(lines, l, lh_y0()) < y) && (ol_get(lines, l, lh_y1()) > y) && (rt_price(words, text, (ol_get(lines, l, lh_first()) + count) - 1) > 0) {
+        if (count > 0) && (count <= maxwords) && (ol_get(lines, l, lh_x0()) > ol_get(lines, label, lh_x1())) && (ol_get(lines, l, lh_y0()) < y) && (ol_get(lines, l, lh_y1()) > y) && (rt_price(words, text, (ol_get(lines, l, lh_first()) + count) - 1) >= minimum) {
             if found >= 0 {
                 return -1;
             }
@@ -2915,6 +2915,121 @@ pub(crate) fn rt_price_at_row(lines: &mut crate::port::Cells, words: &mut crate:
         k += 1;
     }
     return found;
+}
+pub(crate) fn rt_payment_reading(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, split: i32, total: i32) -> i32 {
+    // Only a recorded, stronger whole amount can replace a split reading with one damaged cents digit.
+    let a: i32 = ol_get(lines, split, lh_first());
+    let b: i32 = a + 1;
+    let head: i32 = ow_get(words, a, hd_tstart());
+    let tail: i32 = ow_get(words, b, hd_tstart());
+    let size: i32 = ow_get(words, a, hd_tlen());
+    let expected: i32 = ow_get(words, total, hd_tstart());
+    let mut i: i32 = 0;
+    let mut l: i32 = l0;
+    let mut best: i32 = -1;
+    let mut score: i32 = ow_get(words, b, hd_conf());
+    if (size < 2) || ((size + 2) != ow_get(words, total, hd_tlen())) || (ow_get(words, b, hd_tlen()) != 2) || (head < 0) || (tail < 0) || (score < 0) || (score >= 500) {
+        return -1;
+    }
+    while i < size {
+        if crate::port::cells_at(text, head + i) != crate::port::cells_at(text, expected + i) {
+            return -1;
+        }
+        i += 1;
+    }
+    let x: i32 = crate::port::cells_at(text, tail);
+    let y: i32 = crate::port::cells_at(text, tail + 1);
+    if (x < 48) || (x > 57) || (y < 48) || (y > 57) || ((x != crate::port::cells_at(text, expected + size)) && (y != crate::port::cells_at(text, expected + (size + 1)))) {
+        return -1;
+    }
+    while l < ol_count(lines) {
+        if (ol_get(lines, l, lh_count()) == 1) && (ol_get(lines, l, olf_run()) != ol_get(lines, split, olf_run())) && (rt_ovl(lines, l, split) >= 850) {
+            let w: i32 = ol_get(lines, l, lh_first());
+            let conf: i32 = ow_get(words, w, hd_conf());
+            if (conf > score) && (conf > ow_get(words, a, hd_conf())) && (rt_receipt_word_equal(words, text, w, total) == 1) {
+                best = l;
+                score = conf;
+            }
+        }
+        l += 1;
+    }
+    return best;
+}
+pub fn rt_reconcile_payment(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, n: i32, l0: i32) -> i32 {
+    // One labelled total, one zero change and a single intervening payment on the same amount edge.
+    if (n < 5) || (n > 200) || ((ol_count(lines) - l0) > 1200) || ((ol_count(lines) - l0) <= n) {
+        return 0;
+    }
+    let mut k: i32 = 0;
+    let mut total: i32 = -1;
+    let mut change: i32 = -1;
+    let mut at: i32 = -1;
+    while (k < n) && (ol_get(lines, crate::port::cells_at(scr, sc_sel_base() + k), lh_count()) != 2) {
+        k += 1;
+    }
+    if k == n {
+        return 0;
+    }
+    k = 0;
+    while k < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
+        let w: i32 = ol_get(lines, l, lh_first());
+        if ol_get(lines, l, lh_count()) == 1 {
+            let flags: i32 = pf_word_term(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen()));
+            if (flags & 48) == 16 {
+                if total >= 0 {
+                    return 0;
+                }
+                total = l;
+            }
+            if flags == 520 {
+                if change >= 0 {
+                    return 0;
+                }
+                change = l;
+            }
+        }
+        k += 1;
+    }
+    if (total < 0) || (change < 0) {
+        return 0;
+    }
+    let t: i32 = rt_price_at_row(lines, words, text, scr, n, total, 1, 1);
+    let c: i32 = rt_price_at_row(lines, words, text, scr, n, change, 1, 0);
+    if (t < 0) || (c < 0) {
+        return 0;
+    }
+    total = crate::port::cells_at(scr, sc_sel_base() + t);
+    change = crate::port::cells_at(scr, sc_sel_base() + c);
+    let edge: i32 = ol_get(lines, total, lh_x1());
+    let y: i32 = ol_get(lines, total, lh_y0());
+    let h: i32 = ol_get(lines, total, lh_y1()) - y;
+    let bottom: i32 = ol_get(lines, change, lh_y0());
+    if (h <= 0) || ((bottom - y) < h) || ((bottom - y) > (4 * h)) || (rt_abs(ol_get(lines, change, lh_x1()) - edge) > h) || (rt_price(words, text, ol_get(lines, change, lh_first())) != 0) {
+        return 0;
+    }
+    k = 0;
+    while k < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
+        let top: i32 = ol_get(lines, l, lh_y0());
+        if (top > y) && (top < bottom) && (rt_abs(ol_get(lines, l, lh_x1()) - edge) <= h) {
+            if (at >= 0) || (ol_get(lines, l, lh_count()) != 2) || ((top - y) < (h / 2)) || ((bottom - top) < (h / 2)) {
+                return 0;
+            }
+            at = sc_sel_base() + k;
+        }
+        k += 1;
+    }
+    if at < 0 {
+        return 0;
+    }
+    let amount: i32 = ol_get(lines, total, lh_first());
+    let pick: i32 = rt_payment_reading(lines, words, text, l0, crate::port::cells_at(scr, at), amount);
+    if pick < 0 {
+        return 0;
+    }
+    crate::port::cells_set(scr, at, pick);
+    return 1;
 }
 pub(crate) fn rt_item_reading(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, price: i32, target: i32) -> i32 {
     if target <= 0 {
@@ -2978,7 +3093,7 @@ pub fn rt_reconcile_items(lines: &mut crate::port::Cells, words: &mut crate::por
         let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
         let w: i32 = ol_get(lines, l, lh_first());
         if (ol_get(lines, l, lh_count()) == 1) && ((pf_word_term(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen())) & 48) == 16) {
-            let index: i32 = rt_price_at_row(lines, words, text, scr, n, l, 2);
+            let index: i32 = rt_price_at_row(lines, words, text, scr, n, l, 2, 1);
             if (index < 0) || (total >= 0) {
                 return 0;
             }
@@ -3002,7 +3117,7 @@ pub fn rt_reconcile_items(lines: &mut crate::port::Cells, words: &mut crate::por
             paid = 1;
         }
         if (count >= 3) && (ol_get(lines, l, lh_y1()) < ol_get(lines, total, lh_y0())) && (rt_tax_tag(words, text, w) == 1) {
-            let index: i32 = rt_price_at_row(lines, words, text, scr, n, l, 1);
+            let index: i32 = rt_price_at_row(lines, words, text, scr, n, l, 1, 1);
             if index < 0 {
                 return 0;
             }

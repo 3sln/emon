@@ -13,7 +13,7 @@
                                    fe-new fe-set ea-owords xo-body-share wd-count wd-get ln-get hd-conf hd-tstart hd-tlen op-seal-strip hd-x0 wf-gap lh-x1]]
             [emon.norm :refer [nm-view nm-paper-gray]]
             [emon.scan :refer [sc-admit-floor sc-prep sc-sel-base sc-sel-max sc-aux-base sc-share-base sc-partner-base sc-xtra-base sc-emit-sel]]
-            [emon.retarget :refer [rt-notice-reading rt-reconcile-items rt-rescue-ready rt-rescue-parallel rt-ask-receipt-block ri-receipt-block rt-receipt-source rt-receipt-active rt-receipt-ignored rt-receipt-mode rt-receipt-view rt-mark-trigger rtp-factor rtp-trigger rt-faint-into rt-empty-receipt rt-receipt-wins rt-thermal-into rt-gap-lines rt-answer-score rt-prep rt-decide rt-turns rt-erase-into rt-ask-view rt-adopt rt-line-state rt-mask-opportunity rt-mask-weakens-word
+            [emon.retarget :refer [rt-notice-reading rt-reconcile-payment rt-reconcile-items rt-rescue-ready rt-rescue-parallel rt-ask-receipt-block ri-receipt-block rt-receipt-source rt-receipt-active rt-receipt-ignored rt-receipt-mode rt-receipt-view rt-mark-trigger rtp-factor rtp-trigger rt-faint-into rt-empty-receipt rt-receipt-wins rt-thermal-into rt-gap-lines rt-answer-score rt-prep rt-decide rt-turns rt-erase-into rt-ask-view rt-adopt rt-line-state rt-mask-opportunity rt-mask-weakens-word
                                    rtp-receipt rtp-receipt-win rtp-frun rtp-q rtp-body rtp-erased rtp-nl rtp-nc rtp-cell0 rtp-line0 rtp-brun rtp-primary rtp-hash rt-lines rt-line-conf rt-max rt-cap rt-permille rt-empty-area rt-invert-bands]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot]]))
@@ -861,3 +861,50 @@
     (assert-eq (rt-notice-reading runs lines words text scr 1 0 300 (new-cells) (new-cells) (new-cells)) 0 "ignore lines above the footer")
     (assert-eq (rt-notice-reading runs lines words text scr 1 0 0 (new-cells) (new-cells) (new-cells)) 1 "the full reading confirms the split")
     (assert-eq (cells-at scr (sc-sel-base)) 1 "select the recorded clean crop")))
+
+(deftest test-payment-needs-a-recorded-reading-and-zero-change
+  (let [^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells)
+        ^:mut ^I32 i 0]
+    (sc-prep scr)
+    (comment "TOTAL CHANGE 7.45 0.00 95")
+    (cells-push text 84) (cells-push text 79) (cells-push text 84) (cells-push text 65) (cells-push text 76)
+    (cells-push text 67) (cells-push text 72) (cells-push text 65) (cells-push text 78) (cells-push text 71) (cells-push text 69)
+    (cells-push text 55) (cells-push text 46) (cells-push text 52) (cells-push text 53)
+    (cells-push text 48) (cells-push text 46) (cells-push text 48) (cells-push text 48)
+    (cells-push text 57) (cells-push text 53)
+    (rtt-priced-line lines words 100 100 0 5 1)
+    (rtt-priced-line lines words 100 400 5 6 1)
+    (rtt-priced-line lines words 800 100 11 4 1)
+    (rtt-priced-line lines words 800 400 15 4 1)
+    (rtt-priced-line lines words 800 250 11 2 2)
+    (ow-set words 5 (hd-tstart) 19)
+    (ow-set words 4 (hd-conf) 410) (ow-set words 5 (hd-conf) 360)
+    (while (< i 5)
+      (do (cells-set scr (+ (sc-sel-base) i) i) (ol-set lines i (olf-run) 0) (set i (+ i 1))))
+    (rtt-priced-line lines words 800 100 11 4 1)
+    (ol-set lines 5 (olf-run) 1)
+    (assert-eq (rt-reconcile-payment lines words text scr 5 0) 0 "a reread of the total is not evidence at the payment")
+    (rtt-priced-line lines words 800 250 11 4 1)
+    (ol-set lines 6 (olf-run) 1)
+    (cells-set text 18 53)
+    (assert-eq (rt-reconcile-payment lines words text scr 5 0) 0 "positive change")
+    (cells-set text 18 48)
+    (cells-set text 20 57)
+    (assert-eq (rt-reconcile-payment lines words text scr 5 0) 0 "both cents digits differ")
+    (cells-set text 20 53)
+    (assert-eq (rt-reconcile-payment lines words text scr 5 0) 1 "a stronger recorded payment matches the total")
+    (assert-eq (cells-at scr (+ (sc-sel-base) 4)) 6 "use the payment box")))
+
+(deftest test-mask-cannot-damage-a-total-label
+  (let [^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells runs (new-cells)]
+    (cells-push text 84) (cells-push text 79) (cells-push text 84) (cells-push text 65) (cells-push text 76)
+    (cells-push text 84) (cells-push text 67) (cells-push text 84) (cells-push text 65) (cells-push text 76)
+    (rtt-priced-line lines words 100 100 0 5 1)
+    (rtt-run runs lines words 0 0)
+    (rtt-priced-line lines words 100 100 5 5 1)
+    (rtt-run runs lines words 1 1)
+    (ol-set lines 0 (olf-run) 0) (ol-set lines 1 (olf-run) 1)
+    (ow-set words 0 (hd-conf) 750) (ow-set words 1 (hd-conf) 400)
+    (assert-eq (rt-mask-weakens-word runs lines words text 0 1) 1 "retain TOTAL over TCTAL")
+    (cells-set text 0 88)
+    (assert-eq (rt-mask-weakens-word runs lines words text 0 1) 0 "ordinary words still require stronger confidence")))

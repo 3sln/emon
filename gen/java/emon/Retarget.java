@@ -2420,7 +2420,7 @@ public final class Retarget {
         while (i < count) {
             int score = Evidence.owGet(words, a, Evidence.hdConf());
             int maskedScore = Evidence.owGet(words, b, Evidence.hdConf());
-            if ((score >= rtConfidentWord()) && (maskedScore >= 0) && ((score - maskedScore) >= 125) && (rtReceiptWordEqual(words, text, a, b) != 1) && (Evidence.evOverlapSmall(Evidence.owGet(words, a, Evidence.hdX0()), Evidence.owGet(words, a, Evidence.hdY0()), Evidence.owGet(words, a, Evidence.hdX1()), Evidence.owGet(words, a, Evidence.hdY1()), Evidence.owGet(words, b, Evidence.hdX0()), Evidence.owGet(words, b, Evidence.hdY0()), Evidence.owGet(words, b, Evidence.hdX1()), Evidence.owGet(words, b, Evidence.hdY1())) >= 750)) {
+            if (((score >= rtConfidentWord()) || ((count == 1) && (score >= 700) && ((score - maskedScore) >= 300) && ((Profile.pfWordTerm(text, Evidence.owGet(words, a, Evidence.hdTstart()), Evidence.owGet(words, a, Evidence.hdTlen())) & 48) == 16))) && (maskedScore >= 0) && ((score - maskedScore) >= 125) && (rtReceiptWordEqual(words, text, a, b) != 1) && (Evidence.evOverlapSmall(Evidence.owGet(words, a, Evidence.hdX0()), Evidence.owGet(words, a, Evidence.hdY0()), Evidence.owGet(words, a, Evidence.hdX1()), Evidence.owGet(words, a, Evidence.hdY1()), Evidence.owGet(words, b, Evidence.hdX0()), Evidence.owGet(words, b, Evidence.hdY0()), Evidence.owGet(words, b, Evidence.hdX1()), Evidence.owGet(words, b, Evidence.hdY1())) >= 750)) {
                 return 1;
             }
             a += 1;
@@ -2891,14 +2891,14 @@ public final class Retarget {
         }
         return v;
     }
-    public static int rtPriceAtRow(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int label, int maxwords) {
+    public static int rtPriceAtRow(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int label, int maxwords, int minimum) {
         int y = (Evidence.olGet(lines, label, Evidence.lhY0()) + Evidence.olGet(lines, label, Evidence.lhY1())) / 2;
         int k = 0;
         int found = -1;
         while (k < n) {
             int l = emon.Port.cellsAt(scr, Scan.scSelBase() + k);
             int count = Evidence.olGet(lines, l, Evidence.lhCount());
-            if ((count > 0) && (count <= maxwords) && (Evidence.olGet(lines, l, Evidence.lhX0()) > Evidence.olGet(lines, label, Evidence.lhX1())) && (Evidence.olGet(lines, l, Evidence.lhY0()) < y) && (Evidence.olGet(lines, l, Evidence.lhY1()) > y) && (rtPrice(words, text, (Evidence.olGet(lines, l, Evidence.lhFirst()) + count) - 1) > 0)) {
+            if ((count > 0) && (count <= maxwords) && (Evidence.olGet(lines, l, Evidence.lhX0()) > Evidence.olGet(lines, label, Evidence.lhX1())) && (Evidence.olGet(lines, l, Evidence.lhY0()) < y) && (Evidence.olGet(lines, l, Evidence.lhY1()) > y) && (rtPrice(words, text, (Evidence.olGet(lines, l, Evidence.lhFirst()) + count) - 1) >= minimum)) {
                 if (found >= 0) {
                     return -1;
                 }
@@ -2907,6 +2907,121 @@ public final class Retarget {
             k += 1;
         }
         return found;
+    }
+    public static int rtPaymentReading(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int l0, int split, int total) {
+        // Only a recorded, stronger whole amount can replace a split reading with one damaged cents digit.
+        int a = Evidence.olGet(lines, split, Evidence.lhFirst());
+        int b = a + 1;
+        int head = Evidence.owGet(words, a, Evidence.hdTstart());
+        int tail = Evidence.owGet(words, b, Evidence.hdTstart());
+        int size = Evidence.owGet(words, a, Evidence.hdTlen());
+        int expected = Evidence.owGet(words, total, Evidence.hdTstart());
+        int i = 0;
+        int l = l0;
+        int best = -1;
+        int score = Evidence.owGet(words, b, Evidence.hdConf());
+        if ((size < 2) || ((size + 2) != Evidence.owGet(words, total, Evidence.hdTlen())) || (Evidence.owGet(words, b, Evidence.hdTlen()) != 2) || (head < 0) || (tail < 0) || (score < 0) || (score >= 500)) {
+            return -1;
+        }
+        while (i < size) {
+            if (emon.Port.cellsAt(text, head + i) != emon.Port.cellsAt(text, expected + i)) {
+                return -1;
+            }
+            i += 1;
+        }
+        int x = emon.Port.cellsAt(text, tail);
+        int y = emon.Port.cellsAt(text, tail + 1);
+        if ((x < 48) || (x > 57) || (y < 48) || (y > 57) || ((x != emon.Port.cellsAt(text, expected + size)) && (y != emon.Port.cellsAt(text, expected + (size + 1))))) {
+            return -1;
+        }
+        while (l < Evidence.olCount(lines)) {
+            if ((Evidence.olGet(lines, l, Evidence.lhCount()) == 1) && (Evidence.olGet(lines, l, Evidence.olfRun()) != Evidence.olGet(lines, split, Evidence.olfRun())) && (rtOvl(lines, l, split) >= 850)) {
+                int w = Evidence.olGet(lines, l, Evidence.lhFirst());
+                int conf = Evidence.owGet(words, w, Evidence.hdConf());
+                if ((conf > score) && (conf > Evidence.owGet(words, a, Evidence.hdConf())) && (rtReceiptWordEqual(words, text, w, total) == 1)) {
+                    best = l;
+                    score = conf;
+                }
+            }
+            l += 1;
+        }
+        return best;
+    }
+    public static int rtReconcilePayment(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int l0) {
+        // One labelled total, one zero change and a single intervening payment on the same amount edge.
+        if ((n < 5) || (n > 200) || ((Evidence.olCount(lines) - l0) > 1200) || ((Evidence.olCount(lines) - l0) <= n)) {
+            return 0;
+        }
+        int k = 0;
+        int total = -1;
+        int change = -1;
+        int at = -1;
+        while ((k < n) && (Evidence.olGet(lines, emon.Port.cellsAt(scr, Scan.scSelBase() + k), Evidence.lhCount()) != 2)) {
+            k += 1;
+        }
+        if (k == n) {
+            return 0;
+        }
+        k = 0;
+        while (k < n) {
+            int l = emon.Port.cellsAt(scr, Scan.scSelBase() + k);
+            int w = Evidence.olGet(lines, l, Evidence.lhFirst());
+            if (Evidence.olGet(lines, l, Evidence.lhCount()) == 1) {
+                int flags = Profile.pfWordTerm(text, Evidence.owGet(words, w, Evidence.hdTstart()), Evidence.owGet(words, w, Evidence.hdTlen()));
+                if ((flags & 48) == 16) {
+                    if (total >= 0) {
+                        return 0;
+                    }
+                    total = l;
+                }
+                if (flags == 520) {
+                    if (change >= 0) {
+                        return 0;
+                    }
+                    change = l;
+                }
+            }
+            k += 1;
+        }
+        if ((total < 0) || (change < 0)) {
+            return 0;
+        }
+        int t = rtPriceAtRow(lines, words, text, scr, n, total, 1, 1);
+        int c = rtPriceAtRow(lines, words, text, scr, n, change, 1, 0);
+        if ((t < 0) || (c < 0)) {
+            return 0;
+        }
+        total = emon.Port.cellsAt(scr, Scan.scSelBase() + t);
+        change = emon.Port.cellsAt(scr, Scan.scSelBase() + c);
+        int edge = Evidence.olGet(lines, total, Evidence.lhX1());
+        int y = Evidence.olGet(lines, total, Evidence.lhY0());
+        int h = Evidence.olGet(lines, total, Evidence.lhY1()) - y;
+        int bottom = Evidence.olGet(lines, change, Evidence.lhY0());
+        if ((h <= 0) || ((bottom - y) < h) || ((bottom - y) > (4 * h)) || (rtAbs(Evidence.olGet(lines, change, Evidence.lhX1()) - edge) > h) || (rtPrice(words, text, Evidence.olGet(lines, change, Evidence.lhFirst())) != 0)) {
+            return 0;
+        }
+        k = 0;
+        while (k < n) {
+            int l = emon.Port.cellsAt(scr, Scan.scSelBase() + k);
+            int top = Evidence.olGet(lines, l, Evidence.lhY0());
+            if ((top > y) && (top < bottom) && (rtAbs(Evidence.olGet(lines, l, Evidence.lhX1()) - edge) <= h)) {
+                if ((at >= 0) || (Evidence.olGet(lines, l, Evidence.lhCount()) != 2) || ((top - y) < (h / 2)) || ((bottom - top) < (h / 2))) {
+                    return 0;
+                }
+                at = Scan.scSelBase() + k;
+            }
+            k += 1;
+        }
+        if (at < 0) {
+            return 0;
+        }
+        int amount = Evidence.olGet(lines, total, Evidence.lhFirst());
+        int pick = rtPaymentReading(lines, words, text, l0, emon.Port.cellsAt(scr, at), amount);
+        if (pick < 0) {
+            return 0;
+        }
+        emon.Port.cellsSet(scr, at, pick);
+        return 1;
     }
     public static int rtItemReading(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int l0, int price, int target) {
         if (target <= 0) {
@@ -2970,7 +3085,7 @@ public final class Retarget {
             int l = emon.Port.cellsAt(scr, Scan.scSelBase() + k);
             int w = Evidence.olGet(lines, l, Evidence.lhFirst());
             if ((Evidence.olGet(lines, l, Evidence.lhCount()) == 1) && ((Profile.pfWordTerm(text, Evidence.owGet(words, w, Evidence.hdTstart()), Evidence.owGet(words, w, Evidence.hdTlen())) & 48) == 16)) {
-                int index = rtPriceAtRow(lines, words, text, scr, n, l, 2);
+                int index = rtPriceAtRow(lines, words, text, scr, n, l, 2, 1);
                 if ((index < 0) || (total >= 0)) {
                     return 0;
                 }
@@ -2994,7 +3109,7 @@ public final class Retarget {
                 paid = 1;
             }
             if ((count >= 3) && (Evidence.olGet(lines, l, Evidence.lhY1()) < Evidence.olGet(lines, total, Evidence.lhY0())) && (rtTaxTag(words, text, w) == 1)) {
-                int index = rtPriceAtRow(lines, words, text, scr, n, l, 1);
+                int index = rtPriceAtRow(lines, words, text, scr, n, l, 1, 1);
                 if (index < 0) {
                     return 0;
                 }

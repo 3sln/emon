@@ -726,6 +726,7 @@ public static class Pageunit {
             if (noticeTop >= 0) {
                 Retarget.RtNoticeReading(oruns, olines, owords, etext, scr, nsel, l0, noticeTop, s2, s3, s4);
             }
+            Retarget.RtReconcilePayment(olines, owords, etext, scr, nsel, l0);
             Retarget.RtReconcileItems(olines, owords, etext, scr, nsel, l0, s2);
         }
         Retarget.RtUpright(rtp, run, epages, i + 1);

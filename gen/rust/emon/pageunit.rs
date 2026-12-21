@@ -743,6 +743,7 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
         if notice_top >= 0 {
             rt_notice_reading(oruns, olines, owords, etext, scr, nsel, l0, notice_top, s2, s3, s4);
         }
+        rt_reconcile_payment(olines, owords, etext, scr, nsel, l0);
         rt_reconcile_items(olines, owords, etext, scr, nsel, l0, s2);
     }
     rt_upright(rtp, run, epages, i + 1);

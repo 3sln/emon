@@ -2595,7 +2595,7 @@ func RtMaskWeakensWord(runs *port.Cells, lines *port.Cells, words *port.Cells, t
 	for i < count {
 		var score int32 = evidence.OwGet(words, a, evidence.HdConf())
 		var maskedScore int32 = evidence.OwGet(words, b, evidence.HdConf())
-		if (score >= rtConfidentWord()) && (maskedScore >= 0) && ((score - maskedScore) >= 125) && (rtReceiptWordEqual(words, text, a, b) != 1) && (evidence.EvOverlapSmall(evidence.OwGet(words, a, evidence.HdX0()), evidence.OwGet(words, a, evidence.HdY0()), evidence.OwGet(words, a, evidence.HdX1()), evidence.OwGet(words, a, evidence.HdY1()), evidence.OwGet(words, b, evidence.HdX0()), evidence.OwGet(words, b, evidence.HdY0()), evidence.OwGet(words, b, evidence.HdX1()), evidence.OwGet(words, b, evidence.HdY1())) >= 750) {
+		if ((score >= rtConfidentWord()) || ((count == 1) && (score >= 700) && ((score - maskedScore) >= 300) && ((profile.PfWordTerm(text, evidence.OwGet(words, a, evidence.HdTstart()), evidence.OwGet(words, a, evidence.HdTlen())) & 48) == 16))) && (maskedScore >= 0) && ((score - maskedScore) >= 125) && (rtReceiptWordEqual(words, text, a, b) != 1) && (evidence.EvOverlapSmall(evidence.OwGet(words, a, evidence.HdX0()), evidence.OwGet(words, a, evidence.HdY0()), evidence.OwGet(words, a, evidence.HdX1()), evidence.OwGet(words, a, evidence.HdY1()), evidence.OwGet(words, b, evidence.HdX0()), evidence.OwGet(words, b, evidence.HdY0()), evidence.OwGet(words, b, evidence.HdX1()), evidence.OwGet(words, b, evidence.HdY1())) >= 750) {
 			return 1
 		}
 		a += 1
@@ -3075,14 +3075,14 @@ func rtPrice(words *port.Cells, text *port.Cells, w int32) int32 {
 	return v
 }
 
-func rtPriceAtRow(lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, label int32, maxwords int32) int32 {
+func rtPriceAtRow(lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, label int32, maxwords int32, minimum int32) int32 {
 	var y int32 = (evidence.OlGet(lines, label, evidence.LhY0()) + evidence.OlGet(lines, label, evidence.LhY1())) / 2
 	var k int32 = 0
 	var found int32 = -1
 	for k < n {
 		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
 		var count int32 = evidence.OlGet(lines, l, evidence.LhCount())
-		if (count > 0) && (count <= maxwords) && (evidence.OlGet(lines, l, evidence.LhX0()) > evidence.OlGet(lines, label, evidence.LhX1())) && (evidence.OlGet(lines, l, evidence.LhY0()) < y) && (evidence.OlGet(lines, l, evidence.LhY1()) > y) && (rtPrice(words, text, (evidence.OlGet(lines, l, evidence.LhFirst())+count)-1) > 0) {
+		if (count > 0) && (count <= maxwords) && (evidence.OlGet(lines, l, evidence.LhX0()) > evidence.OlGet(lines, label, evidence.LhX1())) && (evidence.OlGet(lines, l, evidence.LhY0()) < y) && (evidence.OlGet(lines, l, evidence.LhY1()) > y) && (rtPrice(words, text, (evidence.OlGet(lines, l, evidence.LhFirst())+count)-1) >= minimum) {
 			if found >= 0 {
 				return -1
 			}
@@ -3091,6 +3091,123 @@ func rtPriceAtRow(lines *port.Cells, words *port.Cells, text *port.Cells, scr *p
 		k += 1
 	}
 	return found
+}
+
+func rtPaymentReading(lines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, split int32, total int32) int32 {
+	// Only a recorded, stronger whole amount can replace a split reading with one damaged cents digit.
+	var a int32 = evidence.OlGet(lines, split, evidence.LhFirst())
+	var b int32 = a + 1
+	var head int32 = evidence.OwGet(words, a, evidence.HdTstart())
+	var tail int32 = evidence.OwGet(words, b, evidence.HdTstart())
+	var size int32 = evidence.OwGet(words, a, evidence.HdTlen())
+	var expected int32 = evidence.OwGet(words, total, evidence.HdTstart())
+	var i int32 = 0
+	var l int32 = l0
+	var best int32 = -1
+	var score int32 = evidence.OwGet(words, b, evidence.HdConf())
+	if (size < 2) || ((size + 2) != evidence.OwGet(words, total, evidence.HdTlen())) || (evidence.OwGet(words, b, evidence.HdTlen()) != 2) || (head < 0) || (tail < 0) || (score < 0) || (score >= 500) {
+		return -1
+	}
+	for i < size {
+		if port.CellsAt(text, head+i) != port.CellsAt(text, expected+i) {
+			return -1
+		}
+		i += 1
+	}
+	var x int32 = port.CellsAt(text, tail)
+	var y int32 = port.CellsAt(text, tail+1)
+	if (x < 48) || (x > 57) || (y < 48) || (y > 57) || ((x != port.CellsAt(text, expected+size)) && (y != port.CellsAt(text, expected+(size+1)))) {
+		return -1
+	}
+	for l < evidence.OlCount(lines) {
+		if (evidence.OlGet(lines, l, evidence.LhCount()) == 1) && (evidence.OlGet(lines, l, evidence.OlfRun()) != evidence.OlGet(lines, split, evidence.OlfRun())) && (rtOvl(lines, l, split) >= 850) {
+			var w int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+			var conf int32 = evidence.OwGet(words, w, evidence.HdConf())
+			if (conf > score) && (conf > evidence.OwGet(words, a, evidence.HdConf())) && (rtReceiptWordEqual(words, text, w, total) == 1) {
+				best = l
+				score = conf
+			}
+		}
+		l += 1
+	}
+	return best
+}
+
+func RtReconcilePayment(lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, l0 int32) int32 {
+	// One labelled total, one zero change and a single intervening payment on the same amount edge.
+	if (n < 5) || (n > 200) || ((evidence.OlCount(lines) - l0) > 1200) || ((evidence.OlCount(lines) - l0) <= n) {
+		return 0
+	}
+	var k int32 = 0
+	var total int32 = -1
+	var change int32 = -1
+	var at int32 = -1
+	for (k < n) && (evidence.OlGet(lines, port.CellsAt(scr, scan.ScSelBase()+k), evidence.LhCount()) != 2) {
+		k += 1
+	}
+	if k == n {
+		return 0
+	}
+	k = 0
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var w int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+		if evidence.OlGet(lines, l, evidence.LhCount()) == 1 {
+			var flags int32 = profile.PfWordTerm(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen()))
+			if (flags & 48) == 16 {
+				if total >= 0 {
+					return 0
+				}
+				total = l
+			}
+			if flags == 520 {
+				if change >= 0 {
+					return 0
+				}
+				change = l
+			}
+		}
+		k += 1
+	}
+	if (total < 0) || (change < 0) {
+		return 0
+	}
+	var t int32 = rtPriceAtRow(lines, words, text, scr, n, total, 1, 1)
+	var c int32 = rtPriceAtRow(lines, words, text, scr, n, change, 1, 0)
+	if (t < 0) || (c < 0) {
+		return 0
+	}
+	total = port.CellsAt(scr, scan.ScSelBase()+t)
+	change = port.CellsAt(scr, scan.ScSelBase()+c)
+	var edge int32 = evidence.OlGet(lines, total, evidence.LhX1())
+	var y int32 = evidence.OlGet(lines, total, evidence.LhY0())
+	var h int32 = evidence.OlGet(lines, total, evidence.LhY1()) - y
+	var bottom int32 = evidence.OlGet(lines, change, evidence.LhY0())
+	if (h <= 0) || ((bottom - y) < h) || ((bottom - y) > (4 * h)) || (rtAbs(evidence.OlGet(lines, change, evidence.LhX1())-edge) > h) || (rtPrice(words, text, evidence.OlGet(lines, change, evidence.LhFirst())) != 0) {
+		return 0
+	}
+	k = 0
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var top int32 = evidence.OlGet(lines, l, evidence.LhY0())
+		if (top > y) && (top < bottom) && (rtAbs(evidence.OlGet(lines, l, evidence.LhX1())-edge) <= h) {
+			if (at >= 0) || (evidence.OlGet(lines, l, evidence.LhCount()) != 2) || ((top - y) < (h / 2)) || ((bottom - top) < (h / 2)) {
+				return 0
+			}
+			at = scan.ScSelBase() + k
+		}
+		k += 1
+	}
+	if at < 0 {
+		return 0
+	}
+	var amount int32 = evidence.OlGet(lines, total, evidence.LhFirst())
+	var pick int32 = rtPaymentReading(lines, words, text, l0, port.CellsAt(scr, at), amount)
+	if pick < 0 {
+		return 0
+	}
+	port.CellsSet(scr, at, pick)
+	return 1
 }
 
 func rtItemReading(lines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, price int32, target int32) int32 {
@@ -3157,7 +3274,7 @@ func RtReconcileItems(lines *port.Cells, words *port.Cells, text *port.Cells, sc
 		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
 		var w int32 = evidence.OlGet(lines, l, evidence.LhFirst())
 		if (evidence.OlGet(lines, l, evidence.LhCount()) == 1) && ((profile.PfWordTerm(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen())) & 48) == 16) {
-			var index int32 = rtPriceAtRow(lines, words, text, scr, n, l, 2)
+			var index int32 = rtPriceAtRow(lines, words, text, scr, n, l, 2, 1)
 			if (index < 0) || (total >= 0) {
 				return 0
 			}
@@ -3181,7 +3298,7 @@ func RtReconcileItems(lines *port.Cells, words *port.Cells, text *port.Cells, sc
 			paid = 1
 		}
 		if (count >= 3) && (evidence.OlGet(lines, l, evidence.LhY1()) < evidence.OlGet(lines, total, evidence.LhY0())) && (rtTaxTag(words, text, w) == 1) {
-			var index int32 = rtPriceAtRow(lines, words, text, scr, n, l, 1)
+			var index int32 = rtPriceAtRow(lines, words, text, scr, n, l, 1, 1)
 			if index < 0 {
 				return 0
 			}

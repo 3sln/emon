@@ -726,6 +726,7 @@ public final class Pageunit {
             if (noticeTop >= 0) {
                 Retarget.rtNoticeReading(oruns, olines, owords, etext, scr, nsel, l0, noticeTop, s2, s3, s4);
             }
+            Retarget.rtReconcilePayment(olines, owords, etext, scr, nsel, l0);
             Retarget.rtReconcileItems(olines, owords, etext, scr, nsel, l0, s2);
         }
         Retarget.rtUpright(rtp, run, epages, i + 1);

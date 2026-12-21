@@ -1094,4 +1094,89 @@ public static class Retargettest {
         emon.Testport.AssertEq(Retarget.RtNoticeReading(runs, lines, words, text, scr, 1, 0, 0, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 1, "the full reading confirms the split");
         emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScSelBase()), 1, "select the recorded clean crop");
     }
+    [Xunit.Fact]
+    public static void TestPaymentNeedsARecordedReadingAndZeroChange() {
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        int i = 0;
+        Scan.ScPrep(scr);
+        // TOTAL CHANGE 7.45 0.00 95
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 79);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 76);
+        emon.Port.CellsPush(text, 67);
+        emon.Port.CellsPush(text, 72);
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 78);
+        emon.Port.CellsPush(text, 71);
+        emon.Port.CellsPush(text, 69);
+        emon.Port.CellsPush(text, 55);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 52);
+        emon.Port.CellsPush(text, 53);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 57);
+        emon.Port.CellsPush(text, 53);
+        RttPricedLine(lines, words, 100, 100, 0, 5, 1);
+        RttPricedLine(lines, words, 100, 400, 5, 6, 1);
+        RttPricedLine(lines, words, 800, 100, 11, 4, 1);
+        RttPricedLine(lines, words, 800, 400, 15, 4, 1);
+        RttPricedLine(lines, words, 800, 250, 11, 2, 2);
+        Evidence.OwSet(words, 5, Evidence.HdTstart(), 19);
+        Evidence.OwSet(words, 4, Evidence.HdConf(), 410);
+        Evidence.OwSet(words, 5, Evidence.HdConf(), 360);
+        while (i < 5) {
+            emon.Port.CellsSet(scr, Scan.ScSelBase() + i, i);
+            Evidence.OlSet(lines, i, Evidence.OlfRun(), 0);
+            i += 1;
+        }
+        RttPricedLine(lines, words, 800, 100, 11, 4, 1);
+        Evidence.OlSet(lines, 5, Evidence.OlfRun(), 1);
+        emon.Testport.AssertEq(Retarget.RtReconcilePayment(lines, words, text, scr, 5, 0), 0, "a reread of the total is not evidence at the payment");
+        RttPricedLine(lines, words, 800, 250, 11, 4, 1);
+        Evidence.OlSet(lines, 6, Evidence.OlfRun(), 1);
+        emon.Port.CellsSet(text, 18, 53);
+        emon.Testport.AssertEq(Retarget.RtReconcilePayment(lines, words, text, scr, 5, 0), 0, "positive change");
+        emon.Port.CellsSet(text, 18, 48);
+        emon.Port.CellsSet(text, 20, 57);
+        emon.Testport.AssertEq(Retarget.RtReconcilePayment(lines, words, text, scr, 5, 0), 0, "both cents digits differ");
+        emon.Port.CellsSet(text, 20, 53);
+        emon.Testport.AssertEq(Retarget.RtReconcilePayment(lines, words, text, scr, 5, 0), 1, "a stronger recorded payment matches the total");
+        emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScSelBase() + 4), 6, "use the payment box");
+    }
+    [Xunit.Fact]
+    public static void TestMaskCannotDamageATotalLabel() {
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 79);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 76);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 67);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 76);
+        RttPricedLine(lines, words, 100, 100, 0, 5, 1);
+        RttRun(runs, lines, words, 0, 0);
+        RttPricedLine(lines, words, 100, 100, 5, 5, 1);
+        RttRun(runs, lines, words, 1, 1);
+        Evidence.OlSet(lines, 0, Evidence.OlfRun(), 0);
+        Evidence.OlSet(lines, 1, Evidence.OlfRun(), 1);
+        Evidence.OwSet(words, 0, Evidence.HdConf(), 750);
+        Evidence.OwSet(words, 1, Evidence.HdConf(), 400);
+        emon.Testport.AssertEq(Retarget.RtMaskWeakensWord(runs, lines, words, text, 0, 1), 1, "retain TOTAL over TCTAL");
+        emon.Port.CellsSet(text, 0, 88);
+        emon.Testport.AssertEq(Retarget.RtMaskWeakensWord(runs, lines, words, text, 0, 1), 0, "ordinary words still require stronger confidence");
+    }
 }

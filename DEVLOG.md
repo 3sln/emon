@@ -18479,3 +18479,25 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   were unchanged. All 80 locked replays matched, 1,712 laws passed
   per target on Rust, Go, Java and C#, and drift passed.
 - [ ] **Signed off** (maintainer)
+
+### D1095 — Reconcile a split payment with a total and zero change (#58)
+
+- [x] Keep a recognized standalone total label at confidence 700 or
+  higher when masking changes it and loses at least 300 points. The
+  existing engine and overlap checks still apply.
+- [x] On upright images, require a unique total and change label, a
+  positive total, zero change, and one intervening split amount on
+  the same edge. Require the same whole part and decimal separator,
+  at most one disputed cents digit and a weak cents fragment. Select
+  a stronger, overlapping reading of the payment from another run
+  that matches the total exactly. Preserve the discarded reading.
+  Limit the search to 200 selected and 1,200 recorded lines.
+- [x] Test a competing label, positive change, two disputed digits
+  and an alternative recorded at the total instead of the payment.
+- [x] On sg-066 the ML Kit body and HTML now show Total: 173.45,
+  Visa/Master: 173.45 and Change: 0.00. The dropped evidence retains
+  Tctal: and the split 173. 95. The service label still reads SVC 108:.
+  Only this ML Kit model changed against b87888fb across 28 photos
+  per engine. PP-OCR JSON and HTML matched. All 80 locked replays
+  matched, all four targets passed 1,714 laws each and drift passed.
+- [ ] **Signed off** (maintainer)
