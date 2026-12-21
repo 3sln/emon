@@ -783,9 +783,10 @@ public static class Profile {
         return changed;
     }
     public static int PfReceiptCents(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int start, int end, bool product, int separator) {
-        // A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.
+        // A positive price or quantity times price. Weights use thousandths with the same decimal mark as the price. Round once to cents.
         int i = start;
         int qty = 0;
+        int scale = 1;
         int value = 0;
         int digits = 0;
         int fraction = -1;
@@ -809,10 +810,14 @@ public static class Profile {
                     }
                 } else if ((cp == separator) && (digits > 0) && (fraction < 0)) {
                     fraction = 0;
-                } else if (product && (qty == 0) && (value > 0) && (digits <= 3) && (fraction < 0) && ((cp == 88) || (cp == 120) || (cp == 215))) {
+                } else if (product && (qty == 0) && (value > 0) && (((digits <= 3) && (fraction < 0)) || ((digits <= 6) && (fraction == 3))) && ((cp == 88) || (cp == 120) || (cp == 215))) {
+                    if (fraction == 3) {
+                        scale = 1000;
+                    }
                     qty = value;
                     value = 0;
                     digits = 0;
+                    fraction = -1;
                 } else {
                     return -1;
                 }
@@ -826,16 +831,20 @@ public static class Profile {
         if (!product) {
             return value;
         }
-        if ((qty <= 0) || (value > (999999999 / qty))) {
+        if (qty <= 0) {
             return -1;
         }
-        return qty * value;
+        long cents = unchecked(unchecked(((long) qty) * ((long) value)) + ((long) (scale / 2))) / ((long) scale);
+        if ((cents <= ((long) 0)) || (cents > ((long) 999999999))) {
+            return -1;
+        }
+        return (int) cents;
     }
     internal static int PfLineCents(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line, bool product, int sep, emon.Port.Cells refs) {
         int start = Evidence.LnGet(lines, line, Evidence.LhFirst());
         int n = Evidence.LnGet(lines, line, Evidence.LhCount());
         int i = 0;
-        if ((n < 1) || (n > 3)) {
+        if ((n < 1) || (n > 4)) {
             return -1;
         }
         emon.Port.CellsDrop(refs, 0);
@@ -873,7 +882,7 @@ public static class Profile {
                     }
                     price = b;
                 }
-                if ((n >= 2) && (n <= 10) && ((2 * dy) >= size) && ((2 * dy) <= (3 * size)) && (Evidence.LnGet(lines, b, Evidence.LhX0()) <= (left - size)) && (Evidence.LnGet(lines, b, Evidence.LhX1()) >= (left + ((right - left) / 2))) && (Evidence.LnGet(lines, b, Evidence.LhX1()) <= right)) {
+                if ((n >= 2) && (n <= 10) && ((2 * dy) >= size) && ((4 * dy) <= (5 * size)) && (Evidence.LnGet(lines, b, Evidence.LhX0()) <= (left - size)) && (Evidence.LnGet(lines, b, Evidence.LhX1()) >= left) && (Evidence.LnGet(lines, b, Evidence.LhX1()) <= right)) {
                     if (label >= 0) {
                         return 0;
                     }
@@ -896,7 +905,7 @@ public static class Profile {
         int changed = 0;
         emon.Port.CellsDrop(pairs, 0);
         while (a < end) {
-            if (((Evidence.LnGet(lines, a, Evidence.LfSrc()) & LsReceiptBody()) != 0) && PfOpenOcrLine(lines, a) && (Evidence.LnGet(lines, a, Evidence.LhCount()) <= 3)) {
+            if (((Evidence.LnGet(lines, a, Evidence.LfSrc()) & LsReceiptBody()) != 0) && PfOpenOcrLine(lines, a) && (Evidence.LnGet(lines, a, Evidence.LhCount()) <= 4)) {
                 PfDetachedProduct(words, lines, text, a, from, end, refs, pairs);
             }
             a += 1;

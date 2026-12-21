@@ -147,6 +147,26 @@
     (assert-eq (ln-get lines 1 (lh-count)) 6 "description, calculation and amount share one paragraph")
     (assert-eq (bit-and (ln-get lines 0 (lf-src)) (ls-financial-absorbed)) (ls-financial-absorbed) "the amount occurs once")))
 
+(defn ^I32 pft-weight [^Blob expression ^Blob price]
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)]
+    (pft-line words lines text 1 1000 (text-blob "Apples red"))
+    (pft-line words lines text 1 1800 expression)
+    (pft-line words lines text 1 1600 price)
+    (ln-set lines 0 (lf-src) (sr-ocr))
+    (ln-set lines 1 (lf-src) (bit-or (sr-ocr) (ls-receipt-body)))
+    (ln-set lines 2 (lf-src) (sr-ocr))
+    (ln-set lines 1 (lh-x0) 2600) (ln-set lines 1 (lh-x1) 6600)
+    (ln-set lines 2 (lh-x0) 8000) (ln-set lines 2 (lh-x1) 9200)
+    (return (pf-join-financial-fields words lines text (new-cells) 3))))
+
+(deftest test-weighted-receipt-calculations
+  (assert-eq (pft-weight (text-blob "0,452 X 5,29") (text-blob "2,39")) 1 "round down once after multiplication")
+  (assert-eq (pft-weight (text-blob "1.030 x 1. 69") (text-blob "1.74")) 1 "split unit price")
+  (assert-eq (pft-weight (text-blob "0,125 × 1,00") (text-blob "0,13")) 1 "round a half cent up")
+  (assert-eq (pft-weight (text-blob "0,125 × 1,00") (text-blob "0,12")) 0 "a different total preserves the fragments")
+  (assert-eq (pft-weight (text-blob "1,000 X 0.59") (text-blob "0.59")) 0 "mixed decimal marks are ambiguous")
+  (assert-eq (pft-weight (text-blob "999.999 X 9999999.99") (text-blob "0.01")) 0 "oversized products cannot wrap"))
+
 (deftest test-complete-payable-receipt-labels
   (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
         ^:mut ^I32 i 0]

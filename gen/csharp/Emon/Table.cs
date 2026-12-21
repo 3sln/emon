@@ -3263,7 +3263,7 @@ public static class Table {
         int last = (start + count) - 1;
         int pitch = emon.Port.CellsAt(rw, b + 2) - emon.Port.CellsAt(rw, a + 2);
         int size = emon.Port.CellsAt(rw, b + 3);
-        if ((count < 2) || (count > 4) || (emon.Port.CellsAt(rw, a + 9) != 1) || (emon.Port.CellsAt(rw, a + 1) < 2) || (emon.Port.CellsAt(rw, a + 1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4))) {
+        if ((count < 2) || (count > 5) || (emon.Port.CellsAt(rw, a + 9) != 1) || (emon.Port.CellsAt(rw, a + 1) < 2) || (emon.Port.CellsAt(rw, a + 1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4))) {
             return 0 == 1;
         }
         int amount = emon.Port.CellsAt(wl, last);

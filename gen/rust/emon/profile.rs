@@ -784,9 +784,10 @@ pub(crate) fn pf_join_receipt_totals(mut words: &mut crate::port::Cells, mut lin
     return changed;
 }
 pub fn pf_receipt_cents(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, start: i32, end: i32, product: bool, separator: i32) -> i32 {
-    // A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.
+    // A positive price or quantity times price. Weights use thousandths with the same decimal mark as the price. Round once to cents.
     let mut i: i32 = start;
     let mut qty: i32 = 0;
+    let mut scale: i32 = 1;
     let mut value: i32 = 0;
     let mut digits: i32 = 0;
     let mut fraction: i32 = -1;
@@ -810,10 +811,14 @@ pub fn pf_receipt_cents(wd: &mut crate::port::Cells, et: &mut crate::port::Cells
                 }
             } else if (cp == separator) && (digits > 0) && (fraction < 0) {
                 fraction = 0;
-            } else if product && (qty == 0) && (value > 0) && (digits <= 3) && (fraction < 0) && ((cp == 88) || (cp == 120) || (cp == 215)) {
+            } else if product && (qty == 0) && (value > 0) && (((digits <= 3) && (fraction < 0)) || ((digits <= 6) && (fraction == 3))) && ((cp == 88) || (cp == 120) || (cp == 215)) {
+                if fraction == 3 {
+                    scale = 1000;
+                }
                 qty = value;
                 value = 0;
                 digits = 0;
+                fraction = -1;
             } else {
                 return -1;
             }
@@ -827,16 +832,20 @@ pub fn pf_receipt_cents(wd: &mut crate::port::Cells, et: &mut crate::port::Cells
     if !product {
         return value;
     }
-    if (qty <= 0) || (value > (999999999 / qty)) {
+    if qty <= 0 {
         return -1;
     }
-    return qty * value;
+    let cents: i64 = ((qty as i64).wrapping_mul(value as i64)).wrapping_add((scale / 2) as i64) / (scale as i64);
+    if (cents <= (0 as i64)) || (cents > (999999999 as i64)) {
+        return -1;
+    }
+    return cents as i32;
 }
 pub(crate) fn pf_line_cents(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, line: i32, product: bool, sep: i32, mut refs: &mut crate::port::Cells) -> i32 {
     let start: i32 = ln_get(lines, line, lh_first());
     let n: i32 = ln_get(lines, line, lh_count());
     let mut i: i32 = 0;
-    if (n < 1) || (n > 3) {
+    if (n < 1) || (n > 4) {
         return -1;
     }
     crate::port::cells_drop(refs, 0);
@@ -874,7 +883,7 @@ pub(crate) fn pf_detached_product(words: &mut crate::port::Cells, lines: &mut cr
                 }
                 price = b;
             }
-            if (n >= 2) && (n <= 10) && ((2 * dy) >= size) && ((2 * dy) <= (3 * size)) && (ln_get(lines, b, lh_x0()) <= (left - size)) && (ln_get(lines, b, lh_x1()) >= (left + ((right - left) / 2))) && (ln_get(lines, b, lh_x1()) <= right) {
+            if (n >= 2) && (n <= 10) && ((2 * dy) >= size) && ((4 * dy) <= (5 * size)) && (ln_get(lines, b, lh_x0()) <= (left - size)) && (ln_get(lines, b, lh_x1()) >= left) && (ln_get(lines, b, lh_x1()) <= right) {
                 if label >= 0 {
                     return 0;
                 }
@@ -897,7 +906,7 @@ pub(crate) fn pf_join_products(mut words: &mut crate::port::Cells, mut lines: &m
     let mut changed: i32 = 0;
     crate::port::cells_drop(pairs, 0);
     while a < end {
-        if ((ln_get(lines, a, lf_src()) & ls_receipt_body()) != 0) && pf_open_ocr_line(lines, a) && (ln_get(lines, a, lh_count()) <= 3) {
+        if ((ln_get(lines, a, lf_src()) & ls_receipt_body()) != 0) && pf_open_ocr_line(lines, a) && (ln_get(lines, a, lh_count()) <= 4) {
             pf_detached_product(words, lines, text, a, from, end, refs, pairs);
         }
         a += 1;

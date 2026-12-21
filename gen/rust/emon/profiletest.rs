@@ -186,6 +186,31 @@ fn test_detached_receipt_calculation_needs_a_unique_unclaimed_price() {
     crate::testport::assert_eq(ln_get(lines, 1, lh_count()), 6, "description, calculation and amount share one paragraph");
     crate::testport::assert_eq(ln_get(lines, 0, lf_src()) & ls_financial_absorbed(), ls_financial_absorbed(), "the amount occurs once");
 }
+pub(crate) fn pft_weight(expression: &[u8], price: &[u8]) -> i32 {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Apples red")[..]);
+    pft_line(words, lines, text, 1, 1800, expression);
+    pft_line(words, lines, text, 1, 1600, price);
+    ln_set(lines, 0, lf_src(), sr_ocr());
+    ln_set(lines, 1, lf_src(), sr_ocr() | ls_receipt_body());
+    ln_set(lines, 2, lf_src(), sr_ocr());
+    ln_set(lines, 1, lh_x0(), 2600);
+    ln_set(lines, 1, lh_x1(), 6600);
+    ln_set(lines, 2, lh_x0(), 8000);
+    ln_set(lines, 2, lh_x1(), 9200);
+    return pf_join_financial_fields(words, lines, text, &mut crate::port::Cells::new(), 3);
+}
+#[test]
+fn test_weighted_receipt_calculations() {
+    crate::testport::assert_eq(pft_weight(&crate::testport::text_blob("0,452 X 5,29")[..], &crate::testport::text_blob("2,39")[..]), 1, "round down once after multiplication");
+    crate::testport::assert_eq(pft_weight(&crate::testport::text_blob("1.030 x 1. 69")[..], &crate::testport::text_blob("1.74")[..]), 1, "split unit price");
+    crate::testport::assert_eq(pft_weight(&crate::testport::text_blob("0,125 × 1,00")[..], &crate::testport::text_blob("0,13")[..]), 1, "round a half cent up");
+    crate::testport::assert_eq(pft_weight(&crate::testport::text_blob("0,125 × 1,00")[..], &crate::testport::text_blob("0,12")[..]), 0, "a different total preserves the fragments");
+    crate::testport::assert_eq(pft_weight(&crate::testport::text_blob("1,000 X 0.59")[..], &crate::testport::text_blob("0.59")[..]), 0, "mixed decimal marks are ambiguous");
+    crate::testport::assert_eq(pft_weight(&crate::testport::text_blob("999.999 X 9999999.99")[..], &crate::testport::text_blob("0.01")[..]), 0, "oversized products cannot wrap");
+}
 #[test]
 fn test_complete_payable_receipt_labels() {
     let words: &mut crate::port::Cells = &mut crate::port::Cells::new();

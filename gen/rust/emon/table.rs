@@ -3271,7 +3271,7 @@ pub(crate) fn tb_receipt_product_above(wd: &mut crate::port::Cells, et: &mut cra
     let last: i32 = (start + count) - 1;
     let pitch: i32 = crate::port::cells_at(rw, b + 2) - crate::port::cells_at(rw, a + 2);
     let size: i32 = crate::port::cells_at(rw, b + 3);
-    if (count < 2) || (count > 4) || (crate::port::cells_at(rw, a + 9) != 1) || (crate::port::cells_at(rw, a + 1) < 2) || (crate::port::cells_at(rw, a + 1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) {
+    if (count < 2) || (count > 5) || (crate::port::cells_at(rw, a + 9) != 1) || (crate::port::cells_at(rw, a + 1) < 2) || (crate::port::cells_at(rw, a + 1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) {
         return 0 == 1;
     }
     let amount: i32 = crate::port::cells_at(wl, last);

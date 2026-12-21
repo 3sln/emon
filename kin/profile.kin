@@ -1,7 +1,7 @@
 ;; Receipt classification uses the fused text, regardless of how the pages were read.
 ;; The raster receipt trigger is a processing hint and never serves as proof of a purchase.
 (ns emon.profile
-  (:require [emon.lang :refer [I32 I64 Cells Bool i64 new-cells]]
+  (:require [emon.lang :refer [I32 I64 Cells Bool i64 i32 add64 mul64 new-cells]]
             [emon.port :refer [cells-at cells-set cells-len cells-push cells-drop]]
             [emon.model :refer [sr-ocr]]
             [emon.evidence :refer [ln-count ln-get ln-set wd-count wd-get hd-line hd-page hd-tstart hd-tlen hd-x0 hd-x1 hd-y0 hd-y1
@@ -612,8 +612,8 @@
     (return changed)))
 
 (defn ^:pub ^I32 pf-receipt-cents [^Cells wd ^Cells et ^Cells wl ^I32 start ^I32 end ^Bool product ^I32 separator]
-  (comment "A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.")
-  (let [^:mut ^I32 i start ^:mut ^I32 qty 0 ^:mut ^I32 value 0 ^:mut ^I32 digits 0 ^:mut ^I32 fraction -1]
+  (comment "A positive price or quantity times price. Weights use thousandths with the same decimal mark as the price. Round once to cents.")
+  (let [^:mut ^I32 i start ^:mut ^I32 qty 0 ^:mut ^I32 scale 1 ^:mut ^I32 value 0 ^:mut ^I32 digits 0 ^:mut ^I32 fraction -1]
     (while (< i end)
       (do (let [^I32 w (cells-at wl i) ^:mut ^I32 j (wd-get wd w (hd-tstart))
                 ^I32 stop (+ j (wd-get wd w (hd-tlen)))]
@@ -626,20 +626,24 @@
                           (if (>= fraction 0) (set fraction (+ fraction 1))))
                       (if (and (== cp separator) (> digits 0) (< fraction 0))
                         (set fraction 0)
-                        (if (and product (== qty 0) (> value 0) (<= digits 3) (< fraction 0)
+                        (if (and product (== qty 0) (> value 0)
+                                 (or (and (<= digits 3) (< fraction 0)) (and (<= digits 6) (== fraction 3)))
                                  (or (== cp 88) (== cp 120) (== cp 215)))
-                          (do (set qty value) (set value 0) (set digits 0))
+                          (do (if (== fraction 3) (set scale 1000))
+                              (set qty value) (set value 0) (set digits 0) (set fraction -1))
                           (return -1)))))
                   (set j (+ j 1)))))
           (set i (+ i 1))))
     (if (or (!= fraction 2) (<= value 0)) (return -1))
     (if (not product) (return value))
-    (if (or (<= qty 0) (> value (quot 999999999 qty))) (return -1))
-    (return (* qty value))))
+    (if (<= qty 0) (return -1))
+    (let [^I64 cents (quot (add64 (mul64 (i64 qty) (i64 value)) (i64 (quot scale 2))) (i64 scale))]
+      (if (or (<= cents (i64 0)) (> cents (i64 999999999))) (return -1))
+      (return (i32 cents)))))
 
 (defn ^I32 pf-line-cents [^Cells words ^Cells lines ^Cells text ^I32 line ^Bool product ^I32 sep ^:mut ^Cells refs]
   (let [^I32 start (ln-get lines line (lh-first)) ^I32 n (ln-get lines line (lh-count)) ^:mut ^I32 i 0]
-    (if (or (< n 1) (> n 3)) (return -1))
+    (if (or (< n 1) (> n 4)) (return -1))
     (cells-drop refs 0)
     (while (< i n) (do (cells-push refs (+ start i)) (set i (+ i 1))))
     (return (pf-receipt-cents words text refs 0 n product sep))))
@@ -661,9 +665,9 @@
                        (pf-same-row lines a b)
                        (== value (pf-line-cents words lines text b (== 0 1) sep refs)))
                 (do (if (>= price 0) (return 0)) (set price b)))
-              (if (and (>= n 2) (<= n 10) (>= (* 2 dy) size) (<= (* 2 dy) (* 3 size))
+              (if (and (>= n 2) (<= n 10) (>= (* 2 dy) size) (<= (* 4 dy) (* 5 size))
                        (<= (ln-get lines b (lh-x0)) (- left size))
-                       (>= (ln-get lines b (lh-x1)) (+ left (quot (- right left) 2)))
+                       (>= (ln-get lines b (lh-x1)) left)
                        (<= (ln-get lines b (lh-x1)) right))
                 (do (if (>= label 0) (return 0)) (set label b)))))
           (set b (+ b 1))))
@@ -677,7 +681,7 @@
     (cells-drop pairs 0)
     (while (< a end)
       (do (if (and (!= (bit-and (ln-get lines a (lf-src)) (ls-receipt-body)) 0)
-                   (pf-open-ocr-line lines a) (<= (ln-get lines a (lh-count)) 3))
+                   (pf-open-ocr-line lines a) (<= (ln-get lines a (lh-count)) 4))
             (pf-detached-product words lines text a from end refs pairs))
           (set a (+ a 1))))
     (while (< i (cells-len pairs))

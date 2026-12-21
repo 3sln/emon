@@ -193,6 +193,32 @@ func TestDetachedReceiptCalculationNeedsAUniqueUnclaimedPrice(emonT *testing.T) 
 	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LfSrc())&profile.LsFinancialAbsorbed(), profile.LsFinancialAbsorbed(), "the amount occurs once")
 }
 
+func pftWeight(expression []byte, price []byte) int32 {
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	pftLine(words, lines, text, 1, 1000, port.TextBlob("Apples red"))
+	pftLine(words, lines, text, 1, 1800, expression)
+	pftLine(words, lines, text, 1, 1600, price)
+	evidence.LnSet(lines, 0, evidence.LfSrc(), model.SrOcr())
+	evidence.LnSet(lines, 1, evidence.LfSrc(), model.SrOcr()|profile.LsReceiptBody())
+	evidence.LnSet(lines, 2, evidence.LfSrc(), model.SrOcr())
+	evidence.LnSet(lines, 1, evidence.LhX0(), 2600)
+	evidence.LnSet(lines, 1, evidence.LhX1(), 6600)
+	evidence.LnSet(lines, 2, evidence.LhX0(), 8000)
+	evidence.LnSet(lines, 2, evidence.LhX1(), 9200)
+	return profile.PfJoinFinancialFields(words, lines, text, port.NewCells(), 3)
+}
+
+func TestWeightedReceiptCalculations(emonT *testing.T) {
+	port.AssertEq(emonT, pftWeight(port.TextBlob("0,452 X 5,29"), port.TextBlob("2,39")), 1, "round down once after multiplication")
+	port.AssertEq(emonT, pftWeight(port.TextBlob("1.030 x 1. 69"), port.TextBlob("1.74")), 1, "split unit price")
+	port.AssertEq(emonT, pftWeight(port.TextBlob("0,125 × 1,00"), port.TextBlob("0,13")), 1, "round a half cent up")
+	port.AssertEq(emonT, pftWeight(port.TextBlob("0,125 × 1,00"), port.TextBlob("0,12")), 0, "a different total preserves the fragments")
+	port.AssertEq(emonT, pftWeight(port.TextBlob("1,000 X 0.59"), port.TextBlob("0.59")), 0, "mixed decimal marks are ambiguous")
+	port.AssertEq(emonT, pftWeight(port.TextBlob("999.999 X 9999999.99"), port.TextBlob("0.01")), 0, "oversized products cannot wrap")
+}
+
 func TestCompletePayableReceiptLabels(emonT *testing.T) {
 	var words *port.Cells = port.NewCells()
 	var lines *port.Cells = port.NewCells()

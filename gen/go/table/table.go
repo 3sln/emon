@@ -3455,7 +3455,7 @@ func tbReceiptProductAbove(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *p
 	var last int32 = (start + count) - 1
 	var pitch int32 = port.CellsAt(rw, b+2) - port.CellsAt(rw, a+2)
 	var size int32 = port.CellsAt(rw, b+3)
-	if (count < 2) || (count > 4) || (port.CellsAt(rw, a+9) != 1) || (port.CellsAt(rw, a+1) < 2) || (port.CellsAt(rw, a+1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) {
+	if (count < 2) || (count > 5) || (port.CellsAt(rw, a+9) != 1) || (port.CellsAt(rw, a+1) < 2) || (port.CellsAt(rw, a+1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) {
 		return 0 == 1
 	}
 	var amount int32 = port.CellsAt(wl, last)

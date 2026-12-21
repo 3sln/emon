@@ -18336,3 +18336,24 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] Drift and all 80 issue fixtures passed. Published the reviewed
   #37 JSON and HTML with the original inputs and transcripts unchanged.
 - [ ] **Signed off** (maintainer)
+
+### D1089 — Reassemble fractional receipt quantities
+
+- [x] Accept thousandths in a quantity when the decimal mark agrees
+  with the unit price and the printed extension. Multiply in 64-bit
+  integers and round once to cents, half up. Allow four OCR words
+  for expressions split at the decimal mark. A description can end
+  over the beginning of the expression. Limit vertical separation
+  to keep a nearby heading from competing with the bag description.
+- [x] On #37, rejoined five fractional calculations on the split
+  scan and four on the single image. The latter reads the pear
+  quantity as 030, which cannot justify the printed 1,74 at 1,69.
+  Leave it unresolved. The two scans show the same basket and are
+  development cases. These repairs preserve the OCR spelling and
+  produce paragraphs where no table was recognized.
+- [x] All 1,705 laws passed on four targets, including rounding,
+  mismatched separators, overflow and conflicting prices. The 28
+  PP-OCR #58 replays matched 06627dab byte for byte in JSON and HTML.
+- [x] Drift and all 80 issue fixtures passed. Updated both #37 output
+  references in the shared corpus. The scans and transcripts are unchanged.
+- [ ] **Signed off** (maintainer)

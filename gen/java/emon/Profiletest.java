@@ -177,6 +177,30 @@ public final class Profiletest {
         emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lhCount()), 6, "description, calculation and amount share one paragraph");
         emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lfSrc()) & Profile.lsFinancialAbsorbed(), Profile.lsFinancialAbsorbed(), "the amount occurs once");
     }
+    public static int pftWeight(byte[] expression, byte[] price) {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("Apples red"));
+        pftLine(words, lines, text, 1, 1800, expression);
+        pftLine(words, lines, text, 1, 1600, price);
+        Evidence.lnSet(lines, 0, Evidence.lfSrc(), Model.srOcr());
+        Evidence.lnSet(lines, 1, Evidence.lfSrc(), Model.srOcr() | Profile.lsReceiptBody());
+        Evidence.lnSet(lines, 2, Evidence.lfSrc(), Model.srOcr());
+        Evidence.lnSet(lines, 1, Evidence.lhX0(), 2600);
+        Evidence.lnSet(lines, 1, Evidence.lhX1(), 6600);
+        Evidence.lnSet(lines, 2, Evidence.lhX0(), 8000);
+        Evidence.lnSet(lines, 2, Evidence.lhX1(), 9200);
+        return Profile.pfJoinFinancialFields(words, lines, text, emon.Port.newCells(), 3);
+    }
+    public static void testWeightedReceiptCalculations() {
+        emon.Testport.assertEq(pftWeight(emon.Testport.textBlob("0,452 X 5,29"), emon.Testport.textBlob("2,39")), 1, "round down once after multiplication");
+        emon.Testport.assertEq(pftWeight(emon.Testport.textBlob("1.030 x 1. 69"), emon.Testport.textBlob("1.74")), 1, "split unit price");
+        emon.Testport.assertEq(pftWeight(emon.Testport.textBlob("0,125 × 1,00"), emon.Testport.textBlob("0,13")), 1, "round a half cent up");
+        emon.Testport.assertEq(pftWeight(emon.Testport.textBlob("0,125 × 1,00"), emon.Testport.textBlob("0,12")), 0, "a different total preserves the fragments");
+        emon.Testport.assertEq(pftWeight(emon.Testport.textBlob("1,000 X 0.59"), emon.Testport.textBlob("0.59")), 0, "mixed decimal marks are ambiguous");
+        emon.Testport.assertEq(pftWeight(emon.Testport.textBlob("999.999 X 9999999.99"), emon.Testport.textBlob("0.01")), 0, "oversized products cannot wrap");
+    }
     public static void testCompletePayableReceiptLabels() {
         emon.Port.Cells words = emon.Port.newCells();
         emon.Port.Cells lines = emon.Port.newCells();

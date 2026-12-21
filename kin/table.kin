@@ -2721,7 +2721,7 @@
         ^I32 count (cells-at rw (+ b 1)) ^I32 last (- (+ start count) 1)
         ^I32 pitch (- (cells-at rw (+ b 2)) (cells-at rw (+ a 2)))
         ^I32 size (cells-at rw (+ b 3))]
-    (if (or (< count 2) (> count 4) (!= (cells-at rw (+ a 9)) 1)
+    (if (or (< count 2) (> count 5) (!= (cells-at rw (+ a 9)) 1)
             (< (cells-at rw (+ a 1)) 2) (> (cells-at rw (+ a 1)) 8)
             (<= pitch 0) (> pitch (quot (* size 5) 4))) (return (== 0 1)))
     (let [^I32 amount (cells-at wl last) ^I32 length (wd-get wd amount (hd-tlen))
