@@ -6145,6 +6145,43 @@ public final class Tabletest {
         Evidence.lnSet(ln, l, Evidence.lfSrc(), Model.srOcr());
         return 0;
     }
+    public static int ttBasketSample(StringBuilder t, byte[] gross) {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        int i = 0;
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Green"), emon.Testport.textBlob("Apples"), 7200, 5000, 12500, 5800);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("2X1.00"), emon.Testport.textBlob(""), 10500, 5800, 13700, 6600);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Red"), emon.Testport.textBlob("Pears"), 7200, 6600, 12500, 7400);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("3X1.00"), emon.Testport.textBlob(""), 10500, 7400, 13700, 8200);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("COLD"), emon.Testport.textBlob(""), 7000, 8200, 9000, 9000);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Fresh"), emon.Testport.textBlob("Milk"), 7200, 9000, 12500, 9800);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Fruit"), emon.Testport.textBlob("Juice"), 7200, 9800, 12500, 10600);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("2X1.50"), emon.Testport.textBlob(""), 10500, 10600, 13700, 11400);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Hot"), emon.Testport.textBlob("Tea"), 7200, 11400, 12500, 12200);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Tea"), emon.Testport.textBlob("Discount"), 7500, 12200, 12500, 13000);
+        ttOcrWord(wd, ln, et, emon.Testport.textBlob("2.00"), 18000, 5500, 20000, 6300);
+        ttOcrWord(wd, ln, et, emon.Testport.textBlob("3.00"), 18000, 7100, 20000, 7900);
+        ttOcrWord(wd, ln, et, emon.Testport.textBlob("1.25"), 18000, 8500, 20000, 9300);
+        ttOcrWord(wd, ln, et, emon.Testport.textBlob("3.00"), 18000, 10300, 20000, 11100);
+        ttOcrWord(wd, ln, et, emon.Testport.textBlob("1.00"), 18000, 10900, 20000, 11700);
+        ttOcrWord(wd, ln, et, emon.Testport.textBlob("(0.25)"), 17500, 11700, 20000, 12500);
+        ttOcrWord(wd, ln, et, gross, 17500, 13500, 20000, 14300);
+        while (i < Evidence.lnCount(ln)) {
+            Evidence.lnSet(ln, i, Evidence.lfSrc(), Model.srOcr() + Profile.lsReceiptBody());
+            i += 1;
+        }
+        return ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1);
+    }
+    public static void testReceiptBasketWithOffsetPrices() {
+        StringBuilder t = emon.Testport.newText();
+        StringBuilder bad = emon.Testport.newText();
+        emon.Testport.assertEq(ttBasketSample(bad, emon.Testport.textBlob("10.26")), 0, "a mismatched gross falls back");
+        emon.Testport.assertText(bad, "T2w;Gb;R;Cs[Green Apples 2X1.00];C[2.00];R;Cs[Red Pears 3X1.00];C[3.00];R;Cs[COLD Fresh Milk];C[1.25];R;Cs[Fruit Juice 2X1.50];C[3.00 1.00];R;Cs[Hot Tea Tea Discount];C[(0.25)];R;Cs[];C[10.26];", "unverified rows keep their original grouping");
+        emon.Testport.assertEq(ttBasketSample(t, emon.Testport.textBlob("10.25")), 0, "a balanced receipt owns each word once");
+        emon.Testport.assertText(t, "T2w;Gb;R;C[Green Apples 2X1.00];C[2.00];R;C[Red Pears 3X1.00];C[3.00];R;C[COLD];C[];R;C[Fresh Milk];C[1.25];R;C[Fruit Juice 2X1.50];C[3.00];R;C[Hot Tea];C[1.00];R;C[Tea Discount];C[(0.25)];P[10.25];", "headings and discounts keep their own rows");
+    }
     public static void testALoneReceiptLabelThatContinuesNeitherRowIsARowOfItsOwn() {
         // D1001 (21-mlkit's geometry): an indented label line between two priced rows, where each line before it ended with
         // room in the label column for the next line's first word, wraps neither row: it is a row of its own.

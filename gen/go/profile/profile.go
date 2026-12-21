@@ -954,11 +954,8 @@ func pfDetachedProduct(words *port.Cells, lines *port.Cells, text *port.Cells, a
 	return 0
 }
 
-func pfJoinProducts(words *port.Cells, lines *port.Cells, text *port.Cells, pairs *port.Cells, refs *port.Cells, from int32, end int32) int32 {
-	// For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.
+func PfProductPairs(words *port.Cells, lines *port.Cells, text *port.Cells, pairs *port.Cells, refs *port.Cells, from int32, end int32) int32 {
 	var a int32 = from
-	var i int32 = 0
-	var changed int32 = 0
 	port.CellsDrop(pairs, 0)
 	for a < end {
 		if ((evidence.LnGet(lines, a, evidence.LfSrc()) & LsReceiptBody()) != 0) && pfOpenOcrLine(lines, a) && (evidence.LnGet(lines, a, evidence.LhCount()) <= 4) {
@@ -966,6 +963,14 @@ func pfJoinProducts(words *port.Cells, lines *port.Cells, text *port.Cells, pair
 		}
 		a += 1
 	}
+	return port.CellsLen(pairs) / 3
+}
+
+func pfJoinProducts(words *port.Cells, lines *port.Cells, text *port.Cells, pairs *port.Cells, refs *port.Cells, from int32, end int32) int32 {
+	// For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.
+	var i int32 = 0
+	var changed int32 = 0
+	PfProductPairs(words, lines, text, pairs, refs, from, end)
 	for i < port.CellsLen(pairs) {
 		var label int32 = port.CellsAt(pairs, i)
 		var calc int32 = port.CellsAt(pairs, i+1)

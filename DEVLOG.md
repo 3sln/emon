@@ -18357,3 +18357,28 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] Drift and all 80 issue fixtures passed. Updated both #37 output
   references in the shared corpus. The scans and transcripts are unchanged.
 - [ ] **Signed off** (maintainer)
+
+### D1090 — Recover a tilted receipt basket from verified calculations
+
+- [x] In the Kin table pass, reuse the geometric quantity matches
+  from D1088–89. Propose a two-column basket when at least three
+  calculations identify the price column, every price has an ordered
+  description, and the positive amounts sum to a printed gross.
+  Keep parenthesized adjustments outside that sum. Keep section
+  headings as unpriced rows. Limit the search to 512 lines per page.
+- [x] The first experiment lost the summary grid and a later layout
+  pass moved a price onto a heading. Separate the summary at the end
+  of the basket and protect verified rows from refitting. Do not
+  split an aligned block of TOTAL labels at a gap within an OCR line.
+- [x] Reviewed both #37 scans of the same receipt. Each has 19 product
+  prices totaling 30,82 and four discounts totaling 1,78. The printed
+  payable is 29,04. All 365 single-image and 368 split-image body
+  tokens and both dropped evidence lists were preserved. In the single
+  scan 65/70 remains on an unpriced row and the damaged pear quantity
+  is unchanged. These two development cases do not establish accuracy
+  on other retailers. All 28 #58 PP-OCR JSON and HTML replays were
+  byte-identical to 29591944.
+- [x] All 1,706 laws passed on four targets. Drift and all 80 issue
+  fixtures passed. Published both #37 JSON and HTML references with
+  the original scans and transcripts unchanged.
+- [ ] **Signed off** (maintainer)

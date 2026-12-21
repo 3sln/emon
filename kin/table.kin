@@ -54,7 +54,7 @@
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.textbreak :refer [txb-separated txb-cut txb-normalize txl-push txl-cut txl-attach]]
             [emon.pdfannot :refer [an-field]]
-            [emon.profile :refer [ls-receipt-separator pf-money-word pf-receipt-cents]]
+            [emon.profile :refer [ls-receipt-separator pf-money-word pf-receipt-cents pf-product-pairs]]
             [kin.lang :refer [defn defconst defdata declarefn return let set while if do comment
                               + - * < > <= >= == != and or not quot rem
                               bit-and bit-or]]))
@@ -92,6 +92,7 @@
 (defconst ^I32 TB_SEAM_GAP 64) ;; clipped ink at a linked photo boundary
 (defconst ^I32 TB_RECEIPT_HEAD 128) ;; a two-row receipt table with a proved header
 (defconst ^I32 TB_RECEIPT_ITEM_LEAD 256) ;; a quantity and name open the first priced receipt row
+(defconst ^I32 TB_RECEIPT_BASKET 1024) ;; verified quantity rows and gross sum
 (defconst ^I32 TB_FINANCIAL_SUMMARY 512) ;; aligned financial summary with one label per row
 (defconst ^I32 TB_INVOICE_SCORE 800) ;; amounts aligned across a product grid and its separate summary
 (defconst ^I32 RLS 8)
@@ -3316,6 +3317,34 @@
           (set r (+ r 1))))
     (return 0)))
 
+(defn ^I32 tb-receipt-total-cut [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 ra ^I32 rb ^:mut ^Cells ch]
+  (comment "A gap inside one OCR label is not a third column when all priced rows begin with TOTAL and have a separate amount.")
+  (if (or (< (- rb ra) 3) (> (- rb ra) 8)) (return 0))
+  (let [^:mut ^I32 r ra ^:mut ^I32 n 0 ^:mut ^I32 lo 0 ^:mut ^I32 hi 2000000000]
+    (while (< r rb)
+      (do (let [^I32 start (cells-at rw (* r RWS)) ^I32 first (cells-at wl start)
+                ^I32 last (- (+ start (cells-at rw (+ (* r RWS) 1))) 1)
+                ^I32 amount (cells-at wl last) ^:mut ^I32 i start]
+            (if (or (== (bit-and (wd-get wd first (wf-src)) TB_RECEIPT_WORD) 0)
+                    (>= (- last start) 5)) (return 0))
+            (if (> last start)
+              (do (if (or (not (tb-receipt-total-word wd et first))
+                          (== (wd-get wd first (hd-line)) (wd-get wd amount (hd-line)))
+                          (!= (tb-number-word wd et amount) 1)) (return 0))
+                  (set n (+ n 1))
+                  (set hi (tb-min hi (wd-get wd amount (hd-x0)))))
+              (if (tb-word-digit wd et first) (return 0)))
+            (while (or (< i last) (== i start))
+              (do (let [^I32 w (cells-at wl i)]
+                    (if (or (!= (wd-get wd w (hd-line)) (wd-get wd first (hd-line)))
+                            (tb-word-digit wd et w)) (return 0))
+                    (set lo (tb-max lo (wd-get wd w (hd-x1)))))
+                  (set i (+ i 1)))))
+          (set r (+ r 1))))
+    (if (or (< n 3) (>= lo hi)) (return 0))
+    (cells-drop ch 0) (cells-push ch lo) (cells-push ch hi)
+    (return 1)))
+
 (defn ^I32 tb-text-grid [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^Cells rm ^:mut ^Cells kc
                          ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
                          ^:mut ^Cells gm ^:mut ^Cells gs ^:mut ^Cells ry ^:mut ^Cells pr ^:mut ^Cells so
@@ -3433,6 +3462,9 @@
               (cells-push ch lo) (cells-push ch hi)
               (set c (+ c 1))))))
     (set nch (quot (cells-len ch) 2))
+    (if (and (== nch 2) (== profile PF_WHITESPACE) (== ext 0) (== (cells-len kc) 0)
+             (== (tb-receipt-total-cut wd et wl rw ra rb ch) 1))
+      (do (set nch 1) (cells-drop pr 0)))
     (if (< nch 1) (return -1))
     (set ncols (+ nch 1))
     (if (> ncols 40) (return -1))
@@ -7585,7 +7617,7 @@
         ^:mut ^I32 col 0 ^:mut ^I32 c 0 ^:mut ^I32 field 0 ^:mut ^I32 other 0
         ^:mut ^I32 tails 0 ^:mut ^I32 ok 1 ^:mut ^I32 prev bottom]
     (if (or (== (cells-at tb (+ b 5)) PF_RULED) (or (== (cells-at tb (+ b 5)) PF_STRUCT) (>= (cells-at tb (+ b 25)) 0))) (return 0))
-    (if (!= (bit-and (cells-at tb (+ b 31)) TB_FINANCIAL_SUMMARY) 0) (return 0))
+    (if (!= (bit-and (cells-at tb (+ b 31)) (+ TB_FINANCIAL_SUMMARY TB_RECEIPT_BASKET)) 0) (return 0))
     (set c first)
     (while (< c (+ first count))
       (do (if (> (cells-at tc (+ (* c TCS) 9)) 0)
@@ -8984,6 +9016,145 @@
     (tb-sort-nums out)
     (return 0)))
 
+(defn ^I32 tb-basket-price [^Cells wd ^Cells et ^Cells ln ^I32 l ^:mut ^Cells refs]
+  (comment "Positive cents, -1 for a parenthesized adjustment, zero outside the amount column grammar.")
+  (if (!= (ln-get ln l (lh-count)) 1) (return 0))
+  (let [^I32 w (ln-get ln l (lh-first)) ^I32 n (wd-get wd w (hd-tlen)) ^I32 start (wd-get wd w (hd-tstart))]
+    (if (< n 4) (return 0))
+    (if (and (== (cells-at et start) 40) (== (cells-at et (- (+ start n) 1)) 41)
+             (pf-money-word et (+ start 1) (- n 2) (== 0 1))) (return -1))
+    (let [^I32 sep (cells-at et (- (+ start n) 3))]
+      (if (and (!= sep 44) (!= sep 46)) (return 0))
+      (cells-drop refs 0) (cells-push refs w)
+      (return (tb-max 0 (pf-receipt-cents wd et refs 0 1 (== 0 1) sep))))))
+
+(defn ^I32 tb-basket-lines [^Cells ln ^Cells ord ^Cells prices ^Cells anchors ^I32 from ^I32 edge ^I32 size
+                           ^:mut ^Cells owner ^:mut ^Cells calc]
+  (comment "Two maps indexed by description line. Verified extensions fix their own associations first.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 prev -1 ^:mut ^I32 fixed 0]
+    (cells-drop owner 0) (cells-drop calc 0)
+    (while (< i (cells-len ord))
+      (do (cells-push owner -1) (cells-push calc -1) (set i (+ i 1))))
+    (set i 0)
+    (while (< i (cells-len prices))
+      (do (let [^I32 p (cells-at prices i) ^I32 y (ln-get ln p (lh-y1))
+                ^:mut ^I32 j 0 ^:mut ^I32 label -1 ^:mut ^I32 expr -1]
+            (while (< j (cells-len anchors))
+              (do (if (== (cells-at anchors (+ j 2)) p)
+                    (do (if (>= label 0) (return 0))
+                        (set label (cells-at anchors j)) (set expr (cells-at anchors (+ j 1)))
+                        (set fixed (+ fixed 1))))
+                  (set j (+ j 3))))
+            (if (< label 0)
+              (do (set j 0)
+                  (while (< j (cells-len ord))
+                    (do (let [^I32 l (cells-at ord j) ^I32 dy (- (ln-get ln l (lh-y1)) y)]
+                          (if (and (>= dy 0) (<= dy size) (>= (ln-get ln l (lh-count)) 2)
+                                   (<= (ln-get ln l (lh-x1)) (- edge (* 3 size))))
+                            (do (if (>= label 0) (return 0)) (set label l))))
+                        (set j (+ j 1))))))
+            (if (or (< label 0) (<= (ln-get ln label (lh-y1)) prev)
+                    (!= (cells-at owner (- label from)) -1)
+                    (and (>= expr 0) (!= (cells-at owner (- expr from)) -1))) (return 0))
+            (set prev (ln-get ln label (lh-y1)))
+            (cells-set owner (- label from) p)
+            (cells-set calc (- label from) expr)
+            (if (>= expr 0) (cells-set owner (- expr from) -2)))
+          (set i (+ i 1))))
+    (return fixed)))
+
+(defn ^I32 tb-basket-words [^Cells ln ^Cells wd ^I32 l ^I32 c ^:mut ^Cells pr]
+  (if (>= l 0)
+    (let [^:mut ^I32 w (ln-get ln l (lh-first)) ^I32 end (+ w (ln-get ln l (lh-count)))]
+      (while (< w end) (do (tb-pair-add pr wd c w) (set w (+ w 1))))))
+  (return 0))
+
+(defn ^I32 tb-basket-grid [^I32 page ^Cells wd ^Cells ln ^I32 from ^Cells ord ^Cells owner ^Cells calc ^I32 size
+                          ^:mut ^Cells pr ^:mut ^Cells so ^:mut ^Cells tb ^:mut ^Cells tc ^:mut ^Cells tw ^:mut ^Cells tx]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 first -1 ^:mut ^I32 last -1 ^:mut ^I32 rows 0 ^:mut ^I32 priced 0
+        ^:mut ^I32 x0 2000000000 ^:mut ^I32 y0 2000000000 ^:mut ^I32 x1 0 ^:mut ^I32 y1 0
+        ^:mut ^I32 left 0 ^:mut ^I32 right 2000000000 ^I32 base (tb-rows-of tc TCS)]
+    (while (< i (cells-len ord))
+      (do (let [^I32 l (cells-at ord i) ^I32 p (cells-at owner (- l from))]
+            (if (>= p 0)
+              (do (if (< first 0) (set first i)) (set last i) (set priced (+ priced 1))
+                  (set right (tb-min right (ln-get ln p (lh-x0))))
+                  (set x1 (tb-max x1 (ln-get ln p (lh-x1))))
+                  (cells-set owner (- p from) -2))))
+          (set i (+ i 1))))
+    (if (or (< first 0) (> (- last first) (* 3 priced))) (return 0))
+    (set i first)
+    (while (<= i last)
+      (do (let [^I32 l (cells-at ord i) ^I32 expr (cells-at calc (- l from))]
+            (if (!= (cells-at owner (- l from)) -2)
+              (do (set left (tb-max left (ln-get ln l (lh-x1))))
+                  (set x0 (tb-min x0 (ln-get ln l (lh-x0))))
+                  (if (>= expr 0) (set left (tb-max left (ln-get ln expr (lh-x1))))))))
+          (set i (+ i 1))))
+    (if (< (- right left) size) (return 0))
+    (let [^I32 cut (+ left (quot (- right left) 2))]
+      (cells-drop pr 0)
+      (set i first)
+      (while (<= i last)
+        (do (let [^I32 l (cells-at ord i) ^I32 p (cells-at owner (- l from)) ^I32 expr (cells-at calc (- l from))
+                  ^:mut ^I32 top (ln-get ln l (lh-y0)) ^:mut ^I32 bottom (ln-get ln l (lh-y1))]
+              (if (!= p -2)
+                (do (if (>= expr 0) (set bottom (tb-max bottom (ln-get ln expr (lh-y1)))))
+                    (if (>= p 0)
+                      (do (set top (tb-min top (ln-get ln p (lh-y0))))
+                          (set bottom (tb-max bottom (ln-get ln p (lh-y1))))))
+                    (set y0 (tb-min y0 top)) (set y1 (tb-max y1 bottom))
+                    (let [^I32 c (tb-cell-add tc rows 0 1 1 x0 top cut bottom)]
+                      (tb-cell-add tc rows 1 1 1 cut top x1 bottom)
+                      (tb-basket-words ln wd l c pr)
+                      (tb-basket-words ln wd expr c pr)
+                      (tb-basket-words ln wd p (+ c 1) pr))
+                    (set rows (+ rows 1)))))
+            (set i (+ i 1))))
+      (tb-flush-pairs pr so wd tc tw)
+      (let [^I32 t (tb-add tb page x0 y0 x1 y1 PF_WHITESPACE 800 rows 2 base (* rows 2))]
+        (cells-set tb (+ (* t TBS) 31) TB_RECEIPT_BASKET)
+        (cells-set tb (+ (* t TBS) 16) (cells-len tx))
+        (cells-set tb (+ (* t TBS) 17) 3)
+        (cells-push tx x0) (cells-push tx cut) (cells-push tx x1)))
+    (return rows)))
+
+(defn ^I32 tb-basket [^I32 page ^Cells wd ^Cells et ^Cells ln ^I32 from ^I32 end
+                     ^:mut ^Cells ord ^:mut ^Cells anchors ^:mut ^Cells refs ^:mut ^Cells prices
+                     ^:mut ^Cells owner ^:mut ^Cells calc ^:mut ^Cells tb ^:mut ^Cells tc ^:mut ^Cells tw ^:mut ^Cells tx]
+  (comment "Recover a tilted basket when independent multiplication rows and a printed gross sum agree on one right-hand price lane.")
+  (if (or (< (- end from) 10) (> (- end from) 512)) (return 0))
+  (pf-product-pairs wd ln et anchors refs from end)
+  (if (< (cells-len anchors) 9) (return 0))
+  (let [^:mut ^I32 anchor (cells-at anchors 2) ^:mut ^I32 k 5]
+    (while (< k (cells-len anchors))
+      (do (let [^I32 p (cells-at anchors k)]
+            (if (< (ln-get ln p (lh-y1)) (ln-get ln anchor (lh-y1))) (set anchor p)))
+          (set k (+ k 3))))
+    (let [^I32 edge (ln-get ln anchor (lh-x1))
+          ^I32 size (- (ln-get ln anchor (lh-y1)) (ln-get ln anchor (lh-y0)))
+          ^:mut ^I32 i from ^:mut ^I32 sum 0 ^:mut ^I32 prev -1]
+      (cells-drop ord 0) (cells-drop prices 0)
+      (while (< i end) (do (cells-push ord i) (set i (+ i 1))))
+      (tb-sort-idx ord ln 16 (lh-y1) (lh-x0))
+      (set i 0)
+      (while (< i (cells-len ord))
+        (do (let [^I32 l (cells-at ord i) ^I32 y (ln-get ln l (lh-y1))]
+              (if (<= (tb-abs (- (ln-get ln l (lh-x1)) edge)) (* 2 size))
+                (let [^I32 v (tb-basket-price wd et ln l refs)]
+                  (if (!= v 0)
+                    (do (if (and (>= prev 0) (> (- y prev) (* 5 size)))
+                          (do (cells-drop prices 0) (set sum 0)))
+                        (if (and (== sum v) (>= (cells-len prices) 6)
+                                 (>= (tb-basket-lines ln ord prices anchors from edge size owner calc) 3))
+                          (return (tb-basket-grid page wd ln from ord owner calc size refs prices tb tc tw tx)))
+                        (if (> v (- 999999999 sum)) (return 0))
+                        (if (> v 0) (set sum (+ sum v)))
+                        (cells-push prices l)
+                        (set prev y))))))
+            (set i (+ i 1))))
+      (return 0))))
+
 (defn ^:pub ^I32 tb-build-mode [^:mut ^Cells wd ^:mut ^Cells ln ^Cells et ^Cells grl ^Cells gfl ^I32 np
                            ^:mut ^Cells tb ^:mut ^Cells tc ^:mut ^Cells tw ^:mut ^Cells tq ^:mut ^Cells tx
                            ^:mut ^Cells tbk ^:mut ^Cells tbo
@@ -9063,6 +9234,9 @@
                   (tb-shaded-page s2 p wd et wi wj s1 tbo s8 s9 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb tc tw tx))
                 (cells-drop s2 0)
                 (if (== receipt 1) (tb-receipt-dividers ln li lj s2))
+                (if (and (== receipt 1) (> (tb-basket p wd et ln li lj s10 s11 s12 s13 s14 s15 tb tc tw tx) 0))
+                  (do (cells-push s2 (+ (cells-at tb (+ (- (cells-len tb) TBS) 4)) 1))
+                      (tb-sort-nums s2)))
                 (tb-whitespace-page p wd et wi wj s1 tbo tbk s0 s2 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb tc tw tx receipt)
                 (if (>= (tg-trust ss) TB_TAG_VETO_TRUST) (tb-veto tb t0 wd tc tw se sc gl mk g0))
                 (if (> (pn-owner wd et grl p g4 g5) 0) (tb-panel-filter tb t0 g5))
@@ -9076,13 +9250,15 @@
                   (do (if (== (tb-page-widgets an p) 1)
                         (cells-set tb (+ (* k TBS) 31) (bit-or (cells-at tb (+ (* k TBS) 31)) TB_WIDGET_PAGE)))
                       (tb-split-ledger p wd et wi wj s1 tbo s0 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb k tc tw tx)
-                      (tb-fit-kept p wd et wi wj s1 an tbo tbk s0 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb k tc tw tx)
+                      (if (== (bit-and (cells-at tb (+ (* k TBS) 31)) TB_RECEIPT_BASKET) 0)
+                        (tb-fit-kept p wd et wi wj s1 an tbo tbk s0 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb k tc tw tx))
                       (tb-frame tb k wd et tc tw ln li lj tq)
                       (let [^I32 head (tb-head-rows tb k wd et tc tw)] (cells-set tb (+ (* k TBS) 11) head))
                       (tb-model tb k wd et tc tw tx tbk g4)
-                      (if (== scored 1)
-                        (ts-headlat p wd et ln wi wj an tb k tc tw tx tbk s10 s11 s12 s13 s7 s3 s1)
-                        (tb-head-bind p wd et ln wi wj an tb k tc tw tx tbk s10 s11 s12 s13 s7 s3))
+                      (if (== (bit-and (cells-at tb (+ (* k TBS) 31)) TB_RECEIPT_BASKET) 0)
+                        (if (== scored 1)
+                          (ts-headlat p wd et ln wi wj an tb k tc tw tx tbk s10 s11 s12 s13 s7 s3 s1)
+                          (tb-head-bind p wd et ln wi wj an tb k tc tw tx tbk s10 s11 s12 s13 s7 s3)))
                       (tb-wrap-head tb k wd et tc tw)
                       (tb-finish tb k wd et tc tw ln li lj tq g1 g2 g3 wi g4)
                       (tb-model tb k wd et tc tw tx tbk g4)

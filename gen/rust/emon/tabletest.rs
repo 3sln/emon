@@ -6301,6 +6301,44 @@ pub(crate) fn tt_ocr_word(mut wd: &mut crate::port::Cells, mut ln: &mut crate::p
     ln_set(ln, l, lf_src(), sr_ocr());
     return 0;
 }
+pub(crate) fn tt_basket_sample(mut t: &mut String, gross: &[u8]) -> i32 {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Green")[..], &crate::testport::text_blob("Apples")[..], 7200, 5000, 12500, 5800);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("2X1.00")[..], &crate::testport::text_blob("")[..], 10500, 5800, 13700, 6600);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Red")[..], &crate::testport::text_blob("Pears")[..], 7200, 6600, 12500, 7400);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("3X1.00")[..], &crate::testport::text_blob("")[..], 10500, 7400, 13700, 8200);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("COLD")[..], &crate::testport::text_blob("")[..], 7000, 8200, 9000, 9000);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Fresh")[..], &crate::testport::text_blob("Milk")[..], 7200, 9000, 12500, 9800);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Fruit")[..], &crate::testport::text_blob("Juice")[..], 7200, 9800, 12500, 10600);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("2X1.50")[..], &crate::testport::text_blob("")[..], 10500, 10600, 13700, 11400);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Hot")[..], &crate::testport::text_blob("Tea")[..], 7200, 11400, 12500, 12200);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Tea")[..], &crate::testport::text_blob("Discount")[..], 7500, 12200, 12500, 13000);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("2.00")[..], 18000, 5500, 20000, 6300);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("3.00")[..], 18000, 7100, 20000, 7900);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("1.25")[..], 18000, 8500, 20000, 9300);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("3.00")[..], 18000, 10300, 20000, 11100);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("1.00")[..], 18000, 10900, 20000, 11700);
+    tt_ocr_word(wd, ln, et, &crate::testport::text_blob("(0.25)")[..], 17500, 11700, 20000, 12500);
+    tt_ocr_word(wd, ln, et, gross, 17500, 13500, 20000, 14300);
+    while i < ln_count(ln) {
+        ln_set(ln, i, lf_src(), sr_ocr() + ls_receipt_body());
+        i += 1;
+    }
+    return tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1);
+}
+#[test]
+fn test_receipt_basket_with_offset_prices() {
+    let t: &mut String = &mut crate::port::new_text();
+    let bad: &mut String = &mut crate::port::new_text();
+    crate::testport::assert_eq(tt_basket_sample(bad, &crate::testport::text_blob("10.26")[..]), 0, "a mismatched gross falls back");
+    crate::testport::assert_text(bad, "T2w;Gb;R;Cs[Green Apples 2X1.00];C[2.00];R;Cs[Red Pears 3X1.00];C[3.00];R;Cs[COLD Fresh Milk];C[1.25];R;Cs[Fruit Juice 2X1.50];C[3.00 1.00];R;Cs[Hot Tea Tea Discount];C[(0.25)];R;Cs[];C[10.26];", "unverified rows keep their original grouping");
+    crate::testport::assert_eq(tt_basket_sample(t, &crate::testport::text_blob("10.25")[..]), 0, "a balanced receipt owns each word once");
+    crate::testport::assert_text(t, "T2w;Gb;R;C[Green Apples 2X1.00];C[2.00];R;C[Red Pears 3X1.00];C[3.00];R;C[COLD];C[];R;C[Fresh Milk];C[1.25];R;C[Fruit Juice 2X1.50];C[3.00];R;C[Hot Tea];C[1.00];R;C[Tea Discount];C[(0.25)];P[10.25];", "headings and discounts keep their own rows");
+}
 #[test]
 fn test_a_lone_receipt_label_that_continues_neither_row_is_a_row_of_its_own() {
     // D1001 (21-mlkit's geometry): an indented label line between two priced rows, where each line before it ended with

@@ -6286,6 +6286,44 @@ public static class Tabletest {
         Evidence.LnSet(ln, l, Evidence.LfSrc(), Model.SrOcr());
         return 0;
     }
+    internal static int TtBasketSample(System.Text.StringBuilder t, byte[] gross) {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        int i = 0;
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Green"), emon.Testport.TextBlob("Apples"), 7200, 5000, 12500, 5800);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("2X1.00"), emon.Testport.TextBlob(""), 10500, 5800, 13700, 6600);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Red"), emon.Testport.TextBlob("Pears"), 7200, 6600, 12500, 7400);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("3X1.00"), emon.Testport.TextBlob(""), 10500, 7400, 13700, 8200);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("COLD"), emon.Testport.TextBlob(""), 7000, 8200, 9000, 9000);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Fresh"), emon.Testport.TextBlob("Milk"), 7200, 9000, 12500, 9800);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Fruit"), emon.Testport.TextBlob("Juice"), 7200, 9800, 12500, 10600);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("2X1.50"), emon.Testport.TextBlob(""), 10500, 10600, 13700, 11400);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Hot"), emon.Testport.TextBlob("Tea"), 7200, 11400, 12500, 12200);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Tea"), emon.Testport.TextBlob("Discount"), 7500, 12200, 12500, 13000);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("2.00"), 18000, 5500, 20000, 6300);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("3.00"), 18000, 7100, 20000, 7900);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("1.25"), 18000, 8500, 20000, 9300);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("3.00"), 18000, 10300, 20000, 11100);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("1.00"), 18000, 10900, 20000, 11700);
+        TtOcrWord(wd, ln, et, emon.Testport.TextBlob("(0.25)"), 17500, 11700, 20000, 12500);
+        TtOcrWord(wd, ln, et, gross, 17500, 13500, 20000, 14300);
+        while (i < Evidence.LnCount(ln)) {
+            Evidence.LnSet(ln, i, Evidence.LfSrc(), Model.SrOcr() + Profile.LsReceiptBody());
+            i += 1;
+        }
+        return TtRunMode(wd, ln, et, pa, t, 1, emon.Port.NewCells(), 1, 1);
+    }
+    [Xunit.Fact]
+    public static void TestReceiptBasketWithOffsetPrices() {
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        System.Text.StringBuilder bad = emon.Testport.NewText();
+        emon.Testport.AssertEq(TtBasketSample(bad, emon.Testport.TextBlob("10.26")), 0, "a mismatched gross falls back");
+        emon.Testport.AssertText(bad, "T2w;Gb;R;Cs[Green Apples 2X1.00];C[2.00];R;Cs[Red Pears 3X1.00];C[3.00];R;Cs[COLD Fresh Milk];C[1.25];R;Cs[Fruit Juice 2X1.50];C[3.00 1.00];R;Cs[Hot Tea Tea Discount];C[(0.25)];R;Cs[];C[10.26];", "unverified rows keep their original grouping");
+        emon.Testport.AssertEq(TtBasketSample(t, emon.Testport.TextBlob("10.25")), 0, "a balanced receipt owns each word once");
+        emon.Testport.AssertText(t, "T2w;Gb;R;C[Green Apples 2X1.00];C[2.00];R;C[Red Pears 3X1.00];C[3.00];R;C[COLD];C[];R;C[Fresh Milk];C[1.25];R;C[Fruit Juice 2X1.50];C[3.00];R;C[Hot Tea];C[1.00];R;C[Tea Discount];C[(0.25)];P[10.25];", "headings and discounts keep their own rows");
+    }
     [Xunit.Fact]
     public static void TestALoneReceiptLabelThatContinuesNeitherRowIsARowOfItsOwn() {
         // D1001 (21-mlkit's geometry): an indented label line between two priced rows, where each line before it ended with

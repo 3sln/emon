@@ -16,6 +16,7 @@ public final class Table {
     public static final int TB_SEAM_GAP = 64;
     public static final int TB_RECEIPT_HEAD = 128;
     public static final int TB_RECEIPT_ITEM_LEAD = 256;
+    public static final int TB_RECEIPT_BASKET = 1024;
     public static final int TB_FINANCIAL_SUMMARY = 512;
     public static final int TB_INVOICE_SCORE = 800;
     public static final int RLS = 8;
@@ -4081,6 +4082,51 @@ public final class Table {
         }
         return 0;
     }
+    public static int tbReceiptTotalCut(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int ra, int rb, emon.Port.Cells ch) {
+        // A gap inside one OCR label is not a third column when all priced rows begin with TOTAL and have a separate amount.
+        if (((rb - ra) < 3) || ((rb - ra) > 8)) {
+            return 0;
+        }
+        int r = ra;
+        int n = 0;
+        int lo = 0;
+        int hi = 2000000000;
+        while (r < rb) {
+            int start = emon.Port.cellsAt(rw, r * RWS);
+            int first = emon.Port.cellsAt(wl, start);
+            int last = (start + emon.Port.cellsAt(rw, (r * RWS) + 1)) - 1;
+            int amount = emon.Port.cellsAt(wl, last);
+            int i = start;
+            if (((Evidence.wdGet(wd, first, Evidence.wfSrc()) & TB_RECEIPT_WORD) == 0) || ((last - start) >= 5)) {
+                return 0;
+            }
+            if (last > start) {
+                if (!tbReceiptTotalWord(wd, et, first) || (Evidence.wdGet(wd, first, Evidence.hdLine()) == Evidence.wdGet(wd, amount, Evidence.hdLine())) || (tbNumberWord(wd, et, amount) != 1)) {
+                    return 0;
+                }
+                n += 1;
+                hi = tbMin(hi, Evidence.wdGet(wd, amount, Evidence.hdX0()));
+            } else if (tbWordDigit(wd, et, first)) {
+                return 0;
+            }
+            while ((i < last) || (i == start)) {
+                int w = emon.Port.cellsAt(wl, i);
+                if ((Evidence.wdGet(wd, w, Evidence.hdLine()) != Evidence.wdGet(wd, first, Evidence.hdLine())) || tbWordDigit(wd, et, w)) {
+                    return 0;
+                }
+                lo = tbMax(lo, Evidence.wdGet(wd, w, Evidence.hdX1()));
+                i += 1;
+            }
+            r += 1;
+        }
+        if ((n < 3) || (lo >= hi)) {
+            return 0;
+        }
+        emon.Port.cellsDrop(ch, 0);
+        emon.Port.cellsPush(ch, lo);
+        emon.Port.cellsPush(ch, hi);
+        return 1;
+    }
     public static int tbTextGrid(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx, int page, int ra, int rb, int profile, int score, int ext, int bx0, int by0, int bx1, int by1) {
         // The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
         // ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
@@ -4250,6 +4296,10 @@ public final class Table {
             }
         }
         nch = emon.Port.cellsLen(ch) / 2;
+        if ((nch == 2) && (profile == PF_WHITESPACE) && (ext == 0) && (emon.Port.cellsLen(kc) == 0) && (tbReceiptTotalCut(wd, et, wl, rw, ra, rb, ch) == 1)) {
+            nch = 1;
+            emon.Port.cellsDrop(pr, 0);
+        }
         if (nch < 1) {
             return -1;
         }
@@ -9765,7 +9815,7 @@ public final class Table {
         if ((emon.Port.cellsAt(tb, b + 5) == PF_RULED) || ((emon.Port.cellsAt(tb, b + 5) == PF_STRUCT) || (emon.Port.cellsAt(tb, b + 25) >= 0))) {
             return 0;
         }
-        if ((emon.Port.cellsAt(tb, b + 31) & TB_FINANCIAL_SUMMARY) != 0) {
+        if ((emon.Port.cellsAt(tb, b + 31) & (TB_FINANCIAL_SUMMARY + TB_RECEIPT_BASKET)) != 0) {
             return 0;
         }
         c = first;
@@ -12086,6 +12136,239 @@ public final class Table {
         tbSortNums(out);
         return 0;
     }
+    public static int tbBasketPrice(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, int l, emon.Port.Cells refs) {
+        // Positive cents, -1 for a parenthesized adjustment, zero outside the amount column grammar.
+        if (Evidence.lnGet(ln, l, Evidence.lhCount()) != 1) {
+            return 0;
+        }
+        int w = Evidence.lnGet(ln, l, Evidence.lhFirst());
+        int n = Evidence.wdGet(wd, w, Evidence.hdTlen());
+        int start = Evidence.wdGet(wd, w, Evidence.hdTstart());
+        if (n < 4) {
+            return 0;
+        }
+        if ((emon.Port.cellsAt(et, start) == 40) && (emon.Port.cellsAt(et, (start + n) - 1) == 41) && Profile.pfMoneyWord(et, start + 1, n - 2, 0 == 1)) {
+            return -1;
+        }
+        int sep = emon.Port.cellsAt(et, (start + n) - 3);
+        if ((sep != 44) && (sep != 46)) {
+            return 0;
+        }
+        emon.Port.cellsDrop(refs, 0);
+        emon.Port.cellsPush(refs, w);
+        return tbMax(0, Profile.pfReceiptCents(wd, et, refs, 0, 1, 0 == 1, sep));
+    }
+    public static int tbBasketLines(emon.Port.Cells ln, emon.Port.Cells ord, emon.Port.Cells prices, emon.Port.Cells anchors, int from, int edge, int size, emon.Port.Cells owner, emon.Port.Cells calc) {
+        // Two maps indexed by description line. Verified extensions fix their own associations first.
+        int i = 0;
+        int prev = -1;
+        int fixed = 0;
+        emon.Port.cellsDrop(owner, 0);
+        emon.Port.cellsDrop(calc, 0);
+        while (i < emon.Port.cellsLen(ord)) {
+            emon.Port.cellsPush(owner, -1);
+            emon.Port.cellsPush(calc, -1);
+            i += 1;
+        }
+        i = 0;
+        while (i < emon.Port.cellsLen(prices)) {
+            int p = emon.Port.cellsAt(prices, i);
+            int y = Evidence.lnGet(ln, p, Evidence.lhY1());
+            int j = 0;
+            int label = -1;
+            int expr = -1;
+            while (j < emon.Port.cellsLen(anchors)) {
+                if (emon.Port.cellsAt(anchors, j + 2) == p) {
+                    if (label >= 0) {
+                        return 0;
+                    }
+                    label = emon.Port.cellsAt(anchors, j);
+                    expr = emon.Port.cellsAt(anchors, j + 1);
+                    fixed += 1;
+                }
+                j += 3;
+            }
+            if (label < 0) {
+                j = 0;
+                while (j < emon.Port.cellsLen(ord)) {
+                    int l = emon.Port.cellsAt(ord, j);
+                    int dy = Evidence.lnGet(ln, l, Evidence.lhY1()) - y;
+                    if ((dy >= 0) && (dy <= size) && (Evidence.lnGet(ln, l, Evidence.lhCount()) >= 2) && (Evidence.lnGet(ln, l, Evidence.lhX1()) <= (edge - (3 * size)))) {
+                        if (label >= 0) {
+                            return 0;
+                        }
+                        label = l;
+                    }
+                    j += 1;
+                }
+            }
+            if ((label < 0) || (Evidence.lnGet(ln, label, Evidence.lhY1()) <= prev) || (emon.Port.cellsAt(owner, label - from) != -1) || ((expr >= 0) && (emon.Port.cellsAt(owner, expr - from) != -1))) {
+                return 0;
+            }
+            prev = Evidence.lnGet(ln, label, Evidence.lhY1());
+            emon.Port.cellsSet(owner, label - from, p);
+            emon.Port.cellsSet(calc, label - from, expr);
+            if (expr >= 0) {
+                emon.Port.cellsSet(owner, expr - from, -2);
+            }
+            i += 1;
+        }
+        return fixed;
+    }
+    public static int tbBasketWords(emon.Port.Cells ln, emon.Port.Cells wd, int l, int c, emon.Port.Cells pr) {
+        if (l >= 0) {
+            int w = Evidence.lnGet(ln, l, Evidence.lhFirst());
+            int end = w + Evidence.lnGet(ln, l, Evidence.lhCount());
+            while (w < end) {
+                tbPairAdd(pr, wd, c, w);
+                w += 1;
+            }
+        }
+        return 0;
+    }
+    public static int tbBasketGrid(int page, emon.Port.Cells wd, emon.Port.Cells ln, int from, emon.Port.Cells ord, emon.Port.Cells owner, emon.Port.Cells calc, int size, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
+        int i = 0;
+        int first = -1;
+        int last = -1;
+        int rows = 0;
+        int priced = 0;
+        int x0 = 2000000000;
+        int y0 = 2000000000;
+        int x1 = 0;
+        int y1 = 0;
+        int left = 0;
+        int right = 2000000000;
+        int base = tbRowsOf(tc, TCS);
+        while (i < emon.Port.cellsLen(ord)) {
+            int l = emon.Port.cellsAt(ord, i);
+            int p = emon.Port.cellsAt(owner, l - from);
+            if (p >= 0) {
+                if (first < 0) {
+                    first = i;
+                }
+                last = i;
+                priced += 1;
+                right = tbMin(right, Evidence.lnGet(ln, p, Evidence.lhX0()));
+                x1 = tbMax(x1, Evidence.lnGet(ln, p, Evidence.lhX1()));
+                emon.Port.cellsSet(owner, p - from, -2);
+            }
+            i += 1;
+        }
+        if ((first < 0) || ((last - first) > (3 * priced))) {
+            return 0;
+        }
+        i = first;
+        while (i <= last) {
+            int l = emon.Port.cellsAt(ord, i);
+            int expr = emon.Port.cellsAt(calc, l - from);
+            if (emon.Port.cellsAt(owner, l - from) != -2) {
+                left = tbMax(left, Evidence.lnGet(ln, l, Evidence.lhX1()));
+                x0 = tbMin(x0, Evidence.lnGet(ln, l, Evidence.lhX0()));
+                if (expr >= 0) {
+                    left = tbMax(left, Evidence.lnGet(ln, expr, Evidence.lhX1()));
+                }
+            }
+            i += 1;
+        }
+        if ((right - left) < size) {
+            return 0;
+        }
+        int cut = left + ((right - left) / 2);
+        emon.Port.cellsDrop(pr, 0);
+        i = first;
+        while (i <= last) {
+            int l = emon.Port.cellsAt(ord, i);
+            int p = emon.Port.cellsAt(owner, l - from);
+            int expr = emon.Port.cellsAt(calc, l - from);
+            int top = Evidence.lnGet(ln, l, Evidence.lhY0());
+            int bottom = Evidence.lnGet(ln, l, Evidence.lhY1());
+            if (p != -2) {
+                if (expr >= 0) {
+                    bottom = tbMax(bottom, Evidence.lnGet(ln, expr, Evidence.lhY1()));
+                }
+                if (p >= 0) {
+                    top = tbMin(top, Evidence.lnGet(ln, p, Evidence.lhY0()));
+                    bottom = tbMax(bottom, Evidence.lnGet(ln, p, Evidence.lhY1()));
+                }
+                y0 = tbMin(y0, top);
+                y1 = tbMax(y1, bottom);
+                int c = tbCellAdd(tc, rows, 0, 1, 1, x0, top, cut, bottom);
+                tbCellAdd(tc, rows, 1, 1, 1, cut, top, x1, bottom);
+                tbBasketWords(ln, wd, l, c, pr);
+                tbBasketWords(ln, wd, expr, c, pr);
+                tbBasketWords(ln, wd, p, c + 1, pr);
+                rows += 1;
+            }
+            i += 1;
+        }
+        tbFlushPairs(pr, so, wd, tc, tw);
+        int t = tbAdd(tb, page, x0, y0, x1, y1, PF_WHITESPACE, 800, rows, 2, base, rows * 2);
+        emon.Port.cellsSet(tb, (t * Tagtable.TBS) + 31, TB_RECEIPT_BASKET);
+        emon.Port.cellsSet(tb, (t * Tagtable.TBS) + 16, emon.Port.cellsLen(tx));
+        emon.Port.cellsSet(tb, (t * Tagtable.TBS) + 17, 3);
+        emon.Port.cellsPush(tx, x0);
+        emon.Port.cellsPush(tx, cut);
+        emon.Port.cellsPush(tx, x1);
+        return rows;
+    }
+    public static int tbBasket(int page, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, int from, int end, emon.Port.Cells ord, emon.Port.Cells anchors, emon.Port.Cells refs, emon.Port.Cells prices, emon.Port.Cells owner, emon.Port.Cells calc, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
+        // Recover a tilted basket when independent multiplication rows and a printed gross sum agree on one right-hand price lane.
+        if (((end - from) < 10) || ((end - from) > 512)) {
+            return 0;
+        }
+        Profile.pfProductPairs(wd, ln, et, anchors, refs, from, end);
+        if (emon.Port.cellsLen(anchors) < 9) {
+            return 0;
+        }
+        int anchor = emon.Port.cellsAt(anchors, 2);
+        int k = 5;
+        while (k < emon.Port.cellsLen(anchors)) {
+            int p = emon.Port.cellsAt(anchors, k);
+            if (Evidence.lnGet(ln, p, Evidence.lhY1()) < Evidence.lnGet(ln, anchor, Evidence.lhY1())) {
+                anchor = p;
+            }
+            k += 3;
+        }
+        int edge = Evidence.lnGet(ln, anchor, Evidence.lhX1());
+        int size = Evidence.lnGet(ln, anchor, Evidence.lhY1()) - Evidence.lnGet(ln, anchor, Evidence.lhY0());
+        int i = from;
+        int sum = 0;
+        int prev = -1;
+        emon.Port.cellsDrop(ord, 0);
+        emon.Port.cellsDrop(prices, 0);
+        while (i < end) {
+            emon.Port.cellsPush(ord, i);
+            i += 1;
+        }
+        tbSortIdx(ord, ln, 16, Evidence.lhY1(), Evidence.lhX0());
+        i = 0;
+        while (i < emon.Port.cellsLen(ord)) {
+            int l = emon.Port.cellsAt(ord, i);
+            int y = Evidence.lnGet(ln, l, Evidence.lhY1());
+            if (tbAbs(Evidence.lnGet(ln, l, Evidence.lhX1()) - edge) <= (2 * size)) {
+                int v = tbBasketPrice(wd, et, ln, l, refs);
+                if (v != 0) {
+                    if ((prev >= 0) && ((y - prev) > (5 * size))) {
+                        emon.Port.cellsDrop(prices, 0);
+                        sum = 0;
+                    }
+                    if ((sum == v) && (emon.Port.cellsLen(prices) >= 6) && (tbBasketLines(ln, ord, prices, anchors, from, edge, size, owner, calc) >= 3)) {
+                        return tbBasketGrid(page, wd, ln, from, ord, owner, calc, size, refs, prices, tb, tc, tw, tx);
+                    }
+                    if (v > (999999999 - sum)) {
+                        return 0;
+                    }
+                    if (v > 0) {
+                        sum += v;
+                    }
+                    emon.Port.cellsPush(prices, l);
+                    prev = y;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int tbBuildMode(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells grl, emon.Port.Cells gfl, int np, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tq, emon.Port.Cells tx, emon.Port.Cells tbk, emon.Port.Cells tbo, emon.Port.Cells s0, emon.Port.Cells s1, emon.Port.Cells s2, emon.Port.Cells s3, emon.Port.Cells s4, emon.Port.Cells s5, emon.Port.Cells s6, emon.Port.Cells s7, emon.Port.Cells s8, emon.Port.Cells s9, emon.Port.Cells s10, emon.Port.Cells s11, emon.Port.Cells s12, emon.Port.Cells s13, emon.Port.Cells s14, emon.Port.Cells s15, emon.Port.Cells s16, emon.Port.Cells s17, emon.Port.Cells s18, emon.Port.Cells pages, emon.Port.Cells gl, emon.Port.Cells mk, emon.Port.Cells se, emon.Port.Cells sc, emon.Port.Cells ss, emon.Port.Cells grg, emon.Port.Cells g0, emon.Port.Cells g1, emon.Port.Cells g2, emon.Port.Cells g3, emon.Port.Cells g4, emon.Port.Cells g5, emon.Port.Cells tv, emon.Port.Cells an, int scored, int receipt) {
         // Find the tables of every page and claim their lines. `tb tc tw tq tx` are emptied first; s0..s18 are
         // scratch: rules, merged rules, fills, a sort order, x and y boundaries, the grid, word pairs, a copy of tb
@@ -12172,6 +12455,10 @@ public final class Table {
                 if (receipt == 1) {
                     tbReceiptDividers(ln, li, lj, s2);
                 }
+                if ((receipt == 1) && (tbBasket(p, wd, et, ln, li, lj, s10, s11, s12, s13, s14, s15, tb, tc, tw, tx) > 0)) {
+                    emon.Port.cellsPush(s2, emon.Port.cellsAt(tb, (emon.Port.cellsLen(tb) - Tagtable.TBS) + 4) + 1);
+                    tbSortNums(s2);
+                }
                 tbWhitespacePage(p, wd, et, wi, wj, s1, tbo, tbk, s0, s2, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx, receipt);
                 if (Pdfstruct.tgTrust(ss) >= TB_TAG_VETO_TRUST) {
                     tbVeto(tb, t0, wd, tc, tw, se, sc, gl, mk, g0);
@@ -12191,15 +12478,19 @@ public final class Table {
                         emon.Port.cellsSet(tb, (k * Tagtable.TBS) + 31, emon.Port.cellsAt(tb, (k * Tagtable.TBS) + 31) | TB_WIDGET_PAGE);
                     }
                     tbSplitLedger(p, wd, et, wi, wj, s1, tbo, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
-                    tbFitKept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
+                    if ((emon.Port.cellsAt(tb, (k * Tagtable.TBS) + 31) & TB_RECEIPT_BASKET) == 0) {
+                        tbFitKept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
+                    }
                     tbFrame(tb, k, wd, et, tc, tw, ln, li, lj, tq);
                     int head = tbHeadRows(tb, k, wd, et, tc, tw);
                     emon.Port.cellsSet(tb, (k * Tagtable.TBS) + 11, head);
                     tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4);
-                    if (scored == 1) {
-                        tsHeadlat(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3, s1);
-                    } else {
-                        tbHeadBind(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3);
+                    if ((emon.Port.cellsAt(tb, (k * Tagtable.TBS) + 31) & TB_RECEIPT_BASKET) == 0) {
+                        if (scored == 1) {
+                            tsHeadlat(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3, s1);
+                        } else {
+                            tbHeadBind(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3);
+                        }
                     }
                     tbWrapHead(tb, k, wd, et, tc, tw);
                     tbFinish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4);

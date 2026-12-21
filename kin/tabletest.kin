@@ -41,7 +41,7 @@
             [emon.table :refer [tb-build tb-build-mode tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright tb-due-for]]
             [emon.gfuse :refer [gf-doc gfx-mode]]
             [emon.heading :refer [hd-analyze]]
-            [emon.profile :refer [ls-receipt-separator]]
+            [emon.profile :refer [ls-receipt-separator ls-receipt-body]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and]]))
 
@@ -5022,6 +5022,36 @@
     (wd-set wd w (wf-src) (sr-ocr))
     (ln-set ln l (lf-src) (sr-ocr))
     (return 0)))
+
+(defn ^I32 tt-basket-sample [^:mut ^Text t ^Blob gross]
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^:mut ^I32 i 0]
+    (tt-summary-ocr-line wd ln et (text-blob "Green") (text-blob "Apples") 7200 5000 12500 5800)
+    (tt-summary-ocr-line wd ln et (text-blob "2X1.00") (text-blob "") 10500 5800 13700 6600)
+    (tt-summary-ocr-line wd ln et (text-blob "Red") (text-blob "Pears") 7200 6600 12500 7400)
+    (tt-summary-ocr-line wd ln et (text-blob "3X1.00") (text-blob "") 10500 7400 13700 8200)
+    (tt-summary-ocr-line wd ln et (text-blob "COLD") (text-blob "") 7000 8200 9000 9000)
+    (tt-summary-ocr-line wd ln et (text-blob "Fresh") (text-blob "Milk") 7200 9000 12500 9800)
+    (tt-summary-ocr-line wd ln et (text-blob "Fruit") (text-blob "Juice") 7200 9800 12500 10600)
+    (tt-summary-ocr-line wd ln et (text-blob "2X1.50") (text-blob "") 10500 10600 13700 11400)
+    (tt-summary-ocr-line wd ln et (text-blob "Hot") (text-blob "Tea") 7200 11400 12500 12200)
+    (tt-summary-ocr-line wd ln et (text-blob "Tea") (text-blob "Discount") 7500 12200 12500 13000)
+    (tt-ocr-word wd ln et (text-blob "2.00") 18000 5500 20000 6300)
+    (tt-ocr-word wd ln et (text-blob "3.00") 18000 7100 20000 7900)
+    (tt-ocr-word wd ln et (text-blob "1.25") 18000 8500 20000 9300)
+    (tt-ocr-word wd ln et (text-blob "3.00") 18000 10300 20000 11100)
+    (tt-ocr-word wd ln et (text-blob "1.00") 18000 10900 20000 11700)
+    (tt-ocr-word wd ln et (text-blob "(0.25)") 17500 11700 20000 12500)
+    (tt-ocr-word wd ln et gross 17500 13500 20000 14300)
+    (while (< i (ln-count ln))
+      (do (ln-set ln i (lf-src) (+ (sr-ocr) (ls-receipt-body))) (set i (+ i 1))))
+    (return (tt-run-mode wd ln et pa t 1 (new-cells) 1 1))))
+
+(deftest test-receipt-basket-with-offset-prices
+  (let [^Text t (new-text) ^Text bad (new-text)]
+    (assert-eq (tt-basket-sample bad (text-blob "10.26")) 0 "a mismatched gross falls back")
+    (assert-text bad "T2w;Gb;R;Cs[Green Apples 2X1.00];C[2.00];R;Cs[Red Pears 3X1.00];C[3.00];R;Cs[COLD Fresh Milk];C[1.25];R;Cs[Fruit Juice 2X1.50];C[3.00 1.00];R;Cs[Hot Tea Tea Discount];C[(0.25)];R;Cs[];C[10.26];" "unverified rows keep their original grouping")
+    (assert-eq (tt-basket-sample t (text-blob "10.25")) 0 "a balanced receipt owns each word once")
+    (assert-text t "T2w;Gb;R;C[Green Apples 2X1.00];C[2.00];R;C[Red Pears 3X1.00];C[3.00];R;C[COLD];C[];R;C[Fresh Milk];C[1.25];R;C[Fruit Juice 2X1.50];C[3.00];R;C[Hot Tea];C[1.00];R;C[Tea Discount];C[(0.25)];P[10.25];" "headings and discounts keep their own rows")))
 
 (deftest test-a-lone-receipt-label-that-continues-neither-row-is-a-row-of-its-own
   (comment "D1001 (21-mlkit's geometry): an indented label line between two priced rows, where each line before it ended with")

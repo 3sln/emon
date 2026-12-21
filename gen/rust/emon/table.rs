@@ -24,6 +24,7 @@ pub(crate) const TB_WIDGET_PAGE: i32 = 16;
 pub(crate) const TB_SEAM_GAP: i32 = 64;
 pub(crate) const TB_RECEIPT_HEAD: i32 = 128;
 pub(crate) const TB_RECEIPT_ITEM_LEAD: i32 = 256;
+pub(crate) const TB_RECEIPT_BASKET: i32 = 1024;
 pub(crate) const TB_FINANCIAL_SUMMARY: i32 = 512;
 pub(crate) const TB_INVOICE_SCORE: i32 = 800;
 pub(crate) const RLS: i32 = 8;
@@ -4089,6 +4090,51 @@ pub(crate) fn tb_ledger_amount_cut(wd: &mut crate::port::Cells, et: &mut crate::
     }
     return 0;
 }
+pub(crate) fn tb_receipt_total_cut(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, ra: i32, rb: i32, mut ch: &mut crate::port::Cells) -> i32 {
+    // A gap inside one OCR label is not a third column when all priced rows begin with TOTAL and have a separate amount.
+    if ((rb - ra) < 3) || ((rb - ra) > 8) {
+        return 0;
+    }
+    let mut r: i32 = ra;
+    let mut n: i32 = 0;
+    let mut lo: i32 = 0;
+    let mut hi: i32 = 2000000000;
+    while r < rb {
+        let start: i32 = crate::port::cells_at(rw, r * RWS);
+        let first: i32 = crate::port::cells_at(wl, start);
+        let last: i32 = (start + crate::port::cells_at(rw, (r * RWS) + 1)) - 1;
+        let amount: i32 = crate::port::cells_at(wl, last);
+        let mut i: i32 = start;
+        if ((wd_get(wd, first, wf_src()) & TB_RECEIPT_WORD) == 0) || ((last - start) >= 5) {
+            return 0;
+        }
+        if last > start {
+            if !tb_receipt_total_word(wd, et, first) || (wd_get(wd, first, hd_line()) == wd_get(wd, amount, hd_line())) || (tb_number_word(wd, et, amount) != 1) {
+                return 0;
+            }
+            n += 1;
+            hi = tb_min(hi, wd_get(wd, amount, hd_x0()));
+        } else if tb_word_digit(wd, et, first) {
+            return 0;
+        }
+        while (i < last) || (i == start) {
+            let w: i32 = crate::port::cells_at(wl, i);
+            if (wd_get(wd, w, hd_line()) != wd_get(wd, first, hd_line())) || tb_word_digit(wd, et, w) {
+                return 0;
+            }
+            lo = tb_max(lo, wd_get(wd, w, hd_x1()));
+            i += 1;
+        }
+        r += 1;
+    }
+    if (n < 3) || (lo >= hi) {
+        return 0;
+    }
+    crate::port::cells_drop(ch, 0);
+    crate::port::cells_push(ch, lo);
+    crate::port::cells_push(ch, hi);
+    return 1;
+}
 pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, page: i32, ra: i32, rb: i32, profile: i32, score: i32, ext: i32, bx0: i32, by0: i32, bx1: i32, by1: i32) -> i32 {
     // The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
     // ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
@@ -4258,6 +4304,10 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
         }
     }
     nch = crate::port::cells_len(ch) / 2;
+    if (nch == 2) && (profile == PF_WHITESPACE) && (ext == 0) && (crate::port::cells_len(kc) == 0) && (tb_receipt_total_cut(wd, et, wl, rw, ra, rb, ch) == 1) {
+        nch = 1;
+        crate::port::cells_drop(pr, 0);
+    }
     if nch < 1 {
         return -1;
     }
@@ -9773,7 +9823,7 @@ pub(crate) fn tb_model_tail(wd: &mut crate::port::Cells, et: &mut crate::port::C
     if (crate::port::cells_at(tb, b + 5) == PF_RULED) || ((crate::port::cells_at(tb, b + 5) == PF_STRUCT) || (crate::port::cells_at(tb, b + 25) >= 0)) {
         return 0;
     }
-    if (crate::port::cells_at(tb, b + 31) & TB_FINANCIAL_SUMMARY) != 0 {
+    if (crate::port::cells_at(tb, b + 31) & (TB_FINANCIAL_SUMMARY + TB_RECEIPT_BASKET)) != 0 {
         return 0;
     }
     c = first;
@@ -12094,6 +12144,239 @@ pub(crate) fn tb_receipt_dividers(ln: &mut crate::port::Cells, l0: i32, l1: i32,
     tb_sort_nums(out);
     return 0;
 }
+pub(crate) fn tb_basket_price(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, l: i32, mut refs: &mut crate::port::Cells) -> i32 {
+    // Positive cents, -1 for a parenthesized adjustment, zero outside the amount column grammar.
+    if ln_get(ln, l, lh_count()) != 1 {
+        return 0;
+    }
+    let w: i32 = ln_get(ln, l, lh_first());
+    let n: i32 = wd_get(wd, w, hd_tlen());
+    let start: i32 = wd_get(wd, w, hd_tstart());
+    if n < 4 {
+        return 0;
+    }
+    if (crate::port::cells_at(et, start) == 40) && (crate::port::cells_at(et, (start + n) - 1) == 41) && pf_money_word(et, start + 1, n - 2, 0 == 1) {
+        return -1;
+    }
+    let sep: i32 = crate::port::cells_at(et, (start + n) - 3);
+    if (sep != 44) && (sep != 46) {
+        return 0;
+    }
+    crate::port::cells_drop(refs, 0);
+    crate::port::cells_push(refs, w);
+    return tb_max(0, pf_receipt_cents(wd, et, refs, 0, 1, 0 == 1, sep));
+}
+pub(crate) fn tb_basket_lines(ln: &mut crate::port::Cells, ord: &mut crate::port::Cells, prices: &mut crate::port::Cells, anchors: &mut crate::port::Cells, from: i32, edge: i32, size: i32, mut owner: &mut crate::port::Cells, mut calc: &mut crate::port::Cells) -> i32 {
+    // Two maps indexed by description line. Verified extensions fix their own associations first.
+    let mut i: i32 = 0;
+    let mut prev: i32 = -1;
+    let mut fixed: i32 = 0;
+    crate::port::cells_drop(owner, 0);
+    crate::port::cells_drop(calc, 0);
+    while i < crate::port::cells_len(ord) {
+        crate::port::cells_push(owner, -1);
+        crate::port::cells_push(calc, -1);
+        i += 1;
+    }
+    i = 0;
+    while i < crate::port::cells_len(prices) {
+        let p: i32 = crate::port::cells_at(prices, i);
+        let y: i32 = ln_get(ln, p, lh_y1());
+        let mut j: i32 = 0;
+        let mut label: i32 = -1;
+        let mut expr: i32 = -1;
+        while j < crate::port::cells_len(anchors) {
+            if crate::port::cells_at(anchors, j + 2) == p {
+                if label >= 0 {
+                    return 0;
+                }
+                label = crate::port::cells_at(anchors, j);
+                expr = crate::port::cells_at(anchors, j + 1);
+                fixed += 1;
+            }
+            j += 3;
+        }
+        if label < 0 {
+            j = 0;
+            while j < crate::port::cells_len(ord) {
+                let l: i32 = crate::port::cells_at(ord, j);
+                let dy: i32 = ln_get(ln, l, lh_y1()) - y;
+                if (dy >= 0) && (dy <= size) && (ln_get(ln, l, lh_count()) >= 2) && (ln_get(ln, l, lh_x1()) <= (edge - (3 * size))) {
+                    if label >= 0 {
+                        return 0;
+                    }
+                    label = l;
+                }
+                j += 1;
+            }
+        }
+        if (label < 0) || (ln_get(ln, label, lh_y1()) <= prev) || (crate::port::cells_at(owner, label - from) != -1) || ((expr >= 0) && (crate::port::cells_at(owner, expr - from) != -1)) {
+            return 0;
+        }
+        prev = ln_get(ln, label, lh_y1());
+        crate::port::cells_set(owner, label - from, p);
+        crate::port::cells_set(calc, label - from, expr);
+        if expr >= 0 {
+            crate::port::cells_set(owner, expr - from, -2);
+        }
+        i += 1;
+    }
+    return fixed;
+}
+pub(crate) fn tb_basket_words(ln: &mut crate::port::Cells, wd: &mut crate::port::Cells, l: i32, c: i32, mut pr: &mut crate::port::Cells) -> i32 {
+    if l >= 0 {
+        let mut w: i32 = ln_get(ln, l, lh_first());
+        let end: i32 = w + ln_get(ln, l, lh_count());
+        while w < end {
+            tb_pair_add(pr, wd, c, w);
+            w += 1;
+        }
+    }
+    return 0;
+}
+pub(crate) fn tb_basket_grid(page: i32, wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, from: i32, ord: &mut crate::port::Cells, owner: &mut crate::port::Cells, calc: &mut crate::port::Cells, size: i32, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut first: i32 = -1;
+    let mut last: i32 = -1;
+    let mut rows: i32 = 0;
+    let mut priced: i32 = 0;
+    let mut x0: i32 = 2000000000;
+    let mut y0: i32 = 2000000000;
+    let mut x1: i32 = 0;
+    let mut y1: i32 = 0;
+    let mut left: i32 = 0;
+    let mut right: i32 = 2000000000;
+    let base: i32 = tb_rows_of(tc, TCS);
+    while i < crate::port::cells_len(ord) {
+        let l: i32 = crate::port::cells_at(ord, i);
+        let p: i32 = crate::port::cells_at(owner, l - from);
+        if p >= 0 {
+            if first < 0 {
+                first = i;
+            }
+            last = i;
+            priced += 1;
+            right = tb_min(right, ln_get(ln, p, lh_x0()));
+            x1 = tb_max(x1, ln_get(ln, p, lh_x1()));
+            crate::port::cells_set(owner, p - from, -2);
+        }
+        i += 1;
+    }
+    if (first < 0) || ((last - first) > (3 * priced)) {
+        return 0;
+    }
+    i = first;
+    while i <= last {
+        let l: i32 = crate::port::cells_at(ord, i);
+        let expr: i32 = crate::port::cells_at(calc, l - from);
+        if crate::port::cells_at(owner, l - from) != -2 {
+            left = tb_max(left, ln_get(ln, l, lh_x1()));
+            x0 = tb_min(x0, ln_get(ln, l, lh_x0()));
+            if expr >= 0 {
+                left = tb_max(left, ln_get(ln, expr, lh_x1()));
+            }
+        }
+        i += 1;
+    }
+    if (right - left) < size {
+        return 0;
+    }
+    let cut: i32 = left + ((right - left) / 2);
+    crate::port::cells_drop(pr, 0);
+    i = first;
+    while i <= last {
+        let l: i32 = crate::port::cells_at(ord, i);
+        let p: i32 = crate::port::cells_at(owner, l - from);
+        let expr: i32 = crate::port::cells_at(calc, l - from);
+        let mut top: i32 = ln_get(ln, l, lh_y0());
+        let mut bottom: i32 = ln_get(ln, l, lh_y1());
+        if p != -2 {
+            if expr >= 0 {
+                bottom = tb_max(bottom, ln_get(ln, expr, lh_y1()));
+            }
+            if p >= 0 {
+                top = tb_min(top, ln_get(ln, p, lh_y0()));
+                bottom = tb_max(bottom, ln_get(ln, p, lh_y1()));
+            }
+            y0 = tb_min(y0, top);
+            y1 = tb_max(y1, bottom);
+            let c: i32 = tb_cell_add(tc, rows, 0, 1, 1, x0, top, cut, bottom);
+            tb_cell_add(tc, rows, 1, 1, 1, cut, top, x1, bottom);
+            tb_basket_words(ln, wd, l, c, pr);
+            tb_basket_words(ln, wd, expr, c, pr);
+            tb_basket_words(ln, wd, p, c + 1, pr);
+            rows += 1;
+        }
+        i += 1;
+    }
+    tb_flush_pairs(pr, so, wd, tc, tw);
+    let t: i32 = tb_add(tb, page, x0, y0, x1, y1, PF_WHITESPACE, 800, rows, 2, base, rows * 2);
+    crate::port::cells_set(tb, (t * TBS) + 31, TB_RECEIPT_BASKET);
+    crate::port::cells_set(tb, (t * TBS) + 16, crate::port::cells_len(tx));
+    crate::port::cells_set(tb, (t * TBS) + 17, 3);
+    crate::port::cells_push(tx, x0);
+    crate::port::cells_push(tx, cut);
+    crate::port::cells_push(tx, x1);
+    return rows;
+}
+pub(crate) fn tb_basket(page: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, from: i32, end: i32, mut ord: &mut crate::port::Cells, mut anchors: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, mut prices: &mut crate::port::Cells, mut owner: &mut crate::port::Cells, mut calc: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
+    // Recover a tilted basket when independent multiplication rows and a printed gross sum agree on one right-hand price lane.
+    if ((end - from) < 10) || ((end - from) > 512) {
+        return 0;
+    }
+    pf_product_pairs(wd, ln, et, anchors, refs, from, end);
+    if crate::port::cells_len(anchors) < 9 {
+        return 0;
+    }
+    let mut anchor: i32 = crate::port::cells_at(anchors, 2);
+    let mut k: i32 = 5;
+    while k < crate::port::cells_len(anchors) {
+        let p: i32 = crate::port::cells_at(anchors, k);
+        if ln_get(ln, p, lh_y1()) < ln_get(ln, anchor, lh_y1()) {
+            anchor = p;
+        }
+        k += 3;
+    }
+    let edge: i32 = ln_get(ln, anchor, lh_x1());
+    let size: i32 = ln_get(ln, anchor, lh_y1()) - ln_get(ln, anchor, lh_y0());
+    let mut i: i32 = from;
+    let mut sum: i32 = 0;
+    let mut prev: i32 = -1;
+    crate::port::cells_drop(ord, 0);
+    crate::port::cells_drop(prices, 0);
+    while i < end {
+        crate::port::cells_push(ord, i);
+        i += 1;
+    }
+    tb_sort_idx(ord, ln, 16, lh_y1(), lh_x0());
+    i = 0;
+    while i < crate::port::cells_len(ord) {
+        let l: i32 = crate::port::cells_at(ord, i);
+        let y: i32 = ln_get(ln, l, lh_y1());
+        if tb_abs(ln_get(ln, l, lh_x1()) - edge) <= (2 * size) {
+            let v: i32 = tb_basket_price(wd, et, ln, l, refs);
+            if v != 0 {
+                if (prev >= 0) && ((y - prev) > (5 * size)) {
+                    crate::port::cells_drop(prices, 0);
+                    sum = 0;
+                }
+                if (sum == v) && (crate::port::cells_len(prices) >= 6) && (tb_basket_lines(ln, ord, prices, anchors, from, edge, size, owner, calc) >= 3) {
+                    return tb_basket_grid(page, wd, ln, from, ord, owner, calc, size, refs, prices, tb, tc, tw, tx);
+                }
+                if v > (999999999 - sum) {
+                    return 0;
+                }
+                if v > 0 {
+                    sum += v;
+                }
+                crate::port::cells_push(prices, l);
+                prev = y;
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, grl: &mut crate::port::Cells, gfl: &mut crate::port::Cells, np: i32, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tq: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, mut tbk: &mut crate::port::Cells, mut tbo: &mut crate::port::Cells, mut s0: &mut crate::port::Cells, mut s1: &mut crate::port::Cells, mut s2: &mut crate::port::Cells, mut s3: &mut crate::port::Cells, mut s4: &mut crate::port::Cells, mut s5: &mut crate::port::Cells, mut s6: &mut crate::port::Cells, mut s7: &mut crate::port::Cells, mut s8: &mut crate::port::Cells, mut s9: &mut crate::port::Cells, mut s10: &mut crate::port::Cells, mut s11: &mut crate::port::Cells, mut s12: &mut crate::port::Cells, mut s13: &mut crate::port::Cells, mut s14: &mut crate::port::Cells, mut s15: &mut crate::port::Cells, mut s16: &mut crate::port::Cells, mut s17: &mut crate::port::Cells, mut s18: &mut crate::port::Cells, pages: &mut crate::port::Cells, gl: &mut crate::port::Cells, mk: &mut crate::port::Cells, se: &mut crate::port::Cells, sc: &mut crate::port::Cells, ss: &mut crate::port::Cells, grg: &mut crate::port::Cells, mut g0: &mut crate::port::Cells, mut g1: &mut crate::port::Cells, mut g2: &mut crate::port::Cells, mut g3: &mut crate::port::Cells, mut g4: &mut crate::port::Cells, mut g5: &mut crate::port::Cells, mut tv: &mut crate::port::Cells, an: &mut crate::port::Cells, scored: i32, receipt: i32) -> i32 {
     // Find the tables of every page and claim their lines. `tb tc tw tq tx` are emptied first; s0..s18 are
     // scratch: rules, merged rules, fills, a sort order, x and y boundaries, the grid, word pairs, a copy of tb
@@ -12180,6 +12463,10 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
             if receipt == 1 {
                 tb_receipt_dividers(ln, li, lj, s2);
             }
+            if (receipt == 1) && (tb_basket(p, wd, et, ln, li, lj, s10, s11, s12, s13, s14, s15, tb, tc, tw, tx) > 0) {
+                crate::port::cells_push(s2, crate::port::cells_at(tb, (crate::port::cells_len(tb) - TBS) + 4) + 1);
+                tb_sort_nums(s2);
+            }
             tb_whitespace_page(p, wd, et, wi, wj, s1, tbo, tbk, s0, s2, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx, receipt);
             if tg_trust(ss) >= TB_TAG_VETO_TRUST {
                 tb_veto(tb, t0, wd, tc, tw, se, sc, gl, mk, g0);
@@ -12199,15 +12486,19 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
                     crate::port::cells_set(tb, (k * TBS) + 31, crate::port::cells_at(tb, (k * TBS) + 31) | TB_WIDGET_PAGE);
                 }
                 tb_split_ledger(p, wd, et, wi, wj, s1, tbo, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
-                tb_fit_kept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
+                if (crate::port::cells_at(tb, (k * TBS) + 31) & TB_RECEIPT_BASKET) == 0 {
+                    tb_fit_kept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
+                }
                 tb_frame(tb, k, wd, et, tc, tw, ln, li, lj, tq);
                 let head: i32 = tb_head_rows(tb, k, wd, et, tc, tw);
                 crate::port::cells_set(tb, (k * TBS) + 11, head);
                 tb_model(tb, k, wd, et, tc, tw, tx, tbk, g4);
-                if scored == 1 {
-                    ts_headlat(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3, s1);
-                } else {
-                    tb_head_bind(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3);
+                if (crate::port::cells_at(tb, (k * TBS) + 31) & TB_RECEIPT_BASKET) == 0 {
+                    if scored == 1 {
+                        ts_headlat(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3, s1);
+                    } else {
+                        tb_head_bind(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3);
+                    }
                 }
                 tb_wrap_head(tb, k, wd, et, tc, tw);
                 tb_finish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4);

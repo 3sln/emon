@@ -1057,16 +1057,16 @@
           "source": "https://github.com/user-attachments/assets/b8ad1ad0-8f9b-4b3e-8938-fdd678ff8ef4"
         }
       ],
-      "regression": "Keep gross total, savings and payable separate. Join each verified count or weight calculation to its item and price, preserving OCR text.",
+      "regression": "Keep all 19 purchases and four discounts in one two-column basket. Keep the gross, savings and payable rows together in a separate summary.",
       "flags": [
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "f7fd2e863892e7cef5893a9d625b4bf41021a0ca9db9dc2dd7ab241d022e7113",
+      "model_sha256": "3d3d0b151d222bd9ce9710acae3bcff1cfe162395f3205b14cf6b225c977888d",
       "sha256": {
         "inputs/portuguese-004.jpg": "0407c16045eaca6c016d793a34e8ccbe88bd72849155c499ab0d09dcde35c09a",
-        "model.html": "256665f7af519f9339c59982c83c263546e50cfc7b65d50e104e393e5f22fbbe",
-        "model.json": "f7fd2e863892e7cef5893a9d625b4bf41021a0ca9db9dc2dd7ab241d022e7113",
+        "model.html": "b4c267bd0bc2c446266c3d119f5fe167088a85f158a426faa1b20fb1318e4c7e",
+        "model.json": "3d3d0b151d222bd9ce9710acae3bcff1cfe162395f3205b14cf6b225c977888d",
         "transcript/bitmap-0001.png": "59a8b36bc9e7251421e4830b4e846d96f2b8096ba149a515d09c8642405ba71f",
         "transcript/transcript.edn": "ccad56fd60d9bd1d4d22f386aec3e53a5aa1f1852e204941a39e3dce59d1b08b"
       }
@@ -1085,17 +1085,17 @@
           "source": "https://github.com/user-attachments/assets/d30931dd-cf9d-4484-9f93-27c4d05f6f5e"
         }
       ],
-      "regression": "Keep gross total, savings and payable separate. Join each verified count or weight calculation to its item and price, preserving OCR text.",
+      "regression": "Keep all 19 purchases and four discounts in one two-column basket. Keep the gross, savings and payable rows together in a separate summary.",
       "flags": [
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "f6c9d0bfe8892eac61860a041841168626796e763efaf4a517a4e6adfb380d15",
+      "model_sha256": "60b995a6a2d946648ab3d10b8f3c01859a20ea0a840eda4f376f92c1ba254f61",
       "sha256": {
         "inputs/portuguese-004-split-2-p1.png": "d959cfb29ed345334f3c6a3a6ba9eb511710c8a30fd51f1de3a64b2e69ad6875",
         "inputs/portuguese-004-split-2-p2.png": "4bf9e101d4eb790d74d1522398bb94d46050beb1082194f56ee9ac302b594230",
-        "model.html": "c0044ae7dc3699e3f766515b134ca19656f08924c7472866966cd3212078f119",
-        "model.json": "f6c9d0bfe8892eac61860a041841168626796e763efaf4a517a4e6adfb380d15",
+        "model.html": "7e35a7d71696ef5e33f7b8d84bd0ad9c0d1357922acb7aef69d43e54e2ce92bc",
+        "model.json": "60b995a6a2d946648ab3d10b8f3c01859a20ea0a840eda4f376f92c1ba254f61",
         "transcript/bitmap-0002.png": "9a3660454f1863743110d4ddab9d0a449d4a8078c3b3b7a84c5967d2b5c81e0b",
         "transcript/bitmap-0015.png": "b664fbe61742c1d027ec1f1c7cc862de1b20d88ca5238f475a0878d5be42dc9d",
         "transcript/transcript.edn": "9ed7d39e658c1fbbcb5ebfec8f48d46810159770f3239684f9eab963243f4c63"

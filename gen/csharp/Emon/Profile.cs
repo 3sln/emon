@@ -898,11 +898,8 @@ public static class Profile {
         }
         return 0;
     }
-    internal static int PfJoinProducts(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, emon.Port.Cells pairs, emon.Port.Cells refs, int from, int end) {
-        // For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.
+    public static int PfProductPairs(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, emon.Port.Cells pairs, emon.Port.Cells refs, int from, int end) {
         int a = from;
-        int i = 0;
-        int changed = 0;
         emon.Port.CellsDrop(pairs, 0);
         while (a < end) {
             if (((Evidence.LnGet(lines, a, Evidence.LfSrc()) & LsReceiptBody()) != 0) && PfOpenOcrLine(lines, a) && (Evidence.LnGet(lines, a, Evidence.LhCount()) <= 4)) {
@@ -910,6 +907,13 @@ public static class Profile {
             }
             a += 1;
         }
+        return emon.Port.CellsLen(pairs) / 3;
+    }
+    internal static int PfJoinProducts(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, emon.Port.Cells pairs, emon.Port.Cells refs, int from, int end) {
+        // For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.
+        int i = 0;
+        int changed = 0;
+        PfProductPairs(words, lines, text, pairs, refs, from, end);
         while (i < emon.Port.CellsLen(pairs)) {
             int label = emon.Port.CellsAt(pairs, i);
             int calc = emon.Port.CellsAt(pairs, i + 1);

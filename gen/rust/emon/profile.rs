@@ -899,11 +899,8 @@ pub(crate) fn pf_detached_product(words: &mut crate::port::Cells, lines: &mut cr
     }
     return 0;
 }
-pub(crate) fn pf_join_products(mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, text: &mut crate::port::Cells, mut pairs: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, from: i32, end: i32) -> i32 {
-    // For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.
+pub fn pf_product_pairs(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, mut pairs: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, from: i32, end: i32) -> i32 {
     let mut a: i32 = from;
-    let mut i: i32 = 0;
-    let mut changed: i32 = 0;
     crate::port::cells_drop(pairs, 0);
     while a < end {
         if ((ln_get(lines, a, lf_src()) & ls_receipt_body()) != 0) && pf_open_ocr_line(lines, a) && (ln_get(lines, a, lh_count()) <= 4) {
@@ -911,6 +908,13 @@ pub(crate) fn pf_join_products(mut words: &mut crate::port::Cells, mut lines: &m
         }
         a += 1;
     }
+    return crate::port::cells_len(pairs) / 3;
+}
+pub(crate) fn pf_join_products(mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, text: &mut crate::port::Cells, mut pairs: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, from: i32, end: i32) -> i32 {
+    // For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.
+    let mut i: i32 = 0;
+    let mut changed: i32 = 0;
+    pf_product_pairs(words, lines, text, pairs, refs, from, end);
     while i < crate::port::cells_len(pairs) {
         let label: i32 = crate::port::cells_at(pairs, i);
         let calc: i32 = crate::port::cells_at(pairs, i + 1);

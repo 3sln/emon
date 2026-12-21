@@ -40,6 +40,8 @@ const tbReceiptHead int32 = 128
 
 const tbReceiptItemLead int32 = 256
 
+const tbReceiptBasket int32 = 1024
+
 const tbFinancialSummary int32 = 512
 
 const tbInvoiceScore int32 = 800
@@ -4294,6 +4296,52 @@ func tbLedgerAmountCut(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.
 	return 0
 }
 
+func tbReceiptTotalCut(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, ra int32, rb int32, ch *port.Cells) int32 {
+	// A gap inside one OCR label is not a third column when all priced rows begin with TOTAL and have a separate amount.
+	if ((rb - ra) < 3) || ((rb - ra) > 8) {
+		return 0
+	}
+	var r int32 = ra
+	var n int32 = 0
+	var lo int32 = 0
+	var hi int32 = 2000000000
+	for r < rb {
+		var start int32 = port.CellsAt(rw, r*rws)
+		var first int32 = port.CellsAt(wl, start)
+		var last int32 = (start + port.CellsAt(rw, (r*rws)+1)) - 1
+		var amount int32 = port.CellsAt(wl, last)
+		var i int32 = start
+		if ((evidence.WdGet(wd, first, evidence.WfSrc()) & tbReceiptWord) == 0) || ((last - start) >= 5) {
+			return 0
+		}
+		if last > start {
+			if !tbReceiptTotalWord(wd, et, first) || (evidence.WdGet(wd, first, evidence.HdLine()) == evidence.WdGet(wd, amount, evidence.HdLine())) || (tbNumberWord(wd, et, amount) != 1) {
+				return 0
+			}
+			n += 1
+			hi = tbMin(hi, evidence.WdGet(wd, amount, evidence.HdX0()))
+		} else if tbWordDigit(wd, et, first) {
+			return 0
+		}
+		for (i < last) || (i == start) {
+			var w int32 = port.CellsAt(wl, i)
+			if (evidence.WdGet(wd, w, evidence.HdLine()) != evidence.WdGet(wd, first, evidence.HdLine())) || tbWordDigit(wd, et, w) {
+				return 0
+			}
+			lo = tbMax(lo, evidence.WdGet(wd, w, evidence.HdX1()))
+			i += 1
+		}
+		r += 1
+	}
+	if (n < 3) || (lo >= hi) {
+		return 0
+	}
+	port.CellsDrop(ch, 0)
+	port.CellsPush(ch, lo)
+	port.CellsPush(ch, hi)
+	return 1
+}
+
 func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, rm *port.Cells, kc *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells, page int32, ra int32, rb int32, profile int32, score int32, ext int32, bx0 int32, by0 int32, bx1 int32, by1 int32) int32 {
 	// The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
 	// ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
@@ -4463,6 +4511,10 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 		}
 	}
 	nch = port.CellsLen(ch) / 2
+	if (nch == 2) && (profile == pfWhitespace) && (ext == 0) && (port.CellsLen(kc) == 0) && (tbReceiptTotalCut(wd, et, wl, rw, ra, rb, ch) == 1) {
+		nch = 1
+		port.CellsDrop(pr, 0)
+	}
 	if nch < 1 {
 		return -1
 	}
@@ -10132,7 +10184,7 @@ func tbModelTail(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, tb *port.Ce
 	if (port.CellsAt(tb, b+5) == pfRuled) || ((port.CellsAt(tb, b+5) == pfStruct) || (port.CellsAt(tb, b+25) >= 0)) {
 		return 0
 	}
-	if (port.CellsAt(tb, b+31) & tbFinancialSummary) != 0 {
+	if (port.CellsAt(tb, b+31) & (tbFinancialSummary + tbReceiptBasket)) != 0 {
 		return 0
 	}
 	c = first
@@ -12484,6 +12536,244 @@ func tbReceiptDividers(ln *port.Cells, l0 int32, l1 int32, out *port.Cells) int3
 	return 0
 }
 
+func tbBasketPrice(wd *port.Cells, et *port.Cells, ln *port.Cells, l int32, refs *port.Cells) int32 {
+	// Positive cents, -1 for a parenthesized adjustment, zero outside the amount column grammar.
+	if evidence.LnGet(ln, l, evidence.LhCount()) != 1 {
+		return 0
+	}
+	var w int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var n int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var start int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	if n < 4 {
+		return 0
+	}
+	if (port.CellsAt(et, start) == 40) && (port.CellsAt(et, (start+n)-1) == 41) && profile.PfMoneyWord(et, start+1, n-2, 0 == 1) {
+		return -1
+	}
+	var sep int32 = port.CellsAt(et, (start+n)-3)
+	if (sep != 44) && (sep != 46) {
+		return 0
+	}
+	port.CellsDrop(refs, 0)
+	port.CellsPush(refs, w)
+	return tbMax(0, profile.PfReceiptCents(wd, et, refs, 0, 1, 0 == 1, sep))
+}
+
+func tbBasketLines(ln *port.Cells, ord *port.Cells, prices *port.Cells, anchors *port.Cells, from int32, edge int32, size int32, owner *port.Cells, calc *port.Cells) int32 {
+	// Two maps indexed by description line. Verified extensions fix their own associations first.
+	var i int32 = 0
+	var prev int32 = -1
+	var fixed int32 = 0
+	port.CellsDrop(owner, 0)
+	port.CellsDrop(calc, 0)
+	for i < port.CellsLen(ord) {
+		port.CellsPush(owner, -1)
+		port.CellsPush(calc, -1)
+		i += 1
+	}
+	i = 0
+	for i < port.CellsLen(prices) {
+		var p int32 = port.CellsAt(prices, i)
+		var y int32 = evidence.LnGet(ln, p, evidence.LhY1())
+		var j int32 = 0
+		var label int32 = -1
+		var expr int32 = -1
+		for j < port.CellsLen(anchors) {
+			if port.CellsAt(anchors, j+2) == p {
+				if label >= 0 {
+					return 0
+				}
+				label = port.CellsAt(anchors, j)
+				expr = port.CellsAt(anchors, j+1)
+				fixed += 1
+			}
+			j += 3
+		}
+		if label < 0 {
+			j = 0
+			for j < port.CellsLen(ord) {
+				var l int32 = port.CellsAt(ord, j)
+				var dy int32 = evidence.LnGet(ln, l, evidence.LhY1()) - y
+				if (dy >= 0) && (dy <= size) && (evidence.LnGet(ln, l, evidence.LhCount()) >= 2) && (evidence.LnGet(ln, l, evidence.LhX1()) <= (edge - (3 * size))) {
+					if label >= 0 {
+						return 0
+					}
+					label = l
+				}
+				j += 1
+			}
+		}
+		if (label < 0) || (evidence.LnGet(ln, label, evidence.LhY1()) <= prev) || (port.CellsAt(owner, label-from) != -1) || ((expr >= 0) && (port.CellsAt(owner, expr-from) != -1)) {
+			return 0
+		}
+		prev = evidence.LnGet(ln, label, evidence.LhY1())
+		port.CellsSet(owner, label-from, p)
+		port.CellsSet(calc, label-from, expr)
+		if expr >= 0 {
+			port.CellsSet(owner, expr-from, -2)
+		}
+		i += 1
+	}
+	return fixed
+}
+
+func tbBasketWords(ln *port.Cells, wd *port.Cells, l int32, c int32, pr *port.Cells) int32 {
+	if l >= 0 {
+		var w int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+		var end int32 = w + evidence.LnGet(ln, l, evidence.LhCount())
+		for w < end {
+			tbPairAdd(pr, wd, c, w)
+			w += 1
+		}
+	}
+	return 0
+}
+
+func tbBasketGrid(page int32, wd *port.Cells, ln *port.Cells, from int32, ord *port.Cells, owner *port.Cells, calc *port.Cells, size int32, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
+	var i int32 = 0
+	var first int32 = -1
+	var last int32 = -1
+	var rows int32 = 0
+	var priced int32 = 0
+	var x0 int32 = 2000000000
+	var y0 int32 = 2000000000
+	var x1 int32 = 0
+	var y1 int32 = 0
+	var left int32 = 0
+	var right int32 = 2000000000
+	var base int32 = tbRowsOf(tc, tcs)
+	for i < port.CellsLen(ord) {
+		var l int32 = port.CellsAt(ord, i)
+		var p int32 = port.CellsAt(owner, l-from)
+		if p >= 0 {
+			if first < 0 {
+				first = i
+			}
+			last = i
+			priced += 1
+			right = tbMin(right, evidence.LnGet(ln, p, evidence.LhX0()))
+			x1 = tbMax(x1, evidence.LnGet(ln, p, evidence.LhX1()))
+			port.CellsSet(owner, p-from, -2)
+		}
+		i += 1
+	}
+	if (first < 0) || ((last - first) > (3 * priced)) {
+		return 0
+	}
+	i = first
+	for i <= last {
+		var l int32 = port.CellsAt(ord, i)
+		var expr int32 = port.CellsAt(calc, l-from)
+		if port.CellsAt(owner, l-from) != -2 {
+			left = tbMax(left, evidence.LnGet(ln, l, evidence.LhX1()))
+			x0 = tbMin(x0, evidence.LnGet(ln, l, evidence.LhX0()))
+			if expr >= 0 {
+				left = tbMax(left, evidence.LnGet(ln, expr, evidence.LhX1()))
+			}
+		}
+		i += 1
+	}
+	if (right - left) < size {
+		return 0
+	}
+	var cut int32 = left + ((right - left) / 2)
+	port.CellsDrop(pr, 0)
+	i = first
+	for i <= last {
+		var l int32 = port.CellsAt(ord, i)
+		var p int32 = port.CellsAt(owner, l-from)
+		var expr int32 = port.CellsAt(calc, l-from)
+		var top int32 = evidence.LnGet(ln, l, evidence.LhY0())
+		var bottom int32 = evidence.LnGet(ln, l, evidence.LhY1())
+		if p != -2 {
+			if expr >= 0 {
+				bottom = tbMax(bottom, evidence.LnGet(ln, expr, evidence.LhY1()))
+			}
+			if p >= 0 {
+				top = tbMin(top, evidence.LnGet(ln, p, evidence.LhY0()))
+				bottom = tbMax(bottom, evidence.LnGet(ln, p, evidence.LhY1()))
+			}
+			y0 = tbMin(y0, top)
+			y1 = tbMax(y1, bottom)
+			var c int32 = tbCellAdd(tc, rows, 0, 1, 1, x0, top, cut, bottom)
+			tbCellAdd(tc, rows, 1, 1, 1, cut, top, x1, bottom)
+			tbBasketWords(ln, wd, l, c, pr)
+			tbBasketWords(ln, wd, expr, c, pr)
+			tbBasketWords(ln, wd, p, c+1, pr)
+			rows += 1
+		}
+		i += 1
+	}
+	tbFlushPairs(pr, so, wd, tc, tw)
+	var t int32 = TbAdd(tb, page, x0, y0, x1, y1, pfWhitespace, 800, rows, 2, base, rows*2)
+	port.CellsSet(tb, (t*tagtable.Tbs)+31, tbReceiptBasket)
+	port.CellsSet(tb, (t*tagtable.Tbs)+16, port.CellsLen(tx))
+	port.CellsSet(tb, (t*tagtable.Tbs)+17, 3)
+	port.CellsPush(tx, x0)
+	port.CellsPush(tx, cut)
+	port.CellsPush(tx, x1)
+	return rows
+}
+
+func tbBasket(page int32, wd *port.Cells, et *port.Cells, ln *port.Cells, from int32, end int32, ord *port.Cells, anchors *port.Cells, refs *port.Cells, prices *port.Cells, owner *port.Cells, calc *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
+	// Recover a tilted basket when independent multiplication rows and a printed gross sum agree on one right-hand price lane.
+	if ((end - from) < 10) || ((end - from) > 512) {
+		return 0
+	}
+	profile.PfProductPairs(wd, ln, et, anchors, refs, from, end)
+	if port.CellsLen(anchors) < 9 {
+		return 0
+	}
+	var anchor int32 = port.CellsAt(anchors, 2)
+	var k int32 = 5
+	for k < port.CellsLen(anchors) {
+		var p int32 = port.CellsAt(anchors, k)
+		if evidence.LnGet(ln, p, evidence.LhY1()) < evidence.LnGet(ln, anchor, evidence.LhY1()) {
+			anchor = p
+		}
+		k += 3
+	}
+	var edge int32 = evidence.LnGet(ln, anchor, evidence.LhX1())
+	var size int32 = evidence.LnGet(ln, anchor, evidence.LhY1()) - evidence.LnGet(ln, anchor, evidence.LhY0())
+	var i int32 = from
+	var sum int32 = 0
+	var prev int32 = -1
+	port.CellsDrop(ord, 0)
+	port.CellsDrop(prices, 0)
+	for i < end {
+		port.CellsPush(ord, i)
+		i += 1
+	}
+	tbSortIdx(ord, ln, 16, evidence.LhY1(), evidence.LhX0())
+	i = 0
+	for i < port.CellsLen(ord) {
+		var l int32 = port.CellsAt(ord, i)
+		var y int32 = evidence.LnGet(ln, l, evidence.LhY1())
+		if tbAbs(evidence.LnGet(ln, l, evidence.LhX1())-edge) <= (2 * size) {
+			var v int32 = tbBasketPrice(wd, et, ln, l, refs)
+			if v != 0 {
+				if (prev >= 0) && ((y - prev) > (5 * size)) {
+					port.CellsDrop(prices, 0)
+					sum = 0
+				}
+				if (sum == v) && (port.CellsLen(prices) >= 6) && (tbBasketLines(ln, ord, prices, anchors, from, edge, size, owner, calc) >= 3) {
+					return tbBasketGrid(page, wd, ln, from, ord, owner, calc, size, refs, prices, tb, tc, tw, tx)
+				}
+				if v > (999999999 - sum) {
+					return 0
+				}
+				if v > 0 {
+					sum += v
+				}
+				port.CellsPush(prices, l)
+				prev = y
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
 func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells, gfl *port.Cells, np int32, tb *port.Cells, tc *port.Cells, tw *port.Cells, tq *port.Cells, tx *port.Cells, tbk *port.Cells, tbo *port.Cells, s0 *port.Cells, s1 *port.Cells, s2 *port.Cells, s3 *port.Cells, s4 *port.Cells, s5 *port.Cells, s6 *port.Cells, s7 *port.Cells, s8 *port.Cells, s9 *port.Cells, s10 *port.Cells, s11 *port.Cells, s12 *port.Cells, s13 *port.Cells, s14 *port.Cells, s15 *port.Cells, s16 *port.Cells, s17 *port.Cells, s18 *port.Cells, pages *port.Cells, gl *port.Cells, mk *port.Cells, se *port.Cells, sc *port.Cells, ss *port.Cells, grg *port.Cells, g0 *port.Cells, g1 *port.Cells, g2 *port.Cells, g3 *port.Cells, g4 *port.Cells, g5 *port.Cells, tv *port.Cells, an *port.Cells, scored int32, receipt int32) int32 {
 	// Find the tables of every page and claim their lines. `tb tc tw tq tx` are emptied first; s0..s18 are
 	// scratch: rules, merged rules, fills, a sort order, x and y boundaries, the grid, word pairs, a copy of tb
@@ -12570,6 +12860,10 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 			if receipt == 1 {
 				tbReceiptDividers(ln, li, lj, s2)
 			}
+			if (receipt == 1) && (tbBasket(p, wd, et, ln, li, lj, s10, s11, s12, s13, s14, s15, tb, tc, tw, tx) > 0) {
+				port.CellsPush(s2, port.CellsAt(tb, (port.CellsLen(tb)-tagtable.Tbs)+4)+1)
+				tbSortNums(s2)
+			}
 			tbWhitespacePage(p, wd, et, wi, wj, s1, tbo, tbk, s0, s2, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, tc, tw, tx, receipt)
 			if pdfstruct.TgTrust(ss) >= tbTagVetoTrust {
 				tbVeto(tb, t0, wd, tc, tw, se, sc, gl, mk, g0)
@@ -12589,15 +12883,19 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 					port.CellsSet(tb, (k*tagtable.Tbs)+31, port.CellsAt(tb, (k*tagtable.Tbs)+31)|tbWidgetPage)
 				}
 				tbSplitLedger(p, wd, et, wi, wj, s1, tbo, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx)
-				tbFitKept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx)
+				if (port.CellsAt(tb, (k*tagtable.Tbs)+31) & tbReceiptBasket) == 0 {
+					tbFitKept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx)
+				}
 				tbFrame(tb, k, wd, et, tc, tw, ln, li, lj, tq)
 				var head int32 = tbHeadRows(tb, k, wd, et, tc, tw)
 				port.CellsSet(tb, (k*tagtable.Tbs)+11, head)
 				tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4)
-				if scored == 1 {
-					tsHeadlat(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3, s1)
-				} else {
-					tbHeadBind(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3)
+				if (port.CellsAt(tb, (k*tagtable.Tbs)+31) & tbReceiptBasket) == 0 {
+					if scored == 1 {
+						tsHeadlat(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3, s1)
+					} else {
+						tbHeadBind(p, wd, et, ln, wi, wj, an, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3)
+					}
 				}
 				tbWrapHead(tb, k, wd, et, tc, tw)
 				tbFinish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4)

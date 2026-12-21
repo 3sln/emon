@@ -675,15 +675,20 @@
       (do (cells-push pairs label) (cells-push pairs a) (cells-push pairs price)))
     (return 0)))
 
-(defn ^I32 pf-join-products [^:mut ^Cells words ^:mut ^Cells lines ^Cells text ^:mut ^Cells pairs ^:mut ^Cells refs ^I32 from ^I32 end]
-  (comment "For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.")
-  (let [^:mut ^I32 a from ^:mut ^I32 i 0 ^:mut ^I32 changed 0]
+(defn ^:pub ^I32 pf-product-pairs [^Cells words ^Cells lines ^Cells text ^:mut ^Cells pairs ^:mut ^Cells refs ^I32 from ^I32 end]
+  (let [^:mut ^I32 a from]
     (cells-drop pairs 0)
     (while (< a end)
       (do (if (and (!= (bit-and (ln-get lines a (lf-src)) (ls-receipt-body)) 0)
                    (pf-open-ocr-line lines a) (<= (ln-get lines a (lh-count)) 4))
             (pf-detached-product words lines text a from end refs pairs))
           (set a (+ a 1))))
+    (return (quot (cells-len pairs) 3))))
+
+(defn ^I32 pf-join-products [^:mut ^Cells words ^:mut ^Cells lines ^Cells text ^:mut ^Cells pairs ^:mut ^Cells refs ^I32 from ^I32 end]
+  (comment "For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 changed 0]
+    (pf-product-pairs words lines text pairs refs from end)
     (while (< i (cells-len pairs))
       (do (let [^I32 label (cells-at pairs i) ^I32 calc (cells-at pairs (+ i 1))
                 ^I32 price (cells-at pairs (+ i 2)) ^:mut ^I32 j 0 ^:mut ^Bool unique (== 1 1)]
