@@ -3893,6 +3893,72 @@ public static class Table {
         }
         return 0;
     }
+    internal static bool TbLedgerPair(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int r) {
+        // A dated OCR header ending in separate credit and debit labels, in either order.
+        int row = r * Rws;
+        int first = emon.Port.CellsAt(rw, row);
+        int count = emon.Port.CellsAt(rw, row + 1);
+        int size = emon.Port.CellsAt(rw, row + 3);
+        if ((count < 4) || (size <= 0)) {
+            return 0 == 1;
+        }
+        int right = emon.Port.CellsAt(wl, (first + count) - 1);
+        int left = emon.Port.CellsAt(wl, (first + count) - 2);
+        if (((Evidence.WdGet(wd, right, Evidence.WfSrc()) & Model.SrOcr()) == 0) || ((Evidence.WdGet(wd, right, Evidence.HdX0()) - Evidence.WdGet(wd, left, Evidence.HdX1())) < size) || (TbColSem(wd, et, emon.Port.CellsAt(wl, first)) != 1)) {
+            return 0 == 1;
+        }
+        int a = TbColSem(wd, et, left);
+        int b = TbColSem(wd, et, right);
+        return ((a == 3) && (b == 4)) || ((a == 4) && (b == 3));
+    }
+    internal static bool TbLedgerValues(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int r, int rb) {
+        // Require three separate rows ending in amounts aligned with either heading.
+        int row = r * Rws;
+        int end = emon.Port.CellsAt(rw, row) + emon.Port.CellsAt(rw, row + 1);
+        int size = emon.Port.CellsAt(rw, row + 3);
+        int a = Evidence.WdGet(wd, emon.Port.CellsAt(wl, end - 2), Evidence.HdX1());
+        int b = Evidence.WdGet(wd, emon.Port.CellsAt(wl, end - 1), Evidence.HdX1());
+        int j = r + 1;
+        int hits = 0;
+        while ((j < rb) && (j < (r + 13)) && (hits < 3)) {
+            int @base = j * Rws;
+            int n = emon.Port.CellsAt(rw, @base + 1);
+            if (n > 1) {
+                int w = emon.Port.CellsAt(wl, (emon.Port.CellsAt(rw, @base) + n) - 1);
+                int x = Evidence.WdGet(wd, w, Evidence.HdX1());
+                if ((TbNumberWord(wd, et, w) == 1) && ((TbAbs(x - a) <= size) || (TbAbs(x - b) <= size))) {
+                    hits += 1;
+                }
+            }
+            j += 1;
+        }
+        return hits >= 3;
+    }
+    internal static int TbLedgerAmountCut(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int ra, int rb, emon.Port.Cells ch) {
+        // A sparse credit or debit column can disappear into the gutter after the description.
+        int r = ra;
+        while ((r + 3) < rb) {
+            if (TbLedgerPair(wd, et, wl, rw, r) && TbLedgerValues(wd, et, wl, rw, r, rb)) {
+                int row = r * Rws;
+                int end = emon.Port.CellsAt(rw, row) + emon.Port.CellsAt(rw, row + 1);
+                int left = emon.Port.CellsAt(wl, end - 2);
+                int right = emon.Port.CellsAt(wl, end - 1);
+                int col = TbColOf(ch, TbWordCx(wd, left));
+                if ((col > 0) && (col == TbColOf(ch, TbWordCx(wd, right)))) {
+                    int p = (Evidence.WdGet(wd, left, Evidence.HdX1()) + Evidence.WdGet(wd, right, Evidence.HdX0())) / 2;
+                    int i = (col - 1) * 2;
+                    if (emon.Port.CellsAt(ch, i + 1) >= p) {
+                        int mid = (emon.Port.CellsAt(ch, i) + emon.Port.CellsAt(ch, i + 1)) / 2;
+                        emon.Port.CellsSet(ch, i, mid);
+                        emon.Port.CellsSet(ch, i + 1, mid);
+                    }
+                    return TbChannelAdd(ch, p);
+                }
+            }
+            r += 1;
+        }
+        return 0;
+    }
     internal static int TbTextGrid(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx, int page, int ra, int rb, int profile, int score, int ext, int bx0, int by0, int bx1, int by1) {
         // The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
         // ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
@@ -3993,6 +4059,9 @@ public static class Table {
         while (c < emon.Port.CellsLen(pr)) {
             TbNumberCutAdd(ch, emon.Port.CellsAt(pr, c), emon.Port.CellsAt(pr, c + 1), emon.Port.CellsAt(pr, c + 2));
             c += 3;
+        }
+        if ((ext == 0) && ((profile == PfPartial) || ((profile == PfWhitespace) && TbLedgerPair(wd, et, wl, rw, ra)))) {
+            TbLedgerAmountCut(wd, et, wl, rw, ra, rb, ch);
         }
         if (ext == 3) {
             int upper = emon.Port.CellsAt(rw, (ra * Rws) + 8);
@@ -7495,6 +7564,30 @@ public static class Table {
         emon.Port.CellsDrop(tbk, k0);
         return 0;
     }
+    internal static bool TbLedgerDateRow(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int head, int r, int nr) {
+        int w = emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, r * Rws));
+        if (TbSlashDate(wd, et, w) == 1) {
+            return 1 == 1;
+        }
+        return (r > (head + 1)) && ((r + 1) < nr) && (Evidence.WdGet(wd, w, Evidence.HdTlen()) == 5) && (emon.Port.CellsAt(et, Evidence.WdGet(wd, w, Evidence.HdTstart()) + 2) == 47) && (TbSlashDate(wd, et, emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, (r - 1) * Rws))) == 1) && (TbSlashDate(wd, et, emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, (r + 1) * Rws))) == 1);
+    }
+    internal static int TbDatedLedgerEnd(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int r, int nr) {
+        // Only isolate an uninterrupted run of aligned dated entries. Stop before the next section.
+        if (!TbLedgerPair(wd, et, wl, rw, r)) {
+            return r;
+        }
+        int row = r * Rws;
+        int x = emon.Port.CellsAt(rw, row + 4);
+        int size = emon.Port.CellsAt(rw, row + 3);
+        int end = r + 1;
+        while ((end < nr) && (TbAbs(emon.Port.CellsAt(rw, (end * Rws) + 4) - x) <= size) && ((emon.Port.CellsAt(rw, (end * Rws) + 2) - emon.Port.CellsAt(rw, ((end - 1) * Rws) + 2)) <= (size * 3)) && TbLedgerDateRow(wd, et, wl, rw, r, end, nr)) {
+            end += 1;
+        }
+        if (((end - r) >= 4) && (end < nr) && (emon.Port.CellsAt(rw, (end * Rws) + 9) <= 2) && (emon.Port.CellsAt(rw, (end * Rws) + 5) < emon.Port.CellsAt(rw, row + 5)) && ((emon.Port.CellsAt(rw, (end * Rws) + 2) - emon.Port.CellsAt(rw, ((end - 1) * Rws) + 2)) > (size + (size / 2))) && TbLedgerValues(wd, et, wl, rw, r, end)) {
+            return end;
+        }
+        return r;
+    }
     internal static int TbWhitespacePage(int page, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells tbk, emon.Port.Cells seeds, emon.Port.Cells separators, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx, int receipt) {
         // The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
         // goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
@@ -7549,6 +7642,19 @@ public static class Table {
             i = 0;
             while (i < emon.Port.CellsLen(ch)) {
                 emon.Port.CellsPush(separators, emon.Port.CellsAt(ch, i));
+                i += 1;
+            }
+            TbSortNums(separators);
+            i = 0;
+        }
+        if (receipt == 0) {
+            while ((i + 3) < nr) {
+                int end = TbDatedLedgerEnd(wd, et, wl, rw, i, nr);
+                if (end > i) {
+                    emon.Port.CellsPush(separators, emon.Port.CellsAt(rw, (i * Rws) + 2));
+                    emon.Port.CellsPush(separators, emon.Port.CellsAt(rw, (end * Rws) + 2));
+                    i = end - 1;
+                }
                 i += 1;
             }
             TbSortNums(separators);

@@ -5905,6 +5905,54 @@ public final class Tabletest {
         Evidence.lnSet(ln, l, Evidence.lfSrc(), Model.srOcr());
         return 0;
     }
+    public static int ttOcrSparseLedger(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et) {
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Date"), emon.Testport.textBlob(""), 2700, 9000, 4100, 10000);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Description"), emon.Testport.textBlob(""), 15100, 9000, 21600, 10000);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Credit"), emon.Testport.textBlob(""), 42000, 9000, 44100, 10000);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Debit"), emon.Testport.textBlob(""), 46800, 9000, 48600, 10000);
+        int y = 10500;
+        while (y < 22500) {
+            if (y == 16500) {
+                ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("60/70"), emon.Testport.textBlob(""), 2700, y, 4300, y + 1000);
+            } else {
+                ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("04/07"), emon.Testport.textBlob(""), 2700, y, 4300, y + 1000);
+            }
+            ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Purchase"), emon.Testport.textBlob(""), 15100, y, 29100, y + 1000);
+            ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("36.05"), emon.Testport.textBlob(""), 46500, y, 48600, y + 1000);
+            y += 1500;
+        }
+        return 0;
+    }
+    public static void testSparseLedgerAmountColumns() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttOcrSparseLedger(wd, ln, et);
+        ttRule(pa, 2500, 8700, 49000, 8750);
+        ttRule(pa, 2500, 22200, 49000, 22250);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 0), 0, "valid scanned ledger");
+        emon.Testport.assertText(t, "T4p;Gh;R;Ch[Date];Ch[Description];Ch[Credit];Ch[Debit];Gb;R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[60/70];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];", "empty credit column survives in a debit-only statement");
+    }
+    public static void testContinuationLedgerBoundedByDates() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("ACCOUNT"), emon.Testport.textBlob(""), 24500, 5500, 29000, 6500);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("NUMBER"), emon.Testport.textBlob(""), 35500, 5500, 41200, 6500);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Transactions"), emon.Testport.textBlob(""), 2700, 7200, 10600, 8200);
+        ttOcrSparseLedger(wd, ln, et);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("FINANCE"), emon.Testport.textBlob(""), 2700, 24000, 6700, 25000);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("CHARGES"), emon.Testport.textBlob(""), 8000, 24000, 12100, 25000);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Rate"), emon.Testport.textBlob(""), 7000, 25500, 9500, 26500);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Balance"), emon.Testport.textBlob(""), 38000, 25500, 41800, 26500);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("Charge"), emon.Testport.textBlob(""), 44800, 25500, 48200, 26500);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 0), 0, "valid continuation");
+        emon.Testport.assertText(t, "P[ACCOUNT];P[NUMBER];P[Transactions];T4w;Gh;R;Ch[Date];Ch[Description];Ch[Credit];Ch[Debit];Gb;R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[60/70];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];P[FINANCE];P[CHARGES Rate];P[Balance];P[Charge];", "isolate the dated entries between unrelated sections");
+    }
     public static void testATopClippedPriceDoesNotTakeTheNextReceiptLabel() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

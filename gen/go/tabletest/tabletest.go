@@ -6126,6 +6126,57 @@ func ttSummaryOcrLine(wd *port.Cells, ln *port.Cells, et *port.Cells, first []by
 	return 0
 }
 
+func ttOcrSparseLedger(wd *port.Cells, ln *port.Cells, et *port.Cells) int32 {
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Date"), port.TextBlob(""), 2700, 9000, 4100, 10000)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Description"), port.TextBlob(""), 15100, 9000, 21600, 10000)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Credit"), port.TextBlob(""), 42000, 9000, 44100, 10000)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Debit"), port.TextBlob(""), 46800, 9000, 48600, 10000)
+	var y int32 = 10500
+	for y < 22500 {
+		if y == 16500 {
+			ttSummaryOcrLine(wd, ln, et, port.TextBlob("60/70"), port.TextBlob(""), 2700, y, 4300, y+1000)
+		} else {
+			ttSummaryOcrLine(wd, ln, et, port.TextBlob("04/07"), port.TextBlob(""), 2700, y, 4300, y+1000)
+		}
+		ttSummaryOcrLine(wd, ln, et, port.TextBlob("Purchase"), port.TextBlob(""), 15100, y, 29100, y+1000)
+		ttSummaryOcrLine(wd, ln, et, port.TextBlob("36.05"), port.TextBlob(""), 46500, y, 48600, y+1000)
+		y += 1500
+	}
+	return 0
+}
+
+func TestSparseLedgerAmountColumns(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttOcrSparseLedger(wd, ln, et)
+	ttRule(pa, 2500, 8700, 49000, 8750)
+	ttRule(pa, 2500, 22200, 49000, 22250)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 0), 0, "valid scanned ledger")
+	port.AssertText(emonT, t, "T4p;Gh;R;Ch[Date];Ch[Description];Ch[Credit];Ch[Debit];Gb;R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[60/70];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];", "empty credit column survives in a debit-only statement")
+}
+
+func TestContinuationLedgerBoundedByDates(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("ACCOUNT"), port.TextBlob(""), 24500, 5500, 29000, 6500)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("NUMBER"), port.TextBlob(""), 35500, 5500, 41200, 6500)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Transactions"), port.TextBlob(""), 2700, 7200, 10600, 8200)
+	ttOcrSparseLedger(wd, ln, et)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("FINANCE"), port.TextBlob(""), 2700, 24000, 6700, 25000)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("CHARGES"), port.TextBlob(""), 8000, 24000, 12100, 25000)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Rate"), port.TextBlob(""), 7000, 25500, 9500, 26500)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Balance"), port.TextBlob(""), 38000, 25500, 41800, 26500)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("Charge"), port.TextBlob(""), 44800, 25500, 48200, 26500)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 0), 0, "valid continuation")
+	port.AssertText(emonT, t, "P[ACCOUNT];P[NUMBER];P[Transactions];T4w;Gh;R;Ch[Date];Ch[Description];Ch[Credit];Ch[Debit];Gb;R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[60/70];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];P[FINANCE];P[CHARGES Rate];P[Balance];P[Charge];", "isolate the dated entries between unrelated sections")
+}
+
 func TestATopClippedPriceDoesNotTakeTheNextReceiptLabel(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

@@ -59,6 +59,8 @@
                               + - * < > <= >= == != and or not quot rem
                               bit-and bit-or]]))
 
+(declarefn tb-slash-date)
+(declarefn tb-col-sem)
 (declarefn tb-model)
 (declarefn tb-own-rows)
 (declarefn tb-stub-tail)
@@ -3176,6 +3178,56 @@
           (set i (+ i 1))))
     (return 0)))
 
+(defn ^Bool tb-ledger-pair [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 r]
+  (comment "A dated OCR header ending in separate credit and debit labels, in either order.")
+  (let [^I32 row (* r RWS) ^I32 first (cells-at rw row) ^I32 count (cells-at rw (+ row 1))
+        ^I32 size (cells-at rw (+ row 3))]
+    (if (or (< count 4) (<= size 0)) (return (== 0 1)))
+    (let [^I32 right (cells-at wl (- (+ first count) 1))
+          ^I32 left (cells-at wl (- (+ first count) 2))]
+      (if (or (== (bit-and (wd-get wd right (wf-src)) (sr-ocr)) 0)
+              (< (- (wd-get wd right (hd-x0)) (wd-get wd left (hd-x1))) size)
+              (!= (tb-col-sem wd et (cells-at wl first)) 1)) (return (== 0 1)))
+      (let [^I32 a (tb-col-sem wd et left) ^I32 b (tb-col-sem wd et right)]
+        (return (or (and (== a 3) (== b 4)) (and (== a 4) (== b 3))))))))
+
+(defn ^Bool tb-ledger-values [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 r ^I32 rb]
+  (comment "Require three separate rows ending in amounts aligned with either heading.")
+  (let [^I32 row (* r RWS) ^I32 end (+ (cells-at rw row) (cells-at rw (+ row 1)))
+        ^I32 size (cells-at rw (+ row 3))
+        ^I32 a (wd-get wd (cells-at wl (- end 2)) (hd-x1))
+        ^I32 b (wd-get wd (cells-at wl (- end 1)) (hd-x1))
+        ^:mut ^I32 j (+ r 1) ^:mut ^I32 hits 0]
+    (while (and (< j rb) (< j (+ r 13)) (< hits 3))
+      (do (let [^I32 base (* j RWS) ^I32 n (cells-at rw (+ base 1))]
+            (if (> n 1)
+              (let [^I32 w (cells-at wl (- (+ (cells-at rw base) n) 1))
+                    ^I32 x (wd-get wd w (hd-x1))]
+                (if (and (== (tb-number-word wd et w) 1)
+                         (or (<= (tb-abs (- x a)) size) (<= (tb-abs (- x b)) size)))
+                  (set hits (+ hits 1))))))
+          (set j (+ j 1))))
+    (return (>= hits 3))))
+
+(defn ^I32 tb-ledger-amount-cut [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 ra ^I32 rb ^:mut ^Cells ch]
+  (comment "A sparse credit or debit column can disappear into the gutter after the description.")
+  (let [^:mut ^I32 r ra]
+    (while (< (+ r 3) rb)
+      (do (if (and (tb-ledger-pair wd et wl rw r) (tb-ledger-values wd et wl rw r rb))
+            (let [^I32 row (* r RWS) ^I32 end (+ (cells-at rw row) (cells-at rw (+ row 1)))
+                  ^I32 left (cells-at wl (- end 2)) ^I32 right (cells-at wl (- end 1))
+                  ^I32 col (tb-col-of ch (tb-word-cx wd left))]
+              (if (and (> col 0) (== col (tb-col-of ch (tb-word-cx wd right))))
+                (let [^I32 p (quot (+ (wd-get wd left (hd-x1)) (wd-get wd right (hd-x0))) 2)
+                      ^I32 i (* (- col 1) 2)]
+                  ;; Preserve the description boundary when its gutter spans the new cut.
+                  (if (>= (cells-at ch (+ i 1)) p)
+                    (let [^I32 mid (quot (+ (cells-at ch i) (cells-at ch (+ i 1))) 2)]
+                      (cells-set ch i mid) (cells-set ch (+ i 1) mid)))
+                  (return (tb-channel-add ch p))))))
+          (set r (+ r 1))))
+    (return 0)))
+
 (defn ^I32 tb-text-grid [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^Cells rm ^:mut ^Cells kc
                          ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
                          ^:mut ^Cells gm ^:mut ^Cells gs ^:mut ^Cells ry ^:mut ^Cells pr ^:mut ^Cells so
@@ -3248,6 +3300,8 @@
     (set c 0)
     (while (< c (cells-len pr))
       (do (tb-number-cut-add ch (cells-at pr c) (cells-at pr (+ c 1)) (cells-at pr (+ c 2))) (set c (+ c 3))))
+    (if (and (== ext 0) (or (== profile PF_PARTIAL) (and (== profile PF_WHITESPACE) (tb-ledger-pair wd et wl rw ra))))
+      (tb-ledger-amount-cut wd et wl rw ra rb ch))
     (if (== ext 3)
       (let [^I32 upper (cells-at rw (+ (* ra RWS) 8))
             ^I32 lower (cells-at rw (+ (* (+ ra 1) RWS) 8))
@@ -5894,6 +5948,35 @@
     (cells-drop tbk k0)
     (return 0)))
 
+(defn ^Bool tb-ledger-date-row [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 head ^I32 r ^I32 nr]
+  (let [^I32 w (cells-at wl (cells-at rw (* r RWS)))]
+    (if (== (tb-slash-date wd et w) 1) (return (== 1 1)))
+    ;; Keep a damaged date between two valid dates without interpreting its value.
+    (return (and (> r (+ head 1)) (< (+ r 1) nr)
+                 (== (wd-get wd w (hd-tlen)) 5)
+                 (== (cells-at et (+ (wd-get wd w (hd-tstart)) 2)) 47)
+                 (== (tb-slash-date wd et (cells-at wl (cells-at rw (* (- r 1) RWS)))) 1)
+                 (== (tb-slash-date wd et (cells-at wl (cells-at rw (* (+ r 1) RWS)))) 1)))))
+
+(defn ^I32 tb-dated-ledger-end [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 r ^I32 nr]
+  (comment "Only isolate an uninterrupted run of aligned dated entries. Stop before the next section.")
+  (if (not (tb-ledger-pair wd et wl rw r)) (return r))
+  (let [^I32 row (* r RWS) ^I32 x (cells-at rw (+ row 4))
+        ^I32 size (cells-at rw (+ row 3)) ^:mut ^I32 end (+ r 1)]
+    (while (and (< end nr)
+                (<= (tb-abs (- (cells-at rw (+ (* end RWS) 4)) x)) size)
+                (<= (- (cells-at rw (+ (* end RWS) 2)) (cells-at rw (+ (* (- end 1) RWS) 2))) (* size 3))
+                (tb-ledger-date-row wd et wl rw r end nr))
+      (set end (+ end 1)))
+    ;; An unreadable date in the middle of a ledger is not a section boundary.
+    ;; Require a separate heading after the last dated entry.
+    (if (and (>= (- end r) 4) (< end nr)
+             (<= (cells-at rw (+ (* end RWS) 9)) 2)
+             (< (cells-at rw (+ (* end RWS) 5)) (cells-at rw (+ row 5)))
+             (> (- (cells-at rw (+ (* end RWS) 2)) (cells-at rw (+ (* (- end 1) RWS) 2))) (+ size (quot size 2)))
+             (tb-ledger-values wd et wl rw r end)) (return end))
+    (return r)))
+
 (defn ^I32 tb-whitespace-page [^I32 page ^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^Cells rm ^:mut ^Cells kc ^:mut ^Cells tbk ^:mut ^Cells seeds ^:mut ^Cells separators
                                ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                                ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
@@ -5941,6 +6024,16 @@
           (set i 0)
           (while (< i (cells-len ch))
             (do (cells-push separators (cells-at ch i)) (set i (+ i 1))))
+          (tb-sort-nums separators)
+          (set i 0)))
+    (if (== receipt 0)
+      (do (while (< (+ i 3) nr)
+            (do (let [^I32 end (tb-dated-ledger-end wd et wl rw i nr)]
+                  (if (> end i)
+                    (do (cells-push separators (cells-at rw (+ (* i RWS) 2)))
+                        (cells-push separators (cells-at rw (+ (* end RWS) 2)))
+                        (set i (- end 1)))))
+                (set i (+ i 1))))
           (tb-sort-nums separators)
           (set i 0)))
     (cells-drop seeds 0)

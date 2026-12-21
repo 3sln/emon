@@ -4824,6 +4824,43 @@
     (ln-set ln l (lf-src) (sr-ocr))
     (return 0)))
 
+(defn ^I32 tt-ocr-sparse-ledger [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et]
+  (tt-summary-ocr-line wd ln et (text-blob "Date") (text-blob "") 2700 9000 4100 10000)
+  (tt-summary-ocr-line wd ln et (text-blob "Description") (text-blob "") 15100 9000 21600 10000)
+  (tt-summary-ocr-line wd ln et (text-blob "Credit") (text-blob "") 42000 9000 44100 10000)
+  (tt-summary-ocr-line wd ln et (text-blob "Debit") (text-blob "") 46800 9000 48600 10000)
+  (let [^:mut ^I32 y 10500]
+    (while (< y 22500)
+      (do (if (== y 16500)
+            (tt-summary-ocr-line wd ln et (text-blob "60/70") (text-blob "") 2700 y 4300 (+ y 1000))
+            (tt-summary-ocr-line wd ln et (text-blob "04/07") (text-blob "") 2700 y 4300 (+ y 1000)))
+          (tt-summary-ocr-line wd ln et (text-blob "Purchase") (text-blob "") 15100 y 29100 (+ y 1000))
+          (tt-summary-ocr-line wd ln et (text-blob "36.05") (text-blob "") 46500 y 48600 (+ y 1000))
+          (set y (+ y 1500))))
+    (return 0)))
+
+(deftest test-sparse-ledger-amount-columns
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    (tt-ocr-sparse-ledger wd ln et)
+    (tt-rule pa 2500 8700 49000 8750)
+    (tt-rule pa 2500 22200 49000 22250)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 0) 0 "valid scanned ledger")
+    (assert-text t "T4p;Gh;R;Ch[Date];Ch[Description];Ch[Credit];Ch[Debit];Gb;R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[60/70];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];" "empty credit column survives in a debit-only statement")))
+
+(deftest test-continuation-ledger-bounded-by-dates
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    (tt-summary-ocr-line wd ln et (text-blob "ACCOUNT") (text-blob "") 24500 5500 29000 6500)
+    (tt-summary-ocr-line wd ln et (text-blob "NUMBER") (text-blob "") 35500 5500 41200 6500)
+    (tt-summary-ocr-line wd ln et (text-blob "Transactions") (text-blob "") 2700 7200 10600 8200)
+    (tt-ocr-sparse-ledger wd ln et)
+    (tt-summary-ocr-line wd ln et (text-blob "FINANCE") (text-blob "") 2700 24000 6700 25000)
+    (tt-summary-ocr-line wd ln et (text-blob "CHARGES") (text-blob "") 8000 24000 12100 25000)
+    (tt-summary-ocr-line wd ln et (text-blob "Rate") (text-blob "") 7000 25500 9500 26500)
+    (tt-summary-ocr-line wd ln et (text-blob "Balance") (text-blob "") 38000 25500 41800 26500)
+    (tt-summary-ocr-line wd ln et (text-blob "Charge") (text-blob "") 44800 25500 48200 26500)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 0) 0 "valid continuation")
+    (assert-text t "P[ACCOUNT];P[NUMBER];P[Transactions];T4w;Gh;R;Ch[Date];Ch[Description];Ch[Credit];Ch[Debit];Gb;R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[60/70];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];P[FINANCE];P[CHARGES Rate];P[Balance];P[Charge];" "isolate the dated entries between unrelated sections")))
+
 (deftest test-a-top-clipped-price-does-not-take-the-next-receipt-label
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
     (tt-summary-ocr-line wd ln et (text-blob "19,400") (text-blob "") 14952 0 17328 1080)

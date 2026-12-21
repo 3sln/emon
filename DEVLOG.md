@@ -18180,3 +18180,47 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   All 1,697 laws passed on Rust, Go, Java and C#. Generated code
   passed the drift check.
 - [ ] **Signed off** (maintainer)
+
+### D1082 — Recover sparse transaction columns and dated sections (#56, #57)
+
+- [x] Replayed PP-OCR at 300 and 150 dpi from the public Chase
+  statement in #56. Verified baseline Rust and Go agreement on both
+  recordings. The gutter after the description absorbs the
+  credit column. At 150 dpi on page 3 a whitespace run also includes
+  the account header above and finance charges below.
+- [x] Use the existing column vocabulary and amount geometry in Kin.
+  Look for adjacent credit/debit headings in either order after a date
+  header, separated by at least one type size. Require three rows
+  ending in amounts aligned to the headings. Preserve the description
+  boundary when splitting the gutter.
+- [x] The first dated run stopped at an OCR reading of 60/70. Allow a
+  damaged slash date between valid dates while preserving its spelling.
+  A separate table candidate fixed the reported page but could still
+  lose to a longer table containing unrelated sections in a synthetic
+  test.
+- [x] Unconditional boundaries reduced 150 dpi matches from 41 to 30
+  by splitting page 1. Require the next block to be separated by a
+  gap of more than 1.5 type sizes, with at most two chunks ending
+  before the header's right edge. Feed those boundaries to the normal
+  whitespace partitioner. The narrower rule retains all prior matches.
+- [x] Compared canonical rows to the [pinned reference CSV](https://github.com/PriyanshuDangi/localbankstatementconverter/blob/6a25c6fb1ec720bc8444e529fe004cc779ce1d5a/tests/expected-csv/chase_perfectcard_rewards.csv).
+  Of 51 transactions, 50 have a reference. Require that reference,
+  printed date and exact amount in one row, ignoring dollar signs and
+  grouping commas. For direction, require the amount cell's horizontal
+  boundaries to match the correct Credit or Debit header. These are
+  model checks, separate from the reporter's downstream parser.
+
+  | Raster | Same row before → after | Also under correct header |
+  | --- | ---: | ---: |
+  | 150 dpi | 29 → 41 | 29 → 41 |
+  | 300 dpi | 36 → 36 | 0 → 36 |
+
+- [x] Replayed the first pages of the five released bank statement
+  benchmark PDFs and both fictional ARQ statements rasterized at
+  200 dpi. Those seven and the 34 CORD scans from D1081 were
+  byte-identical to their pre-change outputs. No claim about other
+  pages or the full corpus.
+- [x] Both regression laws failed on d670b679 and passed here. All
+  1,699 laws passed on Go, Rust, Java and C#. Drift passed. Live Rust
+  PP-OCR matched Go replay byte for byte at both resolutions.
+- [ ] **Signed off** (maintainer)

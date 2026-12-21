@@ -4099,6 +4099,75 @@ func tbBoxCrossing(rm *port.Cells, x0 int32, x1 int32, y0 int32, y1 int32) int32
 	return 0
 }
 
+func tbLedgerPair(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, r int32) bool {
+	// A dated OCR header ending in separate credit and debit labels, in either order.
+	var row int32 = r * rws
+	var first int32 = port.CellsAt(rw, row)
+	var count int32 = port.CellsAt(rw, row+1)
+	var size int32 = port.CellsAt(rw, row+3)
+	if (count < 4) || (size <= 0) {
+		return 0 == 1
+	}
+	var right int32 = port.CellsAt(wl, (first+count)-1)
+	var left int32 = port.CellsAt(wl, (first+count)-2)
+	if ((evidence.WdGet(wd, right, evidence.WfSrc()) & model.SrOcr()) == 0) || ((evidence.WdGet(wd, right, evidence.HdX0()) - evidence.WdGet(wd, left, evidence.HdX1())) < size) || (tbColSem(wd, et, port.CellsAt(wl, first)) != 1) {
+		return 0 == 1
+	}
+	var a int32 = tbColSem(wd, et, left)
+	var b int32 = tbColSem(wd, et, right)
+	return ((a == 3) && (b == 4)) || ((a == 4) && (b == 3))
+}
+
+func tbLedgerValues(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, r int32, rb int32) bool {
+	// Require three separate rows ending in amounts aligned with either heading.
+	var row int32 = r * rws
+	var end int32 = port.CellsAt(rw, row) + port.CellsAt(rw, row+1)
+	var size int32 = port.CellsAt(rw, row+3)
+	var a int32 = evidence.WdGet(wd, port.CellsAt(wl, end-2), evidence.HdX1())
+	var b int32 = evidence.WdGet(wd, port.CellsAt(wl, end-1), evidence.HdX1())
+	var j int32 = r + 1
+	var hits int32 = 0
+	for (j < rb) && (j < (r + 13)) && (hits < 3) {
+		var base int32 = j * rws
+		var n int32 = port.CellsAt(rw, base+1)
+		if n > 1 {
+			var w int32 = port.CellsAt(wl, (port.CellsAt(rw, base)+n)-1)
+			var x int32 = evidence.WdGet(wd, w, evidence.HdX1())
+			if (tbNumberWord(wd, et, w) == 1) && ((tbAbs(x-a) <= size) || (tbAbs(x-b) <= size)) {
+				hits += 1
+			}
+		}
+		j += 1
+	}
+	return hits >= 3
+}
+
+func tbLedgerAmountCut(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, ra int32, rb int32, ch *port.Cells) int32 {
+	// A sparse credit or debit column can disappear into the gutter after the description.
+	var r int32 = ra
+	for (r + 3) < rb {
+		if tbLedgerPair(wd, et, wl, rw, r) && tbLedgerValues(wd, et, wl, rw, r, rb) {
+			var row int32 = r * rws
+			var end int32 = port.CellsAt(rw, row) + port.CellsAt(rw, row+1)
+			var left int32 = port.CellsAt(wl, end-2)
+			var right int32 = port.CellsAt(wl, end-1)
+			var col int32 = tbColOf(ch, tbWordCx(wd, left))
+			if (col > 0) && (col == tbColOf(ch, tbWordCx(wd, right))) {
+				var p int32 = (evidence.WdGet(wd, left, evidence.HdX1()) + evidence.WdGet(wd, right, evidence.HdX0())) / 2
+				var i int32 = (col - 1) * 2
+				if port.CellsAt(ch, i+1) >= p {
+					var mid int32 = (port.CellsAt(ch, i) + port.CellsAt(ch, i+1)) / 2
+					port.CellsSet(ch, i, mid)
+					port.CellsSet(ch, i+1, mid)
+				}
+				return tbChannelAdd(ch, p)
+			}
+		}
+		r += 1
+	}
+	return 0
+}
+
 func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, rm *port.Cells, kc *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells, page int32, ra int32, rb int32, profile int32, score int32, ext int32, bx0 int32, by0 int32, bx1 int32, by1 int32) int32 {
 	// The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
 	// ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
@@ -4199,6 +4268,9 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 	for c < port.CellsLen(pr) {
 		tbNumberCutAdd(ch, port.CellsAt(pr, c), port.CellsAt(pr, c+1), port.CellsAt(pr, c+2))
 		c += 3
+	}
+	if (ext == 0) && ((profile == pfPartial) || ((profile == pfWhitespace) && tbLedgerPair(wd, et, wl, rw, ra))) {
+		tbLedgerAmountCut(wd, et, wl, rw, ra, rb, ch)
 	}
 	if ext == 3 {
 		var upper int32 = port.CellsAt(rw, (ra*rws)+8)
@@ -7805,6 +7877,32 @@ func tbPartitionPage(page int32, wd *port.Cells, et *port.Cells, rm *port.Cells,
 	return 0
 }
 
+func tbLedgerDateRow(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, head int32, r int32, nr int32) bool {
+	var w int32 = port.CellsAt(wl, port.CellsAt(rw, r*rws))
+	if tbSlashDate(wd, et, w) == 1 {
+		return 1 == 1
+	}
+	return (r > (head + 1)) && ((r + 1) < nr) && (evidence.WdGet(wd, w, evidence.HdTlen()) == 5) && (port.CellsAt(et, evidence.WdGet(wd, w, evidence.HdTstart())+2) == 47) && (tbSlashDate(wd, et, port.CellsAt(wl, port.CellsAt(rw, (r-1)*rws))) == 1) && (tbSlashDate(wd, et, port.CellsAt(wl, port.CellsAt(rw, (r+1)*rws))) == 1)
+}
+
+func tbDatedLedgerEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, r int32, nr int32) int32 {
+	// Only isolate an uninterrupted run of aligned dated entries. Stop before the next section.
+	if !tbLedgerPair(wd, et, wl, rw, r) {
+		return r
+	}
+	var row int32 = r * rws
+	var x int32 = port.CellsAt(rw, row+4)
+	var size int32 = port.CellsAt(rw, row+3)
+	var end int32 = r + 1
+	for (end < nr) && (tbAbs(port.CellsAt(rw, (end*rws)+4)-x) <= size) && ((port.CellsAt(rw, (end*rws)+2) - port.CellsAt(rw, ((end-1)*rws)+2)) <= (size * 3)) && tbLedgerDateRow(wd, et, wl, rw, r, end, nr) {
+		end += 1
+	}
+	if ((end - r) >= 4) && (end < nr) && (port.CellsAt(rw, (end*rws)+9) <= 2) && (port.CellsAt(rw, (end*rws)+5) < port.CellsAt(rw, row+5)) && ((port.CellsAt(rw, (end*rws)+2) - port.CellsAt(rw, ((end-1)*rws)+2)) > (size + (size / 2))) && tbLedgerValues(wd, et, wl, rw, r, end) {
+		return end
+	}
+	return r
+}
+
 func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cells, kc *port.Cells, tbk *port.Cells, seeds *port.Cells, separators *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells, receipt int32) int32 {
 	// The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
 	// goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
@@ -7859,6 +7957,19 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 		i = 0
 		for i < port.CellsLen(ch) {
 			port.CellsPush(separators, port.CellsAt(ch, i))
+			i += 1
+		}
+		tbSortNums(separators)
+		i = 0
+	}
+	if receipt == 0 {
+		for (i + 3) < nr {
+			var end int32 = tbDatedLedgerEnd(wd, et, wl, rw, i, nr)
+			if end > i {
+				port.CellsPush(separators, port.CellsAt(rw, (i*rws)+2))
+				port.CellsPush(separators, port.CellsAt(rw, (end*rws)+2))
+				i = end - 1
+			}
 			i += 1
 		}
 		tbSortNums(separators)

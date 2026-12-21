@@ -6036,6 +6036,56 @@ public static class Tabletest {
         Evidence.LnSet(ln, l, Evidence.LfSrc(), Model.SrOcr());
         return 0;
     }
+    internal static int TtOcrSparseLedger(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et) {
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Date"), emon.Testport.TextBlob(""), 2700, 9000, 4100, 10000);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Description"), emon.Testport.TextBlob(""), 15100, 9000, 21600, 10000);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Credit"), emon.Testport.TextBlob(""), 42000, 9000, 44100, 10000);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Debit"), emon.Testport.TextBlob(""), 46800, 9000, 48600, 10000);
+        int y = 10500;
+        while (y < 22500) {
+            if (y == 16500) {
+                TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("60/70"), emon.Testport.TextBlob(""), 2700, y, 4300, y + 1000);
+            } else {
+                TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("04/07"), emon.Testport.TextBlob(""), 2700, y, 4300, y + 1000);
+            }
+            TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Purchase"), emon.Testport.TextBlob(""), 15100, y, 29100, y + 1000);
+            TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("36.05"), emon.Testport.TextBlob(""), 46500, y, 48600, y + 1000);
+            y += 1500;
+        }
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestSparseLedgerAmountColumns() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        TtOcrSparseLedger(wd, ln, et);
+        TtRule(pa, 2500, 8700, 49000, 8750);
+        TtRule(pa, 2500, 22200, 49000, 22250);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, t, 1, emon.Port.NewCells(), 1, 0), 0, "valid scanned ledger");
+        emon.Testport.AssertText(t, "T4p;Gh;R;Ch[Date];Ch[Description];Ch[Credit];Ch[Debit];Gb;R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[60/70];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];", "empty credit column survives in a debit-only statement");
+    }
+    [Xunit.Fact]
+    public static void TestContinuationLedgerBoundedByDates() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("ACCOUNT"), emon.Testport.TextBlob(""), 24500, 5500, 29000, 6500);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("NUMBER"), emon.Testport.TextBlob(""), 35500, 5500, 41200, 6500);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Transactions"), emon.Testport.TextBlob(""), 2700, 7200, 10600, 8200);
+        TtOcrSparseLedger(wd, ln, et);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("FINANCE"), emon.Testport.TextBlob(""), 2700, 24000, 6700, 25000);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("CHARGES"), emon.Testport.TextBlob(""), 8000, 24000, 12100, 25000);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Rate"), emon.Testport.TextBlob(""), 7000, 25500, 9500, 26500);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Balance"), emon.Testport.TextBlob(""), 38000, 25500, 41800, 26500);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("Charge"), emon.Testport.TextBlob(""), 44800, 25500, 48200, 26500);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, t, 1, emon.Port.NewCells(), 1, 0), 0, "valid continuation");
+        emon.Testport.AssertText(t, "P[ACCOUNT];P[NUMBER];P[Transactions];T4w;Gh;R;Ch[Date];Ch[Description];Ch[Credit];Ch[Debit];Gb;R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[60/70];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];P[FINANCE];P[CHARGES Rate];P[Balance];P[Charge];", "isolate the dated entries between unrelated sections");
+    }
     [Xunit.Fact]
     public static void TestATopClippedPriceDoesNotTakeTheNextReceiptLabel() {
         emon.Port.Cells wd = emon.Port.NewCells();

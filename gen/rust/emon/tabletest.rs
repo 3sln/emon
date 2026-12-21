@@ -6051,6 +6051,56 @@ pub(crate) fn tt_summary_ocr_line(mut wd: &mut crate::port::Cells, mut ln: &mut 
     ln_set(ln, l, lf_src(), sr_ocr());
     return 0;
 }
+pub(crate) fn tt_ocr_sparse_ledger(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells) -> i32 {
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Date")[..], &crate::testport::text_blob("")[..], 2700, 9000, 4100, 10000);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Description")[..], &crate::testport::text_blob("")[..], 15100, 9000, 21600, 10000);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Credit")[..], &crate::testport::text_blob("")[..], 42000, 9000, 44100, 10000);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Debit")[..], &crate::testport::text_blob("")[..], 46800, 9000, 48600, 10000);
+    let mut y: i32 = 10500;
+    while y < 22500 {
+        if y == 16500 {
+            tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("60/70")[..], &crate::testport::text_blob("")[..], 2700, y, 4300, y + 1000);
+        } else {
+            tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("04/07")[..], &crate::testport::text_blob("")[..], 2700, y, 4300, y + 1000);
+        }
+        tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Purchase")[..], &crate::testport::text_blob("")[..], 15100, y, 29100, y + 1000);
+        tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("36.05")[..], &crate::testport::text_blob("")[..], 46500, y, 48600, y + 1000);
+        y += 1500;
+    }
+    return 0;
+}
+#[test]
+fn test_sparse_ledger_amount_columns() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_ocr_sparse_ledger(wd, ln, et);
+    tt_rule(pa, 2500, 8700, 49000, 8750);
+    tt_rule(pa, 2500, 22200, 49000, 22250);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 0), 0, "valid scanned ledger");
+    crate::testport::assert_text(t, "T4p;Gh;R;Ch[Date];Ch[Description];Ch[Credit];Ch[Debit];Gb;R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[60/70];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];", "empty credit column survives in a debit-only statement");
+}
+#[test]
+fn test_continuation_ledger_bounded_by_dates() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("ACCOUNT")[..], &crate::testport::text_blob("")[..], 24500, 5500, 29000, 6500);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("NUMBER")[..], &crate::testport::text_blob("")[..], 35500, 5500, 41200, 6500);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Transactions")[..], &crate::testport::text_blob("")[..], 2700, 7200, 10600, 8200);
+    tt_ocr_sparse_ledger(wd, ln, et);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("FINANCE")[..], &crate::testport::text_blob("")[..], 2700, 24000, 6700, 25000);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("CHARGES")[..], &crate::testport::text_blob("")[..], 8000, 24000, 12100, 25000);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Rate")[..], &crate::testport::text_blob("")[..], 7000, 25500, 9500, 26500);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Balance")[..], &crate::testport::text_blob("")[..], 38000, 25500, 41800, 26500);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("Charge")[..], &crate::testport::text_blob("")[..], 44800, 25500, 48200, 26500);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 0), 0, "valid continuation");
+    crate::testport::assert_text(t, "P[ACCOUNT];P[NUMBER];P[Transactions];T4w;Gh;R;Ch[Date];Ch[Description];Ch[Credit];Ch[Debit];Gb;R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[60/70];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];R;C[04/07];C[Purchase];C[];C[36.05];P[FINANCE];P[CHARGES Rate];P[Balance];P[Charge];", "isolate the dated entries between unrelated sections");
+}
 #[test]
 fn test_a_top_clipped_price_does_not_take_the_next_receipt_label() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -3901,6 +3901,72 @@ pub(crate) fn tb_box_crossing(rm: &mut crate::port::Cells, x0: i32, x1: i32, y0:
     }
     return 0;
 }
+pub(crate) fn tb_ledger_pair(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, r: i32) -> bool {
+    // A dated OCR header ending in separate credit and debit labels, in either order.
+    let row: i32 = r * RWS;
+    let first: i32 = crate::port::cells_at(rw, row);
+    let count: i32 = crate::port::cells_at(rw, row + 1);
+    let size: i32 = crate::port::cells_at(rw, row + 3);
+    if (count < 4) || (size <= 0) {
+        return 0 == 1;
+    }
+    let right: i32 = crate::port::cells_at(wl, (first + count) - 1);
+    let left: i32 = crate::port::cells_at(wl, (first + count) - 2);
+    if ((wd_get(wd, right, wf_src()) & sr_ocr()) == 0) || ((wd_get(wd, right, hd_x0()) - wd_get(wd, left, hd_x1())) < size) || (tb_col_sem(wd, et, crate::port::cells_at(wl, first)) != 1) {
+        return 0 == 1;
+    }
+    let a: i32 = tb_col_sem(wd, et, left);
+    let b: i32 = tb_col_sem(wd, et, right);
+    return ((a == 3) && (b == 4)) || ((a == 4) && (b == 3));
+}
+pub(crate) fn tb_ledger_values(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, r: i32, rb: i32) -> bool {
+    // Require three separate rows ending in amounts aligned with either heading.
+    let row: i32 = r * RWS;
+    let end: i32 = crate::port::cells_at(rw, row) + crate::port::cells_at(rw, row + 1);
+    let size: i32 = crate::port::cells_at(rw, row + 3);
+    let a: i32 = wd_get(wd, crate::port::cells_at(wl, end - 2), hd_x1());
+    let b: i32 = wd_get(wd, crate::port::cells_at(wl, end - 1), hd_x1());
+    let mut j: i32 = r + 1;
+    let mut hits: i32 = 0;
+    while (j < rb) && (j < (r + 13)) && (hits < 3) {
+        let base: i32 = j * RWS;
+        let n: i32 = crate::port::cells_at(rw, base + 1);
+        if n > 1 {
+            let w: i32 = crate::port::cells_at(wl, (crate::port::cells_at(rw, base) + n) - 1);
+            let x: i32 = wd_get(wd, w, hd_x1());
+            if (tb_number_word(wd, et, w) == 1) && ((tb_abs(x - a) <= size) || (tb_abs(x - b) <= size)) {
+                hits += 1;
+            }
+        }
+        j += 1;
+    }
+    return hits >= 3;
+}
+pub(crate) fn tb_ledger_amount_cut(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, ra: i32, rb: i32, mut ch: &mut crate::port::Cells) -> i32 {
+    // A sparse credit or debit column can disappear into the gutter after the description.
+    let mut r: i32 = ra;
+    while (r + 3) < rb {
+        if tb_ledger_pair(wd, et, wl, rw, r) && tb_ledger_values(wd, et, wl, rw, r, rb) {
+            let row: i32 = r * RWS;
+            let end: i32 = crate::port::cells_at(rw, row) + crate::port::cells_at(rw, row + 1);
+            let left: i32 = crate::port::cells_at(wl, end - 2);
+            let right: i32 = crate::port::cells_at(wl, end - 1);
+            let col: i32 = tb_col_of(ch, tb_word_cx(wd, left));
+            if (col > 0) && (col == tb_col_of(ch, tb_word_cx(wd, right))) {
+                let p: i32 = (wd_get(wd, left, hd_x1()) + wd_get(wd, right, hd_x0())) / 2;
+                let i: i32 = (col - 1) * 2;
+                if crate::port::cells_at(ch, i + 1) >= p {
+                    let mid: i32 = (crate::port::cells_at(ch, i) + crate::port::cells_at(ch, i + 1)) / 2;
+                    crate::port::cells_set(ch, i, mid);
+                    crate::port::cells_set(ch, i + 1, mid);
+                }
+                return tb_channel_add(ch, p);
+            }
+        }
+        r += 1;
+    }
+    return 0;
+}
 pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, page: i32, ra: i32, rb: i32, profile: i32, score: i32, ext: i32, bx0: i32, by0: i32, bx1: i32, by1: i32) -> i32 {
     // The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
     // ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
@@ -4001,6 +4067,9 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
     while c < crate::port::cells_len(pr) {
         tb_number_cut_add(ch, crate::port::cells_at(pr, c), crate::port::cells_at(pr, c + 1), crate::port::cells_at(pr, c + 2));
         c += 3;
+    }
+    if (ext == 0) && ((profile == PF_PARTIAL) || ((profile == PF_WHITESPACE) && tb_ledger_pair(wd, et, wl, rw, ra))) {
+        tb_ledger_amount_cut(wd, et, wl, rw, ra, rb, ch);
     }
     if ext == 3 {
         let upper: i32 = crate::port::cells_at(rw, (ra * RWS) + 8);
@@ -7503,6 +7572,30 @@ pub(crate) fn tb_partition_page(page: i32, wd: &mut crate::port::Cells, et: &mut
     crate::port::cells_drop(tbk, k0);
     return 0;
 }
+pub(crate) fn tb_ledger_date_row(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, head: i32, r: i32, nr: i32) -> bool {
+    let w: i32 = crate::port::cells_at(wl, crate::port::cells_at(rw, r * RWS));
+    if tb_slash_date(wd, et, w) == 1 {
+        return 1 == 1;
+    }
+    return (r > (head + 1)) && ((r + 1) < nr) && (wd_get(wd, w, hd_tlen()) == 5) && (crate::port::cells_at(et, wd_get(wd, w, hd_tstart()) + 2) == 47) && (tb_slash_date(wd, et, crate::port::cells_at(wl, crate::port::cells_at(rw, (r - 1) * RWS))) == 1) && (tb_slash_date(wd, et, crate::port::cells_at(wl, crate::port::cells_at(rw, (r + 1) * RWS))) == 1);
+}
+pub(crate) fn tb_dated_ledger_end(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, r: i32, nr: i32) -> i32 {
+    // Only isolate an uninterrupted run of aligned dated entries. Stop before the next section.
+    if !tb_ledger_pair(wd, et, wl, rw, r) {
+        return r;
+    }
+    let row: i32 = r * RWS;
+    let x: i32 = crate::port::cells_at(rw, row + 4);
+    let size: i32 = crate::port::cells_at(rw, row + 3);
+    let mut end: i32 = r + 1;
+    while (end < nr) && (tb_abs(crate::port::cells_at(rw, (end * RWS) + 4) - x) <= size) && ((crate::port::cells_at(rw, (end * RWS) + 2) - crate::port::cells_at(rw, ((end - 1) * RWS) + 2)) <= (size * 3)) && tb_ledger_date_row(wd, et, wl, rw, r, end, nr) {
+        end += 1;
+    }
+    if ((end - r) >= 4) && (end < nr) && (crate::port::cells_at(rw, (end * RWS) + 9) <= 2) && (crate::port::cells_at(rw, (end * RWS) + 5) < crate::port::cells_at(rw, row + 5)) && ((crate::port::cells_at(rw, (end * RWS) + 2) - crate::port::cells_at(rw, ((end - 1) * RWS) + 2)) > (size + (size / 2))) && tb_ledger_values(wd, et, wl, rw, r, end) {
+        return end;
+    }
+    return r;
+}
 pub(crate) fn tb_whitespace_page(page: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut tbk: &mut crate::port::Cells, mut seeds: &mut crate::port::Cells, mut separators: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, receipt: i32) -> i32 {
     // The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
     // goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
@@ -7557,6 +7650,19 @@ pub(crate) fn tb_whitespace_page(page: i32, wd: &mut crate::port::Cells, et: &mu
         i = 0;
         while i < crate::port::cells_len(ch) {
             crate::port::cells_push(separators, crate::port::cells_at(ch, i));
+            i += 1;
+        }
+        tb_sort_nums(separators);
+        i = 0;
+    }
+    if receipt == 0 {
+        while (i + 3) < nr {
+            let end: i32 = tb_dated_ledger_end(wd, et, wl, rw, i, nr);
+            if end > i {
+                crate::port::cells_push(separators, crate::port::cells_at(rw, (i * RWS) + 2));
+                crate::port::cells_push(separators, crate::port::cells_at(rw, (end * RWS) + 2));
+                i = end - 1;
+            }
             i += 1;
         }
         tb_sort_nums(separators);
