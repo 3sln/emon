@@ -634,7 +634,7 @@ public static class Scantest {
             emon.Port.CellsSet(scr, Scan.ScSelBase() + k, k);
             k += 1;
         }
-        return Scan.ScEmitSel(olines, owords, emon.Port.NewCells(), nsel, 1, 0, scr, words, lines, etext, rules, emon.Port.NewCells(), emon.Port.NewCells());
+        return Scan.ScEmitSel(olines, owords, emon.Port.NewCells(), nsel, 1, 0, emon.Port.NewCells(), scr, words, lines, etext, rules, emon.Port.NewCells(), emon.Port.NewCells());
     }
     [Xunit.Fact]
     public static void TestAWordOfNoConfidenceAndOddGlyphsAloneIsKeptOutAndFlagged() {
@@ -771,7 +771,7 @@ public static class Scantest {
         Evidence.OwSet(owords, 0, Evidence.OwfScount(), 2);
         Scan.ScPrep(scr);
         emon.Port.CellsSet(scr, Scan.ScSelBase(), 0);
-        emon.Testport.AssertEq(Scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, rules, emon.Port.NewCells(), emon.Port.NewCells()), 1, "one line");
+        emon.Testport.AssertEq(Scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, emon.Port.NewCells(), scr, words, lines, et, rules, emon.Port.NewCells(), emon.Port.NewCells()), 1, "one line");
         emon.Testport.AssertEq(Evidence.WdGet(words, 0, Evidence.HdTlen()), 7, "`1,20.50`: the bar is cut off");
         emon.Testport.AssertEq(Evidence.OwGet(owords, 0, Evidence.HdTlen()), 8, "and the engine's row still says all eight characters");
         emon.Testport.AssertEq(Evidence.OwGet(owords, 0, Evidence.OwfFlags()) & Evidence.OeCorrected(), Evidence.OeCorrected(), "flagged as corrected");
@@ -860,7 +860,7 @@ public static class Scantest {
         emon.Port.Cells scr = emon.Port.NewCells();
         Scan.ScPrep(scr);
         emon.Port.CellsSet(scr, Scan.ScSelBase(), 0);
-        Scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, emon.Port.NewCells(), comps, inks);
+        Scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, emon.Port.NewCells(), scr, words, lines, et, emon.Port.NewCells(), comps, inks);
         return Evidence.WdGet(words, 0, Evidence.HdTlen());
     }
     [Xunit.Fact]
@@ -898,7 +898,7 @@ public static class Scantest {
         Evidence.CoSet(comps, r, Evidence.CfInk(), 0);
         Scan.ScPrep(scr);
         emon.Port.CellsSet(scr, Scan.ScSelBase(), 0);
-        Scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, emon.Port.NewCells(), comps, inks);
+        Scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, emon.Port.NewCells(), scr, words, lines, et, emon.Port.NewCells(), comps, inks);
         int ts = Evidence.WdGet(words, 0, Evidence.HdTstart());
         emon.Testport.AssertEq(emon.Port.CellsAt(et, ts), 52, "4");
         emon.Testport.AssertEq(emon.Port.CellsAt(et, ts + 1), 46, "the point");
@@ -1323,7 +1323,7 @@ public static class Scantest {
         Scan.ScPrep(scr);
         emon.Port.CellsSet(scr, Scan.ScSelBase(), 0);
         emon.Port.CellsSet(scr, Scan.ScAdmitFloor(), 300);
-        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 1, 1, 0, scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 1, "one admitted line");
+        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 1, 1, 0, emon.Port.NewCells(), scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 1, "one admitted line");
         emon.Testport.AssertEq(Evidence.WdCount(words), 1, "only the conf30 word enters body reconstruction");
         emon.Testport.AssertEq(Evidence.WdGet(words, 0, Evidence.HdConf()), 300, "the threshold word is retained");
         emon.Testport.AssertEq(Evidence.OwCount(ow), 2, "both raw OCR occurrences remain evidence");
@@ -1415,7 +1415,7 @@ public static class Scantest {
             emon.Port.CellsSet(scr, Scan.ScSelBase() + i, i + 1);
             i += 1;
         }
-        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 24, 1, 27000, scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 24, "all dense selected lines survive");
+        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 24, 1, 27000, emon.Port.NewCells(), scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 24, "all dense selected lines survive");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 0, Evidence.LhRot()), 0, "dense horizontal selected lines enter column and paragraph grouping");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 0, Evidence.LhFirst()), 0, "the selected line owns its emitted word");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 0, Evidence.LhCount()), 1, "the selected word appears once");
@@ -1423,18 +1423,18 @@ public static class Scantest {
         emon.Testport.AssertEq(Evidence.WdGet(words, 0, Evidence.HdTstart()), 0, "the emitted word refers to the unchanged source value");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 0, Evidence.LfSrc()) & Evidence.LsFrame(), Evidence.LsFrame(), "literal token boundaries survive later grouping");
         emon.Port.CellsSet(scr, Scan.ScSelBase(), 0);
-        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 24, 1, 27000, scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 23, "mixed-run selection retains the existing frame");
+        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 24, 1, 27000, emon.Port.NewCells(), scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 23, "mixed-run selection retains the existing frame");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 24, Evidence.LhRot()), 9000, "mixed runs cannot borrow a later run's median");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 24, Evidence.LfSrc()) & Evidence.LsFrame(), 0, "mixed runs do not acquire the corrected-frame marker");
         emon.Port.CellsSet(scr, Scan.ScSelBase(), 1);
-        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 24, 1, 500, scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 24, "a small angle disagreement is not a quarter-turn recovery");
+        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 24, 1, 500, emon.Port.NewCells(), scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 24, "a small angle disagreement is not a quarter-turn recovery");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 47, Evidence.LhRot()), 35500, "ordinary skew remains unchanged");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 47, Evidence.LfSrc()) & Evidence.LsFrame(), 0, "ordinary skew keeps its existing join policy");
-        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 1, 1, 27000, scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 1, "a sparse OCR selection keeps its original owner");
+        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 1, 1, 27000, emon.Port.NewCells(), scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 1, "a sparse OCR selection keeps its original owner");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 71, Evidence.LhRot()), 9000, "sparse booklet fragments do not enter the dense-region recovery");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 71, Evidence.LfSrc()) & Evidence.LsFrame(), 0, "sparse fragments keep the previous paragraph policy");
         Evidence.OlSet(ol, 24, Evidence.LhCount(), 0);
-        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 24, 1, 27000, scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 23, "empty OCR rows do not count toward dense-region evidence");
+        emon.Testport.AssertEq(Scan.ScEmitSel(ol, ow, emon.Port.NewCells(), 24, 1, 27000, emon.Port.NewCells(), scr, words, lines, et, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 23, "empty OCR rows do not count toward dense-region evidence");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 72, Evidence.LhRot()), 9000, "twenty-three nonempty lines still keep the previous frame");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 72, Evidence.LfSrc()) & Evidence.LsFrame(), 0, "empty rows cannot activate recovery");
     }

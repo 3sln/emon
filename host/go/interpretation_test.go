@@ -377,3 +377,51 @@ func TestLivePriceCrops(t *testing.T) {
 		t.Fatal("partial crop failure changed the index")
 	}
 }
+
+func TestTipGuideDoesNotBecomePayment(t *testing.T) {
+	const pack = "010en--\ttotal\n020en--\tsubtotal\n060en--\ttip\n"
+	for _, tc := range []struct {
+		text, paid string
+	}{
+		{"Subtotal 20.00|Total 20.00|Tip 18% 3.60|Tip 20% 4.00", ""},
+		{"Subtotal 20.00|Tip 2.50|Total 22.50|Suggested Tips|Tip 15% 3.00|Tip 20% 4.00", "2.50"},
+		{"Subtotal 20.00|Tip 10% 2.00|Total 22.00", "2.00"},
+	} {
+		var words []OcrObservation
+		for i, line := range strings.Split(tc.text, "|") {
+			parts := strings.Fields(line)
+			for j, part := range parts {
+				x, y := int32(j*3600), int32(i*1400)
+				if j == len(parts)-1 {
+					x = 10000
+				}
+				words = append(words, OcrObservation{Text: part, Page: 1, Line: y, Left: x, Top: y, Right: x + 3100, Bottom: y + 1000, Confidence: 990})
+			}
+		}
+		got, err := InterpretOcr(words, pack, "en-US", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result struct {
+			Rows   []struct{ Role, Value string }
+			Labels []struct{ Role string }
+		}
+		if err := json.Unmarshal([]byte(got.Annotations), &result); err != nil {
+			t.Fatal(err)
+		}
+		for _, label := range result.Labels {
+			if label.Role == "tip" {
+				t.Errorf("%q retained an unbound tip label", tc.text)
+			}
+		}
+		var tips []string
+		for _, row := range result.Rows {
+			if row.Role == "tip" {
+				tips = append(tips, row.Value)
+			}
+		}
+		if strings.Join(tips, ",") != tc.paid {
+			t.Errorf("%q produced tips %v, want %q", tc.text, tips, tc.paid)
+		}
+	}
+}

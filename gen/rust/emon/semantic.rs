@@ -9,6 +9,7 @@ use crate::emon::model::*;
 use crate::emon::money::*;
 use crate::emon::ordinal::*;
 use crate::emon::physical::*;
+use crate::emon::profile::*;
 use crate::emon::reading::*;
 use crate::emon::restruct::*;
 use crate::emon::temporal::*;
@@ -3370,6 +3371,120 @@ pub(crate) fn si_percent(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
         a += 1;
     }
     return -1;
+}
+pub(crate) fn si_tip_rate(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, at: i32) -> i32 {
+    // Search the label and its immediate left neighbour, including a separately boxed percent sign.
+    let first: i32 = crate::port::cells_at(rows, at + 4);
+    let end: i32 = crate::port::cells_at(rows, at + 5);
+    let mut i: i32 = first;
+    let mut j: i32 = 0;
+    let mut v: i32 = 0;
+    if (i > 0) && (rd_get(w, first, 16) == rd_get(w, i - 1, 16)) && (rd_align(w, first, i - 1) == 1) && (rd_get(w, i - 1, hd_x1()) <= rd_get(w, first, hd_x0())) {
+        i -= 1;
+    }
+    while (i < end) && (i < (first + 6)) {
+        let start: i32 = rd_get(w, i, hd_tstart());
+        let n: i32 = rd_get(w, i, hd_tlen());
+        v = si_percent(w, s, i);
+        if v > 0 {
+            return v;
+        }
+        if (rd_percent_suffix(w, s, i) == 1) || ((n > 0) && (crate::port::cells_at(s, start + (n - 1)) == 37)) {
+            return 101;
+        }
+        j = 1;
+        while (j < n) && (j < 24) {
+            if crate::port::cells_at(s, start + j) == 37 {
+                return 101;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn si_tip_option(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, at: i32) -> i32 {
+    let first: i32 = crate::port::cells_at(rows, at + 4);
+    let price: i32 = crate::port::cells_at(rows, at + 6);
+    let mut i: i32 = first - 5;
+    let mut rate: i32 = 0;
+    let mut other: i32 = 0;
+    if i < 0 {
+        i = 0;
+    }
+    while i <= first {
+        if (rd_get(w, first, 16) == rd_get(w, i, 16)) && ((rd_align(w, first, i) == 1) || (si_close_row(w, i, first, 2) == 1)) && (pf_word_term(s, rd_get(w, i, hd_tstart()), rd_get(w, i, hd_tlen())) == 4194304) {
+            return 1;
+        }
+        i += 1;
+    }
+    rate = si_tip_rate(w, s, rows, at);
+    if rate == 0 {
+        return 0;
+    }
+    i = at - 176;
+    if i < 0 {
+        i = 0;
+    }
+    while (i < crate::port::cells_len(rows)) && (i <= (at + 176)) {
+        if (i != at) && (crate::port::cells_at(rows, i) == si_tip()) && (crate::port::cells_at(rows, i + 8) > 0) && (crate::port::cells_at(rows, i + 8) != crate::port::cells_at(rows, at + 8)) {
+            let p: i32 = crate::port::cells_at(rows, i + 6);
+            if (rd_get(w, price, 16) == rd_get(w, p, 16)) && ((si_close_row(w, price, p, 3) == 1) || (si_close_row(w, p, price, 3) == 1) || (rd_align(w, price, p) == 1)) {
+                other = si_tip_rate(w, s, rows, i);
+                if (other > 0) && ((other != rate) || (rate == 101)) {
+                    return 1;
+                }
+            }
+        }
+        i += 11;
+    }
+    return 0;
+}
+pub fn si_filter_tip_options(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut skip: &mut crate::port::Cells) -> i32 {
+    // Keep suggestions in the document but exclude them from monetary reconciliation and field output.
+    // Reserve the labels and amounts in the same word mask used by si-labels, preventing a later stacked-field match.
+    crate::port::cells_drop(skip, 0);
+    crate::port::cells_grow(skip, rd_count(w), 0);
+    let mut i: i32 = 0;
+    let mut out: i32 = 0;
+    let mut j: i32 = 0;
+    let mut k: i32 = 0;
+    while i < crate::port::cells_len(rows) {
+        if (crate::port::cells_at(rows, i) == si_tip()) && (si_tip_option(w, s, rows, i) == 1) {
+            j = crate::port::cells_at(rows, i + 4);
+            while j < crate::port::cells_at(rows, i + 5) {
+                crate::port::cells_set(skip, j, 1);
+                j += 1;
+            }
+            j = crate::port::cells_at(rows, i + 6);
+            while j < crate::port::cells_at(rows, i + 10) {
+                crate::port::cells_set(skip, j, 1);
+                j += 1;
+            }
+            k += 1;
+        }
+        i += 11;
+    }
+    if k == 0 {
+        return 0;
+    }
+    i = 0;
+    k = 0;
+    while i < crate::port::cells_len(rows) {
+        if (crate::port::cells_at(rows, i) == si_tip()) && (crate::port::cells_at(skip, crate::port::cells_at(rows, i + 6)) == 1) {
+            k += 1;
+        } else {
+            j = 0;
+            while j < 11 {
+                crate::port::cells_set(rows, out + j, crate::port::cells_at(rows, i + j));
+                j += 1;
+            }
+            out += 11;
+        }
+        i += 11;
+    }
+    crate::port::cells_drop(rows, out);
+    return k;
 }
 pub(crate) fn si_pieces(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
     // Separate and attached piece or pair counts, e.g. 2 PCS and 2Prs.
@@ -7218,8 +7333,7 @@ pub(crate) fn si_labels(mut t: &mut String, mut rows: &mut crate::port::Cells, m
     let mut role: i32 = 0;
     let mut part: i32 = 0;
     let mut count: i32 = 0;
-    crate::port::cells_drop(used, 0);
-    crate::port::cells_grow(used, rd_count(w), 0);
+    // si-filter-tip-options initialized used with the guide words.
     while i < crate::port::cells_len(rows) {
         end = crate::port::cells_at(rows, i + 6);
         while end < crate::port::cells_at(rows, i + 10) {
@@ -9459,6 +9573,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
         si_recover(w, s, rows, raw);
     }
     si_heading(w, s, keys, idx, rows, q, work, hits);
+    si_filter_tip_options(w, s, rows, columns);
     si_receipt(w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
     if (genre != 2) && (si_reconciled_basket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1) {
         genre = 1;

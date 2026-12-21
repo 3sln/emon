@@ -3363,6 +3363,120 @@ public static class Semantic {
         }
         return -1;
     }
+    internal static int SiTipRate(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int at) {
+        // Search the label and its immediate left neighbour, including a separately boxed percent sign.
+        int first = emon.Port.CellsAt(rows, at + 4);
+        int end = emon.Port.CellsAt(rows, at + 5);
+        int i = first;
+        int j = 0;
+        int v = 0;
+        if ((i > 0) && (Reading.RdGet(w, first, 16) == Reading.RdGet(w, i - 1, 16)) && (Physical.RdAlign(w, first, i - 1) == 1) && (Reading.RdGet(w, i - 1, Evidence.HdX1()) <= Reading.RdGet(w, first, Evidence.HdX0()))) {
+            i -= 1;
+        }
+        while ((i < end) && (i < (first + 6))) {
+            int start = Reading.RdGet(w, i, Evidence.HdTstart());
+            int n = Reading.RdGet(w, i, Evidence.HdTlen());
+            v = SiPercent(w, s, i);
+            if (v > 0) {
+                return v;
+            }
+            if ((Physical.RdPercentSuffix(w, s, i) == 1) || ((n > 0) && (emon.Port.CellsAt(s, start + (n - 1)) == 37))) {
+                return 101;
+            }
+            j = 1;
+            while ((j < n) && (j < 24)) {
+                if (emon.Port.CellsAt(s, start + j) == 37) {
+                    return 101;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    internal static int SiTipOption(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int at) {
+        int first = emon.Port.CellsAt(rows, at + 4);
+        int price = emon.Port.CellsAt(rows, at + 6);
+        int i = first - 5;
+        int rate = 0;
+        int other = 0;
+        if (i < 0) {
+            i = 0;
+        }
+        while (i <= first) {
+            if ((Reading.RdGet(w, first, 16) == Reading.RdGet(w, i, 16)) && ((Physical.RdAlign(w, first, i) == 1) || (SiCloseRow(w, i, first, 2) == 1)) && (Profile.PfWordTerm(s, Reading.RdGet(w, i, Evidence.HdTstart()), Reading.RdGet(w, i, Evidence.HdTlen())) == 4194304)) {
+                return 1;
+            }
+            i += 1;
+        }
+        rate = SiTipRate(w, s, rows, at);
+        if (rate == 0) {
+            return 0;
+        }
+        i = at - 176;
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i < emon.Port.CellsLen(rows)) && (i <= (at + 176))) {
+            if ((i != at) && (emon.Port.CellsAt(rows, i) == SiTip()) && (emon.Port.CellsAt(rows, i + 8) > 0) && (emon.Port.CellsAt(rows, i + 8) != emon.Port.CellsAt(rows, at + 8))) {
+                int p = emon.Port.CellsAt(rows, i + 6);
+                if ((Reading.RdGet(w, price, 16) == Reading.RdGet(w, p, 16)) && ((SiCloseRow(w, price, p, 3) == 1) || (SiCloseRow(w, p, price, 3) == 1) || (Physical.RdAlign(w, price, p) == 1))) {
+                    other = SiTipRate(w, s, rows, i);
+                    if ((other > 0) && ((other != rate) || (rate == 101))) {
+                        return 1;
+                    }
+                }
+            }
+            i += 11;
+        }
+        return 0;
+    }
+    public static int SiFilterTipOptions(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells skip) {
+        // Keep suggestions in the document but exclude them from monetary reconciliation and field output.
+        // Reserve the labels and amounts in the same word mask used by si-labels, preventing a later stacked-field match.
+        emon.Port.CellsDrop(skip, 0);
+        emon.Port.CellsGrow(skip, Reading.RdCount(w), 0);
+        int i = 0;
+        int @out = 0;
+        int j = 0;
+        int k = 0;
+        while (i < emon.Port.CellsLen(rows)) {
+            if ((emon.Port.CellsAt(rows, i) == SiTip()) && (SiTipOption(w, s, rows, i) == 1)) {
+                j = emon.Port.CellsAt(rows, i + 4);
+                while (j < emon.Port.CellsAt(rows, i + 5)) {
+                    emon.Port.CellsSet(skip, j, 1);
+                    j += 1;
+                }
+                j = emon.Port.CellsAt(rows, i + 6);
+                while (j < emon.Port.CellsAt(rows, i + 10)) {
+                    emon.Port.CellsSet(skip, j, 1);
+                    j += 1;
+                }
+                k += 1;
+            }
+            i += 11;
+        }
+        if (k == 0) {
+            return 0;
+        }
+        i = 0;
+        k = 0;
+        while (i < emon.Port.CellsLen(rows)) {
+            if ((emon.Port.CellsAt(rows, i) == SiTip()) && (emon.Port.CellsAt(skip, emon.Port.CellsAt(rows, i + 6)) == 1)) {
+                k += 1;
+            } else {
+                j = 0;
+                while (j < 11) {
+                    emon.Port.CellsSet(rows, @out + j, emon.Port.CellsAt(rows, i + j));
+                    j += 1;
+                }
+                @out += 11;
+            }
+            i += 11;
+        }
+        emon.Port.CellsDrop(rows, @out);
+        return k;
+    }
     internal static int SiPieces(emon.Port.Cells w, emon.Port.Cells s, int i) {
         // Separate and attached piece or pair counts, e.g. 2 PCS and 2Prs.
         int j = Reading.RdGet(w, i, Evidence.HdTstart());
@@ -7210,8 +7324,7 @@ public static class Semantic {
         int role = 0;
         int part = 0;
         int count = 0;
-        emon.Port.CellsDrop(used, 0);
-        emon.Port.CellsGrow(used, Reading.RdCount(w), 0);
+        // si-filter-tip-options initialized used with the guide words.
         while (i < emon.Port.CellsLen(rows)) {
             end = emon.Port.CellsAt(rows, i + 6);
             while (end < emon.Port.CellsAt(rows, i + 10)) {
@@ -9451,6 +9564,7 @@ public static class Semantic {
             SiRecover(w, s, rows, raw);
         }
         SiHeading(w, s, keys, idx, rows, q, work, hits);
+        SiFilterTipOptions(w, s, rows, columns);
         SiReceipt(w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
         if ((genre != 2) && (SiReconciledBasket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1)) {
             genre = 1;

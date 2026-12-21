@@ -616,7 +616,7 @@ public final class Scantest {
             emon.Port.cellsSet(scr, Scan.scSelBase() + k, k);
             k += 1;
         }
-        return Scan.scEmitSel(olines, owords, emon.Port.newCells(), nsel, 1, 0, scr, words, lines, etext, rules, emon.Port.newCells(), emon.Port.newCells());
+        return Scan.scEmitSel(olines, owords, emon.Port.newCells(), nsel, 1, 0, emon.Port.newCells(), scr, words, lines, etext, rules, emon.Port.newCells(), emon.Port.newCells());
     }
     public static void testAWordOfNoConfidenceAndOddGlyphsAloneIsKeptOutAndFlagged() {
         emon.Port.Cells olines = emon.Port.newCells();
@@ -746,7 +746,7 @@ public final class Scantest {
         Evidence.owSet(owords, 0, Evidence.owfScount(), 2);
         Scan.scPrep(scr);
         emon.Port.cellsSet(scr, Scan.scSelBase(), 0);
-        emon.Testport.assertEq(Scan.scEmitSel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, rules, emon.Port.newCells(), emon.Port.newCells()), 1, "one line");
+        emon.Testport.assertEq(Scan.scEmitSel(olines, owords, osyms, 1, 1, 0, emon.Port.newCells(), scr, words, lines, et, rules, emon.Port.newCells(), emon.Port.newCells()), 1, "one line");
         emon.Testport.assertEq(Evidence.wdGet(words, 0, Evidence.hdTlen()), 7, "`1,20.50`: the bar is cut off");
         emon.Testport.assertEq(Evidence.owGet(owords, 0, Evidence.hdTlen()), 8, "and the engine's row still says all eight characters");
         emon.Testport.assertEq(Evidence.owGet(owords, 0, Evidence.owfFlags()) & Evidence.oeCorrected(), Evidence.oeCorrected(), "flagged as corrected");
@@ -833,7 +833,7 @@ public final class Scantest {
         emon.Port.Cells scr = emon.Port.newCells();
         Scan.scPrep(scr);
         emon.Port.cellsSet(scr, Scan.scSelBase(), 0);
-        Scan.scEmitSel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, emon.Port.newCells(), comps, inks);
+        Scan.scEmitSel(olines, owords, osyms, 1, 1, 0, emon.Port.newCells(), scr, words, lines, et, emon.Port.newCells(), comps, inks);
         return Evidence.wdGet(words, 0, Evidence.hdTlen());
     }
     public static void testADecimalPointTheEngineLostAndThePageShowsIsPutBackAndOnlyWhereThePageShowsIt() {
@@ -869,7 +869,7 @@ public final class Scantest {
         Evidence.coSet(comps, r, Evidence.cfInk(), 0);
         Scan.scPrep(scr);
         emon.Port.cellsSet(scr, Scan.scSelBase(), 0);
-        Scan.scEmitSel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, emon.Port.newCells(), comps, inks);
+        Scan.scEmitSel(olines, owords, osyms, 1, 1, 0, emon.Port.newCells(), scr, words, lines, et, emon.Port.newCells(), comps, inks);
         int ts = Evidence.wdGet(words, 0, Evidence.hdTstart());
         emon.Testport.assertEq(emon.Port.cellsAt(et, ts), 52, "4");
         emon.Testport.assertEq(emon.Port.cellsAt(et, ts + 1), 46, "the point");
@@ -1271,7 +1271,7 @@ public final class Scantest {
         Scan.scPrep(scr);
         emon.Port.cellsSet(scr, Scan.scSelBase(), 0);
         emon.Port.cellsSet(scr, Scan.scAdmitFloor(), 300);
-        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 1, 1, 0, scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 1, "one admitted line");
+        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 1, 1, 0, emon.Port.newCells(), scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 1, "one admitted line");
         emon.Testport.assertEq(Evidence.wdCount(words), 1, "only the conf30 word enters body reconstruction");
         emon.Testport.assertEq(Evidence.wdGet(words, 0, Evidence.hdConf()), 300, "the threshold word is retained");
         emon.Testport.assertEq(Evidence.owCount(ow), 2, "both raw OCR occurrences remain evidence");
@@ -1359,7 +1359,7 @@ public final class Scantest {
             emon.Port.cellsSet(scr, Scan.scSelBase() + i, i + 1);
             i += 1;
         }
-        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 24, 1, 27000, scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 24, "all dense selected lines survive");
+        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 24, 1, 27000, emon.Port.newCells(), scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 24, "all dense selected lines survive");
         emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lhRot()), 0, "dense horizontal selected lines enter column and paragraph grouping");
         emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lhFirst()), 0, "the selected line owns its emitted word");
         emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lhCount()), 1, "the selected word appears once");
@@ -1367,18 +1367,18 @@ public final class Scantest {
         emon.Testport.assertEq(Evidence.wdGet(words, 0, Evidence.hdTstart()), 0, "the emitted word refers to the unchanged source value");
         emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lfSrc()) & Evidence.lsFrame(), Evidence.lsFrame(), "literal token boundaries survive later grouping");
         emon.Port.cellsSet(scr, Scan.scSelBase(), 0);
-        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 24, 1, 27000, scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 23, "mixed-run selection retains the existing frame");
+        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 24, 1, 27000, emon.Port.newCells(), scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 23, "mixed-run selection retains the existing frame");
         emon.Testport.assertEq(Evidence.lnGet(lines, 24, Evidence.lhRot()), 9000, "mixed runs cannot borrow a later run's median");
         emon.Testport.assertEq(Evidence.lnGet(lines, 24, Evidence.lfSrc()) & Evidence.lsFrame(), 0, "mixed runs do not acquire the corrected-frame marker");
         emon.Port.cellsSet(scr, Scan.scSelBase(), 1);
-        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 24, 1, 500, scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 24, "a small angle disagreement is not a quarter-turn recovery");
+        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 24, 1, 500, emon.Port.newCells(), scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 24, "a small angle disagreement is not a quarter-turn recovery");
         emon.Testport.assertEq(Evidence.lnGet(lines, 47, Evidence.lhRot()), 35500, "ordinary skew remains unchanged");
         emon.Testport.assertEq(Evidence.lnGet(lines, 47, Evidence.lfSrc()) & Evidence.lsFrame(), 0, "ordinary skew keeps its existing join policy");
-        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 1, 1, 27000, scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 1, "a sparse OCR selection keeps its original owner");
+        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 1, 1, 27000, emon.Port.newCells(), scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 1, "a sparse OCR selection keeps its original owner");
         emon.Testport.assertEq(Evidence.lnGet(lines, 71, Evidence.lhRot()), 9000, "sparse booklet fragments do not enter the dense-region recovery");
         emon.Testport.assertEq(Evidence.lnGet(lines, 71, Evidence.lfSrc()) & Evidence.lsFrame(), 0, "sparse fragments keep the previous paragraph policy");
         Evidence.olSet(ol, 24, Evidence.lhCount(), 0);
-        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 24, 1, 27000, scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 23, "empty OCR rows do not count toward dense-region evidence");
+        emon.Testport.assertEq(Scan.scEmitSel(ol, ow, emon.Port.newCells(), 24, 1, 27000, emon.Port.newCells(), scr, words, lines, et, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 23, "empty OCR rows do not count toward dense-region evidence");
         emon.Testport.assertEq(Evidence.lnGet(lines, 72, Evidence.lhRot()), 9000, "twenty-three nonempty lines still keep the previous frame");
         emon.Testport.assertEq(Evidence.lnGet(lines, 72, Evidence.lfSrc()) & Evidence.lsFrame(), 0, "empty rows cannot activate recovery");
     }

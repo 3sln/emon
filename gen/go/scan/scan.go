@@ -2443,7 +2443,7 @@ func scEmitCore(olines *port.Cells, owords *port.Cells, osyms *port.Cells, l0 in
 	return made
 }
 
-func ScEmitVetted(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nsel int32, page int32, rotmed int32, scr *port.Cells, words *port.Cells, lines *port.Cells, etext *port.Cells, rules *port.Cells, comps *port.Cells, inks *port.Cells) int32 {
+func ScEmitVetted(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nsel int32, page int32, rotmed int32, picks *port.Cells, scr *port.Cells, words *port.Cells, lines *port.Cells, etext *port.Cells, rules *port.Cells, comps *port.Cells, inks *port.Cells) int32 {
 	// `sc-emit-core` over the selection of `scr`, as `sc-emit-sel` does it, and with what becomes of the words of the lines (P12.6): the words a body-ink line adds to a
 	// first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every
 	// word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,
@@ -2579,6 +2579,21 @@ func ScEmitVetted(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nse
 			j = ScLineWords(olines, owords, etext, l, xl, scr)
 			if j > 0 {
 				mg = 1
+				// Apply recorded word pairs before filtering so the chosen box, confidence and text travel together.
+				if port.CellsLen(picks) > 0 {
+					var p int32 = 0
+					for (p + 1) < port.CellsLen(picks) {
+						r = 0
+						for r < j {
+							if port.CellsAt(scr, fb+r) == port.CellsAt(picks, p) {
+								port.CellsSet(scr, fb+r, port.CellsAt(picks, p+1))
+								revised = 1
+							}
+							r += 1
+						}
+						p += 2
+					}
+				}
 				mc = scFates(owords, etext, osyms, rules, comps, inks, page, j, scr)
 				if (j > cnt) || (mc < j) {
 					revised = 1
@@ -2720,14 +2735,14 @@ func scSelectedRotation(olines *port.Cells, nsel int32, scr *port.Cells, fallbac
 	return fallback
 }
 
-func ScEmitSel(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nsel int32, page int32, rotmed int32, scr *port.Cells, words *port.Cells, lines *port.Cells, etext *port.Cells, rules *port.Cells, comps *port.Cells, inks *port.Cells) int32 {
+func ScEmitSel(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nsel int32, page int32, rotmed int32, picks *port.Cells, scr *port.Cells, words *port.Cells, lines *port.Cells, etext *port.Cells, rules *port.Cells, comps *port.Cells, inks *port.Cells) int32 {
 	// `sc-emit-lines` over the OCR lines the scratch names (P7.4): `nsel` `olines` rows, in the order to emit them, at `scr`
 	// cells `sc-sel-base` and up (`sc-sel-set`; `sc-prep` makes room for `sc-sel-max` of them): the lines of several runs chosen
 	// line by line, their size clustered over the chosen lines; and (P12.6, `sc-emit-vetted`) with the words a body-ink line adds, the words that
 	// are no text left out and the safe corrections made, `rules`, `comps` and `inks` being the tracer's rules, components and ink layers. Answers the lines made.
 	var angle int32 = scSelectedRotation(olines, nsel, scr, rotmed)
 	var first int32 = evidence.LnCount(lines)
-	var made int32 = ScEmitVetted(olines, owords, osyms, nsel, page, angle, scr, words, lines, etext, rules, comps, inks)
+	var made int32 = ScEmitVetted(olines, owords, osyms, nsel, page, angle, picks, scr, words, lines, etext, rules, comps, inks)
 	var l int32 = first
 	if angle != rotmed {
 		for l < (first + made) {

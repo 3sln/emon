@@ -756,7 +756,11 @@ public static class Pageunit {
             }
         }
         nsel = Scan.ScRestoreClippedTop(olines, owords, scr, nsel, edgeLine);
-        Scan.ScEmitSel(olines, owords, osyms, nsel, i + 1, rotmed, scr, words, lines, etext, rules, comps, inks);
+        emon.Port.CellsDrop(s2, 0);
+        if ((maskv == 1) && (emon.Port.CellsAt(rtp, Retarget.RtpQ()) == 0)) {
+            Retarget.RtReconcileRate(olines, owords, etext, scr, nsel, l0, s2);
+        }
+        Scan.ScEmitSel(olines, owords, osyms, nsel, i + 1, rotmed, s2, scr, words, lines, etext, rules, comps, inks);
         if ((emon.Port.CellsAt(rtp, Retarget.RtpPrimary()) != run) && (emon.Port.CellsAt(rtp, Retarget.RtpQ()) != 0)) {
             mv += 8;
         }

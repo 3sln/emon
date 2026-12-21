@@ -2916,6 +2916,208 @@ pub(crate) fn rt_price_at_row(lines: &mut crate::port::Cells, words: &mut crate:
     }
     return found;
 }
+pub(crate) fn rt_damaged_rate(words: &mut crate::port::Cells, text: &mut crate::port::Cells, w: i32) -> i32 {
+    // One or two percentage digits followed by an OCR 8 in place of the percent sign, optionally before a colon.
+    let s: i32 = ow_get(words, w, hd_tstart());
+    let mut n: i32 = ow_get(words, w, hd_tlen());
+    if (s < 0) || (n < 2) || (n > 4) {
+        return 0;
+    }
+    if crate::port::cells_at(text, s + (n - 1)) == 58 {
+        n -= 1;
+    }
+    if (n < 2) || (n > 3) || (crate::port::cells_at(text, s + (n - 1)) != 56) {
+        return 0;
+    }
+    let a: i32 = crate::port::cells_at(text, s) - 48;
+    let b: i32 = crate::port::cells_at(text, s + 1) - 48;
+    if (a < 1) || (a > 9) || (b < 0) || (b > 9) {
+        return 0;
+    }
+    if n == 2 {
+        return a;
+    }
+    return (a * 10) + b;
+}
+pub(crate) fn rt_rate_reading(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, label: i32, rate: i32) -> i32 {
+    let a: i32 = ol_get(lines, label, lh_first()) + 1;
+    let size: i32 = ow_get(words, a, hd_tlen());
+    let s: i32 = ow_get(words, a, hd_tstart());
+    let mut pos: i32 = 1;
+    let mut l: i32 = l0;
+    let mut best: i32 = -1;
+    let mut score: i32 = 399;
+    if rate >= 10 {
+        pos = 2;
+    }
+    while l < ol_count(lines) {
+        if (ol_get(lines, l, olf_run()) != ol_get(lines, label, olf_run())) && (ol_get(lines, l, lh_count()) == 2) && (rt_ovl(lines, l, label) >= 800) {
+            let b: i32 = ol_get(lines, l, lh_first()) + 1;
+            let start: i32 = ow_get(words, b, hd_tstart());
+            let conf: i32 = ow_get(words, b, hd_conf());
+            if (conf > score) && (start >= 0) && (ow_get(words, b, hd_tlen()) == size) && (crate::port::cells_at(text, start + pos) == 37) && (crate::port::cells_at(text, start) == crate::port::cells_at(text, s)) && ((pos == 1) || (crate::port::cells_at(text, start + 1) == crate::port::cells_at(text, s + 1))) && ((size == (pos + 1)) || (crate::port::cells_at(text, start + (pos + 1)) == 58)) && (ev_overlap_small(ow_get(words, a, hd_x0()), ow_get(words, a, hd_y0()), ow_get(words, a, hd_x1()), ow_get(words, a, hd_y1()), ow_get(words, b, hd_x0()), ow_get(words, b, hd_y0()), ow_get(words, b, hd_x1()), ow_get(words, b, hd_y1())) >= 800) {
+                best = b;
+                score = conf;
+            }
+        }
+        l += 1;
+    }
+    return best;
+}
+pub(crate) fn rt_charge_term(words: &mut crate::port::Cells, text: &mut crate::port::Cells, w: i32) -> i32 {
+    let term: i32 = pf_word_term(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen()));
+    if (term == 32) || (term == 16416) {
+        return 1;
+    }
+    if term == 2097152 {
+        return 2;
+    }
+    return 0;
+}
+pub(crate) fn rt_charge_posted(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, scr: &mut crate::port::Cells, n: i32, charge: i32, net: i32, kind: i32) -> i32 {
+    // A suggestion can compute exactly. Require a printed total containing the charge, allowing one labelled tax in between.
+    let mut k: i32 = 0;
+    let mut total: i32 = -1;
+    let mut tax: i32 = -1;
+    let edge: i32 = ol_get(lines, charge, lh_x1());
+    let y: i32 = ol_get(lines, charge, lh_y0());
+    let h: i32 = ol_get(lines, charge, lh_y1()) - y;
+    while k < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
+        let w: i32 = ol_get(lines, l, lh_first());
+        if (ol_get(lines, l, lh_count()) == 1) && ((pf_word_term(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen())) & 65536) == 65536) {
+            if total >= 0 {
+                return 0;
+            }
+            total = l;
+        }
+        k += 1;
+    }
+    if total < 0 {
+        return 0;
+    }
+    let t: i32 = rt_price_at_row(lines, words, text, scr, n, total, 1, 1);
+    if t < 0 {
+        return 0;
+    }
+    total = crate::port::cells_at(scr, sc_sel_base() + t);
+    let end: i32 = ol_get(lines, total, lh_y0());
+    let due: i32 = rt_price(words, text, ol_get(lines, total, lh_first()));
+    if (h <= 0) || ((end - y) < (h / 2)) || ((end - y) > (5 * h)) || (rt_abs(edge - ol_get(lines, total, lh_x1())) > h) {
+        return 0;
+    }
+    k = 0;
+    while k < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
+        let top: i32 = ol_get(lines, l, lh_y0());
+        if (top > y) && (top < end) && (rt_abs(edge - ol_get(lines, l, lh_x1())) <= h) {
+            if (tax >= 0) || (kind != 2) || (ol_get(lines, l, lh_count()) != 1) {
+                return 0;
+            }
+            tax = l;
+        }
+        k += 1;
+    }
+    if tax < 0 {
+        if net == due {
+            return 1;
+        }
+        return 0;
+    }
+    let amount: i32 = rt_price(words, text, ol_get(lines, tax, lh_first()));
+    if (amount <= 0) || ((net + amount) != due) {
+        return 0;
+    }
+    k = 0;
+    while k < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
+        let count: i32 = ol_get(lines, l, lh_count());
+        if (count > 0) && (count <= 2) && (rt_charge_term(words, text, ol_get(lines, l, lh_first())) == 1) {
+            let at: i32 = rt_price_at_row(lines, words, text, scr, n, l, 1, 1);
+            if (at >= 0) && (crate::port::cells_at(scr, sc_sel_base() + at) == tax) {
+                return 1;
+            }
+        }
+        k += 1;
+    }
+    return 0;
+}
+pub fn rt_reconcile_rate(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, scr: &mut crate::port::Cells, n: i32, l0: i32, mut picks: &mut crate::port::Cells) -> i32 {
+    // Only the first charge after a unique subtotal. Confirm both its computed cents and an overlapping OCR percentage.
+    if (n < 4) || (n > 200) || ((ol_count(lines) - l0) > 1200) || ((ol_count(lines) - l0) <= n) {
+        return 0;
+    }
+    let mut k: i32 = 0;
+    let mut subtotal: i32 = -1;
+    let mut label: i32 = -1;
+    let mut rate: i32 = 0;
+    while k < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
+        let w: i32 = ol_get(lines, l, lh_first());
+        if (ol_get(lines, l, lh_count()) == 2) && (rt_charge_term(words, text, w) > 0) {
+            let r: i32 = rt_damaged_rate(words, text, w + 1);
+            if r > 0 {
+                if label >= 0 {
+                    return 0;
+                }
+                label = l;
+                rate = r;
+            }
+        }
+        k += 1;
+    }
+    if label < 0 {
+        return 0;
+    }
+    k = 0;
+    while k < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
+        let w: i32 = ol_get(lines, l, lh_first());
+        if (ol_get(lines, l, lh_count()) == 1) && ((pf_word_term(text, ow_get(words, w, hd_tstart()), ow_get(words, w, hd_tlen())) & 8192) == 8192) {
+            if subtotal >= 0 {
+                return 0;
+            }
+            subtotal = l;
+        }
+        k += 1;
+    }
+    if subtotal < 0 {
+        return 0;
+    }
+    let t: i32 = rt_price_at_row(lines, words, text, scr, n, subtotal, 1, 1);
+    let c: i32 = rt_price_at_row(lines, words, text, scr, n, label, 1, 1);
+    if (t < 0) || (c < 0) {
+        return 0;
+    }
+    let base: i32 = crate::port::cells_at(scr, sc_sel_base() + t);
+    let charge: i32 = crate::port::cells_at(scr, sc_sel_base() + c);
+    let amount: i32 = rt_price(words, text, ol_get(lines, base, lh_first()));
+    let fee: i32 = rt_price(words, text, ol_get(lines, charge, lh_first()));
+    let kind: i32 = rt_charge_term(words, text, ol_get(lines, label, lh_first()));
+    let edge: i32 = ol_get(lines, base, lh_x1());
+    let top: i32 = ol_get(lines, base, lh_y0());
+    let h: i32 = ol_get(lines, base, lh_y1()) - top;
+    let bottom: i32 = ol_get(lines, charge, lh_y0());
+    if (h <= 0) || ((bottom - top) < (h / 2)) || ((bottom - top) > (3 * h)) || (rt_abs(edge - ol_get(lines, charge, lh_x1())) > h) || (fee != (((amount * rate) + 50) / 100)) || (rt_charge_posted(lines, words, text, scr, n, charge, amount + fee, kind) == 0) {
+        return 0;
+    }
+    k = 0;
+    while k < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
+        let y: i32 = ol_get(lines, l, lh_y0());
+        if (y > top) && (y < bottom) && (rt_abs(edge - ol_get(lines, l, lh_x1())) <= h) {
+            return 0;
+        }
+        k += 1;
+    }
+    let pick: i32 = rt_rate_reading(lines, words, text, l0, label, rate);
+    if pick < 0 {
+        return 0;
+    }
+    crate::port::cells_push(picks, ol_get(lines, label, lh_first()) + 1);
+    crate::port::cells_push(picks, pick);
+    return 1;
+}
 pub(crate) fn rt_payment_reading(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, split: i32, total: i32) -> i32 {
     // Only a recorded, stronger whole amount can replace a split reading with one damaged cents digit.
     let a: i32 = ol_get(lines, split, lh_first());

@@ -773,7 +773,11 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
         }
     }
     nsel = sc_restore_clipped_top(olines, owords, scr, nsel, edge_line);
-    sc_emit_sel(olines, owords, osyms, nsel, i + 1, rotmed, scr, words, lines, etext, rules, comps, inks);
+    crate::port::cells_drop(s2, 0);
+    if (maskv == 1) && (crate::port::cells_at(rtp, rtp_q()) == 0) {
+        rt_reconcile_rate(olines, owords, etext, scr, nsel, l0, s2);
+    }
+    sc_emit_sel(olines, owords, osyms, nsel, i + 1, rotmed, s2, scr, words, lines, etext, rules, comps, inks);
     if (crate::port::cells_at(rtp, rtp_primary()) != run) && (crate::port::cells_at(rtp, rtp_q()) != 0) {
         mv += 8;
     }

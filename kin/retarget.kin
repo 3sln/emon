@@ -2035,6 +2035,126 @@
         (set k (+ k 1))))
     (return found)))
 
+(defn ^I32 rt-damaged-rate [^Cells words ^Cells text ^I32 w]
+  (comment "One or two percentage digits followed by an OCR 8 in place of the percent sign, optionally before a colon.")
+  (let [^I32 s (ow-get words w (hd-tstart)) ^:mut ^I32 n (ow-get words w (hd-tlen))]
+    (if (or (< s 0) (< n 2) (> n 4)) (return 0))
+    (if (== (cells-at text (+ s (- n 1))) 58) (set n (- n 1)))
+    (if (or (< n 2) (> n 3) (!= (cells-at text (+ s (- n 1))) 56)) (return 0))
+    (let [^I32 a (- (cells-at text s) 48) ^I32 b (- (cells-at text (+ s 1)) 48)]
+      (if (or (< a 1) (> a 9) (< b 0) (> b 9)) (return 0))
+      (if (== n 2) (return a))
+      (return (+ (* a 10) b)))))
+
+(defn ^I32 rt-rate-reading [^Cells lines ^Cells words ^Cells text ^I32 l0 ^I32 label ^I32 rate]
+  (let [^I32 a (+ (ol-get lines label (lh-first)) 1) ^I32 size (ow-get words a (hd-tlen))
+        ^I32 s (ow-get words a (hd-tstart)) ^:mut ^I32 pos 1
+        ^:mut ^I32 l l0 ^:mut ^I32 best -1 ^:mut ^I32 score 399]
+    (if (>= rate 10) (set pos 2))
+    (while (< l (ol-count lines))
+      (do (if (and (!= (ol-get lines l (olf-run)) (ol-get lines label (olf-run)))
+                   (== (ol-get lines l (lh-count)) 2) (>= (rt-ovl lines l label) 800))
+            (let [^I32 b (+ (ol-get lines l (lh-first)) 1) ^I32 start (ow-get words b (hd-tstart))
+                  ^I32 conf (ow-get words b (hd-conf))]
+              (if (and (> conf score) (>= start 0) (== (ow-get words b (hd-tlen)) size)
+                       (== (cells-at text (+ start pos)) 37)
+                       (== (cells-at text start) (cells-at text s))
+                       (or (== pos 1) (== (cells-at text (+ start 1)) (cells-at text (+ s 1))))
+                       (or (== size (+ pos 1)) (== (cells-at text (+ start (+ pos 1))) 58))
+                       (>= (ev-overlap-small (ow-get words a (hd-x0)) (ow-get words a (hd-y0))
+                                             (ow-get words a (hd-x1)) (ow-get words a (hd-y1))
+                                             (ow-get words b (hd-x0)) (ow-get words b (hd-y0))
+                                             (ow-get words b (hd-x1)) (ow-get words b (hd-y1))) 800))
+                (do (set best b) (set score conf)))))
+          (set l (+ l 1))))
+    (return best)))
+
+(defn ^I32 rt-charge-term [^Cells words ^Cells text ^I32 w]
+  (let [^I32 term (pf-word-term text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen)))]
+    (if (or (== term 32) (== term 16416)) (return 1))
+    (if (== term 2097152) (return 2))
+    (return 0)))
+
+(defn ^I32 rt-charge-posted [^Cells lines ^Cells words ^Cells text ^Cells scr ^I32 n ^I32 charge ^I32 net ^I32 kind]
+  (comment "A suggestion can compute exactly. Require a printed total containing the charge, allowing one labelled tax in between.")
+  (let [^:mut ^I32 k 0 ^:mut ^I32 total -1 ^:mut ^I32 tax -1
+        ^I32 edge (ol-get lines charge (lh-x1)) ^I32 y (ol-get lines charge (lh-y0))
+        ^I32 h (- (ol-get lines charge (lh-y1)) y)]
+    (while (< k n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 w (ol-get lines l (lh-first))]
+        (if (and (== (ol-get lines l (lh-count)) 1)
+                 (== (bit-and (pf-word-term text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 65536) 65536))
+          (do (if (>= total 0) (return 0)) (set total l)))
+        (set k (+ k 1))))
+    (if (< total 0) (return 0))
+    (let [^I32 t (rt-price-at-row lines words text scr n total 1 1)]
+      (if (< t 0) (return 0))
+      (set total (cells-at scr (+ (sc-sel-base) t))))
+    (let [^I32 end (ol-get lines total (lh-y0)) ^I32 due (rt-price words text (ol-get lines total (lh-first)))]
+      (if (or (<= h 0) (< (- end y) (quot h 2)) (> (- end y) (* 5 h))
+              (> (rt-abs (- edge (ol-get lines total (lh-x1)))) h)) (return 0))
+      (set k 0)
+      (while (< k n)
+        (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 top (ol-get lines l (lh-y0))]
+          (if (and (> top y) (< top end) (<= (rt-abs (- edge (ol-get lines l (lh-x1)))) h))
+            (do (if (or (>= tax 0) (!= kind 2) (!= (ol-get lines l (lh-count)) 1)) (return 0))
+                (set tax l)))
+          (set k (+ k 1))))
+      (if (< tax 0) (do (if (== net due) (return 1)) (return 0)))
+      (let [^I32 amount (rt-price words text (ol-get lines tax (lh-first)))]
+        (if (or (<= amount 0) (!= (+ net amount) due)) (return 0)))
+      (set k 0)
+      (while (< k n)
+        (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 count (ol-get lines l (lh-count))]
+          (if (and (> count 0) (<= count 2) (== (rt-charge-term words text (ol-get lines l (lh-first))) 1))
+            (let [^I32 at (rt-price-at-row lines words text scr n l 1 1)]
+              (if (and (>= at 0) (== (cells-at scr (+ (sc-sel-base) at)) tax)) (return 1))))
+          (set k (+ k 1))))))
+  (return 0))
+
+(defn ^:pub ^I32 rt-reconcile-rate [^Cells lines ^Cells words ^Cells text ^Cells scr ^I32 n ^I32 l0 ^:mut ^Cells picks]
+  (comment "Only the first charge after a unique subtotal. Confirm both its computed cents and an overlapping OCR percentage.")
+  (if (or (< n 4) (> n 200) (> (- (ol-count lines) l0) 1200) (<= (- (ol-count lines) l0) n)) (return 0))
+  (let [^:mut ^I32 k 0 ^:mut ^I32 subtotal -1 ^:mut ^I32 label -1 ^:mut ^I32 rate 0]
+    (while (< k n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 w (ol-get lines l (lh-first))]
+        (if (and (== (ol-get lines l (lh-count)) 2) (> (rt-charge-term words text w) 0))
+          (let [^I32 r (rt-damaged-rate words text (+ w 1))]
+            (if (> r 0) (do (if (>= label 0) (return 0)) (set label l) (set rate r)))))
+        (set k (+ k 1))))
+    (if (< label 0) (return 0))
+    (set k 0)
+    (while (< k n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 w (ol-get lines l (lh-first))]
+        (if (and (== (ol-get lines l (lh-count)) 1)
+                 (== (bit-and (pf-word-term text (ow-get words w (hd-tstart)) (ow-get words w (hd-tlen))) 8192) 8192))
+          (do (if (>= subtotal 0) (return 0)) (set subtotal l)))
+        (set k (+ k 1))))
+    (if (< subtotal 0) (return 0))
+    (let [^I32 t (rt-price-at-row lines words text scr n subtotal 1 1)
+          ^I32 c (rt-price-at-row lines words text scr n label 1 1)]
+      (if (or (< t 0) (< c 0)) (return 0))
+      (let [^I32 base (cells-at scr (+ (sc-sel-base) t)) ^I32 charge (cells-at scr (+ (sc-sel-base) c))
+            ^I32 amount (rt-price words text (ol-get lines base (lh-first)))
+            ^I32 fee (rt-price words text (ol-get lines charge (lh-first)))
+            ^I32 kind (rt-charge-term words text (ol-get lines label (lh-first)))
+            ^I32 edge (ol-get lines base (lh-x1)) ^I32 top (ol-get lines base (lh-y0))
+            ^I32 h (- (ol-get lines base (lh-y1)) top) ^I32 bottom (ol-get lines charge (lh-y0))]
+        (if (or (<= h 0) (< (- bottom top) (quot h 2)) (> (- bottom top) (* 3 h))
+                (> (rt-abs (- edge (ol-get lines charge (lh-x1)))) h)
+                (!= fee (quot (+ (* amount rate) 50) 100))
+                (== (rt-charge-posted lines words text scr n charge (+ amount fee) kind) 0)) (return 0))
+        (set k 0)
+        (while (< k n)
+          (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^I32 y (ol-get lines l (lh-y0))]
+            (if (and (> y top) (< y bottom) (<= (rt-abs (- edge (ol-get lines l (lh-x1)))) h)) (return 0))
+            (set k (+ k 1))))))
+    (let [^I32 pick (rt-rate-reading lines words text l0 label rate)]
+      (if (< pick 0) (return 0))
+      (cells-push picks (+ (ol-get lines label (lh-first)) 1))
+      (cells-push picks pick))
+    (return 1)))
+
 (defn ^I32 rt-payment-reading [^Cells lines ^Cells words ^Cells text ^I32 l0 ^I32 split ^I32 total]
   (comment "Only a recorded, stronger whole amount can replace a split reading with one damaged cents digit.")
   (let [^I32 a (ol-get lines split (lh-first)) ^I32 b (+ a 1)

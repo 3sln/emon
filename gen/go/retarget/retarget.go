@@ -3093,6 +3093,213 @@ func rtPriceAtRow(lines *port.Cells, words *port.Cells, text *port.Cells, scr *p
 	return found
 }
 
+func rtDamagedRate(words *port.Cells, text *port.Cells, w int32) int32 {
+	// One or two percentage digits followed by an OCR 8 in place of the percent sign, optionally before a colon.
+	var s int32 = evidence.OwGet(words, w, evidence.HdTstart())
+	var n int32 = evidence.OwGet(words, w, evidence.HdTlen())
+	if (s < 0) || (n < 2) || (n > 4) {
+		return 0
+	}
+	if port.CellsAt(text, s+(n-1)) == 58 {
+		n -= 1
+	}
+	if (n < 2) || (n > 3) || (port.CellsAt(text, s+(n-1)) != 56) {
+		return 0
+	}
+	var a int32 = port.CellsAt(text, s) - 48
+	var b int32 = port.CellsAt(text, s+1) - 48
+	if (a < 1) || (a > 9) || (b < 0) || (b > 9) {
+		return 0
+	}
+	if n == 2 {
+		return a
+	}
+	return (a * 10) + b
+}
+
+func rtRateReading(lines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, label int32, rate int32) int32 {
+	var a int32 = evidence.OlGet(lines, label, evidence.LhFirst()) + 1
+	var size int32 = evidence.OwGet(words, a, evidence.HdTlen())
+	var s int32 = evidence.OwGet(words, a, evidence.HdTstart())
+	var pos int32 = 1
+	var l int32 = l0
+	var best int32 = -1
+	var score int32 = 399
+	if rate >= 10 {
+		pos = 2
+	}
+	for l < evidence.OlCount(lines) {
+		if (evidence.OlGet(lines, l, evidence.OlfRun()) != evidence.OlGet(lines, label, evidence.OlfRun())) && (evidence.OlGet(lines, l, evidence.LhCount()) == 2) && (rtOvl(lines, l, label) >= 800) {
+			var b int32 = evidence.OlGet(lines, l, evidence.LhFirst()) + 1
+			var start int32 = evidence.OwGet(words, b, evidence.HdTstart())
+			var conf int32 = evidence.OwGet(words, b, evidence.HdConf())
+			if (conf > score) && (start >= 0) && (evidence.OwGet(words, b, evidence.HdTlen()) == size) && (port.CellsAt(text, start+pos) == 37) && (port.CellsAt(text, start) == port.CellsAt(text, s)) && ((pos == 1) || (port.CellsAt(text, start+1) == port.CellsAt(text, s+1))) && ((size == (pos + 1)) || (port.CellsAt(text, start+(pos+1)) == 58)) && (evidence.EvOverlapSmall(evidence.OwGet(words, a, evidence.HdX0()), evidence.OwGet(words, a, evidence.HdY0()), evidence.OwGet(words, a, evidence.HdX1()), evidence.OwGet(words, a, evidence.HdY1()), evidence.OwGet(words, b, evidence.HdX0()), evidence.OwGet(words, b, evidence.HdY0()), evidence.OwGet(words, b, evidence.HdX1()), evidence.OwGet(words, b, evidence.HdY1())) >= 800) {
+				best = b
+				score = conf
+			}
+		}
+		l += 1
+	}
+	return best
+}
+
+func rtChargeTerm(words *port.Cells, text *port.Cells, w int32) int32 {
+	var term int32 = profile.PfWordTerm(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen()))
+	if (term == 32) || (term == 16416) {
+		return 1
+	}
+	if term == 2097152 {
+		return 2
+	}
+	return 0
+}
+
+func rtChargePosted(lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, charge int32, net int32, kind int32) int32 {
+	// A suggestion can compute exactly. Require a printed total containing the charge, allowing one labelled tax in between.
+	var k int32 = 0
+	var total int32 = -1
+	var tax int32 = -1
+	var edge int32 = evidence.OlGet(lines, charge, evidence.LhX1())
+	var y int32 = evidence.OlGet(lines, charge, evidence.LhY0())
+	var h int32 = evidence.OlGet(lines, charge, evidence.LhY1()) - y
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var w int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+		if (evidence.OlGet(lines, l, evidence.LhCount()) == 1) && ((profile.PfWordTerm(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen())) & 65536) == 65536) {
+			if total >= 0 {
+				return 0
+			}
+			total = l
+		}
+		k += 1
+	}
+	if total < 0 {
+		return 0
+	}
+	var t int32 = rtPriceAtRow(lines, words, text, scr, n, total, 1, 1)
+	if t < 0 {
+		return 0
+	}
+	total = port.CellsAt(scr, scan.ScSelBase()+t)
+	var end int32 = evidence.OlGet(lines, total, evidence.LhY0())
+	var due int32 = rtPrice(words, text, evidence.OlGet(lines, total, evidence.LhFirst()))
+	if (h <= 0) || ((end - y) < (h / 2)) || ((end - y) > (5 * h)) || (rtAbs(edge-evidence.OlGet(lines, total, evidence.LhX1())) > h) {
+		return 0
+	}
+	k = 0
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var top int32 = evidence.OlGet(lines, l, evidence.LhY0())
+		if (top > y) && (top < end) && (rtAbs(edge-evidence.OlGet(lines, l, evidence.LhX1())) <= h) {
+			if (tax >= 0) || (kind != 2) || (evidence.OlGet(lines, l, evidence.LhCount()) != 1) {
+				return 0
+			}
+			tax = l
+		}
+		k += 1
+	}
+	if tax < 0 {
+		if net == due {
+			return 1
+		}
+		return 0
+	}
+	var amount int32 = rtPrice(words, text, evidence.OlGet(lines, tax, evidence.LhFirst()))
+	if (amount <= 0) || ((net + amount) != due) {
+		return 0
+	}
+	k = 0
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var count int32 = evidence.OlGet(lines, l, evidence.LhCount())
+		if (count > 0) && (count <= 2) && (rtChargeTerm(words, text, evidence.OlGet(lines, l, evidence.LhFirst())) == 1) {
+			var at int32 = rtPriceAtRow(lines, words, text, scr, n, l, 1, 1)
+			if (at >= 0) && (port.CellsAt(scr, scan.ScSelBase()+at) == tax) {
+				return 1
+			}
+		}
+		k += 1
+	}
+	return 0
+}
+
+func RtReconcileRate(lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, l0 int32, picks *port.Cells) int32 {
+	// Only the first charge after a unique subtotal. Confirm both its computed cents and an overlapping OCR percentage.
+	if (n < 4) || (n > 200) || ((evidence.OlCount(lines) - l0) > 1200) || ((evidence.OlCount(lines) - l0) <= n) {
+		return 0
+	}
+	var k int32 = 0
+	var subtotal int32 = -1
+	var label int32 = -1
+	var rate int32 = 0
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var w int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+		if (evidence.OlGet(lines, l, evidence.LhCount()) == 2) && (rtChargeTerm(words, text, w) > 0) {
+			var r int32 = rtDamagedRate(words, text, w+1)
+			if r > 0 {
+				if label >= 0 {
+					return 0
+				}
+				label = l
+				rate = r
+			}
+		}
+		k += 1
+	}
+	if label < 0 {
+		return 0
+	}
+	k = 0
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var w int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+		if (evidence.OlGet(lines, l, evidence.LhCount()) == 1) && ((profile.PfWordTerm(text, evidence.OwGet(words, w, evidence.HdTstart()), evidence.OwGet(words, w, evidence.HdTlen())) & 8192) == 8192) {
+			if subtotal >= 0 {
+				return 0
+			}
+			subtotal = l
+		}
+		k += 1
+	}
+	if subtotal < 0 {
+		return 0
+	}
+	var t int32 = rtPriceAtRow(lines, words, text, scr, n, subtotal, 1, 1)
+	var c int32 = rtPriceAtRow(lines, words, text, scr, n, label, 1, 1)
+	if (t < 0) || (c < 0) {
+		return 0
+	}
+	var base int32 = port.CellsAt(scr, scan.ScSelBase()+t)
+	var charge int32 = port.CellsAt(scr, scan.ScSelBase()+c)
+	var amount int32 = rtPrice(words, text, evidence.OlGet(lines, base, evidence.LhFirst()))
+	var fee int32 = rtPrice(words, text, evidence.OlGet(lines, charge, evidence.LhFirst()))
+	var kind int32 = rtChargeTerm(words, text, evidence.OlGet(lines, label, evidence.LhFirst()))
+	var edge int32 = evidence.OlGet(lines, base, evidence.LhX1())
+	var top int32 = evidence.OlGet(lines, base, evidence.LhY0())
+	var h int32 = evidence.OlGet(lines, base, evidence.LhY1()) - top
+	var bottom int32 = evidence.OlGet(lines, charge, evidence.LhY0())
+	if (h <= 0) || ((bottom - top) < (h / 2)) || ((bottom - top) > (3 * h)) || (rtAbs(edge-evidence.OlGet(lines, charge, evidence.LhX1())) > h) || (fee != (((amount * rate) + 50) / 100)) || (rtChargePosted(lines, words, text, scr, n, charge, amount+fee, kind) == 0) {
+		return 0
+	}
+	k = 0
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var y int32 = evidence.OlGet(lines, l, evidence.LhY0())
+		if (y > top) && (y < bottom) && (rtAbs(edge-evidence.OlGet(lines, l, evidence.LhX1())) <= h) {
+			return 0
+		}
+		k += 1
+	}
+	var pick int32 = rtRateReading(lines, words, text, l0, label, rate)
+	if pick < 0 {
+		return 0
+	}
+	port.CellsPush(picks, evidence.OlGet(lines, label, evidence.LhFirst())+1)
+	port.CellsPush(picks, pick)
+	return 1
+}
+
 func rtPaymentReading(lines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, split int32, total int32) int32 {
 	// Only a recorded, stronger whole amount can replace a split reading with one damaged cents digit.
 	var a int32 = evidence.OlGet(lines, split, evidence.LhFirst())

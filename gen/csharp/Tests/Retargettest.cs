@@ -289,7 +289,7 @@ public static class Retargettest {
         emon.Port.CellsSet(scr, Scan.ScShareBase(), 0);
         emon.Testport.AssertEq(Retarget.RtAdopt(rtp, oruns, fr, olines, owords, etext, scr), 1, "one line: the first pass's, which stays: no foreign ink under it");
         emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScXtraBase() + 1), l1 + 1, "and the body-ink line over it, whose third word lies over none of its own, is read with it");
-        emon.Testport.AssertEq(Scan.ScEmitSel(olines, owords, emon.Port.NewCells(), 1, 1, 0, scr, words, lines, etext, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 1, "one line is emitted");
+        emon.Testport.AssertEq(Scan.ScEmitSel(olines, owords, emon.Port.NewCells(), 1, 1, 0, emon.Port.NewCells(), scr, words, lines, etext, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 1, "one line is emitted");
         emon.Testport.AssertEq(Evidence.WdCount(words), 3, "of three words: the two the first pass read, and the column it did not");
         emon.Testport.AssertEq(Evidence.WdGet(words, 0, Evidence.HdX0()), 100, "the first");
         emon.Testport.AssertEq(Evidence.WdGet(words, 1, Evidence.HdX0()), 700, "the second");
@@ -1178,5 +1178,57 @@ public static class Retargettest {
         emon.Testport.AssertEq(Retarget.RtMaskWeakensWord(runs, lines, words, text, 0, 1), 1, "retain TOTAL over TCTAL");
         emon.Port.CellsSet(text, 0, 88);
         emon.Testport.AssertEq(Retarget.RtMaskWeakensWord(runs, lines, words, text, 0, 1), 0, "ordinary words still require stronger confidence");
+    }
+    [Xunit.Fact]
+    public static void TestObservedServiceRateRequiresAPostedCharge() {
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        emon.Port.Cells picks = emon.Port.NewCells();
+        emon.Port.Cells @out = emon.Port.NewCells();
+        emon.Port.Cells body = emon.Port.NewCells();
+        int i = 0;
+        Scan.ScPrep(scr);
+        Model.TextAppendUtf8(text, emon.Testport.TextBlob("SubtotalSVC108:10%:Total20.002.0022.00Tip"), 0, 41);
+        RttPricedLine(lines, words, 100, 100, 0, 8, 1);
+        RttPricedLine(lines, words, 800, 100, 24, 5, 1);
+        RttPricedLine(lines, words, 100, 250, 8, 3, 2);
+        Evidence.OwSet(words, 3, Evidence.HdTstart(), 11);
+        Evidence.OwSet(words, 3, Evidence.HdTlen(), 4);
+        RttPricedLine(lines, words, 800, 250, 29, 4, 1);
+        RttPricedLine(lines, words, 100, 400, 19, 5, 1);
+        RttPricedLine(lines, words, 800, 400, 33, 5, 1);
+        while (i < 6) {
+            emon.Port.CellsSet(scr, Scan.ScSelBase() + i, i);
+            Evidence.OlSet(lines, i, Evidence.OlfRun(), 0);
+            i += 1;
+        }
+        RttPricedLine(lines, words, 100, 400, 8, 3, 2);
+        Evidence.OlSet(lines, 6, Evidence.OlfRun(), 1);
+        Evidence.OwSet(words, 8, Evidence.HdTstart(), 15);
+        Evidence.OwSet(words, 8, Evidence.HdTlen(), 4);
+        emon.Testport.AssertEq(Retarget.RtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "percentage on another row");
+        RttPricedLine(lines, words, 100, 250, 8, 3, 2);
+        Evidence.OlSet(lines, 7, Evidence.OlfRun(), 1);
+        Evidence.OwSet(words, 10, Evidence.HdTstart(), 15);
+        Evidence.OwSet(words, 10, Evidence.HdTlen(), 4);
+        Evidence.OwSet(words, 10, Evidence.HdConf(), 600);
+        Evidence.OwSet(words, 2, Evidence.HdTstart(), 38);
+        emon.Testport.AssertEq(Retarget.RtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "even a perfectly balanced tip guide is not a service charge");
+        Evidence.OwSet(words, 2, Evidence.HdTstart(), 8);
+        emon.Port.CellsSet(text, 34, 48);
+        emon.Testport.AssertEq(Retarget.RtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "charge absent from total");
+        emon.Port.CellsSet(text, 34, 50);
+        emon.Port.CellsSet(text, 11, 50);
+        emon.Testport.AssertEq(Retarget.RtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "bad rate");
+        emon.Port.CellsSet(text, 11, 49);
+        emon.Testport.AssertEq(Retarget.RtReconcileRate(lines, words, text, scr, 6, 0, picks), 1, "printed rate and posted amount agree");
+        emon.Testport.AssertEq(emon.Port.CellsAt(picks, 0), 3, "replace only the damaged token");
+        emon.Testport.AssertEq(emon.Port.CellsAt(picks, 1), 10, "use the aligned percentage");
+        Scan.ScEmitSel(lines, words, emon.Port.NewCells(), 6, 1, 0, picks, scr, @out, body, text, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells());
+        emon.Testport.AssertEq(Evidence.WdGet(@out, 2, Evidence.HdTstart()), 8, "retain the service label");
+        emon.Testport.AssertEq(Evidence.WdGet(@out, 3, Evidence.HdTstart()), 15, "use the printed percent sign");
+        emon.Testport.AssertEq(Evidence.WdGet(@out, 3, Evidence.HdConf()), 600, "carry its confidence");
     }
 }

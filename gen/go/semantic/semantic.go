@@ -13,6 +13,7 @@ import (
 	"emon/ordinal"
 	"emon/physical"
 	"emon/port"
+	"emon/profile"
 	"emon/reading"
 	"emon/restruct"
 	"emon/temporal"
@@ -3428,6 +3429,123 @@ func siPercent(w *port.Cells, s *port.Cells, i int32) int32 {
 		a += 1
 	}
 	return -1
+}
+
+func siTipRate(w *port.Cells, s *port.Cells, rows *port.Cells, at int32) int32 {
+	// Search the label and its immediate left neighbour, including a separately boxed percent sign.
+	var first int32 = port.CellsAt(rows, at+4)
+	var end int32 = port.CellsAt(rows, at+5)
+	var i int32 = first
+	var j int32 = 0
+	var v int32 = 0
+	if (i > 0) && (reading.RdGet(w, first, 16) == reading.RdGet(w, i-1, 16)) && (physical.RdAlign(w, first, i-1) == 1) && (reading.RdGet(w, i-1, evidence.HdX1()) <= reading.RdGet(w, first, evidence.HdX0())) {
+		i -= 1
+	}
+	for (i < end) && (i < (first + 6)) {
+		var start int32 = reading.RdGet(w, i, evidence.HdTstart())
+		var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+		v = siPercent(w, s, i)
+		if v > 0 {
+			return v
+		}
+		if (physical.RdPercentSuffix(w, s, i) == 1) || ((n > 0) && (port.CellsAt(s, start+(n-1)) == 37)) {
+			return 101
+		}
+		j = 1
+		for (j < n) && (j < 24) {
+			if port.CellsAt(s, start+j) == 37 {
+				return 101
+			}
+			j += 1
+		}
+		i += 1
+	}
+	return 0
+}
+
+func siTipOption(w *port.Cells, s *port.Cells, rows *port.Cells, at int32) int32 {
+	var first int32 = port.CellsAt(rows, at+4)
+	var price int32 = port.CellsAt(rows, at+6)
+	var i int32 = first - 5
+	var rate int32 = 0
+	var other int32 = 0
+	if i < 0 {
+		i = 0
+	}
+	for i <= first {
+		if (reading.RdGet(w, first, 16) == reading.RdGet(w, i, 16)) && ((physical.RdAlign(w, first, i) == 1) || (siCloseRow(w, i, first, 2) == 1)) && (profile.PfWordTerm(s, reading.RdGet(w, i, evidence.HdTstart()), reading.RdGet(w, i, evidence.HdTlen())) == 4194304) {
+			return 1
+		}
+		i += 1
+	}
+	rate = siTipRate(w, s, rows, at)
+	if rate == 0 {
+		return 0
+	}
+	i = at - 176
+	if i < 0 {
+		i = 0
+	}
+	for (i < port.CellsLen(rows)) && (i <= (at + 176)) {
+		if (i != at) && (port.CellsAt(rows, i) == SiTip()) && (port.CellsAt(rows, i+8) > 0) && (port.CellsAt(rows, i+8) != port.CellsAt(rows, at+8)) {
+			var p int32 = port.CellsAt(rows, i+6)
+			if (reading.RdGet(w, price, 16) == reading.RdGet(w, p, 16)) && ((siCloseRow(w, price, p, 3) == 1) || (siCloseRow(w, p, price, 3) == 1) || (physical.RdAlign(w, price, p) == 1)) {
+				other = siTipRate(w, s, rows, i)
+				if (other > 0) && ((other != rate) || (rate == 101)) {
+					return 1
+				}
+			}
+		}
+		i += 11
+	}
+	return 0
+}
+
+func SiFilterTipOptions(w *port.Cells, s *port.Cells, rows *port.Cells, skip *port.Cells) int32 {
+	// Keep suggestions in the document but exclude them from monetary reconciliation and field output.
+	// Reserve the labels and amounts in the same word mask used by si-labels, preventing a later stacked-field match.
+	port.CellsDrop(skip, 0)
+	port.CellsGrow(skip, reading.RdCount(w), 0)
+	var i int32 = 0
+	var out int32 = 0
+	var j int32 = 0
+	var k int32 = 0
+	for i < port.CellsLen(rows) {
+		if (port.CellsAt(rows, i) == SiTip()) && (siTipOption(w, s, rows, i) == 1) {
+			j = port.CellsAt(rows, i+4)
+			for j < port.CellsAt(rows, i+5) {
+				port.CellsSet(skip, j, 1)
+				j += 1
+			}
+			j = port.CellsAt(rows, i+6)
+			for j < port.CellsAt(rows, i+10) {
+				port.CellsSet(skip, j, 1)
+				j += 1
+			}
+			k += 1
+		}
+		i += 11
+	}
+	if k == 0 {
+		return 0
+	}
+	i = 0
+	k = 0
+	for i < port.CellsLen(rows) {
+		if (port.CellsAt(rows, i) == SiTip()) && (port.CellsAt(skip, port.CellsAt(rows, i+6)) == 1) {
+			k += 1
+		} else {
+			j = 0
+			for j < 11 {
+				port.CellsSet(rows, out+j, port.CellsAt(rows, i+j))
+				j += 1
+			}
+			out += 11
+		}
+		i += 11
+	}
+	port.CellsDrop(rows, out)
+	return k
 }
 
 func siPieces(w *port.Cells, s *port.Cells, i int32) int32 {
@@ -7362,8 +7480,7 @@ func siLabels(t *strings.Builder, rows *port.Cells, used *port.Cells, occupied i
 	var role int32 = 0
 	var part int32 = 0
 	var count int32 = 0
-	port.CellsDrop(used, 0)
-	port.CellsGrow(used, reading.RdCount(w), 0)
+	// si-filter-tip-options initialized used with the guide words.
 	for i < port.CellsLen(rows) {
 		end = port.CellsAt(rows, i+6)
 		for end < port.CellsAt(rows, i+10) {
@@ -9647,6 +9764,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		siRecover(w, s, rows, raw)
 	}
 	siHeading(w, s, keys, idx, rows, q, work, hits)
+	SiFilterTipOptions(w, s, rows, columns)
 	siReceipt(w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits)
 	if (genre != 2) && (siReconciledBasket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1) {
 		genre = 1

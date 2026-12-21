@@ -639,7 +639,7 @@ pub(crate) fn st_emit(olines: &mut crate::port::Cells, mut owords: &mut crate::p
         crate::port::cells_set(scr, sc_sel_base() + k, k);
         k += 1;
     }
-    return sc_emit_sel(olines, owords, &mut crate::port::Cells::new(), nsel, 1, 0, scr, words, lines, etext, rules, &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
+    return sc_emit_sel(olines, owords, &mut crate::port::Cells::new(), nsel, 1, 0, &mut crate::port::Cells::new(), scr, words, lines, etext, rules, &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
 }
 #[test]
 fn test_a_word_of_no_confidence_and_odd_glyphs_alone_is_kept_out_and_flagged() {
@@ -776,7 +776,7 @@ fn test_a_bar_glued_to_the_end_of_an_amount_on_a_rule_is_cut_off_and_the_engines
     ow_set(owords, 0, owf_scount(), 2);
     sc_prep(scr);
     crate::port::cells_set(scr, sc_sel_base(), 0);
-    crate::testport::assert_eq(sc_emit_sel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, rules, &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "one line");
+    crate::testport::assert_eq(sc_emit_sel(olines, owords, osyms, 1, 1, 0, &mut crate::port::Cells::new(), scr, words, lines, et, rules, &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "one line");
     crate::testport::assert_eq(wd_get(words, 0, hd_tlen()), 7, "`1,20.50`: the bar is cut off");
     crate::testport::assert_eq(ow_get(owords, 0, hd_tlen()), 8, "and the engine's row still says all eight characters");
     crate::testport::assert_eq(ow_get(owords, 0, owf_flags()) & oe_corrected(), oe_corrected(), "flagged as corrected");
@@ -865,7 +865,7 @@ pub(crate) fn dot_scene(dot: i32, above: i32, firstw: i32) -> i32 {
     let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
     sc_prep(scr);
     crate::port::cells_set(scr, sc_sel_base(), 0);
-    sc_emit_sel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, &mut crate::port::Cells::new(), comps, inks);
+    sc_emit_sel(olines, owords, osyms, 1, 1, 0, &mut crate::port::Cells::new(), scr, words, lines, et, &mut crate::port::Cells::new(), comps, inks);
     return wd_get(words, 0, hd_tlen());
 }
 #[test]
@@ -903,7 +903,7 @@ fn test_the_point_put_back_is_in_the_pages_words_and_the_engines_row_keeps_its_t
     co_set(comps, r, cf_ink(), 0);
     sc_prep(scr);
     crate::port::cells_set(scr, sc_sel_base(), 0);
-    sc_emit_sel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, &mut crate::port::Cells::new(), comps, inks);
+    sc_emit_sel(olines, owords, osyms, 1, 1, 0, &mut crate::port::Cells::new(), scr, words, lines, et, &mut crate::port::Cells::new(), comps, inks);
     let ts: i32 = wd_get(words, 0, hd_tstart());
     crate::testport::assert_eq(crate::port::cells_at(et, ts), 52, "4");
     crate::testport::assert_eq(crate::port::cells_at(et, ts + 1), 46, "the point");
@@ -1328,7 +1328,7 @@ fn test_receipt_admission_floor_filters_body_words_and_preserves_raw_evidence() 
     sc_prep(scr);
     crate::port::cells_set(scr, sc_sel_base(), 0);
     crate::port::cells_set(scr, sc_admit_floor(), 300);
-    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 1, 1, 0, scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "one admitted line");
+    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 1, 1, 0, &mut crate::port::Cells::new(), scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "one admitted line");
     crate::testport::assert_eq(wd_count(words), 1, "only the conf30 word enters body reconstruction");
     crate::testport::assert_eq(wd_get(words, 0, hd_conf()), 300, "the threshold word is retained");
     crate::testport::assert_eq(ow_count(ow), 2, "both raw OCR occurrences remain evidence");
@@ -1420,7 +1420,7 @@ fn test_selected_rerotated_lines_use_the_selected_runs_upright_frame() {
         crate::port::cells_set(scr, sc_sel_base() + i, i + 1);
         i += 1;
     }
-    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 24, 1, 27000, scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 24, "all dense selected lines survive");
+    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 24, 1, 27000, &mut crate::port::Cells::new(), scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 24, "all dense selected lines survive");
     crate::testport::assert_eq(ln_get(lines, 0, lh_rot()), 0, "dense horizontal selected lines enter column and paragraph grouping");
     crate::testport::assert_eq(ln_get(lines, 0, lh_first()), 0, "the selected line owns its emitted word");
     crate::testport::assert_eq(ln_get(lines, 0, lh_count()), 1, "the selected word appears once");
@@ -1428,18 +1428,18 @@ fn test_selected_rerotated_lines_use_the_selected_runs_upright_frame() {
     crate::testport::assert_eq(wd_get(words, 0, hd_tstart()), 0, "the emitted word refers to the unchanged source value");
     crate::testport::assert_eq(ln_get(lines, 0, lf_src()) & ls_frame(), ls_frame(), "literal token boundaries survive later grouping");
     crate::port::cells_set(scr, sc_sel_base(), 0);
-    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 24, 1, 27000, scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 23, "mixed-run selection retains the existing frame");
+    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 24, 1, 27000, &mut crate::port::Cells::new(), scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 23, "mixed-run selection retains the existing frame");
     crate::testport::assert_eq(ln_get(lines, 24, lh_rot()), 9000, "mixed runs cannot borrow a later run's median");
     crate::testport::assert_eq(ln_get(lines, 24, lf_src()) & ls_frame(), 0, "mixed runs do not acquire the corrected-frame marker");
     crate::port::cells_set(scr, sc_sel_base(), 1);
-    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 24, 1, 500, scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 24, "a small angle disagreement is not a quarter-turn recovery");
+    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 24, 1, 500, &mut crate::port::Cells::new(), scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 24, "a small angle disagreement is not a quarter-turn recovery");
     crate::testport::assert_eq(ln_get(lines, 47, lh_rot()), 35500, "ordinary skew remains unchanged");
     crate::testport::assert_eq(ln_get(lines, 47, lf_src()) & ls_frame(), 0, "ordinary skew keeps its existing join policy");
-    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 1, 1, 27000, scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "a sparse OCR selection keeps its original owner");
+    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 1, 1, 27000, &mut crate::port::Cells::new(), scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "a sparse OCR selection keeps its original owner");
     crate::testport::assert_eq(ln_get(lines, 71, lh_rot()), 9000, "sparse booklet fragments do not enter the dense-region recovery");
     crate::testport::assert_eq(ln_get(lines, 71, lf_src()) & ls_frame(), 0, "sparse fragments keep the previous paragraph policy");
     ol_set(ol, 24, lh_count(), 0);
-    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 24, 1, 27000, scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 23, "empty OCR rows do not count toward dense-region evidence");
+    crate::testport::assert_eq(sc_emit_sel(ol, ow, &mut crate::port::Cells::new(), 24, 1, 27000, &mut crate::port::Cells::new(), scr, words, lines, et, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 23, "empty OCR rows do not count toward dense-region evidence");
     crate::testport::assert_eq(ln_get(lines, 72, lh_rot()), 9000, "twenty-three nonempty lines still keep the previous frame");
     crate::testport::assert_eq(ln_get(lines, 72, lf_src()) & ls_frame(), 0, "empty rows cannot activate recovery");
 }

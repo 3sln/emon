@@ -659,7 +659,7 @@ func stEmit(olines *port.Cells, owords *port.Cells, words *port.Cells, lines *po
 		port.CellsSet(scr, scan.ScSelBase()+k, k)
 		k += 1
 	}
-	return scan.ScEmitSel(olines, owords, port.NewCells(), nsel, 1, 0, scr, words, lines, etext, rules, port.NewCells(), port.NewCells())
+	return scan.ScEmitSel(olines, owords, port.NewCells(), nsel, 1, 0, port.NewCells(), scr, words, lines, etext, rules, port.NewCells(), port.NewCells())
 }
 
 func TestAWordOfNoConfidenceAndOddGlyphsAloneIsKeptOutAndFlagged(emonT *testing.T) {
@@ -797,7 +797,7 @@ func TestABarGluedToTheEndOfAnAmountOnARuleIsCutOffAndTheEnginesTextStays(emonT 
 	evidence.OwSet(owords, 0, evidence.OwfScount(), 2)
 	scan.ScPrep(scr)
 	port.CellsSet(scr, scan.ScSelBase(), 0)
-	port.AssertEq(emonT, scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, rules, port.NewCells(), port.NewCells()), 1, "one line")
+	port.AssertEq(emonT, scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, port.NewCells(), scr, words, lines, et, rules, port.NewCells(), port.NewCells()), 1, "one line")
 	port.AssertEq(emonT, evidence.WdGet(words, 0, evidence.HdTlen()), 7, "`1,20.50`: the bar is cut off")
 	port.AssertEq(emonT, evidence.OwGet(owords, 0, evidence.HdTlen()), 8, "and the engine's row still says all eight characters")
 	port.AssertEq(emonT, evidence.OwGet(owords, 0, evidence.OwfFlags())&evidence.OeCorrected(), evidence.OeCorrected(), "flagged as corrected")
@@ -887,7 +887,7 @@ func dotScene(dot int32, above int32, firstw int32) int32 {
 	var scr *port.Cells = port.NewCells()
 	scan.ScPrep(scr)
 	port.CellsSet(scr, scan.ScSelBase(), 0)
-	scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, port.NewCells(), comps, inks)
+	scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, port.NewCells(), scr, words, lines, et, port.NewCells(), comps, inks)
 	return evidence.WdGet(words, 0, evidence.HdTlen())
 }
 
@@ -925,7 +925,7 @@ func TestThePointPutBackIsInThePagesWordsAndTheEnginesRowKeepsItsText(emonT *tes
 	evidence.CoSet(comps, r, evidence.CfInk(), 0)
 	scan.ScPrep(scr)
 	port.CellsSet(scr, scan.ScSelBase(), 0)
-	scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, scr, words, lines, et, port.NewCells(), comps, inks)
+	scan.ScEmitSel(olines, owords, osyms, 1, 1, 0, port.NewCells(), scr, words, lines, et, port.NewCells(), comps, inks)
 	var ts int32 = evidence.WdGet(words, 0, evidence.HdTstart())
 	port.AssertEq(emonT, port.CellsAt(et, ts), 52, "4")
 	port.AssertEq(emonT, port.CellsAt(et, ts+1), 46, "the point")
@@ -1352,7 +1352,7 @@ func TestReceiptAdmissionFloorFiltersBodyWordsAndPreservesRawEvidence(emonT *tes
 	scan.ScPrep(scr)
 	port.CellsSet(scr, scan.ScSelBase(), 0)
 	port.CellsSet(scr, scan.ScAdmitFloor(), 300)
-	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 1, 1, 0, scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 1, "one admitted line")
+	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 1, 1, 0, port.NewCells(), scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 1, "one admitted line")
 	port.AssertEq(emonT, evidence.WdCount(words), 1, "only the conf30 word enters body reconstruction")
 	port.AssertEq(emonT, evidence.WdGet(words, 0, evidence.HdConf()), 300, "the threshold word is retained")
 	port.AssertEq(emonT, evidence.OwCount(ow), 2, "both raw OCR occurrences remain evidence")
@@ -1445,7 +1445,7 @@ func TestSelectedRerotatedLinesUseTheSelectedRunsUprightFrame(emonT *testing.T) 
 		port.CellsSet(scr, scan.ScSelBase()+i, i+1)
 		i += 1
 	}
-	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 24, 1, 27000, scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 24, "all dense selected lines survive")
+	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 24, 1, 27000, port.NewCells(), scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 24, "all dense selected lines survive")
 	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LhRot()), 0, "dense horizontal selected lines enter column and paragraph grouping")
 	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LhFirst()), 0, "the selected line owns its emitted word")
 	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LhCount()), 1, "the selected word appears once")
@@ -1453,18 +1453,18 @@ func TestSelectedRerotatedLinesUseTheSelectedRunsUprightFrame(emonT *testing.T) 
 	port.AssertEq(emonT, evidence.WdGet(words, 0, evidence.HdTstart()), 0, "the emitted word refers to the unchanged source value")
 	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LfSrc())&evidence.LsFrame(), evidence.LsFrame(), "literal token boundaries survive later grouping")
 	port.CellsSet(scr, scan.ScSelBase(), 0)
-	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 24, 1, 27000, scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 23, "mixed-run selection retains the existing frame")
+	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 24, 1, 27000, port.NewCells(), scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 23, "mixed-run selection retains the existing frame")
 	port.AssertEq(emonT, evidence.LnGet(lines, 24, evidence.LhRot()), 9000, "mixed runs cannot borrow a later run's median")
 	port.AssertEq(emonT, evidence.LnGet(lines, 24, evidence.LfSrc())&evidence.LsFrame(), 0, "mixed runs do not acquire the corrected-frame marker")
 	port.CellsSet(scr, scan.ScSelBase(), 1)
-	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 24, 1, 500, scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 24, "a small angle disagreement is not a quarter-turn recovery")
+	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 24, 1, 500, port.NewCells(), scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 24, "a small angle disagreement is not a quarter-turn recovery")
 	port.AssertEq(emonT, evidence.LnGet(lines, 47, evidence.LhRot()), 35500, "ordinary skew remains unchanged")
 	port.AssertEq(emonT, evidence.LnGet(lines, 47, evidence.LfSrc())&evidence.LsFrame(), 0, "ordinary skew keeps its existing join policy")
-	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 1, 1, 27000, scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 1, "a sparse OCR selection keeps its original owner")
+	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 1, 1, 27000, port.NewCells(), scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 1, "a sparse OCR selection keeps its original owner")
 	port.AssertEq(emonT, evidence.LnGet(lines, 71, evidence.LhRot()), 9000, "sparse booklet fragments do not enter the dense-region recovery")
 	port.AssertEq(emonT, evidence.LnGet(lines, 71, evidence.LfSrc())&evidence.LsFrame(), 0, "sparse fragments keep the previous paragraph policy")
 	evidence.OlSet(ol, 24, evidence.LhCount(), 0)
-	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 24, 1, 27000, scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 23, "empty OCR rows do not count toward dense-region evidence")
+	port.AssertEq(emonT, scan.ScEmitSel(ol, ow, port.NewCells(), 24, 1, 27000, port.NewCells(), scr, words, lines, et, port.NewCells(), port.NewCells(), port.NewCells()), 23, "empty OCR rows do not count toward dense-region evidence")
 	port.AssertEq(emonT, evidence.LnGet(lines, 72, evidence.LhRot()), 9000, "twenty-three nonempty lines still keep the previous frame")
 	port.AssertEq(emonT, evidence.LnGet(lines, 72, evidence.LfSrc())&evidence.LsFrame(), 0, "empty rows cannot activate recovery")
 }

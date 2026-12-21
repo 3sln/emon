@@ -2,6 +2,7 @@
 // source: emon.retargettest
 
 use crate::emon::evidence::*;
+use crate::emon::model::*;
 use crate::emon::norm::*;
 use crate::emon::oil::*;
 use crate::emon::plan::*;
@@ -292,7 +293,7 @@ fn test_a_second_pass_that_reads_a_column_the_first_missed_has_that_column_read_
     crate::port::cells_set(scr, sc_share_base(), 0);
     crate::testport::assert_eq(rt_adopt(rtp, oruns, fr, olines, owords, etext, scr), 1, "one line: the first pass's, which stays: no foreign ink under it");
     crate::testport::assert_eq(crate::port::cells_at(scr, sc_xtra_base() + 1), l1 + 1, "and the body-ink line over it, whose third word lies over none of its own, is read with it");
-    crate::testport::assert_eq(sc_emit_sel(olines, owords, &mut crate::port::Cells::new(), 1, 1, 0, scr, words, lines, etext, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "one line is emitted");
+    crate::testport::assert_eq(sc_emit_sel(olines, owords, &mut crate::port::Cells::new(), 1, 1, 0, &mut crate::port::Cells::new(), scr, words, lines, etext, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "one line is emitted");
     crate::testport::assert_eq(wd_count(words), 3, "of three words: the two the first pass read, and the column it did not");
     crate::testport::assert_eq(wd_get(words, 0, hd_x0()), 100, "the first");
     crate::testport::assert_eq(wd_get(words, 1, hd_x0()), 700, "the second");
@@ -1181,4 +1182,56 @@ fn test_mask_cannot_damage_a_total_label() {
     crate::testport::assert_eq(rt_mask_weakens_word(runs, lines, words, text, 0, 1), 1, "retain TOTAL over TCTAL");
     crate::port::cells_set(text, 0, 88);
     crate::testport::assert_eq(rt_mask_weakens_word(runs, lines, words, text, 0, 1), 0, "ordinary words still require stronger confidence");
+}
+#[test]
+fn test_observed_service_rate_requires_a_posted_charge() {
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let picks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let body: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    sc_prep(scr);
+    text_append_utf8(text, &crate::testport::text_blob("SubtotalSVC108:10%:Total20.002.0022.00Tip")[..], 0, 41);
+    rtt_priced_line(lines, words, 100, 100, 0, 8, 1);
+    rtt_priced_line(lines, words, 800, 100, 24, 5, 1);
+    rtt_priced_line(lines, words, 100, 250, 8, 3, 2);
+    ow_set(words, 3, hd_tstart(), 11);
+    ow_set(words, 3, hd_tlen(), 4);
+    rtt_priced_line(lines, words, 800, 250, 29, 4, 1);
+    rtt_priced_line(lines, words, 100, 400, 19, 5, 1);
+    rtt_priced_line(lines, words, 800, 400, 33, 5, 1);
+    while i < 6 {
+        crate::port::cells_set(scr, sc_sel_base() + i, i);
+        ol_set(lines, i, olf_run(), 0);
+        i += 1;
+    }
+    rtt_priced_line(lines, words, 100, 400, 8, 3, 2);
+    ol_set(lines, 6, olf_run(), 1);
+    ow_set(words, 8, hd_tstart(), 15);
+    ow_set(words, 8, hd_tlen(), 4);
+    crate::testport::assert_eq(rt_reconcile_rate(lines, words, text, scr, 6, 0, picks), 0, "percentage on another row");
+    rtt_priced_line(lines, words, 100, 250, 8, 3, 2);
+    ol_set(lines, 7, olf_run(), 1);
+    ow_set(words, 10, hd_tstart(), 15);
+    ow_set(words, 10, hd_tlen(), 4);
+    ow_set(words, 10, hd_conf(), 600);
+    ow_set(words, 2, hd_tstart(), 38);
+    crate::testport::assert_eq(rt_reconcile_rate(lines, words, text, scr, 6, 0, picks), 0, "even a perfectly balanced tip guide is not a service charge");
+    ow_set(words, 2, hd_tstart(), 8);
+    crate::port::cells_set(text, 34, 48);
+    crate::testport::assert_eq(rt_reconcile_rate(lines, words, text, scr, 6, 0, picks), 0, "charge absent from total");
+    crate::port::cells_set(text, 34, 50);
+    crate::port::cells_set(text, 11, 50);
+    crate::testport::assert_eq(rt_reconcile_rate(lines, words, text, scr, 6, 0, picks), 0, "bad rate");
+    crate::port::cells_set(text, 11, 49);
+    crate::testport::assert_eq(rt_reconcile_rate(lines, words, text, scr, 6, 0, picks), 1, "printed rate and posted amount agree");
+    crate::testport::assert_eq(crate::port::cells_at(picks, 0), 3, "replace only the damaged token");
+    crate::testport::assert_eq(crate::port::cells_at(picks, 1), 10, "use the aligned percentage");
+    sc_emit_sel(lines, words, &mut crate::port::Cells::new(), 6, 1, 0, picks, scr, out, body, text, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new());
+    crate::testport::assert_eq(wd_get(out, 2, hd_tstart()), 8, "retain the service label");
+    crate::testport::assert_eq(wd_get(out, 3, hd_tstart()), 15, "use the printed percent sign");
+    crate::testport::assert_eq(wd_get(out, 3, hd_conf()), 600, "carry its confidence");
 }

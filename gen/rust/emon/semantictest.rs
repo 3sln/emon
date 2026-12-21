@@ -225,3 +225,47 @@ fn test_scope_preserves_neighbouring_text() {
     crate::port::cells_drop(boxes, 15);
     crate::testport::assert_eq(rd_scope(boxes, 12, 10, 39, 72), 0, "partial row");
 }
+pub(crate) fn sit_tip(mut rows: &mut crate::port::Cells, first: i32, value: i32, amount: i32) -> i32 {
+    crate::port::cells_push(rows, 6);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, 900);
+    crate::port::cells_push(rows, first);
+    crate::port::cells_push(rows, value);
+    crate::port::cells_push(rows, value);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, amount);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, value + 1);
+    return 0;
+}
+#[test]
+fn test_tip_options_stay_out_of_settlement() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let skip: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Tip15%3.00Tip20%4.00Tip2.50SuggestedTip3.00")[..]);
+    sit_basket_word(w, 0, 100, 0, 0, 3);
+    sit_basket_word(w, 500, 100, 0, 3, 3);
+    sit_basket_word(w, 1000, 100, 0, 6, 4);
+    sit_basket_word(w, 0, 250, 1, 10, 3);
+    sit_basket_word(w, 500, 250, 1, 13, 3);
+    sit_basket_word(w, 1000, 250, 1, 16, 4);
+    sit_basket_word(w, 0, 400, 2, 20, 3);
+    sit_basket_word(w, 1000, 400, 2, 23, 4);
+    sit_basket_word(w, 0, 650, 3, 27, 9);
+    sit_basket_word(w, 500, 650, 3, 36, 3);
+    sit_basket_word(w, 1000, 650, 3, 39, 4);
+    sit_tip(rows, 0, 2, 300);
+    crate::testport::assert_eq(si_filter_tip_options(w, s, rows, skip), 0, "a lone printed rate can be a charged gratuity");
+    sit_tip(rows, 3, 5, 400);
+    sit_tip(rows, 6, 7, 250);
+    sit_tip(rows, 9, 10, 300);
+    crate::testport::assert_eq(si_filter_tip_options(w, s, rows, skip), 3, "exclude a schedule and an explicitly suggested amount");
+    crate::testport::assert_eq(crate::port::cells_len(rows), 11, "one remaining field");
+    crate::testport::assert_eq(crate::port::cells_at(skip, 0), 1, "the stacked-field pass cannot reclaim a guide label");
+    crate::testport::assert_eq(crate::port::cells_at(skip, 5), 1, "a suggested amount stays reserved");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 8), 250, "the separately printed tip remains");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 6), 7, "its source is preserved");
+}

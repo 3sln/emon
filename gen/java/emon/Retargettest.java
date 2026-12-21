@@ -282,7 +282,7 @@ public final class Retargettest {
         emon.Port.cellsSet(scr, Scan.scShareBase(), 0);
         emon.Testport.assertEq(Retarget.rtAdopt(rtp, oruns, fr, olines, owords, etext, scr), 1, "one line: the first pass's, which stays: no foreign ink under it");
         emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scXtraBase() + 1), l1 + 1, "and the body-ink line over it, whose third word lies over none of its own, is read with it");
-        emon.Testport.assertEq(Scan.scEmitSel(olines, owords, emon.Port.newCells(), 1, 1, 0, scr, words, lines, etext, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 1, "one line is emitted");
+        emon.Testport.assertEq(Scan.scEmitSel(olines, owords, emon.Port.newCells(), 1, 1, 0, emon.Port.newCells(), scr, words, lines, etext, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 1, "one line is emitted");
         emon.Testport.assertEq(Evidence.wdCount(words), 3, "of three words: the two the first pass read, and the column it did not");
         emon.Testport.assertEq(Evidence.wdGet(words, 0, Evidence.hdX0()), 100, "the first");
         emon.Testport.assertEq(Evidence.wdGet(words, 1, Evidence.hdX0()), 700, "the second");
@@ -1135,5 +1135,56 @@ public final class Retargettest {
         emon.Testport.assertEq(Retarget.rtMaskWeakensWord(runs, lines, words, text, 0, 1), 1, "retain TOTAL over TCTAL");
         emon.Port.cellsSet(text, 0, 88);
         emon.Testport.assertEq(Retarget.rtMaskWeakensWord(runs, lines, words, text, 0, 1), 0, "ordinary words still require stronger confidence");
+    }
+    public static void testObservedServiceRateRequiresAPostedCharge() {
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        emon.Port.Cells picks = emon.Port.newCells();
+        emon.Port.Cells out = emon.Port.newCells();
+        emon.Port.Cells body = emon.Port.newCells();
+        int i = 0;
+        Scan.scPrep(scr);
+        Model.textAppendUtf8(text, emon.Testport.textBlob("SubtotalSVC108:10%:Total20.002.0022.00Tip"), 0, 41);
+        rttPricedLine(lines, words, 100, 100, 0, 8, 1);
+        rttPricedLine(lines, words, 800, 100, 24, 5, 1);
+        rttPricedLine(lines, words, 100, 250, 8, 3, 2);
+        Evidence.owSet(words, 3, Evidence.hdTstart(), 11);
+        Evidence.owSet(words, 3, Evidence.hdTlen(), 4);
+        rttPricedLine(lines, words, 800, 250, 29, 4, 1);
+        rttPricedLine(lines, words, 100, 400, 19, 5, 1);
+        rttPricedLine(lines, words, 800, 400, 33, 5, 1);
+        while (i < 6) {
+            emon.Port.cellsSet(scr, Scan.scSelBase() + i, i);
+            Evidence.olSet(lines, i, Evidence.olfRun(), 0);
+            i += 1;
+        }
+        rttPricedLine(lines, words, 100, 400, 8, 3, 2);
+        Evidence.olSet(lines, 6, Evidence.olfRun(), 1);
+        Evidence.owSet(words, 8, Evidence.hdTstart(), 15);
+        Evidence.owSet(words, 8, Evidence.hdTlen(), 4);
+        emon.Testport.assertEq(Retarget.rtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "percentage on another row");
+        rttPricedLine(lines, words, 100, 250, 8, 3, 2);
+        Evidence.olSet(lines, 7, Evidence.olfRun(), 1);
+        Evidence.owSet(words, 10, Evidence.hdTstart(), 15);
+        Evidence.owSet(words, 10, Evidence.hdTlen(), 4);
+        Evidence.owSet(words, 10, Evidence.hdConf(), 600);
+        Evidence.owSet(words, 2, Evidence.hdTstart(), 38);
+        emon.Testport.assertEq(Retarget.rtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "even a perfectly balanced tip guide is not a service charge");
+        Evidence.owSet(words, 2, Evidence.hdTstart(), 8);
+        emon.Port.cellsSet(text, 34, 48);
+        emon.Testport.assertEq(Retarget.rtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "charge absent from total");
+        emon.Port.cellsSet(text, 34, 50);
+        emon.Port.cellsSet(text, 11, 50);
+        emon.Testport.assertEq(Retarget.rtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "bad rate");
+        emon.Port.cellsSet(text, 11, 49);
+        emon.Testport.assertEq(Retarget.rtReconcileRate(lines, words, text, scr, 6, 0, picks), 1, "printed rate and posted amount agree");
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 0), 3, "replace only the damaged token");
+        emon.Testport.assertEq(emon.Port.cellsAt(picks, 1), 10, "use the aligned percentage");
+        Scan.scEmitSel(lines, words, emon.Port.newCells(), 6, 1, 0, picks, scr, out, body, text, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells());
+        emon.Testport.assertEq(Evidence.wdGet(out, 2, Evidence.hdTstart()), 8, "retain the service label");
+        emon.Testport.assertEq(Evidence.wdGet(out, 3, Evidence.hdTstart()), 15, "use the printed percent sign");
+        emon.Testport.assertEq(Evidence.wdGet(out, 3, Evidence.hdConf()), 600, "carry its confidence");
     }
 }

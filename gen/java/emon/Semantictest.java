@@ -214,4 +214,47 @@ public final class Semantictest {
         emon.Port.cellsDrop(boxes, 15);
         emon.Testport.assertEq(Physical.rdScope(boxes, 12, 10, 39, 72), 0, "partial row");
     }
+    public static int sitTip(emon.Port.Cells rows, int first, int value, int amount) {
+        emon.Port.cellsPush(rows, 6);
+        emon.Port.cellsPush(rows, 0);
+        emon.Port.cellsPush(rows, 0);
+        emon.Port.cellsPush(rows, 900);
+        emon.Port.cellsPush(rows, first);
+        emon.Port.cellsPush(rows, value);
+        emon.Port.cellsPush(rows, value);
+        emon.Port.cellsPush(rows, 0);
+        emon.Port.cellsPush(rows, amount);
+        emon.Port.cellsPush(rows, 0);
+        emon.Port.cellsPush(rows, value + 1);
+        return 0;
+    }
+    public static void testTipOptionsStayOutOfSettlement() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells skip = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("Tip15%3.00Tip20%4.00Tip2.50SuggestedTip3.00"));
+        sitBasketWord(w, 0, 100, 0, 0, 3);
+        sitBasketWord(w, 500, 100, 0, 3, 3);
+        sitBasketWord(w, 1000, 100, 0, 6, 4);
+        sitBasketWord(w, 0, 250, 1, 10, 3);
+        sitBasketWord(w, 500, 250, 1, 13, 3);
+        sitBasketWord(w, 1000, 250, 1, 16, 4);
+        sitBasketWord(w, 0, 400, 2, 20, 3);
+        sitBasketWord(w, 1000, 400, 2, 23, 4);
+        sitBasketWord(w, 0, 650, 3, 27, 9);
+        sitBasketWord(w, 500, 650, 3, 36, 3);
+        sitBasketWord(w, 1000, 650, 3, 39, 4);
+        sitTip(rows, 0, 2, 300);
+        emon.Testport.assertEq(Semantic.siFilterTipOptions(w, s, rows, skip), 0, "a lone printed rate can be a charged gratuity");
+        sitTip(rows, 3, 5, 400);
+        sitTip(rows, 6, 7, 250);
+        sitTip(rows, 9, 10, 300);
+        emon.Testport.assertEq(Semantic.siFilterTipOptions(w, s, rows, skip), 3, "exclude a schedule and an explicitly suggested amount");
+        emon.Testport.assertEq(emon.Port.cellsLen(rows), 11, "one remaining field");
+        emon.Testport.assertEq(emon.Port.cellsAt(skip, 0), 1, "the stacked-field pass cannot reclaim a guide label");
+        emon.Testport.assertEq(emon.Port.cellsAt(skip, 5), 1, "a suggested amount stays reserved");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 8), 250, "the separately printed tip remains");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 6), 7, "its source is preserved");
+    }
 }

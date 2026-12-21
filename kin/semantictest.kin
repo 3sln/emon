@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next]]
-            [emon.semantic :refer [si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -168,3 +168,35 @@
     (assert-eq (rd-scope boxes 0 22 10 33) 0 "adjacent product code")
     (cells-drop boxes 15)
     (assert-eq (rd-scope boxes 12 10 39 72) 0 "partial row")))
+
+(defn ^I32 sit-tip [^:mut ^Cells rows ^I32 first ^I32 value ^I32 amount]
+  (cells-push rows 6) (cells-push rows 0) (cells-push rows 0) (cells-push rows 900)
+  (cells-push rows first) (cells-push rows value) (cells-push rows value)
+  (cells-push rows 0) (cells-push rows amount) (cells-push rows 0) (cells-push rows (+ value 1))
+  (return 0))
+
+(deftest test-tip-options-stay-out-of-settlement
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells skip (new-cells)]
+    (sit-load s (text-blob "Tip15%3.00Tip20%4.00Tip2.50SuggestedTip3.00"))
+    (sit-basket-word w 0 100 0 0 3)
+    (sit-basket-word w 500 100 0 3 3)
+    (sit-basket-word w 1000 100 0 6 4)
+    (sit-basket-word w 0 250 1 10 3)
+    (sit-basket-word w 500 250 1 13 3)
+    (sit-basket-word w 1000 250 1 16 4)
+    (sit-basket-word w 0 400 2 20 3)
+    (sit-basket-word w 1000 400 2 23 4)
+    (sit-basket-word w 0 650 3 27 9)
+    (sit-basket-word w 500 650 3 36 3)
+    (sit-basket-word w 1000 650 3 39 4)
+    (sit-tip rows 0 2 300)
+    (assert-eq (si-filter-tip-options w s rows skip) 0 "a lone printed rate can be a charged gratuity")
+    (sit-tip rows 3 5 400)
+    (sit-tip rows 6 7 250)
+    (sit-tip rows 9 10 300)
+    (assert-eq (si-filter-tip-options w s rows skip) 3 "exclude a schedule and an explicitly suggested amount")
+    (assert-eq (cells-len rows) 11 "one remaining field")
+    (assert-eq (cells-at skip 0) 1 "the stacked-field pass cannot reclaim a guide label")
+    (assert-eq (cells-at skip 5) 1 "a suggested amount stays reserved")
+    (assert-eq (cells-at rows 8) 250 "the separately printed tip remains")
+    (assert-eq (cells-at rows 6) 7 "its source is preserved")))

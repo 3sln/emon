@@ -1735,7 +1735,7 @@
           (set k (+ k 1))))
     (return made)))
 
-(defn ^:pub ^I32 sc-emit-vetted [^Cells olines ^:mut ^Cells owords ^Cells osyms ^I32 nsel ^I32 page ^I32 rotmed
+(defn ^:pub ^I32 sc-emit-vetted [^Cells olines ^:mut ^Cells owords ^Cells osyms ^I32 nsel ^I32 page ^I32 rotmed ^Cells picks
                                 ^:mut ^Cells scr ^:mut ^Cells words ^:mut ^Cells lines ^:mut ^Cells etext ^Cells rules ^Cells comps ^Cells inks]
   (comment "`sc-emit-core` over the selection of `scr`, as `sc-emit-sel` does it, and with what becomes of the words of the lines (P12.6): the words a body-ink line adds to a")
   (comment "first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every")
@@ -1855,6 +1855,17 @@
                 (set j (sc-line-words olines owords etext l xl scr))
                 (if (> j 0)
                   (do (set mg 1)
+                      (comment "Apply recorded word pairs before filtering so the chosen box, confidence and text travel together.")
+                      (if (> (cells-len picks) 0)
+                        (let [^:mut ^I32 p 0]
+                          (while (< (+ p 1) (cells-len picks))
+                            (do (set r 0)
+                                (while (< r j)
+                                  (do (if (== (cells-at scr (+ fb r)) (cells-at picks p))
+                                        (do (cells-set scr (+ fb r) (cells-at picks (+ p 1)))
+                                            (set revised 1)))
+                                      (set r (+ r 1))))
+                                (set p (+ p 2))))))
                       (set mc (sc-fates owords etext osyms rules comps inks page j scr))
                       (if (or (> j cnt) (< mc j)) (set revised 1))))
                 (if (and (== mg 1) (> mc 0))
@@ -1960,7 +1971,7 @@
     (return fallback)))
 
 
-(defn ^:pub ^I32 sc-emit-sel [^Cells olines ^:mut ^Cells owords ^Cells osyms ^I32 nsel ^I32 page ^I32 rotmed
+(defn ^:pub ^I32 sc-emit-sel [^Cells olines ^:mut ^Cells owords ^Cells osyms ^I32 nsel ^I32 page ^I32 rotmed ^Cells picks
                               ^:mut ^Cells scr ^:mut ^Cells words ^:mut ^Cells lines ^:mut ^Cells etext ^Cells rules ^Cells comps ^Cells inks]
   (comment "`sc-emit-lines` over the OCR lines the scratch names (P7.4): `nsel` `olines` rows, in the order to emit them, at `scr`")
   (comment "cells `sc-sel-base` and up (`sc-sel-set`; `sc-prep` makes room for `sc-sel-max` of them): the lines of several runs chosen")
@@ -1968,7 +1979,7 @@
   (comment "are no text left out and the safe corrections made, `rules`, `comps` and `inks` being the tracer's rules, components and ink layers. Answers the lines made.")
   (let [^I32 angle (sc-selected-rotation olines nsel scr rotmed)
         ^I32 first (ln-count lines)
-        ^I32 made (sc-emit-vetted olines owords osyms nsel page angle scr words lines etext rules comps inks)
+        ^I32 made (sc-emit-vetted olines owords osyms nsel page angle picks scr words lines etext rules comps inks)
         ^:mut ^I32 l first]
     (if (!= angle rotmed)
       (while (< l (+ first made))

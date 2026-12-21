@@ -36,7 +36,7 @@
             [emon.evidence :refer [im-get im-count wd-get wd-count hd-page mf-page mf-x0 mf-y0 mf-x1 mf-y1 mf-obj mf-vis mf-pxw mf-pxh vw-new vk-render vk-decode ol-count ow-count ev-rot-median or-get orf-lcount
                                    ev-page-row ep-get epf-width epf-height
                                    co-count or-count op-region op-first op-upscaled]]
-            [emon.retarget :refer [rt-notice-reading rt-reconcile-payment rt-reconcile-items rt-receipt-source rt-ask-word-crop rt-ask-digit rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-corroborated-top rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
+            [emon.retarget :refer [rt-notice-reading rt-reconcile-rate rt-reconcile-payment rt-reconcile-items rt-receipt-source rt-ask-word-crop rt-ask-digit rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-corroborated-top rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
             [emon.ocrengine :refer [oe-select oe-request-slot]]
             [emon.ofall :refer [fb-taken-id fb-route fb-ask-if fb-form fb-tess-reads fb-seal-hits]]
             [emon.ofuse :refer [of-fuse of-pp-complete]]
@@ -668,7 +668,10 @@
                                 (quot 2880000 dpi100) s6)
                   (set nsel (sc-set-aside-cut-ink olines owords scr nsel s6 keep))))))
       (set nsel (sc-restore-clipped-top olines owords scr nsel edge-line)))
-    (sc-emit-sel olines owords osyms nsel (+ i 1) rotmed scr words lines etext rules comps inks)
+    (cells-drop s2 0)
+    (if (and (== maskv 1) (== (cells-at rtp (rtp-q)) 0))
+      (rt-reconcile-rate olines owords etext scr nsel l0 s2))
+    (sc-emit-sel olines owords osyms nsel (+ i 1) rotmed s2 scr words lines etext rules comps inks)
     (if (and (!= (cells-at rtp (rtp-primary)) run) (!= (cells-at rtp (rtp-q)) 0)) (set mv (+ mv 8)))
     (cells-set mask i mv)
     (return (us-done))))

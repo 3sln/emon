@@ -18501,3 +18501,29 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   per engine. PP-OCR JSON and HTML matched. All 80 locked replays
   matched, all four targets passed 1,714 laws each and drift passed.
 - [ ] **Signed off** (maintainer)
+
+### D1096 — Separate posted charges from tip suggestions (#58)
+
+- [x] On sg-066, the best line says SVC 108: and another run reads
+  sSVC 10%:. Select just the overlapping rate word, with its own box
+  and confidence. Keep the original OCR evidence. Require a recognized
+  service or tax label directly below a unique subtotal, an observed
+  percent sign in place of an 8, and a printed total including that
+  charge. Allow one intervening labelled tax after a service charge.
+  Here 10% of 146.00 is 14.60 and 146.00 + 14.60 + 12.85 = 173.45.
+  Never apply this repair to a tip label, even when the math works.
+- [x] Exclude explicit tip suggestions and adjacent tip options with
+  different percentages and amounts from settlement. Reserve their
+  words so stacked matching cannot reintroduce them. Preserve the
+  printed content and untyped fields. A single percentage gratuity
+  without suggestion cues can still be an actual charge.
+- [x] Reproduced three tip rows for a single paid tip and two suggested
+  amounts with the Go SDK. Added synthetic SDK and Kin regressions.
+  Only the paid 2.50 remains, a guide alone produces no tip labels or
+  tip rows, and a separate charged 10% gratuity survives.
+- [x] Replayed 28 photos per engine against d8b074e1. Only sg-066
+  changed in ML Kit JSON. Verified the service rate in its HTML.
+  PP-OCR JSON and HTML were unchanged. All 80 locked cases matched,
+  1,716 laws passed per target on Rust, Go, Java and C#, and drift
+  passed. The tipping-guide examples are synthetic.
+- [ ] **Signed off** (maintainer)

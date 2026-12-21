@@ -794,7 +794,11 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 		}
 	}
 	nsel = scan.ScRestoreClippedTop(olines, owords, scr, nsel, edgeLine)
-	scan.ScEmitSel(olines, owords, osyms, nsel, i+1, rotmed, scr, words, lines, etext, rules, comps, inks)
+	port.CellsDrop(s2, 0)
+	if (maskv == 1) && (port.CellsAt(rtp, retarget.RtpQ()) == 0) {
+		retarget.RtReconcileRate(olines, owords, etext, scr, nsel, l0, s2)
+	}
+	scan.ScEmitSel(olines, owords, osyms, nsel, i+1, rotmed, s2, scr, words, lines, etext, rules, comps, inks)
 	if (port.CellsAt(rtp, retarget.RtpPrimary()) != run) && (port.CellsAt(rtp, retarget.RtpQ()) != 0) {
 		mv += 8
 	}

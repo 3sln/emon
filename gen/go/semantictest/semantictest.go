@@ -233,3 +233,48 @@ func TestScopePreservesNeighbouringText(emonT *testing.T) {
 	port.CellsDrop(boxes, 15)
 	port.AssertEq(emonT, physical.RdScope(boxes, 12, 10, 39, 72), 0, "partial row")
 }
+
+func sitTip(rows *port.Cells, first int32, value int32, amount int32) int32 {
+	port.CellsPush(rows, 6)
+	port.CellsPush(rows, 0)
+	port.CellsPush(rows, 0)
+	port.CellsPush(rows, 900)
+	port.CellsPush(rows, first)
+	port.CellsPush(rows, value)
+	port.CellsPush(rows, value)
+	port.CellsPush(rows, 0)
+	port.CellsPush(rows, amount)
+	port.CellsPush(rows, 0)
+	port.CellsPush(rows, value+1)
+	return 0
+}
+
+func TestTipOptionsStayOutOfSettlement(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var skip *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("Tip15%3.00Tip20%4.00Tip2.50SuggestedTip3.00"))
+	sitBasketWord(w, 0, 100, 0, 0, 3)
+	sitBasketWord(w, 500, 100, 0, 3, 3)
+	sitBasketWord(w, 1000, 100, 0, 6, 4)
+	sitBasketWord(w, 0, 250, 1, 10, 3)
+	sitBasketWord(w, 500, 250, 1, 13, 3)
+	sitBasketWord(w, 1000, 250, 1, 16, 4)
+	sitBasketWord(w, 0, 400, 2, 20, 3)
+	sitBasketWord(w, 1000, 400, 2, 23, 4)
+	sitBasketWord(w, 0, 650, 3, 27, 9)
+	sitBasketWord(w, 500, 650, 3, 36, 3)
+	sitBasketWord(w, 1000, 650, 3, 39, 4)
+	sitTip(rows, 0, 2, 300)
+	port.AssertEq(emonT, semantic.SiFilterTipOptions(w, s, rows, skip), 0, "a lone printed rate can be a charged gratuity")
+	sitTip(rows, 3, 5, 400)
+	sitTip(rows, 6, 7, 250)
+	sitTip(rows, 9, 10, 300)
+	port.AssertEq(emonT, semantic.SiFilterTipOptions(w, s, rows, skip), 3, "exclude a schedule and an explicitly suggested amount")
+	port.AssertEq(emonT, port.CellsLen(rows), 11, "one remaining field")
+	port.AssertEq(emonT, port.CellsAt(skip, 0), 1, "the stacked-field pass cannot reclaim a guide label")
+	port.AssertEq(emonT, port.CellsAt(skip, 5), 1, "a suggested amount stays reserved")
+	port.AssertEq(emonT, port.CellsAt(rows, 8), 250, "the separately printed tip remains")
+	port.AssertEq(emonT, port.CellsAt(rows, 6), 7, "its source is preserved")
+}

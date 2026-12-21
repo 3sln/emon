@@ -2358,7 +2358,7 @@ public static class Scan {
         }
         return made;
     }
-    public static int ScEmitVetted(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells osyms, int nsel, int page, int rotmed, emon.Port.Cells scr, emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells etext, emon.Port.Cells rules, emon.Port.Cells comps, emon.Port.Cells inks) {
+    public static int ScEmitVetted(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells osyms, int nsel, int page, int rotmed, emon.Port.Cells picks, emon.Port.Cells scr, emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells etext, emon.Port.Cells rules, emon.Port.Cells comps, emon.Port.Cells inks) {
         // `sc-emit-core` over the selection of `scr`, as `sc-emit-sel` does it, and with what becomes of the words of the lines (P12.6): the words a body-ink line adds to a
         // first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every
         // word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,
@@ -2494,6 +2494,21 @@ public static class Scan {
                 j = ScLineWords(olines, owords, etext, l, xl, scr);
                 if (j > 0) {
                     mg = 1;
+                    // Apply recorded word pairs before filtering so the chosen box, confidence and text travel together.
+                    if (emon.Port.CellsLen(picks) > 0) {
+                        int p = 0;
+                        while ((p + 1) < emon.Port.CellsLen(picks)) {
+                            r = 0;
+                            while (r < j) {
+                                if (emon.Port.CellsAt(scr, fb + r) == emon.Port.CellsAt(picks, p)) {
+                                    emon.Port.CellsSet(scr, fb + r, emon.Port.CellsAt(picks, p + 1));
+                                    revised = 1;
+                                }
+                                r += 1;
+                            }
+                            p += 2;
+                        }
+                    }
                     mc = ScFates(owords, etext, osyms, rules, comps, inks, page, j, scr);
                     if ((j > cnt) || (mc < j)) {
                         revised = 1;
@@ -2631,14 +2646,14 @@ public static class Scan {
         }
         return fallback;
     }
-    public static int ScEmitSel(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells osyms, int nsel, int page, int rotmed, emon.Port.Cells scr, emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells etext, emon.Port.Cells rules, emon.Port.Cells comps, emon.Port.Cells inks) {
+    public static int ScEmitSel(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells osyms, int nsel, int page, int rotmed, emon.Port.Cells picks, emon.Port.Cells scr, emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells etext, emon.Port.Cells rules, emon.Port.Cells comps, emon.Port.Cells inks) {
         // `sc-emit-lines` over the OCR lines the scratch names (P7.4): `nsel` `olines` rows, in the order to emit them, at `scr`
         // cells `sc-sel-base` and up (`sc-sel-set`; `sc-prep` makes room for `sc-sel-max` of them): the lines of several runs chosen
         // line by line, their size clustered over the chosen lines; and (P12.6, `sc-emit-vetted`) with the words a body-ink line adds, the words that
         // are no text left out and the safe corrections made, `rules`, `comps` and `inks` being the tracer's rules, components and ink layers. Answers the lines made.
         int angle = ScSelectedRotation(olines, nsel, scr, rotmed);
         int first = Evidence.LnCount(lines);
-        int made = ScEmitVetted(olines, owords, osyms, nsel, page, angle, scr, words, lines, etext, rules, comps, inks);
+        int made = ScEmitVetted(olines, owords, osyms, nsel, page, angle, picks, scr, words, lines, etext, rules, comps, inks);
         int l = first;
         if (angle != rotmed) {
             while (l < (first + made)) {

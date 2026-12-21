@@ -5,6 +5,7 @@ package retargettest
 
 import (
 	"emon/evidence"
+	"emon/model"
 	"emon/norm"
 	"emon/oil"
 	"emon/plan"
@@ -303,7 +304,7 @@ func TestASecondPassThatReadsAColumnTheFirstMissedHasThatColumnReadWithTheLine(e
 	port.CellsSet(scr, scan.ScShareBase(), 0)
 	port.AssertEq(emonT, retarget.RtAdopt(rtp, oruns, fr, olines, owords, etext, scr), 1, "one line: the first pass's, which stays: no foreign ink under it")
 	port.AssertEq(emonT, port.CellsAt(scr, scan.ScXtraBase()+1), l1+1, "and the body-ink line over it, whose third word lies over none of its own, is read with it")
-	port.AssertEq(emonT, scan.ScEmitSel(olines, owords, port.NewCells(), 1, 1, 0, scr, words, lines, etext, port.NewCells(), port.NewCells(), port.NewCells()), 1, "one line is emitted")
+	port.AssertEq(emonT, scan.ScEmitSel(olines, owords, port.NewCells(), 1, 1, 0, port.NewCells(), scr, words, lines, etext, port.NewCells(), port.NewCells(), port.NewCells()), 1, "one line is emitted")
 	port.AssertEq(emonT, evidence.WdCount(words), 3, "of three words: the two the first pass read, and the column it did not")
 	port.AssertEq(emonT, evidence.WdGet(words, 0, evidence.HdX0()), 100, "the first")
 	port.AssertEq(emonT, evidence.WdGet(words, 1, evidence.HdX0()), 700, "the second")
@@ -1196,4 +1197,56 @@ func TestMaskCannotDamageATotalLabel(emonT *testing.T) {
 	port.AssertEq(emonT, retarget.RtMaskWeakensWord(runs, lines, words, text, 0, 1), 1, "retain TOTAL over TCTAL")
 	port.CellsSet(text, 0, 88)
 	port.AssertEq(emonT, retarget.RtMaskWeakensWord(runs, lines, words, text, 0, 1), 0, "ordinary words still require stronger confidence")
+}
+
+func TestObservedServiceRateRequiresAPostedCharge(emonT *testing.T) {
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var picks *port.Cells = port.NewCells()
+	var out *port.Cells = port.NewCells()
+	var body *port.Cells = port.NewCells()
+	var i int32 = 0
+	scan.ScPrep(scr)
+	model.TextAppendUtf8(text, port.TextBlob("SubtotalSVC108:10%:Total20.002.0022.00Tip"), 0, 41)
+	rttPricedLine(lines, words, 100, 100, 0, 8, 1)
+	rttPricedLine(lines, words, 800, 100, 24, 5, 1)
+	rttPricedLine(lines, words, 100, 250, 8, 3, 2)
+	evidence.OwSet(words, 3, evidence.HdTstart(), 11)
+	evidence.OwSet(words, 3, evidence.HdTlen(), 4)
+	rttPricedLine(lines, words, 800, 250, 29, 4, 1)
+	rttPricedLine(lines, words, 100, 400, 19, 5, 1)
+	rttPricedLine(lines, words, 800, 400, 33, 5, 1)
+	for i < 6 {
+		port.CellsSet(scr, scan.ScSelBase()+i, i)
+		evidence.OlSet(lines, i, evidence.OlfRun(), 0)
+		i += 1
+	}
+	rttPricedLine(lines, words, 100, 400, 8, 3, 2)
+	evidence.OlSet(lines, 6, evidence.OlfRun(), 1)
+	evidence.OwSet(words, 8, evidence.HdTstart(), 15)
+	evidence.OwSet(words, 8, evidence.HdTlen(), 4)
+	port.AssertEq(emonT, retarget.RtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "percentage on another row")
+	rttPricedLine(lines, words, 100, 250, 8, 3, 2)
+	evidence.OlSet(lines, 7, evidence.OlfRun(), 1)
+	evidence.OwSet(words, 10, evidence.HdTstart(), 15)
+	evidence.OwSet(words, 10, evidence.HdTlen(), 4)
+	evidence.OwSet(words, 10, evidence.HdConf(), 600)
+	evidence.OwSet(words, 2, evidence.HdTstart(), 38)
+	port.AssertEq(emonT, retarget.RtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "even a perfectly balanced tip guide is not a service charge")
+	evidence.OwSet(words, 2, evidence.HdTstart(), 8)
+	port.CellsSet(text, 34, 48)
+	port.AssertEq(emonT, retarget.RtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "charge absent from total")
+	port.CellsSet(text, 34, 50)
+	port.CellsSet(text, 11, 50)
+	port.AssertEq(emonT, retarget.RtReconcileRate(lines, words, text, scr, 6, 0, picks), 0, "bad rate")
+	port.CellsSet(text, 11, 49)
+	port.AssertEq(emonT, retarget.RtReconcileRate(lines, words, text, scr, 6, 0, picks), 1, "printed rate and posted amount agree")
+	port.AssertEq(emonT, port.CellsAt(picks, 0), 3, "replace only the damaged token")
+	port.AssertEq(emonT, port.CellsAt(picks, 1), 10, "use the aligned percentage")
+	scan.ScEmitSel(lines, words, port.NewCells(), 6, 1, 0, picks, scr, out, body, text, port.NewCells(), port.NewCells(), port.NewCells())
+	port.AssertEq(emonT, evidence.WdGet(out, 2, evidence.HdTstart()), 8, "retain the service label")
+	port.AssertEq(emonT, evidence.WdGet(out, 3, evidence.HdTstart()), 15, "use the printed percent sign")
+	port.AssertEq(emonT, evidence.WdGet(out, 3, evidence.HdConf()), 600, "carry its confidence")
 }

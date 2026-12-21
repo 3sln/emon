@@ -2366,7 +2366,7 @@ pub(crate) fn sc_emit_core(olines: &mut crate::port::Cells, owords: &mut crate::
     }
     return made;
 }
-pub fn sc_emit_vetted(olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, osyms: &mut crate::port::Cells, nsel: i32, page: i32, rotmed: i32, mut scr: &mut crate::port::Cells, mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut etext: &mut crate::port::Cells, rules: &mut crate::port::Cells, comps: &mut crate::port::Cells, inks: &mut crate::port::Cells) -> i32 {
+pub fn sc_emit_vetted(olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, osyms: &mut crate::port::Cells, nsel: i32, page: i32, rotmed: i32, picks: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut etext: &mut crate::port::Cells, rules: &mut crate::port::Cells, comps: &mut crate::port::Cells, inks: &mut crate::port::Cells) -> i32 {
     // `sc-emit-core` over the selection of `scr`, as `sc-emit-sel` does it, and with what becomes of the words of the lines (P12.6): the words a body-ink line adds to a
     // first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every
     // word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,
@@ -2502,6 +2502,21 @@ pub fn sc_emit_vetted(olines: &mut crate::port::Cells, mut owords: &mut crate::p
             j = sc_line_words(olines, owords, etext, l, xl, scr);
             if j > 0 {
                 mg = 1;
+                // Apply recorded word pairs before filtering so the chosen box, confidence and text travel together.
+                if crate::port::cells_len(picks) > 0 {
+                    let mut p: i32 = 0;
+                    while (p + 1) < crate::port::cells_len(picks) {
+                        r = 0;
+                        while r < j {
+                            if crate::port::cells_at(scr, fb + r) == crate::port::cells_at(picks, p) {
+                                crate::port::cells_set(scr, fb + r, crate::port::cells_at(picks, p + 1));
+                                revised = 1;
+                            }
+                            r += 1;
+                        }
+                        p += 2;
+                    }
+                }
                 mc = sc_fates(owords, etext, osyms, rules, comps, inks, page, j, scr);
                 if (j > cnt) || (mc < j) {
                     revised = 1;
@@ -2639,14 +2654,14 @@ pub(crate) fn sc_selected_rotation(olines: &mut crate::port::Cells, nsel: i32, s
     }
     return fallback;
 }
-pub fn sc_emit_sel(olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, osyms: &mut crate::port::Cells, nsel: i32, page: i32, rotmed: i32, mut scr: &mut crate::port::Cells, mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut etext: &mut crate::port::Cells, rules: &mut crate::port::Cells, comps: &mut crate::port::Cells, inks: &mut crate::port::Cells) -> i32 {
+pub fn sc_emit_sel(olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, osyms: &mut crate::port::Cells, nsel: i32, page: i32, rotmed: i32, picks: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut etext: &mut crate::port::Cells, rules: &mut crate::port::Cells, comps: &mut crate::port::Cells, inks: &mut crate::port::Cells) -> i32 {
     // `sc-emit-lines` over the OCR lines the scratch names (P7.4): `nsel` `olines` rows, in the order to emit them, at `scr`
     // cells `sc-sel-base` and up (`sc-sel-set`; `sc-prep` makes room for `sc-sel-max` of them): the lines of several runs chosen
     // line by line, their size clustered over the chosen lines; and (P12.6, `sc-emit-vetted`) with the words a body-ink line adds, the words that
     // are no text left out and the safe corrections made, `rules`, `comps` and `inks` being the tracer's rules, components and ink layers. Answers the lines made.
     let angle: i32 = sc_selected_rotation(olines, nsel, scr, rotmed);
     let first: i32 = ln_count(lines);
-    let made: i32 = sc_emit_vetted(olines, owords, osyms, nsel, page, angle, scr, words, lines, etext, rules, comps, inks);
+    let made: i32 = sc_emit_vetted(olines, owords, osyms, nsel, page, angle, picks, scr, words, lines, etext, rules, comps, inks);
     let mut l: i32 = first;
     if angle != rotmed {
         while l < (first + made) {

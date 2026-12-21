@@ -3,7 +3,7 @@
 (ns emon.retargettest
   (:require [emon.ocridentity :refer [oi-tess-count]]
             [emon.oil :refer [oil-begin oil-word oil-word-cp oil-end oil-nwords oil-first-word oil-wlen oil-wcp oil-word-next]] [emon.lang :refer [I32 Bitmap Cells BitmapSet]]
-            [emon.test :refer [deftest assert-eq assert-that new-cells new-bitmap-set test-t TestT]]
+            [emon.test :refer [text-blob deftest assert-eq assert-that new-cells new-bitmap-set test-t TestT]]
             [emon.port :refer [bitmap-new bitmap-w bitmap-h bitmap-u8 bitmap-set-u8 bitmap-hash bms-put bms-get cells-len cells-at cells-set cells-push]]
             [emon.plan :refer [rec-id rec-kind rq-arg rq-nargs pk-ocr view-base pu-view-id rec-count    ]]
             [emon.evidence :refer [tl-new tl-set tlf-conf co-new co-set cf-pxx cf-pxy cf-pxw cf-pxh cf-fill cf-holes cf-gray cf-ink cf-conf ik-new ik-set ikf-role ir-color
@@ -11,9 +11,10 @@
                                    op-receipt op-receipt-rescue op-body-ink or-new or-set or-get orf-pass orf-engine orf-lfirst orf-lcount orf-wfirst orf-wcount orf-osd orf-oconf
                                    ol-new ol-set ol-get ow-new ow-set ow-count ol-count olf-run olf-px olf-py olf-pw olf-ph lh-first lh-count
                                    fe-new fe-set ea-owords xo-body-share wd-count wd-get ln-get hd-conf hd-tstart hd-tlen op-seal-strip hd-x0 wf-gap lh-x1]]
+            [emon.model :refer [text-append-utf8]]
             [emon.norm :refer [nm-view nm-paper-gray]]
             [emon.scan :refer [sc-admit-floor sc-prep sc-sel-base sc-sel-max sc-aux-base sc-share-base sc-partner-base sc-xtra-base sc-emit-sel]]
-            [emon.retarget :refer [rt-notice-reading rt-reconcile-payment rt-reconcile-items rt-rescue-ready rt-rescue-parallel rt-ask-receipt-block ri-receipt-block rt-receipt-source rt-receipt-active rt-receipt-ignored rt-receipt-mode rt-receipt-view rt-mark-trigger rtp-factor rtp-trigger rt-faint-into rt-empty-receipt rt-receipt-wins rt-thermal-into rt-gap-lines rt-answer-score rt-prep rt-decide rt-turns rt-erase-into rt-ask-view rt-adopt rt-line-state rt-mask-opportunity rt-mask-weakens-word
+            [emon.retarget :refer [rt-notice-reading rt-reconcile-rate rt-reconcile-payment rt-reconcile-items rt-rescue-ready rt-rescue-parallel rt-ask-receipt-block ri-receipt-block rt-receipt-source rt-receipt-active rt-receipt-ignored rt-receipt-mode rt-receipt-view rt-mark-trigger rtp-factor rtp-trigger rt-faint-into rt-empty-receipt rt-receipt-wins rt-thermal-into rt-gap-lines rt-answer-score rt-prep rt-decide rt-turns rt-erase-into rt-ask-view rt-adopt rt-line-state rt-mask-opportunity rt-mask-weakens-word
                                    rtp-receipt rtp-receipt-win rtp-frun rtp-q rtp-body rtp-erased rtp-nl rtp-nc rtp-cell0 rtp-line0 rtp-brun rtp-primary rtp-hash rt-lines rt-line-conf rt-max rt-cap rt-permille rt-empty-area rt-invert-bands]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot]]))
@@ -279,7 +280,7 @@
         (cells-set scr (sc-share-base) 0)
         (assert-eq (rt-adopt rtp oruns fr olines owords etext scr) 1 "one line: the first pass's, which stays: no foreign ink under it")
         (assert-eq (cells-at scr (+ (sc-xtra-base) 1)) (+ l1 1) "and the body-ink line over it, whose third word lies over none of its own, is read with it")
-        (assert-eq (sc-emit-sel olines owords (new-cells) 1 1 0 scr words lines etext (new-cells) (new-cells) (new-cells)) 1 "one line is emitted")
+        (assert-eq (sc-emit-sel olines owords (new-cells) 1 1 0 (new-cells) scr words lines etext (new-cells) (new-cells) (new-cells)) 1 "one line is emitted")
         (assert-eq (wd-count words) 3 "of three words: the two the first pass read, and the column it did not")
         (assert-eq (wd-get words 0 (hd-x0)) 100 "the first")
         (assert-eq (wd-get words 1 (hd-x0)) 700 "the second")
@@ -908,3 +909,43 @@
     (assert-eq (rt-mask-weakens-word runs lines words text 0 1) 1 "retain TOTAL over TCTAL")
     (cells-set text 0 88)
     (assert-eq (rt-mask-weakens-word runs lines words text 0 1) 0 "ordinary words still require stronger confidence")))
+
+(deftest test-observed-service-rate-requires-a-posted-charge
+  (let [^Cells lines (new-cells) ^Cells words (new-cells) ^Cells text (new-cells) ^Cells scr (new-cells)
+        ^Cells picks (new-cells) ^Cells out (new-cells) ^Cells body (new-cells)
+        ^:mut ^I32 i 0]
+    (sc-prep scr)
+    (text-append-utf8 text (text-blob "SubtotalSVC108:10%:Total20.002.0022.00Tip") 0 41)
+    (rtt-priced-line lines words 100 100 0 8 1)
+    (rtt-priced-line lines words 800 100 24 5 1)
+    (rtt-priced-line lines words 100 250 8 3 2)
+    (ow-set words 3 (hd-tstart) 11) (ow-set words 3 (hd-tlen) 4)
+    (rtt-priced-line lines words 800 250 29 4 1)
+    (rtt-priced-line lines words 100 400 19 5 1)
+    (rtt-priced-line lines words 800 400 33 5 1)
+    (while (< i 6)
+      (do (cells-set scr (+ (sc-sel-base) i) i) (ol-set lines i (olf-run) 0) (set i (+ i 1))))
+    (rtt-priced-line lines words 100 400 8 3 2)
+    (ol-set lines 6 (olf-run) 1)
+    (ow-set words 8 (hd-tstart) 15) (ow-set words 8 (hd-tlen) 4)
+    (assert-eq (rt-reconcile-rate lines words text scr 6 0 picks) 0 "percentage on another row")
+    (rtt-priced-line lines words 100 250 8 3 2)
+    (ol-set lines 7 (olf-run) 1)
+    (ow-set words 10 (hd-tstart) 15) (ow-set words 10 (hd-tlen) 4)
+    (ow-set words 10 (hd-conf) 600)
+    (ow-set words 2 (hd-tstart) 38)
+    (assert-eq (rt-reconcile-rate lines words text scr 6 0 picks) 0 "even a perfectly balanced tip guide is not a service charge")
+    (ow-set words 2 (hd-tstart) 8)
+    (cells-set text 34 48)
+    (assert-eq (rt-reconcile-rate lines words text scr 6 0 picks) 0 "charge absent from total")
+    (cells-set text 34 50)
+    (cells-set text 11 50)
+    (assert-eq (rt-reconcile-rate lines words text scr 6 0 picks) 0 "bad rate")
+    (cells-set text 11 49)
+    (assert-eq (rt-reconcile-rate lines words text scr 6 0 picks) 1 "printed rate and posted amount agree")
+    (assert-eq (cells-at picks 0) 3 "replace only the damaged token")
+    (assert-eq (cells-at picks 1) 10 "use the aligned percentage")
+    (sc-emit-sel lines words (new-cells) 6 1 0 picks scr out body text (new-cells) (new-cells) (new-cells))
+    (assert-eq (wd-get out 2 (hd-tstart)) 8 "retain the service label")
+    (assert-eq (wd-get out 3 (hd-tstart)) 15 "use the printed percent sign")
+    (assert-eq (wd-get out 3 (hd-conf)) 600 "carry its confidence")))
