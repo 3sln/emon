@@ -1287,14 +1287,46 @@ func sxPhotoBody(cand *port.Cells, c int32, pale int32, olines *port.Cells, owor
 	return 0
 }
 
-func SxProtectPhotoBody(cand *port.Cells, prims *port.Cells, inks *port.Cells, olines *port.Cells, owords *port.Cells, feats *port.Cells, l0 int32, nl int32) int32 {
+func sxBodyRows(cand *port.Cells, c int32, olines *port.Cells, owords *port.Cells, l0 int32, nl int32) int32 {
+	// A weak curve may enclose a whole printed column. Count confident lines once, regardless of OCR element order.
+	var l int32 = l0
+	var rows int32 = 0
+	var top int32 = 2000000000
+	var bottom int32 = 0
+	var heights int64 = int64(0)
+	for l < (l0 + nl) {
+		var w int32 = evidence.OlGet(olines, l, evidence.LhFirst())
+		var end int32 = w + evidence.OlGet(olines, l, evidence.LhCount())
+		var y0 int32 = evidence.OlGet(olines, l, evidence.LhY0())
+		var y1 int32 = evidence.OlGet(olines, l, evidence.LhY1())
+		var y int32 = (y0 + y1) / 2
+		for (w < end) && (y1 > y0) {
+			if (evidence.OwGet(owords, w, evidence.HdConf()) >= 800) && (sxInside(cand, c, (evidence.OwGet(owords, w, evidence.HdX0())+evidence.OwGet(owords, w, evidence.HdX1()))/2, y) == 1) {
+				rows += 1
+				heights = heights + int64(y1-y0)
+				top = sxMin(top, y)
+				bottom = sxMax2(bottom, y)
+				w = end
+			} else {
+				w += 1
+			}
+		}
+		l += 1
+	}
+	if (rows >= 6) && ((int64(bottom-top) * int64(rows)) >= (heights * int64(3))) {
+		return 1
+	}
+	return 0
+}
+
+func SxProtectPhotoBody(cand *port.Cells, prims *port.Cells, inks *port.Cells, olines *port.Cells, owords *port.Cells, feats *port.Cells, l0 int32, nl int32, ph int32) int32 {
 	// An unfitted, partly filled curve on photographed receipt paper can expose dark body text in its OCR crop.
 	// Mark that candidate as evidence-only. Its crop and response still have their original identifiers.
 	var c int32 = 0
 	for c < port.CellsLen(cand) {
 		var p int32 = port.CellsAt(cand, c+1)
 		var ink int32 = evidence.PmGet(prims, p, evidence.PmfInk())
-		if (evidence.PmGet(prims, p, evidence.PmfKind()) == evidence.PmCurve()) && (ink >= 0) && (evidence.PmGet(prims, p, evidence.PmfFill()) >= 300) && (sxPhotoBody(cand, c, evidence.IkGet(inks, ink, evidence.IkfLight())/4, olines, owords, feats, l0, nl) == 1) {
+		if (evidence.PmGet(prims, p, evidence.PmfKind()) == evidence.PmCurve()) && (ink >= 0) && (((evidence.PmGet(prims, p, evidence.PmfFill()) >= 300) && (sxPhotoBody(cand, c, evidence.IkGet(inks, ink, evidence.IkfLight())/4, olines, owords, feats, l0, nl) == 1)) || ((port.CellsAt(cand, c+15) > 0) && (port.CellsAt(cand, c+15) <= 300) && ((port.CellsAt(cand, c+11) - port.CellsAt(cand, c+9)) >= (ph / 4)) && (sxBodyRows(cand, c, olines, owords, l0, nl) == 1))) {
 			port.CellsSet(cand, c+15, -3)
 		}
 		c += 16

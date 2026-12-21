@@ -1211,14 +1211,45 @@ public final class Sealpx {
         }
         return 0;
     }
-    public static int sxProtectPhotoBody(emon.Port.Cells cand, emon.Port.Cells prims, emon.Port.Cells inks, emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells feats, int l0, int nl) {
+    public static int sxBodyRows(emon.Port.Cells cand, int c, emon.Port.Cells olines, emon.Port.Cells owords, int l0, int nl) {
+        // A weak curve may enclose a whole printed column. Count confident lines once, regardless of OCR element order.
+        int l = l0;
+        int rows = 0;
+        int top = 2000000000;
+        int bottom = 0;
+        long heights = (long) 0;
+        while (l < (l0 + nl)) {
+            int w = Evidence.olGet(olines, l, Evidence.lhFirst());
+            int end = w + Evidence.olGet(olines, l, Evidence.lhCount());
+            int y0 = Evidence.olGet(olines, l, Evidence.lhY0());
+            int y1 = Evidence.olGet(olines, l, Evidence.lhY1());
+            int y = (y0 + y1) / 2;
+            while ((w < end) && (y1 > y0)) {
+                if ((Evidence.owGet(owords, w, Evidence.hdConf()) >= 800) && (sxInside(cand, c, (Evidence.owGet(owords, w, Evidence.hdX0()) + Evidence.owGet(owords, w, Evidence.hdX1())) / 2, y) == 1)) {
+                    rows += 1;
+                    heights = heights + ((long) (y1 - y0));
+                    top = sxMin(top, y);
+                    bottom = sxMax2(bottom, y);
+                    w = end;
+                } else {
+                    w += 1;
+                }
+            }
+            l += 1;
+        }
+        if ((rows >= 6) && ((((long) (bottom - top)) * ((long) rows)) >= (heights * ((long) 3)))) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int sxProtectPhotoBody(emon.Port.Cells cand, emon.Port.Cells prims, emon.Port.Cells inks, emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells feats, int l0, int nl, int ph) {
         // An unfitted, partly filled curve on photographed receipt paper can expose dark body text in its OCR crop.
         // Mark that candidate as evidence-only. Its crop and response still have their original identifiers.
         int c = 0;
         while (c < emon.Port.cellsLen(cand)) {
             int p = emon.Port.cellsAt(cand, c + 1);
             int ink = Evidence.pmGet(prims, p, Evidence.pmfInk());
-            if ((Evidence.pmGet(prims, p, Evidence.pmfKind()) == Evidence.pmCurve()) && (ink >= 0) && (Evidence.pmGet(prims, p, Evidence.pmfFill()) >= 300) && (sxPhotoBody(cand, c, Evidence.ikGet(inks, ink, Evidence.ikfLight()) / 4, olines, owords, feats, l0, nl) == 1)) {
+            if ((Evidence.pmGet(prims, p, Evidence.pmfKind()) == Evidence.pmCurve()) && (ink >= 0) && (((Evidence.pmGet(prims, p, Evidence.pmfFill()) >= 300) && (sxPhotoBody(cand, c, Evidence.ikGet(inks, ink, Evidence.ikfLight()) / 4, olines, owords, feats, l0, nl) == 1)) || ((emon.Port.cellsAt(cand, c + 15) > 0) && (emon.Port.cellsAt(cand, c + 15) <= 300) && ((emon.Port.cellsAt(cand, c + 11) - emon.Port.cellsAt(cand, c + 9)) >= (ph / 4)) && (sxBodyRows(cand, c, olines, owords, l0, nl) == 1)))) {
                 emon.Port.cellsSet(cand, c + 15, -3);
             }
             c += 16;

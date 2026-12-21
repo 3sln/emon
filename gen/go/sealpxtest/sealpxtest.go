@@ -350,14 +350,48 @@ func TestDarkReceiptLinesProtectTheBodyFromAColoredPaperCurve(emonT *testing.T) 
 	evidence.OlNew(ol, 1, 28700, 29500, 31300, 29900, 28700, 29900, 31300, 29900, 0, 0, 0, 2)
 	evidence.OlNew(ol, 1, 30700, 30300, 31300, 30700, 30700, 30700, 31300, 30700, 0, 0, 2, 1)
 	port.AssertEq(emonT, sealpx.SxFind(1, views, 0, prims, inks, 61200, 79200, cand), 1, "the tracer supplied a seal-reading candidate")
-	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 1)
+	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 1, 79200)
 	port.AssertEq(emonT, port.CellsAt(cand, 15), 900, "one body line is insufficient")
-	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2)
+	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2, 79200)
 	port.AssertEq(emonT, port.CellsAt(cand, 15), -3, "two dark lines on a broad paper patch keep the crop evidence-only")
 	evidence.PmSet(prims, curve, evidence.PmfFill(), 150)
 	sealpx.SxFind(1, views, 0, prims, inks, 61200, 79200, cand)
-	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2)
+	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2, 79200)
 	port.AssertEq(emonT, port.CellsAt(cand, 15), 900, "an outlined curve is still eligible")
+}
+
+func TestWeakReceiptCurveCoveringAColumnKeepsPrintedLines(emonT *testing.T) {
+	var views *port.Cells = port.NewCells()
+	var prims *port.Cells = port.NewCells()
+	var inks *port.Cells = port.NewCells()
+	var cand *port.Cells = port.NewCells()
+	var ow *port.Cells = port.NewCells()
+	var ol *port.Cells = port.NewCells()
+	var feats *port.Cells = port.NewCells()
+	var ink int32 = sptInk(inks, evidence.IrColor())
+	var curve int32 = sptPrim(prims, evidence.PmCurve(), 12000, 16000, 3000, 6000, ink, 13408665, 0, 200)
+	var i int32 = 0
+	evidence.VwNew(views, 1, evidence.VkRender(), -1, -1, 2400, 3200, 7200, 0, -1, 0, 0, 0, 0, 0)
+	evidence.PmSet(prims, curve, evidence.PmfFill(), 120)
+	for i < 6 {
+		var y int32 = 21000 - (i * 2000)
+		sptOword(ow, 12000, y)
+		evidence.OlNew(ol, 1, 11700, y-200, 12300, y+200, 11700, y+200, 12300, y+200, 0, 0, i, 1)
+		i += 1
+	}
+	port.AssertEq(emonT, sealpx.SxFind(1, views, 0, prims, inks, 24000, 32000, cand), 1, "one unfitted curve")
+	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000)
+	port.AssertEq(emonT, port.CellsAt(cand, 15), 900, "a strong outline remains eligible")
+	evidence.PmSet(prims, curve, evidence.PmfConf(), 300)
+	sealpx.SxFind(1, views, 0, prims, inks, 24000, 32000, cand)
+	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 64000)
+	port.AssertEq(emonT, port.CellsAt(cand, 15), 300, "a small patch remains eligible")
+	evidence.OwSet(ow, 2, evidence.HdConf(), 300)
+	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000)
+	port.AssertEq(emonT, port.CellsAt(cand, 15), 300, "five clear lines alone are insufficient")
+	evidence.OwSet(ow, 2, evidence.HdConf(), 900)
+	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000)
+	port.AssertEq(emonT, port.CellsAt(cand, 15), -3, "protect a column even when lines arrive bottom first")
 }
 
 func sptSummaryRow(words *port.Cells, lines *port.Cells, row int32, y int32, right int32) int32 {

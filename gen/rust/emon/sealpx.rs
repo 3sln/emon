@@ -1217,14 +1217,45 @@ pub(crate) fn sx_photo_body(cand: &mut crate::port::Cells, c: i32, pale: i32, ol
     }
     return 0;
 }
-pub fn sx_protect_photo_body(mut cand: &mut crate::port::Cells, prims: &mut crate::port::Cells, inks: &mut crate::port::Cells, olines: &mut crate::port::Cells, owords: &mut crate::port::Cells, feats: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
+pub(crate) fn sx_body_rows(cand: &mut crate::port::Cells, c: i32, olines: &mut crate::port::Cells, owords: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
+    // A weak curve may enclose a whole printed column. Count confident lines once, regardless of OCR element order.
+    let mut l: i32 = l0;
+    let mut rows: i32 = 0;
+    let mut top: i32 = 2000000000;
+    let mut bottom: i32 = 0;
+    let mut heights: i64 = 0 as i64;
+    while l < (l0 + nl) {
+        let mut w: i32 = ol_get(olines, l, lh_first());
+        let end: i32 = w + ol_get(olines, l, lh_count());
+        let y0: i32 = ol_get(olines, l, lh_y0());
+        let y1: i32 = ol_get(olines, l, lh_y1());
+        let y: i32 = (y0 + y1) / 2;
+        while (w < end) && (y1 > y0) {
+            if (ow_get(owords, w, hd_conf()) >= 800) && (sx_inside(cand, c, (ow_get(owords, w, hd_x0()) + ow_get(owords, w, hd_x1())) / 2, y) == 1) {
+                rows += 1;
+                heights = (heights).wrapping_add((y1 - y0) as i64);
+                top = sx_min(top, y);
+                bottom = sx_max2(bottom, y);
+                w = end;
+            } else {
+                w += 1;
+            }
+        }
+        l += 1;
+    }
+    if (rows >= 6) && (((bottom - top) as i64).wrapping_mul(rows as i64) >= (heights).wrapping_mul(3 as i64)) {
+        return 1;
+    }
+    return 0;
+}
+pub fn sx_protect_photo_body(mut cand: &mut crate::port::Cells, prims: &mut crate::port::Cells, inks: &mut crate::port::Cells, olines: &mut crate::port::Cells, owords: &mut crate::port::Cells, feats: &mut crate::port::Cells, l0: i32, nl: i32, ph: i32) -> i32 {
     // An unfitted, partly filled curve on photographed receipt paper can expose dark body text in its OCR crop.
     // Mark that candidate as evidence-only. Its crop and response still have their original identifiers.
     let mut c: i32 = 0;
     while c < crate::port::cells_len(cand) {
         let p: i32 = crate::port::cells_at(cand, c + 1);
         let ink: i32 = pm_get(prims, p, pmf_ink());
-        if (pm_get(prims, p, pmf_kind()) == pm_curve()) && (ink >= 0) && (pm_get(prims, p, pmf_fill()) >= 300) && (sx_photo_body(cand, c, ik_get(inks, ink, ikf_light()) / 4, olines, owords, feats, l0, nl) == 1) {
+        if (pm_get(prims, p, pmf_kind()) == pm_curve()) && (ink >= 0) && (((pm_get(prims, p, pmf_fill()) >= 300) && (sx_photo_body(cand, c, ik_get(inks, ink, ikf_light()) / 4, olines, owords, feats, l0, nl) == 1)) || ((crate::port::cells_at(cand, c + 15) > 0) && (crate::port::cells_at(cand, c + 15) <= 300) && ((crate::port::cells_at(cand, c + 11) - crate::port::cells_at(cand, c + 9)) >= (ph / 4)) && (sx_body_rows(cand, c, olines, owords, l0, nl) == 1))) {
             crate::port::cells_set(cand, c + 15, -3);
         }
         c += 16;

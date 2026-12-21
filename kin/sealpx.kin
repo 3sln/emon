@@ -975,15 +975,40 @@
           (set l (+ l 1))))
     (return 0)))
 
+(defn ^I32 sx-body-rows [^Cells cand ^I32 c ^Cells olines ^Cells owords ^I32 l0 ^I32 nl]
+  (comment "A weak curve may enclose a whole printed column. Count confident lines once, regardless of OCR element order.")
+  (let [^:mut ^I32 l l0 ^:mut ^I32 rows 0 ^:mut ^I32 top 2000000000 ^:mut ^I32 bottom 0
+        ^:mut ^I64 heights (i64 0)]
+    (while (< l (+ l0 nl))
+      (do (let [^:mut ^I32 w (ol-get olines l (lh-first))
+                ^I32 end (+ w (ol-get olines l (lh-count)))
+                ^I32 y0 (ol-get olines l (lh-y0)) ^I32 y1 (ol-get olines l (lh-y1))
+                ^I32 y (quot (+ y0 y1) 2)]
+            (while (and (< w end) (> y1 y0))
+              (do (if (and (>= (ow-get owords w (hd-conf)) 800)
+                           (== (sx-inside cand c (quot (+ (ow-get owords w (hd-x0)) (ow-get owords w (hd-x1))) 2) y) 1))
+                    (do (set rows (+ rows 1))
+                        (set heights (add64 heights (i64 (- y1 y0))))
+                        (set top (sx-min top y)) (set bottom (sx-max2 bottom y))
+                        (set w end))
+                    (set w (+ w 1))))))
+          (set l (+ l 1))))
+    (if (and (>= rows 6) (>= (mul64 (i64 (- bottom top)) (i64 rows)) (mul64 heights (i64 3)))) (return 1))
+    (return 0)))
+
 (defn ^:pub ^I32 sx-protect-photo-body [^:mut ^Cells cand ^Cells prims ^Cells inks ^Cells olines ^Cells owords
-                                       ^Cells feats ^I32 l0 ^I32 nl]
+                                       ^Cells feats ^I32 l0 ^I32 nl ^I32 ph]
   (comment "An unfitted, partly filled curve on photographed receipt paper can expose dark body text in its OCR crop.")
   (comment "Mark that candidate as evidence-only. Its crop and response still have their original identifiers.")
   (let [^:mut ^I32 c 0]
     (while (< c (cells-len cand))
       (do (let [^I32 p (cells-at cand (+ c 1)) ^I32 ink (pm-get prims p (pmf-ink))]
-            (if (and (== (pm-get prims p (pmf-kind)) (pm-curve)) (>= ink 0) (>= (pm-get prims p (pmf-fill)) 300)
-                     (== (sx-photo-body cand c (quot (ik-get inks ink (ikf-light)) 4) olines owords feats l0 nl) 1))
+            (if (and (== (pm-get prims p (pmf-kind)) (pm-curve)) (>= ink 0)
+                     (or (and (>= (pm-get prims p (pmf-fill)) 300)
+                              (== (sx-photo-body cand c (quot (ik-get inks ink (ikf-light)) 4) olines owords feats l0 nl) 1))
+                         (and (> (cells-at cand (+ c 15)) 0) (<= (cells-at cand (+ c 15)) 300)
+                              (>= (- (cells-at cand (+ c 11)) (cells-at cand (+ c 9))) (quot ph 4))
+                              (== (sx-body-rows cand c olines owords l0 nl) 1))))
               (cells-set cand (+ c 15) -3)))
           (set c (+ c 16))))
     (return 0)))

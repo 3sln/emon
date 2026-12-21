@@ -604,7 +604,7 @@
     (rt-record i vdec rdpi loc ans rtp views epages etext oruns oblocks olines owords osyms oalts feats)
     (if (== seals 1)
       (do (if (== (rt-receipt-active rtp) 1)
-            (do (sx-protect-photo-body s1 prims inks olines owords feats l0 nl)
+            (do (sx-protect-photo-body s1 prims inks olines owords feats l0 nl ph)
                 (sx-protect-summary-shadow s1 prims olines owords etext l0 nl ph)))
           (if (== maskv 1)
             (sx-protect-clipped-receipt-text s1 prims olines owords etext l0 nl))

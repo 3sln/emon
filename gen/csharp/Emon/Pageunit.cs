@@ -676,7 +676,7 @@ public static class Pageunit {
         Retarget.RtRecord(i, vdec, rdpi, loc, ans, rtp, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
         if (seals == 1) {
             if (Retarget.RtReceiptActive(rtp) == 1) {
-                Sealpx.SxProtectPhotoBody(s1, prims, inks, olines, owords, feats, l0, nl);
+                Sealpx.SxProtectPhotoBody(s1, prims, inks, olines, owords, feats, l0, nl, ph);
                 Sealpx.SxProtectSummaryShadow(s1, prims, olines, owords, etext, l0, nl, ph);
             }
             if (maskv == 1) {

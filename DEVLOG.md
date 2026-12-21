@@ -18237,3 +18237,25 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   clipping two out-of-bounds boxes in the diagnostic input. This
   exercise omitted targeted OCR responses and the Android adapter.
 - [ ] **Signed off** (maintainer)
+
+### D1084 — Keep printed receipt columns out of weak seal detections (#58)
+
+- [x] Keep a weak unfitted curve as evidence only when it spans at
+  least a quarter of the page height and covers six confident OCR
+  lines spread over at least three mean line heights. Preserve crop
+  request IDs. Test reverse reading order, strong outlines, small
+  patches and insufficient confident lines.
+- [x] Replayed frozen PP-OCR readings of the 28 supplied photos
+  against 65a5bd33. Seal nodes fell from nine to three. Seven outputs
+  changed and 21 were byte-identical. The seven gained 16 distinct
+  body tokens also present in ML Kit, counted per document. No
+  distinct body tokens disappeared after case folding and splitting
+  on punctuation. This measures text retention, not field accuracy.
+- [x] Rejected the five-line variant. It removed more seal nodes but
+  lost SVC and changed 12.85 to 12.35 on sg-066. Six retains both.
+  These are development examples. Full Android crop responses are
+  missing, so #58 remains open.
+- [x] All 1,700 laws passed on four targets. Drift passed. Rust and Go
+  held the seal benchmark (4 of 7 detected). All 20 frozen #49
+  ML Kit replays matched their pinned models and HTML.
+- [ ] **Signed off** (maintainer)

@@ -676,7 +676,7 @@ public final class Pageunit {
         Retarget.rtRecord(i, vdec, rdpi, loc, ans, rtp, views, epages, etext, oruns, oblocks, olines, owords, osyms, oalts, feats);
         if (seals == 1) {
             if (Retarget.rtReceiptActive(rtp) == 1) {
-                Sealpx.sxProtectPhotoBody(s1, prims, inks, olines, owords, feats, l0, nl);
+                Sealpx.sxProtectPhotoBody(s1, prims, inks, olines, owords, feats, l0, nl, ph);
                 Sealpx.sxProtectSummaryShadow(s1, prims, olines, owords, etext, l0, nl, ph);
             }
             if (maskv == 1) {

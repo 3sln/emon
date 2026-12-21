@@ -337,14 +337,48 @@ public static class Sealpxtest {
         Evidence.OlNew(ol, 1, 28700, 29500, 31300, 29900, 28700, 29900, 31300, 29900, 0, 0, 0, 2);
         Evidence.OlNew(ol, 1, 30700, 30300, 31300, 30700, 30700, 30700, 31300, 30700, 0, 0, 2, 1);
         emon.Testport.AssertEq(Sealpx.SxFind(1, views, 0, prims, inks, 61200, 79200, cand), 1, "the tracer supplied a seal-reading candidate");
-        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 1);
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 1, 79200);
         emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 900, "one body line is insufficient");
-        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2);
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2, 79200);
         emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), -3, "two dark lines on a broad paper patch keep the crop evidence-only");
         Evidence.PmSet(prims, curve, Evidence.PmfFill(), 150);
         Sealpx.SxFind(1, views, 0, prims, inks, 61200, 79200, cand);
-        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2);
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 2, 79200);
         emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 900, "an outlined curve is still eligible");
+    }
+    [Xunit.Fact]
+    public static void TestWeakReceiptCurveCoveringAColumnKeepsPrintedLines() {
+        emon.Port.Cells views = emon.Port.NewCells();
+        emon.Port.Cells prims = emon.Port.NewCells();
+        emon.Port.Cells inks = emon.Port.NewCells();
+        emon.Port.Cells cand = emon.Port.NewCells();
+        emon.Port.Cells ow = emon.Port.NewCells();
+        emon.Port.Cells ol = emon.Port.NewCells();
+        emon.Port.Cells feats = emon.Port.NewCells();
+        int ink = SptInk(inks, Evidence.IrColor());
+        int curve = SptPrim(prims, Evidence.PmCurve(), 12000, 16000, 3000, 6000, ink, 13408665, 0, 200);
+        int i = 0;
+        Evidence.VwNew(views, 1, Evidence.VkRender(), -1, -1, 2400, 3200, 7200, 0, -1, 0, 0, 0, 0, 0);
+        Evidence.PmSet(prims, curve, Evidence.PmfFill(), 120);
+        while (i < 6) {
+            int y = 21000 - (i * 2000);
+            SptOword(ow, 12000, y);
+            Evidence.OlNew(ol, 1, 11700, y - 200, 12300, y + 200, 11700, y + 200, 12300, y + 200, 0, 0, i, 1);
+            i += 1;
+        }
+        emon.Testport.AssertEq(Sealpx.SxFind(1, views, 0, prims, inks, 24000, 32000, cand), 1, "one unfitted curve");
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 900, "a strong outline remains eligible");
+        Evidence.PmSet(prims, curve, Evidence.PmfConf(), 300);
+        Sealpx.SxFind(1, views, 0, prims, inks, 24000, 32000, cand);
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 64000);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 300, "a small patch remains eligible");
+        Evidence.OwSet(ow, 2, Evidence.HdConf(), 300);
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 300, "five clear lines alone are insufficient");
+        Evidence.OwSet(ow, 2, Evidence.HdConf(), 900);
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), -3, "protect a column even when lines arrive bottom first");
     }
     internal static int SptSummaryRow(emon.Port.Cells words, emon.Port.Cells lines, int row, int y, int right) {
         int start = row * 2;

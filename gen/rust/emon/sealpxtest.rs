@@ -337,14 +337,48 @@ fn test_dark_receipt_lines_protect_the_body_from_a_colored_paper_curve() {
     ol_new(ol, 1, 28700, 29500, 31300, 29900, 28700, 29900, 31300, 29900, 0, 0, 0, 2);
     ol_new(ol, 1, 30700, 30300, 31300, 30700, 30700, 30700, 31300, 30700, 0, 0, 2, 1);
     crate::testport::assert_eq(sx_find(1, views, 0, prims, inks, 61200, 79200, cand), 1, "the tracer supplied a seal-reading candidate");
-    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 1);
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 1, 79200);
     crate::testport::assert_eq(crate::port::cells_at(cand, 15), 900, "one body line is insufficient");
-    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 2);
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 2, 79200);
     crate::testport::assert_eq(crate::port::cells_at(cand, 15), -3, "two dark lines on a broad paper patch keep the crop evidence-only");
     pm_set(prims, curve, pmf_fill(), 150);
     sx_find(1, views, 0, prims, inks, 61200, 79200, cand);
-    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 2);
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 2, 79200);
     crate::testport::assert_eq(crate::port::cells_at(cand, 15), 900, "an outlined curve is still eligible");
+}
+#[test]
+fn test_weak_receipt_curve_covering_a_column_keeps_printed_lines() {
+    let views: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let prims: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let inks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let cand: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ow: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ol: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let feats: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ink: i32 = spt_ink(inks, ir_color());
+    let curve: i32 = spt_prim(prims, pm_curve(), 12000, 16000, 3000, 6000, ink, 13408665, 0, 200);
+    let mut i: i32 = 0;
+    vw_new(views, 1, vk_render(), -1, -1, 2400, 3200, 7200, 0, -1, 0, 0, 0, 0, 0);
+    pm_set(prims, curve, pmf_fill(), 120);
+    while i < 6 {
+        let y: i32 = 21000 - (i * 2000);
+        spt_oword(ow, 12000, y);
+        ol_new(ol, 1, 11700, y - 200, 12300, y + 200, 11700, y + 200, 12300, y + 200, 0, 0, i, 1);
+        i += 1;
+    }
+    crate::testport::assert_eq(sx_find(1, views, 0, prims, inks, 24000, 32000, cand), 1, "one unfitted curve");
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 900, "a strong outline remains eligible");
+    pm_set(prims, curve, pmf_conf(), 300);
+    sx_find(1, views, 0, prims, inks, 24000, 32000, cand);
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 6, 64000);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 300, "a small patch remains eligible");
+    ow_set(ow, 2, hd_conf(), 300);
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 300, "five clear lines alone are insufficient");
+    ow_set(ow, 2, hd_conf(), 900);
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), -3, "protect a column even when lines arrive bottom first");
 }
 pub(crate) fn spt_summary_row(mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, row: i32, y: i32, right: i32) -> i32 {
     let start: i32 = row * 2;
