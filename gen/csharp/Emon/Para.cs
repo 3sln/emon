@@ -974,7 +974,7 @@ public static class Para {
         return ((a == 108) && (b == 108)) || (((a == 114) || (a == 118)) && (b == 101));
     }
     internal static bool PaOcrJoin(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l, int w, int ts, int tl) {
-        // OCR can read an apostrophe and its ending in separate boxes. The words stay separate as evidence.
+        // OCR can split a currency amount or an apostrophe ending into separate boxes. The words stay separate as evidence.
         if (Evidence.LnGet(ln, l, Evidence.LhDir()) != 0) {
             return 0 == 1;
         }
@@ -990,6 +990,9 @@ public static class Para {
         }
         if (((Evidence.WdGet(wd, prev, Evidence.WfSrc()) & Evidence.WdGet(wd, w, Evidence.WfSrc())) & Model.SrOcr()) == 0) {
             return 0 == 1;
+        }
+        if (Profile.PfJoinCents(wd, et, prev, w)) {
+            return 1 == 1;
         }
         int apostrophe = emon.Port.CellsAt(et, lastStart + (lastLen - 1));
         if ((apostrophe != 39) && (apostrophe != 8217)) {

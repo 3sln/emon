@@ -5,6 +5,7 @@ package sealpx
 
 import (
 	"emon/evidence"
+	"emon/ofmt"
 	"emon/ofuse"
 	"emon/plan"
 	"emon/player"
@@ -1511,18 +1512,63 @@ func SxSummaryShadowFlag() int32 {
 	return -4
 }
 
+func sxPrintedFooter(cand *port.Cells, c int32, olines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, nl int32) int32 {
+	// A weak curve clipped at the foot of a receipt can cover the printed notice and transaction time. Count only words inside the patch.
+	var l int32 = l0
+	var rows int32 = 0
+	var label int32 = 0
+	var clock int32 = 0
+	for l < (l0 + nl) {
+		var w int32 = evidence.OlGet(olines, l, evidence.LhFirst())
+		var end int32 = w + evidence.OlGet(olines, l, evidence.LhCount())
+		var hits int32 = 0
+		var keyword int32 = 0
+		for w < end {
+			var start int32 = evidence.OwGet(words, w, evidence.HdTstart())
+			var n int32 = evidence.OwGet(words, w, evidence.HdTlen())
+			if (n >= 2) && (evidence.OwGet(words, w, evidence.HdConf()) >= 600) && (sxInside(cand, c, (evidence.OwGet(words, w, evidence.HdX0())+evidence.OwGet(words, w, evidence.HdX1()))/2, (evidence.OwGet(words, w, evidence.HdY0())+evidence.OwGet(words, w, evidence.HdY1()))/2) == 1) {
+				hits += 1
+				if ofuse.OfKeyword(text, start, n) == 1 {
+					keyword = 1
+				}
+				if ofmt.FmtTime(text, start, start+n) == 1 {
+					clock = 1
+				}
+			}
+			w += 1
+		}
+		if hits >= 2 {
+			rows += 1
+			label += keyword
+		}
+		l += 1
+	}
+	if (rows >= 4) && (label > 0) && (clock == 1) {
+		return 1
+	}
+	return 0
+}
+
 func SxProtectSummaryShadow(cand *port.Cells, prims *port.Cells, olines *port.Cells, words *port.Cells, text *port.Cells, l0 int32, nl int32, ph int32) int32 {
-	// For a photo receipt, mark a partly filled, unfitted curve clipped at the lower-left page corner when it covers ordinary summary rows.
+	// Mark weak curves clipped at the foot of a receipt. Return the top of a protected notice, or -1.
 	var c int32 = 0
+	var top int32 = -1
 	for c < port.CellsLen(cand) {
 		var p int32 = port.CellsAt(cand, c+1)
 		var conf int32 = port.CellsAt(cand, c+15)
-		if (port.CellsAt(cand, c) == 2) && (conf > 0) && (conf <= 300) && (p >= 0) && (p < evidence.PmCount(prims)) && (evidence.PmGet(prims, p, evidence.PmfKind()) == evidence.PmCurve()) && (evidence.PmGet(prims, p, evidence.PmfFill()) >= 300) && (port.CellsAt(cand, c+8) == 0) && (port.CellsAt(cand, c+11) == ph) && (sxSummaryLane(cand, c, olines, words, text, l0, nl) == 1) {
-			port.CellsSet(cand, c+15, SxSummaryShadowFlag())
+		if (port.CellsAt(cand, c) == 2) && (conf > 0) && (conf <= 300) && (p >= 0) && (p < evidence.PmCount(prims)) && (evidence.PmGet(prims, p, evidence.PmfKind()) == evidence.PmCurve()) && (port.CellsAt(cand, c+11) == ph) {
+			if ((ph - port.CellsAt(cand, c+9)) >= (ph / 4)) && (sxPrintedFooter(cand, c, olines, words, text, l0, nl) == 1) {
+				port.CellsSet(cand, c+15, -3)
+				if (top < 0) || (port.CellsAt(cand, c+9) < top) {
+					top = port.CellsAt(cand, c+9)
+				}
+			} else if (evidence.PmGet(prims, p, evidence.PmfFill()) >= 300) && (port.CellsAt(cand, c+8) == 0) && (sxSummaryLane(cand, c, olines, words, text, l0, nl) == 1) {
+				port.CellsSet(cand, c+15, SxSummaryShadowFlag())
+			}
 		}
 		c += 16
 	}
-	return 0
+	return top
 }
 
 func SxWeakShadow(runs *port.Cells, oruns *port.Cells, words *port.Cells) int32 {

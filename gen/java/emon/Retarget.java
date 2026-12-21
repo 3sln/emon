@@ -3038,4 +3038,94 @@ public final class Retarget {
         Scan.scSelSet(scr, pick, replacement);
         return 1;
     }
+    public static int rtNoticeText(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int l, emon.Port.Cells dst) {
+        // Only short uppercase notices. An underscore may be a rule between words. Never change account numbers, timestamps or prices.
+        emon.Port.cellsDrop(dst, 0);
+        int n = Evidence.olGet(lines, l, Evidence.lhCount());
+        int w = Evidence.olGet(lines, l, Evidence.lhFirst());
+        int end = w + n;
+        int joined = 0;
+        if ((n < 3) || (n > 12)) {
+            return -1;
+        }
+        while (w < end) {
+            int start = Evidence.owGet(words, w, Evidence.hdTstart());
+            int size = Evidence.owGet(words, w, Evidence.hdTlen());
+            int j = 0;
+            if ((size < 2) || (size > 24)) {
+                return -1;
+            }
+            if (emon.Port.cellsLen(dst) > 0) {
+                emon.Port.cellsPush(dst, 32);
+            }
+            while (j < size) {
+                int cp = emon.Port.cellsAt(text, start + j);
+                if ((cp == 95) && (j >= 2) && ((j + 2) < size)) {
+                    joined = 1;
+                    emon.Port.cellsPush(dst, 32);
+                } else {
+                    if ((cp < 65) || (cp > 90)) {
+                        return -1;
+                    }
+                    emon.Port.cellsPush(dst, cp);
+                }
+                j += 1;
+            }
+            w += 1;
+        }
+        return joined;
+    }
+    public static int rtNoticeDiff(emon.Port.Cells a, emon.Port.Cells b) {
+        int i = 0;
+        int diff = 0;
+        if (emon.Port.cellsLen(a) != emon.Port.cellsLen(b)) {
+            return 3;
+        }
+        while (i < emon.Port.cellsLen(a)) {
+            if (emon.Port.cellsAt(a, i) != emon.Port.cellsAt(b, i)) {
+                if ((emon.Port.cellsAt(a, i) == 32) || (emon.Port.cellsAt(b, i) == 32)) {
+                    return 3;
+                }
+                diff += 1;
+            }
+            i += 1;
+        }
+        return diff;
+    }
+    public static int rtNoticeReading(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int l0, int top, emon.Port.Cells original, emon.Port.Cells candidate, emon.Port.Cells other) {
+        // Keep a clean crop of a damaged footer line only when a separate full reading confirms every letter and boundary.
+        if ((n > 200) || ((Evidence.olCount(lines) - l0) > 1200)) {
+            return 0;
+        }
+        int k = 0;
+        while (k < n) {
+            int l = emon.Port.cellsAt(scr, Scan.scSelBase() + k);
+            int a = l0;
+            int pick = -1;
+            if ((Evidence.olGet(lines, l, Evidence.lhY0()) >= top) && (rtNoticeText(lines, words, text, l, original) == 1)) {
+                while (a < Evidence.olCount(lines)) {
+                    int r = Evidence.olGet(lines, a, Evidence.olfRun());
+                    if ((r >= 0) && (Evidence.orGet(runs, r, Evidence.orfPass()) == Evidence.opSealStrip()) && (rtOvl(lines, a, l) >= 850) && (rtNoticeText(lines, words, text, a, other) == 0) && (rtNoticeDiff(original, other) <= 2)) {
+                        if ((pick >= 0) && (rtNoticeDiff(candidate, other) != 0)) {
+                            return 0;
+                        }
+                        pick = a;
+                        rtNoticeText(lines, words, text, a, candidate);
+                    }
+                    a += 1;
+                }
+                a = l0;
+                while ((pick >= 0) && (a < Evidence.olCount(lines))) {
+                    int q = Evidence.olGet(lines, a, Evidence.olfRun());
+                    if ((q >= 0) && (Evidence.orGet(runs, q, Evidence.orfPass()) != Evidence.opSealStrip()) && (q != Evidence.olGet(lines, l, Evidence.olfRun())) && (rtOvl(lines, a, l) >= 850) && (rtNoticeText(lines, words, text, a, other) >= 0) && (rtNoticeDiff(candidate, other) == 0)) {
+                        Scan.scSelSet(scr, k, pick);
+                        return 1;
+                    }
+                    a += 1;
+                }
+            }
+            k += 1;
+        }
+        return 0;
+    }
 }

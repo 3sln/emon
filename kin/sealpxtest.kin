@@ -531,3 +531,28 @@
     (assert-that (>= (ri-seal) 128) "the request ids are in the crops' range")
     (assert-that (>= (sx-w) 16) "and a record is at least 16 cells")
     (assert-that (>= (rv-seal) 48) "the views' ids come after the targeted passes'")))
+
+(deftest test-clipped-footer-needs-a-time-and-printed-rows
+  (let [^Cells views (new-cells) ^Cells prims (new-cells) ^Cells inks (new-cells)
+        ^Cells cand (new-cells) ^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
+        ^I32 ink (spt-ink inks (ir-color))
+        ^I32 curve (spt-prim prims (pm-curve) 4300 8300 3300 2000 ink 6841925 1 60)
+        ^:mut ^I32 i 0]
+    (vw-new views 1 (vk-render) -1 -1 576 432 30000 0 -1 0 0 0 0 0)
+    (pm-set prims curve (pmf-fill) 386)
+    (pm-set prims curve (pmf-conf) 300)
+    (cells-push text 84) (cells-push text 79) (cells-push text 84) (cells-push text 65) (cells-push text 76)
+    (cells-push text 49) (cells-push text 49) (cells-push text 58) (cells-push text 49) (cells-push text 48)
+    (while (< i 4)
+      (let [^I32 y (+ 7000 (* i 650))]
+        (ow-new words 1 2200 y 3400 (+ y 450) 2200 y 3400 y 0 0 0 5 i 700 -1)
+        (ow-new words 1 4100 y 5400 (+ y 450) 4100 y 5400 y 0 0 5 5 i 700 -1)
+        (ol-new lines 1 2200 y 5400 (+ y 450) 2200 y 5400 y 0 0 (* i 2) 2)
+        (set i (+ i 1))))
+    (assert-eq (sx-find 1 views 0 prims inks 13800 10300 cand) 1 "one footer curve")
+    (assert-eq (sx-protect-summary-shadow cand prims lines words text 0 3 10300) -1 "too few printed rows")
+    (cells-set text 7 46)
+    (assert-eq (sx-protect-summary-shadow cand prims lines words text 0 4 10300) -1 "a price is not a time")
+    (cells-set text 7 58)
+    (assert-eq (sx-protect-summary-shadow cand prims lines words text 0 4 10300) 6300 "return the top of the footer")
+    (assert-eq (cells-at cand 15) -3 "crop remains evidence only")))

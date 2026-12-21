@@ -1722,7 +1722,7 @@ func tbWordsWithBreaks(wd *port.Cells, et *port.Cells, tw *port.Cells, from int3
 					textbreak.TxbCut(hints, n-1, n)
 					textbreak.TxlCut(lr, n-1, n)
 					port.CellsDrop(raw, n-1)
-				} else {
+				} else if !profile.PfJoinCents(wd, et, previous, w) {
 					port.CellsPush(raw, 32)
 					if (record == 1) && (textbreak.TxbSeparated(wd, previous, w) == 1) {
 						port.CellsPush(hints, port.CellsLen(raw))

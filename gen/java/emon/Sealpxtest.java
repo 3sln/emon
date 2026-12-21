@@ -577,4 +577,43 @@ public final class Sealpxtest {
         emon.Testport.assertThat(Sealpx.sxW() >= 16, "and a record is at least 16 cells");
         emon.Testport.assertThat(Sealpx.rvSeal() >= 48, "the views' ids come after the targeted passes'");
     }
+    public static void testClippedFooterNeedsATimeAndPrintedRows() {
+        emon.Port.Cells views = emon.Port.newCells();
+        emon.Port.Cells prims = emon.Port.newCells();
+        emon.Port.Cells inks = emon.Port.newCells();
+        emon.Port.Cells cand = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        int ink = sptInk(inks, Evidence.irColor());
+        int curve = sptPrim(prims, Evidence.pmCurve(), 4300, 8300, 3300, 2000, ink, 6841925, 1, 60);
+        int i = 0;
+        Evidence.vwNew(views, 1, Evidence.vkRender(), -1, -1, 576, 432, 30000, 0, -1, 0, 0, 0, 0, 0);
+        Evidence.pmSet(prims, curve, Evidence.pmfFill(), 386);
+        Evidence.pmSet(prims, curve, Evidence.pmfConf(), 300);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 79);
+        emon.Port.cellsPush(text, 84);
+        emon.Port.cellsPush(text, 65);
+        emon.Port.cellsPush(text, 76);
+        emon.Port.cellsPush(text, 49);
+        emon.Port.cellsPush(text, 49);
+        emon.Port.cellsPush(text, 58);
+        emon.Port.cellsPush(text, 49);
+        emon.Port.cellsPush(text, 48);
+        while (i < 4) {
+            int y = 7000 + (i * 650);
+            Evidence.owNew(words, 1, 2200, y, 3400, y + 450, 2200, y, 3400, y, 0, 0, 0, 5, i, 700, -1);
+            Evidence.owNew(words, 1, 4100, y, 5400, y + 450, 4100, y, 5400, y, 0, 0, 5, 5, i, 700, -1);
+            Evidence.olNew(lines, 1, 2200, y, 5400, y + 450, 2200, y, 5400, y, 0, 0, i * 2, 2);
+            i += 1;
+        }
+        emon.Testport.assertEq(Sealpx.sxFind(1, views, 0, prims, inks, 13800, 10300, cand), 1, "one footer curve");
+        emon.Testport.assertEq(Sealpx.sxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10300), -1, "too few printed rows");
+        emon.Port.cellsSet(text, 7, 46);
+        emon.Testport.assertEq(Sealpx.sxProtectSummaryShadow(cand, prims, lines, words, text, 0, 4, 10300), -1, "a price is not a time");
+        emon.Port.cellsSet(text, 7, 58);
+        emon.Testport.assertEq(Sealpx.sxProtectSummaryShadow(cand, prims, lines, words, text, 0, 4, 10300), 6300, "return the top of the footer");
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), -3, "crop remains evidence only");
+    }
 }

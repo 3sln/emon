@@ -534,6 +534,7 @@ public final class Pageunit {
         int asked = 0;
         int ppasked = 0;
         int nsel = 0;
+        int noticeTop = -1;
         int fbn = 0;
         int fbq = -1;
         int fbh = 0;
@@ -677,7 +678,7 @@ public final class Pageunit {
         if (seals == 1) {
             if (Retarget.rtReceiptActive(rtp) == 1) {
                 Sealpx.sxProtectPhotoBody(s1, prims, inks, olines, owords, feats, l0, nl, ph);
-                Sealpx.sxProtectSummaryShadow(s1, prims, olines, owords, etext, l0, nl, ph);
+                noticeTop = Sealpx.sxProtectSummaryShadow(s1, prims, olines, owords, etext, l0, nl, ph);
             }
             if (maskv == 1) {
                 Sealpx.sxProtectClippedReceiptText(s1, prims, olines, owords, etext, l0, nl);
@@ -722,6 +723,9 @@ public final class Pageunit {
             }
         }
         if ((maskv == 1) && (emon.Port.cellsAt(rtp, Retarget.rtpQ()) == 0)) {
+            if (noticeTop >= 0) {
+                Retarget.rtNoticeReading(oruns, olines, owords, etext, scr, nsel, l0, noticeTop, s2, s3, s4);
+            }
             Retarget.rtReconcileItems(olines, owords, etext, scr, nsel, l0, s2);
         }
         Retarget.rtUpright(rtp, run, epages, i + 1);

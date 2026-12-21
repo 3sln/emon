@@ -6362,3 +6362,29 @@ fn test_a_lone_receipt_label_that_continues_neither_row_is_a_row_of_its_own() {
     crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, body, 1, &mut crate::port::Cells::new(), 1, 1), 0, "valid receipt table");
     crate::testport::assert_text(body, "T2w;Gb;R;C[Subtotal];C[24.05];R;C[Tax];C[1.97];R;C[DINE IN Total];C[26.02];R;C[CP Card];C[26.02];R;C[Authorizing...];C[];R;C[Balance Due];C[26.02];", "Authorizing... is a row of its own: Balance would have fit after it, and it after CP Card");
 }
+#[test]
+fn test_table_keeps_cents_with_a_currency_prefix_on_the_same_line() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut String = &mut crate::port::new_text();
+    let mut i: i32 = 0;
+    tt_w(wd, et, &crate::testport::text_blob("$12.")[..], 1000, 1000, 2600, 1800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("30")[..], 2800, 1000, 3600, 1800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("12.")[..], 4000, 1000, 5200, 1800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("30")[..], 5400, 1000, 6200, 1800, 0);
+    while i < 4 {
+        wd_set(wd, i, wf_src(), sr_ocr());
+        wd_set(wd, i, hd_line(), 0);
+        crate::port::cells_push(tw, i);
+        i += 1;
+    }
+    tb_words_raw(wd, et, tw, 0, 4, raw, &mut crate::port::Cells::new(), 0);
+    i = 0;
+    while i < crate::port::cells_len(raw) {
+        crate::port::text_cp(out, crate::port::cells_at(raw, i));
+        i += 1;
+    }
+    crate::testport::assert_text(out, "$12.30 12. 30", "a bare number could be a list item");
+}

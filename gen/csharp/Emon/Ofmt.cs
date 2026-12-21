@@ -261,7 +261,7 @@ public static class Ofmt {
         }
         return 0;
     }
-    internal static int FmtTime(emon.Port.Cells text, int start, int end) {
+    public static int FmtTime(emon.Port.Cells text, int start, int end) {
         int i = FmtDigits(text, start, end);
         int first = 0;
         if (((i - start) < 1) || ((i - start) > 2)) {
@@ -343,7 +343,7 @@ public static class Ofmt {
         }
         return 0;
     }
-    internal static int FmtCurrencyEnd(emon.Port.Cells text, int start, int end) {
+    public static int FmtCurrencyEnd(emon.Port.Cells text, int start, int end) {
         if (start >= end) {
             return start;
         }

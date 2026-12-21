@@ -36,7 +36,7 @@
             [emon.evidence :refer [im-get im-count wd-get wd-count hd-page mf-page mf-x0 mf-y0 mf-x1 mf-y1 mf-obj mf-vis mf-pxw mf-pxh vw-new vk-render vk-decode ol-count ow-count ev-rot-median or-get orf-lcount
                                    ev-page-row ep-get epf-width epf-height
                                    co-count or-count op-region op-first op-upscaled]]
-            [emon.retarget :refer [rt-reconcile-items rt-receipt-source rt-ask-word-crop rt-ask-digit rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-corroborated-top rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
+            [emon.retarget :refer [rt-notice-reading rt-reconcile-items rt-receipt-source rt-ask-word-crop rt-ask-digit rt-receipt-active rt-receipt-ignored rt-mark-adopted rt-prep rt-plan rt-record rt-adopt rt-corroborated-top rt-upright rt-witness rt-run-meta rt-pad rtp-q rtp-primary rtp-hash rtp-trigger]]
             [emon.ocrengine :refer [oe-select oe-request-slot]]
             [emon.ofall :refer [fb-taken-id fb-route fb-ask-if fb-form fb-tess-reads fb-seal-hits]]
             [emon.ofuse :refer [of-fuse of-pp-complete]]
@@ -496,6 +496,7 @@
         ^:mut ^I32 asked 0
         ^:mut ^I32 ppasked 0
         ^:mut ^I32 nsel 0
+        ^:mut ^I32 notice-top -1
         ^:mut ^I32 fbn 0
         ^:mut ^I32 fbq -1
         ^:mut ^I32 fbh 0]
@@ -605,7 +606,7 @@
     (if (== seals 1)
       (do (if (== (rt-receipt-active rtp) 1)
             (do (sx-protect-photo-body s1 prims inks olines owords feats l0 nl ph)
-                (sx-protect-summary-shadow s1 prims olines owords etext l0 nl ph)))
+                (set notice-top (sx-protect-summary-shadow s1 prims olines owords etext l0 nl ph))))
           (if (== maskv 1)
             (sx-protect-clipped-receipt-text s1 prims olines owords etext l0 nl))
           (sx-record i vdec rdpi loc ans s1 views epages etext oruns oblocks olines owords osyms oalts feats refs cg s4)
@@ -641,7 +642,8 @@
         (set nsel (of-fuse (+ i 1) (+ maskv (+ 8 (bit-and fuse 64))) (cells-at rtp (rtp-trigger)) oruns olines owords etext rules scr nsel ofz
                            s1 s2 s3 s4 s5 s6 rn ri cs vr cg ans -1 0 views -1))))
     (if (and (== maskv 1) (== (cells-at rtp (rtp-q)) 0))
-      (rt-reconcile-items olines owords etext scr nsel l0 s2))
+      (do (if (>= notice-top 0) (rt-notice-reading oruns olines owords etext scr nsel l0 notice-top s2 s3 s4))
+          (rt-reconcile-items olines owords etext scr nsel l0 s2)))
     (rt-upright rtp run epages (+ i 1))
     (set rotmed (ev-rot-median olines l0 nl))
     (let [^I32 turns (cells-at rtp (rtp-q))

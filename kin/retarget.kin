@@ -45,7 +45,7 @@
                                    olf-px olf-py olf-pw olf-ph owf-px owf-py owf-pw owf-ph lh-first lh-count lh-x0 lh-y0 lh-x1 lh-y1 hd-x0 hd-y0 hd-x1 hd-y1 hd-conf hd-tstart hd-tlen hd-feat
                                    orf-page orf-view orf-request orf-engine orf-pass orf-round orf-psm orf-rx orf-ry orf-rw orf-rh orf-osd orf-oconf orf-lfirst orf-lcount
                                    orf-wfirst orf-wcount orf-orient orf-native
-                                   oe-uncalibrated owf-flags hd-line op-digit-crop op-small-text-crop op-receipt-rescue op-receipt op-line op-cell op-amount-crop op-body-ink op-text-only op-re-rotated
+                                   oe-uncalibrated owf-flags hd-line op-seal-strip op-digit-crop op-small-text-crop op-receipt-rescue op-receipt op-line op-cell op-amount-crop op-body-ink op-text-only op-re-rotated
                                    ev-page-row ep-get ep-set epf-width epf-height
                                    vg-receipt-photo vg-receipt-thermal vg-receipt-adopted vg-receipt-deferred vw-new vw-get vw-set vwf-flags vwf-kind vwf-parent vwf-pxw vwf-pxh vwf-dpi vwf-layer vwf-deskew vwf-cropx vwf-cropy ev-overlap-small vk-gray vk-binary vk-render tl-count tl-get]]
             [emon.norm :refer [nm-sauvola nm-sauvola-r nm-sauvola-k-faint nm-orient nm-osd-conf nm-paper-gray nm-ws-assign nm-ws-lut nm-layer-get nm-role-mask-into nm-box-ink nm-box-both]]
@@ -2107,3 +2107,62 @@
     (if (< pick 0) (return 0))
     (sc-sel-set scr pick replacement)
     (return 1)))
+
+(defn ^I32 rt-notice-text [^Cells lines ^Cells words ^Cells text ^I32 l ^:mut ^Cells dst]
+  (comment "Only short uppercase notices. An underscore may be a rule between words. Never change account numbers, timestamps or prices.")
+  (cells-drop dst 0)
+  (let [^I32 n (ol-get lines l (lh-count)) ^:mut ^I32 w (ol-get lines l (lh-first))
+        ^I32 end (+ w n) ^:mut ^I32 joined 0]
+    (if (or (< n 3) (> n 12)) (return -1))
+    (while (< w end)
+      (let [^I32 start (ow-get words w (hd-tstart)) ^I32 size (ow-get words w (hd-tlen)) ^:mut ^I32 j 0]
+        (if (or (< size 2) (> size 24)) (return -1))
+        (if (> (cells-len dst) 0) (cells-push dst 32))
+        (while (< j size)
+          (let [^I32 cp (cells-at text (+ start j))]
+            (if (and (== cp 95) (>= j 2) (< (+ j 2) size))
+              (do (set joined 1) (cells-push dst 32))
+              (do (if (or (< cp 65) (> cp 90)) (return -1))
+                  (cells-push dst cp)))
+            (set j (+ j 1))))
+        (set w (+ w 1))))
+    (return joined)))
+
+(defn ^I32 rt-notice-diff [^Cells a ^Cells b]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 diff 0]
+    (if (!= (cells-len a) (cells-len b)) (return 3))
+    (while (< i (cells-len a))
+      (do (if (!= (cells-at a i) (cells-at b i))
+            (do (if (or (== (cells-at a i) 32) (== (cells-at b i) 32)) (return 3))
+                (set diff (+ diff 1))))
+          (set i (+ i 1))))
+    (return diff)))
+
+(defn ^:pub ^I32 rt-notice-reading [^Cells runs ^Cells lines ^Cells words ^Cells text ^:mut ^Cells scr
+                                    ^I32 n ^I32 l0 ^I32 top ^:mut ^Cells original ^:mut ^Cells candidate ^:mut ^Cells other]
+  (comment "Keep a clean crop of a damaged footer line only when a separate full reading confirms every letter and boundary.")
+  (if (or (> n 200) (> (- (ol-count lines) l0) 1200)) (return 0))
+  (let [^:mut ^I32 k 0]
+    (while (< k n)
+      (let [^I32 l (cells-at scr (+ (sc-sel-base) k)) ^:mut ^I32 a l0 ^:mut ^I32 pick -1]
+        (if (and (>= (ol-get lines l (lh-y0)) top) (== (rt-notice-text lines words text l original) 1))
+          (do (while (< a (ol-count lines))
+                (let [^I32 r (ol-get lines a (olf-run))]
+                  (if (and (>= r 0) (== (or-get runs r (orf-pass)) (op-seal-strip))
+                           (>= (rt-ovl lines a l) 850) (== (rt-notice-text lines words text a other) 0)
+                           (<= (rt-notice-diff original other) 2))
+                    (do (if (and (>= pick 0) (!= (rt-notice-diff candidate other) 0)) (return 0))
+                        (set pick a)
+                        (rt-notice-text lines words text a candidate)))
+                  (set a (+ a 1))))
+              (set a l0)
+              (while (and (>= pick 0) (< a (ol-count lines)))
+                (let [^I32 q (ol-get lines a (olf-run))]
+                  (if (and (>= q 0) (!= (or-get runs q (orf-pass)) (op-seal-strip))
+                           (!= q (ol-get lines l (olf-run))) (>= (rt-ovl lines a l) 850)
+                           (>= (rt-notice-text lines words text a other) 0)
+                           (== (rt-notice-diff candidate other) 0))
+                    (do (sc-sel-set scr k pick) (return 1)))
+                  (set a (+ a 1))))))
+        (set k (+ k 1))))
+    (return 0)))

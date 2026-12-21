@@ -30,6 +30,7 @@
                                    ol-get ol-set lh-x0 lh-y0 lh-x1 lh-y1 lh-first lh-count
                                    or-get orf-wfirst orf-wcount orf-lfirst orf-lcount
                                    op-seal-strip rf-add ea-owords]]
+            [emon.ofmt :refer [fmt-time]]
             [emon.ofuse :refer [of-keyword]]
             [emon.profile :refer [pf-money-word]]
             [emon.scan :refer [sc-request-view-psm sc-answer sc-lang sc-sel-base]]
@@ -1132,18 +1133,43 @@
 
 (defn ^:pub ^I32 sx-summary-shadow-flag [] (return -4))
 
+(defn ^I32 sx-printed-footer [^Cells cand ^I32 c ^Cells olines ^Cells words ^Cells text ^I32 l0 ^I32 nl]
+  (comment "A weak curve clipped at the foot of a receipt can cover the printed notice and transaction time. Count only words inside the patch.")
+  (let [^:mut ^I32 l l0 ^:mut ^I32 rows 0 ^:mut ^I32 label 0 ^:mut ^I32 clock 0]
+    (while (< l (+ l0 nl))
+      (let [^:mut ^I32 w (ol-get olines l (lh-first)) ^I32 end (+ w (ol-get olines l (lh-count)))
+            ^:mut ^I32 hits 0 ^:mut ^I32 keyword 0]
+        (while (< w end)
+          (let [^I32 start (ow-get words w (hd-tstart)) ^I32 n (ow-get words w (hd-tlen))]
+            (if (and (>= n 2) (>= (ow-get words w (hd-conf)) 600)
+                     (== (sx-inside cand c (quot (+ (ow-get words w (hd-x0)) (ow-get words w (hd-x1))) 2)
+                                            (quot (+ (ow-get words w (hd-y0)) (ow-get words w (hd-y1))) 2)) 1))
+              (do (set hits (+ hits 1))
+                  (if (== (of-keyword text start n) 1) (set keyword 1))
+                  (if (== (fmt-time text start (+ start n)) 1) (set clock 1))))
+            (set w (+ w 1))))
+        (if (>= hits 2)
+          (do (set rows (+ rows 1)) (set label (+ label keyword))))
+        (set l (+ l 1))))
+    (if (and (>= rows 4) (> label 0) (== clock 1)) (return 1))
+    (return 0)))
+
 (defn ^:pub ^I32 sx-protect-summary-shadow [^:mut ^Cells cand ^Cells prims ^Cells olines ^Cells words ^Cells text ^I32 l0 ^I32 nl ^I32 ph]
-  (comment "For a photo receipt, mark a partly filled, unfitted curve clipped at the lower-left page corner when it covers ordinary summary rows.")
-  (let [^:mut ^I32 c 0]
+  (comment "Mark weak curves clipped at the foot of a receipt. Return the top of a protected notice, or -1.")
+  (let [^:mut ^I32 c 0 ^:mut ^I32 top -1]
     (while (< c (cells-len cand))
       (do (let [^I32 p (cells-at cand (+ c 1)) ^I32 conf (cells-at cand (+ c 15))]
             (if (and (== (cells-at cand c) 2) (> conf 0) (<= conf 300) (>= p 0) (< p (pm-count prims))
-                     (== (pm-get prims p (pmf-kind)) (pm-curve)) (>= (pm-get prims p (pmf-fill)) 300)
-                     (== (cells-at cand (+ c 8)) 0) (== (cells-at cand (+ c 11)) ph)
-                     (== (sx-summary-lane cand c olines words text l0 nl) 1))
-              (cells-set cand (+ c 15) (sx-summary-shadow-flag))))
+                     (== (pm-get prims p (pmf-kind)) (pm-curve)) (== (cells-at cand (+ c 11)) ph))
+              (if (and (>= (- ph (cells-at cand (+ c 9))) (quot ph 4))
+                       (== (sx-printed-footer cand c olines words text l0 nl) 1))
+                (do (cells-set cand (+ c 15) -3)
+                    (if (or (< top 0) (< (cells-at cand (+ c 9)) top)) (set top (cells-at cand (+ c 9)))))
+                (if (and (>= (pm-get prims p (pmf-fill)) 300) (== (cells-at cand (+ c 8)) 0)
+                         (== (sx-summary-lane cand c olines words text l0 nl) 1))
+                  (cells-set cand (+ c 15) (sx-summary-shadow-flag))))))
           (set c (+ c 16))))
-    (return 0)))
+    (return top)))
 
 (defn ^:pub ^I32 sx-weak-shadow [^Cells runs ^Cells oruns ^Cells words]
   (comment "Only weak single-word crop evidence yields to the independently read receipt summary. The native word score keeps uncalibrated ML Kit readings from sharing the fallback 500.")

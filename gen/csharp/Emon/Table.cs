@@ -1600,7 +1600,7 @@ public static class Table {
                         Textbreak.TxbCut(hints, n - 1, n);
                         Textbreak.TxlCut(lr, n - 1, n);
                         emon.Port.CellsDrop(raw, n - 1);
-                    } else {
+                    } else if (!Profile.PfJoinCents(wd, et, previous, w)) {
                         emon.Port.CellsPush(raw, 32);
                         if ((record == 1) && (Textbreak.TxbSeparated(wd, previous, w) == 1)) {
                             emon.Port.CellsPush(hints, emon.Port.CellsLen(raw));

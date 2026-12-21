@@ -1427,18 +1427,62 @@ public final class Sealpx {
     public static int sxSummaryShadowFlag() {
         return -4;
     }
+    public static int sxPrintedFooter(emon.Port.Cells cand, int c, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl) {
+        // A weak curve clipped at the foot of a receipt can cover the printed notice and transaction time. Count only words inside the patch.
+        int l = l0;
+        int rows = 0;
+        int label = 0;
+        int clock = 0;
+        while (l < (l0 + nl)) {
+            int w = Evidence.olGet(olines, l, Evidence.lhFirst());
+            int end = w + Evidence.olGet(olines, l, Evidence.lhCount());
+            int hits = 0;
+            int keyword = 0;
+            while (w < end) {
+                int start = Evidence.owGet(words, w, Evidence.hdTstart());
+                int n = Evidence.owGet(words, w, Evidence.hdTlen());
+                if ((n >= 2) && (Evidence.owGet(words, w, Evidence.hdConf()) >= 600) && (sxInside(cand, c, (Evidence.owGet(words, w, Evidence.hdX0()) + Evidence.owGet(words, w, Evidence.hdX1())) / 2, (Evidence.owGet(words, w, Evidence.hdY0()) + Evidence.owGet(words, w, Evidence.hdY1())) / 2) == 1)) {
+                    hits += 1;
+                    if (Ofuse.ofKeyword(text, start, n) == 1) {
+                        keyword = 1;
+                    }
+                    if (Ofmt.fmtTime(text, start, start + n) == 1) {
+                        clock = 1;
+                    }
+                }
+                w += 1;
+            }
+            if (hits >= 2) {
+                rows += 1;
+                label += keyword;
+            }
+            l += 1;
+        }
+        if ((rows >= 4) && (label > 0) && (clock == 1)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int sxProtectSummaryShadow(emon.Port.Cells cand, emon.Port.Cells prims, emon.Port.Cells olines, emon.Port.Cells words, emon.Port.Cells text, int l0, int nl, int ph) {
-        // For a photo receipt, mark a partly filled, unfitted curve clipped at the lower-left page corner when it covers ordinary summary rows.
+        // Mark weak curves clipped at the foot of a receipt. Return the top of a protected notice, or -1.
         int c = 0;
+        int top = -1;
         while (c < emon.Port.cellsLen(cand)) {
             int p = emon.Port.cellsAt(cand, c + 1);
             int conf = emon.Port.cellsAt(cand, c + 15);
-            if ((emon.Port.cellsAt(cand, c) == 2) && (conf > 0) && (conf <= 300) && (p >= 0) && (p < Evidence.pmCount(prims)) && (Evidence.pmGet(prims, p, Evidence.pmfKind()) == Evidence.pmCurve()) && (Evidence.pmGet(prims, p, Evidence.pmfFill()) >= 300) && (emon.Port.cellsAt(cand, c + 8) == 0) && (emon.Port.cellsAt(cand, c + 11) == ph) && (sxSummaryLane(cand, c, olines, words, text, l0, nl) == 1)) {
-                emon.Port.cellsSet(cand, c + 15, sxSummaryShadowFlag());
+            if ((emon.Port.cellsAt(cand, c) == 2) && (conf > 0) && (conf <= 300) && (p >= 0) && (p < Evidence.pmCount(prims)) && (Evidence.pmGet(prims, p, Evidence.pmfKind()) == Evidence.pmCurve()) && (emon.Port.cellsAt(cand, c + 11) == ph)) {
+                if (((ph - emon.Port.cellsAt(cand, c + 9)) >= (ph / 4)) && (sxPrintedFooter(cand, c, olines, words, text, l0, nl) == 1)) {
+                    emon.Port.cellsSet(cand, c + 15, -3);
+                    if ((top < 0) || (emon.Port.cellsAt(cand, c + 9) < top)) {
+                        top = emon.Port.cellsAt(cand, c + 9);
+                    }
+                } else if ((Evidence.pmGet(prims, p, Evidence.pmfFill()) >= 300) && (emon.Port.cellsAt(cand, c + 8) == 0) && (sxSummaryLane(cand, c, olines, words, text, l0, nl) == 1)) {
+                    emon.Port.cellsSet(cand, c + 15, sxSummaryShadowFlag());
+                }
             }
             c += 16;
         }
-        return 0;
+        return top;
     }
     public static int sxWeakShadow(emon.Port.Cells runs, emon.Port.Cells oruns, emon.Port.Cells words) {
         // Only weak single-word crop evidence yields to the independently read receipt summary. The native word score keeps uncalibrated ML Kit readings from sharing the fallback 500.

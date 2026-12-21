@@ -18431,3 +18431,32 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   archive. All other files matched the previous lock. The new Android
   captures remain local.
 - [ ] **Signed off** (maintainer)
+
+### D1093 — Recover receipt footers and rejoin currency fractions (#58)
+
+- [x] Keep a weak bottom-edge stamp candidate in evidence when it
+  spans at least a quarter of the receipt height and contains four
+  multiword rows, a receipt keyword and a time. Preserve crop requests.
+  For a damaged uppercase notice with an internal underscore, allow a
+  clean crop with matching word boundaries and at most two letter
+  substitutions if another non-stamp reading confirms the entire line.
+  Conflicting crops veto the substitution. Search at most 200 selected
+  lines and 1,200 recorded lines.
+- [x] A geometry-only footer change lost the correct PP-OCR reading
+  of GOVT LEVY. The corroborated crop restores NSW GOVT LEVY INCLUDED.
+  Both engines return the taxi footer to the body. ML Kit still reads
+  GOUT LEUY and 04/0324. Its transcript offers no correct date.
+- [x] Join two cents digits in OCR paragraphs and table cells when
+  a recognized currency prefix and a decimal mark precede them on
+  the same line. Require a gap no wider than one character in either
+  box. Preserve both source boxes. Test distant, unprefixed and
+  digital text. The Malaysian receipt gained seven joined amounts
+  with ML Kit, including RM96.20, and eight with PP-OCR.
+- [x] Replayed 28 #58 photos with each of ML Kit and PP-OCR.
+  Only the taxi and Malaysian receipts changed on either engine
+  against 6862f254. The 28 ML Kit models contain no seal nodes.
+  All 80 locked issue cases passed unchanged, 1,711 laws passed on
+  each of four targets and drift passed. The separate scanned seal
+  benchmark held at four of seven detected with no false positives
+  on Rust and Go.
+- [ ] **Signed off** (maintainer)

@@ -572,6 +572,7 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	var asked int32 = 0
 	var ppasked int32 = 0
 	var nsel int32 = 0
+	var noticeTop int32 = -1
 	var fbn int32 = 0
 	var fbq int32 = -1
 	var fbh int32 = 0
@@ -715,7 +716,7 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 	if seals == 1 {
 		if retarget.RtReceiptActive(rtp) == 1 {
 			sealpx.SxProtectPhotoBody(s1, prims, inks, olines, owords, feats, l0, nl, ph)
-			sealpx.SxProtectSummaryShadow(s1, prims, olines, owords, etext, l0, nl, ph)
+			noticeTop = sealpx.SxProtectSummaryShadow(s1, prims, olines, owords, etext, l0, nl, ph)
 		}
 		if maskv == 1 {
 			sealpx.SxProtectClippedReceiptText(s1, prims, olines, owords, etext, l0, nl)
@@ -760,6 +761,9 @@ func PuScanCore(i int32, input int32, fuse int32, did int32, ad int32, dpi100 in
 		}
 	}
 	if (maskv == 1) && (port.CellsAt(rtp, retarget.RtpQ()) == 0) {
+		if noticeTop >= 0 {
+			retarget.RtNoticeReading(oruns, olines, owords, etext, scr, nsel, l0, noticeTop, s2, s3, s4)
+		}
 		retarget.RtReconcileItems(olines, owords, etext, scr, nsel, l0, s2)
 	}
 	retarget.RtUpright(rtp, run, epages, i+1)

@@ -6204,4 +6204,29 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, body, 1, emon.Port.newCells(), 1, 1), 0, "valid receipt table");
         emon.Testport.assertText(body, "T2w;Gb;R;C[Subtotal];C[24.05];R;C[Tax];C[1.97];R;C[DINE IN Total];C[26.02];R;C[CP Card];C[26.02];R;C[Authorizing...];C[];R;C[Balance Due];C[26.02];", "Authorizing... is a row of its own: Balance would have fit after it, and it after CP Card");
     }
+    public static void testTableKeepsCentsWithACurrencyPrefixOnTheSameLine() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells tw = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        StringBuilder out = emon.Testport.newText();
+        int i = 0;
+        ttW(wd, et, emon.Testport.textBlob("$12."), 1000, 1000, 2600, 1800, 0);
+        ttW(wd, et, emon.Testport.textBlob("30"), 2800, 1000, 3600, 1800, 0);
+        ttW(wd, et, emon.Testport.textBlob("12."), 4000, 1000, 5200, 1800, 0);
+        ttW(wd, et, emon.Testport.textBlob("30"), 5400, 1000, 6200, 1800, 0);
+        while (i < 4) {
+            Evidence.wdSet(wd, i, Evidence.wfSrc(), Model.srOcr());
+            Evidence.wdSet(wd, i, Evidence.hdLine(), 0);
+            emon.Port.cellsPush(tw, i);
+            i += 1;
+        }
+        Table.tbWordsRaw(wd, et, tw, 0, 4, raw, emon.Port.newCells(), 0);
+        i = 0;
+        while (i < emon.Port.cellsLen(raw)) {
+            emon.Port.textCp(out, emon.Port.cellsAt(raw, i));
+            i += 1;
+        }
+        emon.Testport.assertText(out, "$12.30 12. 30", "a bare number could be a list item");
+    }
 }

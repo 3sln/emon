@@ -3046,3 +3046,93 @@ pub fn rt_reconcile_items(lines: &mut crate::port::Cells, words: &mut crate::por
     sc_sel_set(scr, pick, replacement);
     return 1;
 }
+pub(crate) fn rt_notice_text(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l: i32, mut dst: &mut crate::port::Cells) -> i32 {
+    // Only short uppercase notices. An underscore may be a rule between words. Never change account numbers, timestamps or prices.
+    crate::port::cells_drop(dst, 0);
+    let n: i32 = ol_get(lines, l, lh_count());
+    let mut w: i32 = ol_get(lines, l, lh_first());
+    let end: i32 = w + n;
+    let mut joined: i32 = 0;
+    if (n < 3) || (n > 12) {
+        return -1;
+    }
+    while w < end {
+        let start: i32 = ow_get(words, w, hd_tstart());
+        let size: i32 = ow_get(words, w, hd_tlen());
+        let mut j: i32 = 0;
+        if (size < 2) || (size > 24) {
+            return -1;
+        }
+        if crate::port::cells_len(dst) > 0 {
+            crate::port::cells_push(dst, 32);
+        }
+        while j < size {
+            let cp: i32 = crate::port::cells_at(text, start + j);
+            if (cp == 95) && (j >= 2) && ((j + 2) < size) {
+                joined = 1;
+                crate::port::cells_push(dst, 32);
+            } else {
+                if (cp < 65) || (cp > 90) {
+                    return -1;
+                }
+                crate::port::cells_push(dst, cp);
+            }
+            j += 1;
+        }
+        w += 1;
+    }
+    return joined;
+}
+pub(crate) fn rt_notice_diff(a: &mut crate::port::Cells, b: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut diff: i32 = 0;
+    if crate::port::cells_len(a) != crate::port::cells_len(b) {
+        return 3;
+    }
+    while i < crate::port::cells_len(a) {
+        if crate::port::cells_at(a, i) != crate::port::cells_at(b, i) {
+            if (crate::port::cells_at(a, i) == 32) || (crate::port::cells_at(b, i) == 32) {
+                return 3;
+            }
+            diff += 1;
+        }
+        i += 1;
+    }
+    return diff;
+}
+pub fn rt_notice_reading(runs: &mut crate::port::Cells, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, n: i32, l0: i32, top: i32, mut original: &mut crate::port::Cells, mut candidate: &mut crate::port::Cells, mut other: &mut crate::port::Cells) -> i32 {
+    // Keep a clean crop of a damaged footer line only when a separate full reading confirms every letter and boundary.
+    if (n > 200) || ((ol_count(lines) - l0) > 1200) {
+        return 0;
+    }
+    let mut k: i32 = 0;
+    while k < n {
+        let l: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
+        let mut a: i32 = l0;
+        let mut pick: i32 = -1;
+        if (ol_get(lines, l, lh_y0()) >= top) && (rt_notice_text(lines, words, text, l, original) == 1) {
+            while a < ol_count(lines) {
+                let r: i32 = ol_get(lines, a, olf_run());
+                if (r >= 0) && (or_get(runs, r, orf_pass()) == op_seal_strip()) && (rt_ovl(lines, a, l) >= 850) && (rt_notice_text(lines, words, text, a, other) == 0) && (rt_notice_diff(original, other) <= 2) {
+                    if (pick >= 0) && (rt_notice_diff(candidate, other) != 0) {
+                        return 0;
+                    }
+                    pick = a;
+                    rt_notice_text(lines, words, text, a, candidate);
+                }
+                a += 1;
+            }
+            a = l0;
+            while (pick >= 0) && (a < ol_count(lines)) {
+                let q: i32 = ol_get(lines, a, olf_run());
+                if (q >= 0) && (or_get(runs, q, orf_pass()) != op_seal_strip()) && (q != ol_get(lines, l, olf_run())) && (rt_ovl(lines, a, l) >= 850) && (rt_notice_text(lines, words, text, a, other) >= 0) && (rt_notice_diff(candidate, other) == 0) {
+                    sc_sel_set(scr, k, pick);
+                    return 1;
+                }
+                a += 1;
+            }
+        }
+        k += 1;
+    }
+    return 0;
+}

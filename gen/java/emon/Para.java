@@ -974,7 +974,7 @@ public final class Para {
         return ((a == 108) && (b == 108)) || (((a == 114) || (a == 118)) && (b == 101));
     }
     public static boolean paOcrJoin(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l, int w, int ts, int tl) {
-        // OCR can read an apostrophe and its ending in separate boxes. The words stay separate as evidence.
+        // OCR can split a currency amount or an apostrophe ending into separate boxes. The words stay separate as evidence.
         if (Evidence.lnGet(ln, l, Evidence.lhDir()) != 0) {
             return 0 == 1;
         }
@@ -990,6 +990,9 @@ public final class Para {
         }
         if (((Evidence.wdGet(wd, prev, Evidence.wfSrc()) & Evidence.wdGet(wd, w, Evidence.wfSrc())) & Model.srOcr()) == 0) {
             return 0 == 1;
+        }
+        if (Profile.pfJoinCents(wd, et, prev, w)) {
+            return 1 == 1;
         }
         int apostrophe = emon.Port.cellsAt(et, lastStart + (lastLen - 1));
         if ((apostrophe != 39) && (apostrophe != 8217)) {

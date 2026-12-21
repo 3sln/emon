@@ -258,7 +258,7 @@ pub(crate) fn fmt_date(text: &mut crate::port::Cells, start: i32, end: i32) -> i
     }
     return 0;
 }
-pub(crate) fn fmt_time(text: &mut crate::port::Cells, start: i32, end: i32) -> i32 {
+pub fn fmt_time(text: &mut crate::port::Cells, start: i32, end: i32) -> i32 {
     let mut i: i32 = fmt_digits(text, start, end);
     let mut first: i32 = 0;
     if ((i - start) < 1) || ((i - start) > 2) {
@@ -340,7 +340,7 @@ pub(crate) fn fmt_ascii_digit(cp: i32) -> i32 {
     }
     return 0;
 }
-pub(crate) fn fmt_currency_end(text: &mut crate::port::Cells, start: i32, end: i32) -> i32 {
+pub fn fmt_currency_end(text: &mut crate::port::Cells, start: i32, end: i32) -> i32 {
     if start >= end {
         return start;
     }

@@ -609,3 +609,43 @@ func TestTheViewsAreAskedForByHashAndAskedAgainTheSame(emonT *testing.T) {
 	port.AssertThat(emonT, sealpx.SxW() >= 16, "and a record is at least 16 cells")
 	port.AssertThat(emonT, sealpx.RvSeal() >= 48, "the views' ids come after the targeted passes'")
 }
+
+func TestClippedFooterNeedsATimeAndPrintedRows(emonT *testing.T) {
+	var views *port.Cells = port.NewCells()
+	var prims *port.Cells = port.NewCells()
+	var inks *port.Cells = port.NewCells()
+	var cand *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var ink int32 = sptInk(inks, evidence.IrColor())
+	var curve int32 = sptPrim(prims, evidence.PmCurve(), 4300, 8300, 3300, 2000, ink, 6841925, 1, 60)
+	var i int32 = 0
+	evidence.VwNew(views, 1, evidence.VkRender(), -1, -1, 576, 432, 30000, 0, -1, 0, 0, 0, 0, 0)
+	evidence.PmSet(prims, curve, evidence.PmfFill(), 386)
+	evidence.PmSet(prims, curve, evidence.PmfConf(), 300)
+	port.CellsPush(text, 84)
+	port.CellsPush(text, 79)
+	port.CellsPush(text, 84)
+	port.CellsPush(text, 65)
+	port.CellsPush(text, 76)
+	port.CellsPush(text, 49)
+	port.CellsPush(text, 49)
+	port.CellsPush(text, 58)
+	port.CellsPush(text, 49)
+	port.CellsPush(text, 48)
+	for i < 4 {
+		var y int32 = 7000 + (i * 650)
+		evidence.OwNew(words, 1, 2200, y, 3400, y+450, 2200, y, 3400, y, 0, 0, 0, 5, i, 700, -1)
+		evidence.OwNew(words, 1, 4100, y, 5400, y+450, 4100, y, 5400, y, 0, 0, 5, 5, i, 700, -1)
+		evidence.OlNew(lines, 1, 2200, y, 5400, y+450, 2200, y, 5400, y, 0, 0, i*2, 2)
+		i += 1
+	}
+	port.AssertEq(emonT, sealpx.SxFind(1, views, 0, prims, inks, 13800, 10300, cand), 1, "one footer curve")
+	port.AssertEq(emonT, sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10300), -1, "too few printed rows")
+	port.CellsSet(text, 7, 46)
+	port.AssertEq(emonT, sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 4, 10300), -1, "a price is not a time")
+	port.CellsSet(text, 7, 58)
+	port.AssertEq(emonT, sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 4, 10300), 6300, "return the top of the footer")
+	port.AssertEq(emonT, port.CellsAt(cand, 15), -3, "crop remains evidence only")
+}

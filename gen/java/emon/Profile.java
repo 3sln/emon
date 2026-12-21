@@ -262,6 +262,36 @@ public final class Profile {
         }
         return flags;
     }
+    public static boolean pfJoinCents(emon.Port.Cells wd, emon.Port.Cells et, int a, int b) {
+        // A currency prefix licenses a wider gap before two OCR cents digits, up to one typical character width. Keep both source boxes.
+        if ((a < 0) || (Evidence.wdGet(wd, b, Evidence.hdTlen()) != 2) || (Evidence.wdGet(wd, a, Evidence.hdTlen()) < 3) || (Evidence.wdGet(wd, a, Evidence.hdLine()) != Evidence.wdGet(wd, b, Evidence.hdLine())) || (Evidence.wdGet(wd, a, Evidence.hdLine()) < 0) || (((Evidence.wdGet(wd, a, Evidence.wfSrc()) & Evidence.wdGet(wd, b, Evidence.wfSrc())) & Model.srOcr()) == 0) || (Evidence.wdGet(wd, a, Evidence.wfWbreak()) == Evidence.wbGap()) || (Evidence.wdGet(wd, a, Evidence.wfWbreak()) == Evidence.wbLineEnd())) {
+            return 0 == 1;
+        }
+        int start = Evidence.wdGet(wd, a, Evidence.hdTstart());
+        int n = Evidence.wdGet(wd, a, Evidence.hdTlen());
+        int tail = Evidence.wdGet(wd, b, Evidence.hdTstart());
+        int end = (start + n) - 1;
+        if ((start < 0) || (tail < 0) || (n > 12) || ((emon.Port.cellsAt(et, end) != 46) && (emon.Port.cellsAt(et, end) != 44)) || (Ofmt.fmtDigit(emon.Port.cellsAt(et, tail)) == 0) || (Ofmt.fmtDigit(emon.Port.cellsAt(et, tail + 1)) == 0)) {
+            return 0 == 1;
+        }
+        int j = Ofmt.fmtCurrencyEnd(et, start, end);
+        int x = Evidence.wdGet(wd, b, Evidence.hdX0());
+        int right = Evidence.wdGet(wd, a, Evidence.hdX1());
+        int gap = x - right;
+        int top = Evidence.wdGet(wd, a, Evidence.hdY0());
+        int bottom = Evidence.wdGet(wd, a, Evidence.hdY1());
+        int y = (Evidence.wdGet(wd, b, Evidence.hdY0()) + Evidence.wdGet(wd, b, Evidence.hdY1())) / 2;
+        if ((j == start) || (j >= end)) {
+            return 0 == 1;
+        }
+        while (j < end) {
+            if (Ofmt.fmtDigit(emon.Port.cellsAt(et, j)) == 0) {
+                return 0 == 1;
+            }
+            j += 1;
+        }
+        return (top < y) && (y < bottom) && (x > Evidence.wdGet(wd, a, Evidence.hdX0())) && (Evidence.wdGet(wd, b, Evidence.hdX1()) > right) && (gap <= ((right - Evidence.wdGet(wd, a, Evidence.hdX0())) / n)) && (gap <= ((Evidence.wdGet(wd, b, Evidence.hdX1()) - x) / 2));
+    }
     public static boolean pfSplitMoney(emon.Port.Cells words, emon.Port.Cells text, int whole, int cents) {
         // OCR sometimes divides a decimal amount into two tight boxes. The decimal point may stay with either part.
         int start = Evidence.wdGet(words, whole, Evidence.hdTstart());

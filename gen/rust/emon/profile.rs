@@ -263,6 +263,36 @@ pub(crate) fn pf_line_terms(words: &mut crate::port::Cells, lines: &mut crate::p
     }
     return flags;
 }
+pub fn pf_join_cents(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32, b: i32) -> bool {
+    // A currency prefix licenses a wider gap before two OCR cents digits, up to one typical character width. Keep both source boxes.
+    if (a < 0) || (wd_get(wd, b, hd_tlen()) != 2) || (wd_get(wd, a, hd_tlen()) < 3) || (wd_get(wd, a, hd_line()) != wd_get(wd, b, hd_line())) || (wd_get(wd, a, hd_line()) < 0) || (((wd_get(wd, a, wf_src()) & wd_get(wd, b, wf_src())) & sr_ocr()) == 0) || (wd_get(wd, a, wf_wbreak()) == wb_gap()) || (wd_get(wd, a, wf_wbreak()) == wb_line_end()) {
+        return 0 == 1;
+    }
+    let start: i32 = wd_get(wd, a, hd_tstart());
+    let n: i32 = wd_get(wd, a, hd_tlen());
+    let tail: i32 = wd_get(wd, b, hd_tstart());
+    let end: i32 = (start + n) - 1;
+    if (start < 0) || (tail < 0) || (n > 12) || ((crate::port::cells_at(et, end) != 46) && (crate::port::cells_at(et, end) != 44)) || (fmt_digit(crate::port::cells_at(et, tail)) == 0) || (fmt_digit(crate::port::cells_at(et, tail + 1)) == 0) {
+        return 0 == 1;
+    }
+    let mut j: i32 = fmt_currency_end(et, start, end);
+    let x: i32 = wd_get(wd, b, hd_x0());
+    let right: i32 = wd_get(wd, a, hd_x1());
+    let gap: i32 = x - right;
+    let top: i32 = wd_get(wd, a, hd_y0());
+    let bottom: i32 = wd_get(wd, a, hd_y1());
+    let y: i32 = (wd_get(wd, b, hd_y0()) + wd_get(wd, b, hd_y1())) / 2;
+    if (j == start) || (j >= end) {
+        return 0 == 1;
+    }
+    while j < end {
+        if fmt_digit(crate::port::cells_at(et, j)) == 0 {
+            return 0 == 1;
+        }
+        j += 1;
+    }
+    return (top < y) && (y < bottom) && (x > wd_get(wd, a, hd_x0())) && (wd_get(wd, b, hd_x1()) > right) && (gap <= ((right - wd_get(wd, a, hd_x0())) / n)) && (gap <= ((wd_get(wd, b, hd_x1()) - x) / 2));
+}
 pub(crate) fn pf_split_money(words: &mut crate::port::Cells, text: &mut crate::port::Cells, whole: i32, cents: i32) -> bool {
     // OCR sometimes divides a decimal amount into two tight boxes. The decimal point may stay with either part.
     let start: i32 = wd_get(words, whole, hd_tstart());

@@ -1072,3 +1072,43 @@ func TestUniquePriceRereadNeedsAnIndependentSettlement(emonT *testing.T) {
 	port.AssertEq(emonT, retarget.RtReconcileItems(lines, words, text, scr, 9, 0, items), 0, "two different rows can close the gap")
 	port.AssertEq(emonT, port.CellsAt(scr, scan.ScSelBase()+3), 3, "keep the original in a tie")
 }
+
+func TestFooterCropMustHaveAnIndependentWitness(emonT *testing.T) {
+	var lines *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var runs *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var k int32 = 0
+	scan.ScPrep(scr)
+	// AB_CD EF EF, AB CD EF EF and AB_CD EF EF
+	port.CellsPush(text, 65)
+	port.CellsPush(text, 66)
+	port.CellsPush(text, 95)
+	port.CellsPush(text, 67)
+	port.CellsPush(text, 68)
+	port.CellsPush(text, 69)
+	port.CellsPush(text, 70)
+	rttPricedLine(lines, words, 100, 100, 5, 2, 3)
+	rttPricedLine(lines, words, 100, 100, 5, 2, 4)
+	rttPricedLine(lines, words, 100, 100, 5, 2, 3)
+	for k < 3 {
+		evidence.OrNew(runs, 1, k)
+		evidence.OlSet(lines, k, evidence.OlfRun(), k)
+		k += 1
+	}
+	evidence.OwSet(words, 0, evidence.HdTstart(), 0)
+	evidence.OwSet(words, 0, evidence.HdTlen(), 5)
+	evidence.OwSet(words, 3, evidence.HdTstart(), 0)
+	evidence.OwSet(words, 4, evidence.HdTstart(), 3)
+	evidence.OwSet(words, 7, evidence.HdTstart(), 0)
+	evidence.OwSet(words, 7, evidence.HdTlen(), 5)
+	port.CellsSet(scr, scan.ScSelBase(), 0)
+	evidence.OrSet(runs, 1, evidence.OrfPass(), evidence.OpSealStrip())
+	evidence.OrSet(runs, 2, evidence.OrfPass(), evidence.OpSealStrip())
+	port.AssertEq(emonT, retarget.RtNoticeReading(runs, lines, words, text, scr, 1, 0, 0, port.NewCells(), port.NewCells(), port.NewCells()), 0, "two crops alone do not confirm the line")
+	evidence.OrSet(runs, 2, evidence.OrfPass(), evidence.OpBodyInk())
+	port.AssertEq(emonT, retarget.RtNoticeReading(runs, lines, words, text, scr, 1, 0, 300, port.NewCells(), port.NewCells(), port.NewCells()), 0, "ignore lines above the footer")
+	port.AssertEq(emonT, retarget.RtNoticeReading(runs, lines, words, text, scr, 1, 0, 0, port.NewCells(), port.NewCells(), port.NewCells()), 1, "the full reading confirms the split")
+	port.AssertEq(emonT, port.CellsAt(scr, scan.ScSelBase()), 1, "select the recorded clean crop")
+}

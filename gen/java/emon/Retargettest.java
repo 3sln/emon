@@ -1014,4 +1014,43 @@ public final class Retargettest {
         emon.Testport.assertEq(Retarget.rtReconcileItems(lines, words, text, scr, 9, 0, items), 0, "two different rows can close the gap");
         emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scSelBase() + 3), 3, "keep the original in a tie");
     }
+    public static void testFooterCropMustHaveAnIndependentWitness() {
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        int k = 0;
+        Scan.scPrep(scr);
+        // AB_CD EF EF, AB CD EF EF and AB_CD EF EF
+        emon.Port.cellsPush(text, 65);
+        emon.Port.cellsPush(text, 66);
+        emon.Port.cellsPush(text, 95);
+        emon.Port.cellsPush(text, 67);
+        emon.Port.cellsPush(text, 68);
+        emon.Port.cellsPush(text, 69);
+        emon.Port.cellsPush(text, 70);
+        rttPricedLine(lines, words, 100, 100, 5, 2, 3);
+        rttPricedLine(lines, words, 100, 100, 5, 2, 4);
+        rttPricedLine(lines, words, 100, 100, 5, 2, 3);
+        while (k < 3) {
+            Evidence.orNew(runs, 1, k);
+            Evidence.olSet(lines, k, Evidence.olfRun(), k);
+            k += 1;
+        }
+        Evidence.owSet(words, 0, Evidence.hdTstart(), 0);
+        Evidence.owSet(words, 0, Evidence.hdTlen(), 5);
+        Evidence.owSet(words, 3, Evidence.hdTstart(), 0);
+        Evidence.owSet(words, 4, Evidence.hdTstart(), 3);
+        Evidence.owSet(words, 7, Evidence.hdTstart(), 0);
+        Evidence.owSet(words, 7, Evidence.hdTlen(), 5);
+        emon.Port.cellsSet(scr, Scan.scSelBase(), 0);
+        Evidence.orSet(runs, 1, Evidence.orfPass(), Evidence.opSealStrip());
+        Evidence.orSet(runs, 2, Evidence.orfPass(), Evidence.opSealStrip());
+        emon.Testport.assertEq(Retarget.rtNoticeReading(runs, lines, words, text, scr, 1, 0, 0, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 0, "two crops alone do not confirm the line");
+        Evidence.orSet(runs, 2, Evidence.orfPass(), Evidence.opBodyInk());
+        emon.Testport.assertEq(Retarget.rtNoticeReading(runs, lines, words, text, scr, 1, 0, 300, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 0, "ignore lines above the footer");
+        emon.Testport.assertEq(Retarget.rtNoticeReading(runs, lines, words, text, scr, 1, 0, 0, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells()), 1, "the full reading confirms the split");
+        emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scSelBase()), 1, "select the recorded clean crop");
+    }
 }

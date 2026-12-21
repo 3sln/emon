@@ -165,7 +165,7 @@
     (if (and (== a 4) (and (>= c 1) (<= c 2))) (return 1))
     (return 0)))
 
-(defn ^I32 fmt-time [^Cells text ^I32 start ^I32 end]
+(defn ^:pub ^I32 fmt-time [^Cells text ^I32 start ^I32 end]
   (let [^:mut ^I32 i (fmt-digits text start end) ^:mut ^I32 first 0]
     (if (or (< (- i start) 1) (> (- i start) 2)) (return 0))
     (if (>= i end) (return 0))
@@ -208,7 +208,7 @@
   (if (and (>= cp 48) (<= cp 57)) (return 1))
   (return 0))
 
-(defn ^I32 fmt-currency-end [^Cells text ^I32 start ^I32 end]
+(defn ^:pub ^I32 fmt-currency-end [^Cells text ^I32 start ^I32 end]
   (if (>= start end) (return start))
   (let [^I32 cp (cells-at text start)]
     (if (or (or (== cp 36) (== cp 8364)) (or (== cp 163) (== cp 165))) (return (+ start 1)))

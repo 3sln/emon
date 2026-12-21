@@ -6443,3 +6443,29 @@ func TestALoneReceiptLabelThatContinuesNeitherRowIsARowOfItsOwn(emonT *testing.T
 	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, body, 1, port.NewCells(), 1, 1), 0, "valid receipt table")
 	port.AssertText(emonT, body, "T2w;Gb;R;C[Subtotal];C[24.05];R;C[Tax];C[1.97];R;C[DINE IN Total];C[26.02];R;C[CP Card];C[26.02];R;C[Authorizing...];C[];R;C[Balance Due];C[26.02];", "Authorizing... is a row of its own: Balance would have fit after it, and it after CP Card")
 }
+
+func TestTableKeepsCentsWithACurrencyPrefixOnTheSameLine(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var tw *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var out *strings.Builder = port.NewText()
+	var i int32 = 0
+	ttW(wd, et, port.TextBlob("$12."), 1000, 1000, 2600, 1800, 0)
+	ttW(wd, et, port.TextBlob("30"), 2800, 1000, 3600, 1800, 0)
+	ttW(wd, et, port.TextBlob("12."), 4000, 1000, 5200, 1800, 0)
+	ttW(wd, et, port.TextBlob("30"), 5400, 1000, 6200, 1800, 0)
+	for i < 4 {
+		evidence.WdSet(wd, i, evidence.WfSrc(), model.SrOcr())
+		evidence.WdSet(wd, i, evidence.HdLine(), 0)
+		port.CellsPush(tw, i)
+		i += 1
+	}
+	table.TbWordsRaw(wd, et, tw, 0, 4, raw, port.NewCells(), 0)
+	i = 0
+	for i < port.CellsLen(raw) {
+		port.TextCp(out, port.CellsAt(raw, i))
+		i += 1
+	}
+	port.AssertText(emonT, out, "$12.30 12. 30", "a bare number could be a list item")
+}

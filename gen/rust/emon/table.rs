@@ -1608,7 +1608,7 @@ pub(crate) fn tb_words_with_breaks(wd: &mut crate::port::Cells, et: &mut crate::
                     txb_cut(hints, n - 1, n);
                     txl_cut(lr, n - 1, n);
                     crate::port::cells_drop(raw, n - 1);
-                } else {
+                } else if !pf_join_cents(wd, et, previous, w) {
                     crate::port::cells_push(raw, 32);
                     if (record == 1) && (txb_separated(wd, previous, w) == 1) {
                         crate::port::cells_push(hints, crate::port::cells_len(raw));

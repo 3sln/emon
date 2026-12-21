@@ -551,6 +551,7 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     let mut asked: i32 = 0;
     let mut ppasked: i32 = 0;
     let mut nsel: i32 = 0;
+    let mut notice_top: i32 = -1;
     let mut fbn: i32 = 0;
     let mut fbq: i32 = -1;
     let mut fbh: i32 = 0;
@@ -694,7 +695,7 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
     if seals == 1 {
         if rt_receipt_active(rtp) == 1 {
             sx_protect_photo_body(s1, prims, inks, olines, owords, feats, l0, nl, ph);
-            sx_protect_summary_shadow(s1, prims, olines, owords, etext, l0, nl, ph);
+            notice_top = sx_protect_summary_shadow(s1, prims, olines, owords, etext, l0, nl, ph);
         }
         if maskv == 1 {
             sx_protect_clipped_receipt_text(s1, prims, olines, owords, etext, l0, nl);
@@ -739,6 +740,9 @@ pub fn pu_scan_core(i: i32, input: i32, fuse: i32, did: i32, ad: i32, dpi100: i3
         }
     }
     if (maskv == 1) && (crate::port::cells_at(rtp, rtp_q()) == 0) {
+        if notice_top >= 0 {
+            rt_notice_reading(oruns, olines, owords, etext, scr, nsel, l0, notice_top, s2, s3, s4);
+        }
         rt_reconcile_items(olines, owords, etext, scr, nsel, l0, s2);
     }
     rt_upright(rtp, run, epages, i + 1);

@@ -986,7 +986,7 @@ pub(crate) fn pa_apostrophe_ending(et: &mut crate::port::Cells, ts: i32, tl: i32
     return ((a == 108) && (b == 108)) || (((a == 114) || (a == 118)) && (b == 101));
 }
 pub(crate) fn pa_ocr_join(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32, w: i32, ts: i32, tl: i32) -> bool {
-    // OCR can read an apostrophe and its ending in separate boxes. The words stay separate as evidence.
+    // OCR can split a currency amount or an apostrophe ending into separate boxes. The words stay separate as evidence.
     if ln_get(ln, l, lh_dir()) != 0 {
         return 0 == 1;
     }
@@ -1002,6 +1002,9 @@ pub(crate) fn pa_ocr_join(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     }
     if ((wd_get(wd, prev, wf_src()) & wd_get(wd, w, wf_src())) & sr_ocr()) == 0 {
         return 0 == 1;
+    }
+    if pf_join_cents(wd, et, prev, w) {
+        return 1 == 1;
     }
     let apostrophe: i32 = crate::port::cells_at(et, last_start + (last_len - 1));
     if (apostrophe != 39) && (apostrophe != 8217) {

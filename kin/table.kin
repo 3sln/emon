@@ -54,7 +54,7 @@
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.textbreak :refer [txb-separated txb-cut txb-normalize txl-push txl-cut txl-attach]]
             [emon.pdfannot :refer [an-field]]
-            [emon.profile :refer [ls-receipt-separator pf-money-word pf-receipt-cents pf-product-pairs]]
+            [emon.profile :refer [ls-receipt-separator pf-money-word pf-join-cents pf-receipt-cents pf-product-pairs]]
             [kin.lang :refer [defn defconst defdata declarefn return let set while if do comment
                               + - * < > <= >= == != and or not quot rem
                               bit-and bit-or]]))
@@ -1383,9 +1383,10 @@
                     (do (let [^I32 n (cells-len raw)]
                           (if (and (> n 0) (== (cells-at raw (- n 1)) 173))
                             (do (txb-cut hints (- n 1) n) (txl-cut lr (- n 1) n) (cells-drop raw (- n 1)))
-                            (do (cells-push raw 32)
-                                (if (and (== record 1) (== (txb-separated wd previous w) 1))
-                                  (cells-push hints (cells-len raw))))))))
+                            (if (not (pf-join-cents wd et previous w))
+                              (do (cells-push raw 32)
+                                  (if (and (== record 1) (== (txb-separated wd previous w) 1))
+                                    (cells-push hints (cells-len raw)))))))))
                   (if (>= page 0)
                     (if (or (!= (wd-get wd w (hd-line)) lline) (< (wd-get wd w (hd-line)) 0))
                       (do (set lline (wd-get wd w (hd-line)))

@@ -1057,3 +1057,43 @@ fn test_unique_price_reread_needs_an_independent_settlement() {
     crate::testport::assert_eq(rt_reconcile_items(lines, words, text, scr, 9, 0, items), 0, "two different rows can close the gap");
     crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base() + 3), 3, "keep the original in a tie");
 }
+#[test]
+fn test_footer_crop_must_have_an_independent_witness() {
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut k: i32 = 0;
+    sc_prep(scr);
+    // AB_CD EF EF, AB CD EF EF and AB_CD EF EF
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 66);
+    crate::port::cells_push(text, 95);
+    crate::port::cells_push(text, 67);
+    crate::port::cells_push(text, 68);
+    crate::port::cells_push(text, 69);
+    crate::port::cells_push(text, 70);
+    rtt_priced_line(lines, words, 100, 100, 5, 2, 3);
+    rtt_priced_line(lines, words, 100, 100, 5, 2, 4);
+    rtt_priced_line(lines, words, 100, 100, 5, 2, 3);
+    while k < 3 {
+        or_new(runs, 1, k);
+        ol_set(lines, k, olf_run(), k);
+        k += 1;
+    }
+    ow_set(words, 0, hd_tstart(), 0);
+    ow_set(words, 0, hd_tlen(), 5);
+    ow_set(words, 3, hd_tstart(), 0);
+    ow_set(words, 4, hd_tstart(), 3);
+    ow_set(words, 7, hd_tstart(), 0);
+    ow_set(words, 7, hd_tlen(), 5);
+    crate::port::cells_set(scr, sc_sel_base(), 0);
+    or_set(runs, 1, orf_pass(), op_seal_strip());
+    or_set(runs, 2, orf_pass(), op_seal_strip());
+    crate::testport::assert_eq(rt_notice_reading(runs, lines, words, text, scr, 1, 0, 0, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 0, "two crops alone do not confirm the line");
+    or_set(runs, 2, orf_pass(), op_body_ink());
+    crate::testport::assert_eq(rt_notice_reading(runs, lines, words, text, scr, 1, 0, 300, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 0, "ignore lines above the footer");
+    crate::testport::assert_eq(rt_notice_reading(runs, lines, words, text, scr, 1, 0, 0, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), &mut crate::port::Cells::new()), 1, "the full reading confirms the split");
+    crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base()), 1, "select the recorded clean crop");
+}

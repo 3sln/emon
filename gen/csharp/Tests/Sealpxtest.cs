@@ -595,4 +595,44 @@ public static class Sealpxtest {
         emon.Testport.AssertThat(Sealpx.SxW() >= 16, "and a record is at least 16 cells");
         emon.Testport.AssertThat(Sealpx.RvSeal() >= 48, "the views' ids come after the targeted passes'");
     }
+    [Xunit.Fact]
+    public static void TestClippedFooterNeedsATimeAndPrintedRows() {
+        emon.Port.Cells views = emon.Port.NewCells();
+        emon.Port.Cells prims = emon.Port.NewCells();
+        emon.Port.Cells inks = emon.Port.NewCells();
+        emon.Port.Cells cand = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        int ink = SptInk(inks, Evidence.IrColor());
+        int curve = SptPrim(prims, Evidence.PmCurve(), 4300, 8300, 3300, 2000, ink, 6841925, 1, 60);
+        int i = 0;
+        Evidence.VwNew(views, 1, Evidence.VkRender(), -1, -1, 576, 432, 30000, 0, -1, 0, 0, 0, 0, 0);
+        Evidence.PmSet(prims, curve, Evidence.PmfFill(), 386);
+        Evidence.PmSet(prims, curve, Evidence.PmfConf(), 300);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 79);
+        emon.Port.CellsPush(text, 84);
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 76);
+        emon.Port.CellsPush(text, 49);
+        emon.Port.CellsPush(text, 49);
+        emon.Port.CellsPush(text, 58);
+        emon.Port.CellsPush(text, 49);
+        emon.Port.CellsPush(text, 48);
+        while (i < 4) {
+            int y = 7000 + (i * 650);
+            Evidence.OwNew(words, 1, 2200, y, 3400, y + 450, 2200, y, 3400, y, 0, 0, 0, 5, i, 700, -1);
+            Evidence.OwNew(words, 1, 4100, y, 5400, y + 450, 4100, y, 5400, y, 0, 0, 5, 5, i, 700, -1);
+            Evidence.OlNew(lines, 1, 2200, y, 5400, y + 450, 2200, y, 5400, y, 0, 0, i * 2, 2);
+            i += 1;
+        }
+        emon.Testport.AssertEq(Sealpx.SxFind(1, views, 0, prims, inks, 13800, 10300, cand), 1, "one footer curve");
+        emon.Testport.AssertEq(Sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 3, 10300), -1, "too few printed rows");
+        emon.Port.CellsSet(text, 7, 46);
+        emon.Testport.AssertEq(Sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 4, 10300), -1, "a price is not a time");
+        emon.Port.CellsSet(text, 7, 58);
+        emon.Testport.AssertEq(Sealpx.SxProtectSummaryShadow(cand, prims, lines, words, text, 0, 4, 10300), 6300, "return the top of the footer");
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), -3, "crop remains evidence only");
+    }
 }

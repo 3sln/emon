@@ -1094,7 +1094,7 @@ func paApostropheEnding(et *port.Cells, ts int32, tl int32) bool {
 }
 
 func paOcrJoin(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, w int32, ts int32, tl int32) bool {
-	// OCR can read an apostrophe and its ending in separate boxes. The words stay separate as evidence.
+	// OCR can split a currency amount or an apostrophe ending into separate boxes. The words stay separate as evidence.
 	if evidence.LnGet(ln, l, evidence.LhDir()) != 0 {
 		return 0 == 1
 	}
@@ -1110,6 +1110,9 @@ func paOcrJoin(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, w int32,
 	}
 	if ((evidence.WdGet(wd, prev, evidence.WfSrc()) & evidence.WdGet(wd, w, evidence.WfSrc())) & model.SrOcr()) == 0 {
 		return 0 == 1
+	}
+	if profile.PfJoinCents(wd, et, prev, w) {
+		return 1 == 1
 	}
 	var apostrophe int32 = port.CellsAt(et, lastStart+(lastLen-1))
 	if (apostrophe != 39) && (apostrophe != 8217) {

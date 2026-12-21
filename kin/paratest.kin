@@ -25,7 +25,7 @@
                                 sr-ocr nk-separator nk-deflist nk-term nk-definition node-parent node-set-attr-text fk-profile page-layout-count page-layout-first layout-band layout-col layout-role layout-x0]]
             [emon.json :refer [js-emit]]
             [emon.html :refer [html-emit]]
-            [emon.evidence :refer [wd-new wd-set wd-get wd-count ln-new ln-count ln-set lf-src ls-frame wf-src wf-size wf-font wf-style hd-x0 hd-x1]]
+            [emon.evidence :refer [wd-new wd-set wd-get wd-count ln-new ln-count ln-set lf-src ls-frame wf-src wf-size wf-font wf-style hd-line hd-x0 hd-x1]]
             [emon.pdfdoc :refer [pd-open]]
             [emon.pdfcontent :refer [pc-document]]
             [emon.para :refer [pa-pages pa-build pa-dump pa-mark-receipt-blurbs]]
@@ -264,11 +264,11 @@
     (if (== ocr 1)
       (do (ln-set ln l (lf-src) (sr-ocr))
           (while (< i (wd-count wd))
-            (do (wd-set wd i (wf-src) (sr-ocr))
+            (do (wd-set wd i (hd-line) l) (wd-set wd i (wf-src) (sr-ocr))
                 (set i (+ i 1))))))
     (return 0)))
 
-(deftest test-ocr-reattaches-a-close-apostrophe-ending
+(deftest test-ocr-reattaches-close-apostrophe-endings-and-currency-fractions
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
         ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells)
         ^Cells pages (new-cells) ^Cells ledger (new-cells) ^Cells layout (new-cells)
@@ -280,10 +280,14 @@
     (pt-ocr-line wd ln et (text-blob "rock’ n roll tune") 28000 2000 1)
     (pt-ocr-line wd ln et (text-blob "Price 12 dollars today") 34000 2000 1)
     (pt-ocr-line wd ln et (text-blob "Printed’ s explicit space") 40000 2000 0)
+    (pt-ocr-line wd ln et (text-blob "RM96. 20 paid") 46000 1750 1)
+    (pt-ocr-line wd ln et (text-blob "EUR7, 50 paid") 52000 1750 1)
+    (pt-ocr-line wd ln et (text-blob "$12. 30 printed") 58000 1750 0)
+    (pt-ocr-line wd ln et (text-blob "RM96. 20 distant") 64000 1200 1)
     (assert-eq (pt-run wd ln et 1 nodes attrs regions text pages ledger layout ord raw tmp fr gp st) 0 "well formed")
     (pt-brief t nodes regions text)
-    (assert-text t "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space;"
-                 "OCR apostrophe endings join at overlapping boxes or unusually close gaps")))
+    (assert-text t "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space RM96.20 paid EUR7,50 paid $12. 30 printed RM96. 20 distant;"
+                 "join only OCR endings and currency fractions within the gap limits")))
 
 (deftest test-a-receipt-separator-retains-text-and-breaks-the-flow
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)

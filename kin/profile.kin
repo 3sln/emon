@@ -4,9 +4,9 @@
   (:require [emon.lang :refer [I32 I64 Cells Bool i64 i32 add64 mul64 new-cells]]
             [emon.port :refer [cells-at cells-set cells-len cells-push cells-drop]]
             [emon.model :refer [sr-ocr]]
-            [emon.evidence :refer [ln-count ln-get ln-set wd-count wd-get hd-line hd-page hd-tstart hd-tlen hd-x0 hd-x1 hd-y0 hd-y1
+            [emon.evidence :refer [ln-count ln-get ln-set wd-count wd-get wf-src wf-wbreak wb-gap wb-line-end hd-line hd-page hd-tstart hd-tlen hd-x0 hd-x1 hd-y0 hd-y1
                                    lh-first lh-count lh-x0 lh-x1 lh-y0 lh-y1 lh-bx1 lh-by1 lh-dir lf-src]]
-            [emon.ofmt :refer [fmt-digit ofmt-valid]]
+            [emon.ofmt :refer [fmt-digit fmt-currency-end ofmt-valid]]
             [emon.trace :refer [tr-sort-keys]]
             [kin.lang :refer [defn defdata return let set while if do comment
                               + - * < > <= >= == != and or not bit-and bit-or quot]]))
@@ -230,6 +230,30 @@
               (if (and (>= length 2) (<= length 10) (== k length)) (set flags (bit-or flags 4096)))))))
     (if (pf-dine-in words text first count) (set flags (bit-or flags 4)))
     (return flags)))
+
+(defn ^:pub ^Bool pf-join-cents [^Cells wd ^Cells et ^I32 a ^I32 b]
+  (comment "A currency prefix licenses a wider gap before two OCR cents digits, up to one typical character width. Keep both source boxes.")
+  (if (or (< a 0) (!= (wd-get wd b (hd-tlen)) 2) (< (wd-get wd a (hd-tlen)) 3)
+          (!= (wd-get wd a (hd-line)) (wd-get wd b (hd-line))) (< (wd-get wd a (hd-line)) 0)
+          (== (bit-and (bit-and (wd-get wd a (wf-src)) (wd-get wd b (wf-src))) (sr-ocr)) 0)
+          (== (wd-get wd a (wf-wbreak)) (wb-gap)) (== (wd-get wd a (wf-wbreak)) (wb-line-end)))
+    (return (== 0 1)))
+  (let [^I32 start (wd-get wd a (hd-tstart)) ^I32 n (wd-get wd a (hd-tlen))
+        ^I32 tail (wd-get wd b (hd-tstart)) ^I32 end (- (+ start n) 1)]
+    (if (or (< start 0) (< tail 0) (> n 12) (and (!= (cells-at et end) 46) (!= (cells-at et end) 44))
+            (== (fmt-digit (cells-at et tail)) 0) (== (fmt-digit (cells-at et (+ tail 1))) 0))
+      (return (== 0 1)))
+    (let [^:mut ^I32 j (fmt-currency-end et start end)
+          ^I32 x (wd-get wd b (hd-x0)) ^I32 right (wd-get wd a (hd-x1))
+          ^I32 gap (- x right) ^I32 top (wd-get wd a (hd-y0)) ^I32 bottom (wd-get wd a (hd-y1))
+          ^I32 y (quot (+ (wd-get wd b (hd-y0)) (wd-get wd b (hd-y1))) 2)]
+      (if (or (== j start) (>= j end)) (return (== 0 1)))
+      (while (< j end)
+        (do (if (== (fmt-digit (cells-at et j)) 0) (return (== 0 1)))
+            (set j (+ j 1))))
+      (return (and (< top y) (< y bottom) (> x (wd-get wd a (hd-x0))) (> (wd-get wd b (hd-x1)) right)
+                   (<= gap (quot (- right (wd-get wd a (hd-x0))) n))
+                   (<= gap (quot (- (wd-get wd b (hd-x1)) x) 2)))))))
 
 (defn ^Bool pf-split-money [^Cells words ^Cells text ^I32 whole ^I32 cents]
   (comment "OCR sometimes divides a decimal amount into two tight boxes. The decimal point may stay with either part.")

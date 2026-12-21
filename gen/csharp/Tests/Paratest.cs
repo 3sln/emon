@@ -302,6 +302,7 @@ public static class Paratest {
         if (ocr == 1) {
             Evidence.LnSet(ln, l, Evidence.LfSrc(), Model.SrOcr());
             while (i < Evidence.WdCount(wd)) {
+                Evidence.WdSet(wd, i, Evidence.HdLine(), l);
                 Evidence.WdSet(wd, i, Evidence.WfSrc(), Model.SrOcr());
                 i += 1;
             }
@@ -309,7 +310,7 @@ public static class Paratest {
         return 0;
     }
     [Xunit.Fact]
-    public static void TestOcrReattachesACloseApostropheEnding() {
+    public static void TestOcrReattachesCloseApostropheEndingsAndCurrencyFractions() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();
         emon.Port.Cells et = emon.Port.NewCells();
@@ -333,9 +334,13 @@ public static class Paratest {
         PtOcrLine(wd, ln, et, emon.Testport.TextBlob("rock’ n roll tune"), 28000, 2000, 1);
         PtOcrLine(wd, ln, et, emon.Testport.TextBlob("Price 12 dollars today"), 34000, 2000, 1);
         PtOcrLine(wd, ln, et, emon.Testport.TextBlob("Printed’ s explicit space"), 40000, 2000, 0);
+        PtOcrLine(wd, ln, et, emon.Testport.TextBlob("RM96. 20 paid"), 46000, 1750, 1);
+        PtOcrLine(wd, ln, et, emon.Testport.TextBlob("EUR7, 50 paid"), 52000, 1750, 1);
+        PtOcrLine(wd, ln, et, emon.Testport.TextBlob("$12. 30 printed"), 58000, 1750, 0);
+        PtOcrLine(wd, ln, et, emon.Testport.TextBlob("RM96. 20 distant"), 64000, 1200, 1);
         emon.Testport.AssertEq(PtRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed");
         PtBrief(t, nodes, regions, text);
-        emon.Testport.AssertText(t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space;", "OCR apostrophe endings join at overlapping boxes or unusually close gaps");
+        emon.Testport.AssertText(t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space RM96.20 paid EUR7,50 paid $12. 30 printed RM96. 20 distant;", "join only OCR endings and currency fractions within the gap limits");
     }
     [Xunit.Fact]
     public static void TestAReceiptSeparatorRetainsTextAndBreaksTheFlow() {

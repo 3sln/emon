@@ -329,6 +329,7 @@ func ptOcrLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, y int32
 	if ocr == 1 {
 		evidence.LnSet(ln, l, evidence.LfSrc(), model.SrOcr())
 		for i < evidence.WdCount(wd) {
+			evidence.WdSet(wd, i, evidence.HdLine(), l)
 			evidence.WdSet(wd, i, evidence.WfSrc(), model.SrOcr())
 			i += 1
 		}
@@ -336,7 +337,7 @@ func ptOcrLine(wd *port.Cells, ln *port.Cells, et *port.Cells, b []byte, y int32
 	return 0
 }
 
-func TestOcrReattachesACloseApostropheEnding(emonT *testing.T) {
+func TestOcrReattachesCloseApostropheEndingsAndCurrencyFractions(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()
 	var et *port.Cells = port.NewCells()
@@ -360,9 +361,13 @@ func TestOcrReattachesACloseApostropheEnding(emonT *testing.T) {
 	ptOcrLine(wd, ln, et, port.TextBlob("rock’ n roll tune"), 28000, 2000, 1)
 	ptOcrLine(wd, ln, et, port.TextBlob("Price 12 dollars today"), 34000, 2000, 1)
 	ptOcrLine(wd, ln, et, port.TextBlob("Printed’ s explicit space"), 40000, 2000, 0)
+	ptOcrLine(wd, ln, et, port.TextBlob("RM96. 20 paid"), 46000, 1750, 1)
+	ptOcrLine(wd, ln, et, port.TextBlob("EUR7, 50 paid"), 52000, 1750, 1)
+	ptOcrLine(wd, ln, et, port.TextBlob("$12. 30 printed"), 58000, 1750, 0)
+	ptOcrLine(wd, ln, et, port.TextBlob("RM96. 20 distant"), 64000, 1200, 1)
 	port.AssertEq(emonT, ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed")
 	ptBrief(t, nodes, regions, text)
-	port.AssertText(emonT, t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space;", "OCR apostrophe endings join at overlapping boxes or unusually close gaps")
+	port.AssertText(emonT, t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space RM96.20 paid EUR7,50 paid $12. 30 printed RM96. 20 distant;", "join only OCR endings and currency fractions within the gap limits")
 }
 
 func TestAReceiptSeparatorRetainsTextAndBreaksTheFlow(emonT *testing.T) {

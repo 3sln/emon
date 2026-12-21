@@ -3038,4 +3038,94 @@ public static class Retarget {
         Scan.ScSelSet(scr, pick, replacement);
         return 1;
     }
+    internal static int RtNoticeText(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, int l, emon.Port.Cells dst) {
+        // Only short uppercase notices. An underscore may be a rule between words. Never change account numbers, timestamps or prices.
+        emon.Port.CellsDrop(dst, 0);
+        int n = Evidence.OlGet(lines, l, Evidence.LhCount());
+        int w = Evidence.OlGet(lines, l, Evidence.LhFirst());
+        int end = w + n;
+        int joined = 0;
+        if ((n < 3) || (n > 12)) {
+            return -1;
+        }
+        while (w < end) {
+            int start = Evidence.OwGet(words, w, Evidence.HdTstart());
+            int size = Evidence.OwGet(words, w, Evidence.HdTlen());
+            int j = 0;
+            if ((size < 2) || (size > 24)) {
+                return -1;
+            }
+            if (emon.Port.CellsLen(dst) > 0) {
+                emon.Port.CellsPush(dst, 32);
+            }
+            while (j < size) {
+                int cp = emon.Port.CellsAt(text, start + j);
+                if ((cp == 95) && (j >= 2) && ((j + 2) < size)) {
+                    joined = 1;
+                    emon.Port.CellsPush(dst, 32);
+                } else {
+                    if ((cp < 65) || (cp > 90)) {
+                        return -1;
+                    }
+                    emon.Port.CellsPush(dst, cp);
+                }
+                j += 1;
+            }
+            w += 1;
+        }
+        return joined;
+    }
+    internal static int RtNoticeDiff(emon.Port.Cells a, emon.Port.Cells b) {
+        int i = 0;
+        int diff = 0;
+        if (emon.Port.CellsLen(a) != emon.Port.CellsLen(b)) {
+            return 3;
+        }
+        while (i < emon.Port.CellsLen(a)) {
+            if (emon.Port.CellsAt(a, i) != emon.Port.CellsAt(b, i)) {
+                if ((emon.Port.CellsAt(a, i) == 32) || (emon.Port.CellsAt(b, i) == 32)) {
+                    return 3;
+                }
+                diff += 1;
+            }
+            i += 1;
+        }
+        return diff;
+    }
+    public static int RtNoticeReading(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int l0, int top, emon.Port.Cells original, emon.Port.Cells candidate, emon.Port.Cells other) {
+        // Keep a clean crop of a damaged footer line only when a separate full reading confirms every letter and boundary.
+        if ((n > 200) || ((Evidence.OlCount(lines) - l0) > 1200)) {
+            return 0;
+        }
+        int k = 0;
+        while (k < n) {
+            int l = emon.Port.CellsAt(scr, Scan.ScSelBase() + k);
+            int a = l0;
+            int pick = -1;
+            if ((Evidence.OlGet(lines, l, Evidence.LhY0()) >= top) && (RtNoticeText(lines, words, text, l, original) == 1)) {
+                while (a < Evidence.OlCount(lines)) {
+                    int r = Evidence.OlGet(lines, a, Evidence.OlfRun());
+                    if ((r >= 0) && (Evidence.OrGet(runs, r, Evidence.OrfPass()) == Evidence.OpSealStrip()) && (RtOvl(lines, a, l) >= 850) && (RtNoticeText(lines, words, text, a, other) == 0) && (RtNoticeDiff(original, other) <= 2)) {
+                        if ((pick >= 0) && (RtNoticeDiff(candidate, other) != 0)) {
+                            return 0;
+                        }
+                        pick = a;
+                        RtNoticeText(lines, words, text, a, candidate);
+                    }
+                    a += 1;
+                }
+                a = l0;
+                while ((pick >= 0) && (a < Evidence.OlCount(lines))) {
+                    int q = Evidence.OlGet(lines, a, Evidence.OlfRun());
+                    if ((q >= 0) && (Evidence.OrGet(runs, q, Evidence.OrfPass()) != Evidence.OpSealStrip()) && (q != Evidence.OlGet(lines, l, Evidence.OlfRun())) && (RtOvl(lines, a, l) >= 850) && (RtNoticeText(lines, words, text, a, other) >= 0) && (RtNoticeDiff(candidate, other) == 0)) {
+                        Scan.ScSelSet(scr, k, pick);
+                        return 1;
+                    }
+                    a += 1;
+                }
+            }
+            k += 1;
+        }
+        return 0;
+    }
 }

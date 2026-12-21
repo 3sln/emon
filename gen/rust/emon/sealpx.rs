@@ -2,6 +2,7 @@
 // source: emon.sealpx
 
 use crate::emon::evidence::*;
+use crate::emon::ofmt::*;
 use crate::emon::ofuse::*;
 use crate::emon::plan::*;
 use crate::emon::player::*;
@@ -1433,18 +1434,62 @@ pub fn sx_protect_clipped_receipt_text(mut cand: &mut crate::port::Cells, prims:
 pub fn sx_summary_shadow_flag() -> i32 {
     return -4;
 }
+pub(crate) fn sx_printed_footer(cand: &mut crate::port::Cells, c: i32, olines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
+    // A weak curve clipped at the foot of a receipt can cover the printed notice and transaction time. Count only words inside the patch.
+    let mut l: i32 = l0;
+    let mut rows: i32 = 0;
+    let mut label: i32 = 0;
+    let mut clock: i32 = 0;
+    while l < (l0 + nl) {
+        let mut w: i32 = ol_get(olines, l, lh_first());
+        let end: i32 = w + ol_get(olines, l, lh_count());
+        let mut hits: i32 = 0;
+        let mut keyword: i32 = 0;
+        while w < end {
+            let start: i32 = ow_get(words, w, hd_tstart());
+            let n: i32 = ow_get(words, w, hd_tlen());
+            if (n >= 2) && (ow_get(words, w, hd_conf()) >= 600) && (sx_inside(cand, c, (ow_get(words, w, hd_x0()) + ow_get(words, w, hd_x1())) / 2, (ow_get(words, w, hd_y0()) + ow_get(words, w, hd_y1())) / 2) == 1) {
+                hits += 1;
+                if of_keyword(text, start, n) == 1 {
+                    keyword = 1;
+                }
+                if fmt_time(text, start, start + n) == 1 {
+                    clock = 1;
+                }
+            }
+            w += 1;
+        }
+        if hits >= 2 {
+            rows += 1;
+            label += keyword;
+        }
+        l += 1;
+    }
+    if (rows >= 4) && (label > 0) && (clock == 1) {
+        return 1;
+    }
+    return 0;
+}
 pub fn sx_protect_summary_shadow(mut cand: &mut crate::port::Cells, prims: &mut crate::port::Cells, olines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, l0: i32, nl: i32, ph: i32) -> i32 {
-    // For a photo receipt, mark a partly filled, unfitted curve clipped at the lower-left page corner when it covers ordinary summary rows.
+    // Mark weak curves clipped at the foot of a receipt. Return the top of a protected notice, or -1.
     let mut c: i32 = 0;
+    let mut top: i32 = -1;
     while c < crate::port::cells_len(cand) {
         let p: i32 = crate::port::cells_at(cand, c + 1);
         let conf: i32 = crate::port::cells_at(cand, c + 15);
-        if (crate::port::cells_at(cand, c) == 2) && (conf > 0) && (conf <= 300) && (p >= 0) && (p < pm_count(prims)) && (pm_get(prims, p, pmf_kind()) == pm_curve()) && (pm_get(prims, p, pmf_fill()) >= 300) && (crate::port::cells_at(cand, c + 8) == 0) && (crate::port::cells_at(cand, c + 11) == ph) && (sx_summary_lane(cand, c, olines, words, text, l0, nl) == 1) {
-            crate::port::cells_set(cand, c + 15, sx_summary_shadow_flag());
+        if (crate::port::cells_at(cand, c) == 2) && (conf > 0) && (conf <= 300) && (p >= 0) && (p < pm_count(prims)) && (pm_get(prims, p, pmf_kind()) == pm_curve()) && (crate::port::cells_at(cand, c + 11) == ph) {
+            if ((ph - crate::port::cells_at(cand, c + 9)) >= (ph / 4)) && (sx_printed_footer(cand, c, olines, words, text, l0, nl) == 1) {
+                crate::port::cells_set(cand, c + 15, -3);
+                if (top < 0) || (crate::port::cells_at(cand, c + 9) < top) {
+                    top = crate::port::cells_at(cand, c + 9);
+                }
+            } else if (pm_get(prims, p, pmf_fill()) >= 300) && (crate::port::cells_at(cand, c + 8) == 0) && (sx_summary_lane(cand, c, olines, words, text, l0, nl) == 1) {
+                crate::port::cells_set(cand, c + 15, sx_summary_shadow_flag());
+            }
         }
         c += 16;
     }
-    return 0;
+    return top;
 }
 pub fn sx_weak_shadow(runs: &mut crate::port::Cells, oruns: &mut crate::port::Cells, words: &mut crate::port::Cells) -> i32 {
     // Only weak single-word crop evidence yields to the independently read receipt summary. The native word score keeps uncalibrated ML Kit readings from sharing the fallback 500.

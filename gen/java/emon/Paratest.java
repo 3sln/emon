@@ -299,13 +299,14 @@ public final class Paratest {
         if (ocr == 1) {
             Evidence.lnSet(ln, l, Evidence.lfSrc(), Model.srOcr());
             while (i < Evidence.wdCount(wd)) {
+                Evidence.wdSet(wd, i, Evidence.hdLine(), l);
                 Evidence.wdSet(wd, i, Evidence.wfSrc(), Model.srOcr());
                 i += 1;
             }
         }
         return 0;
     }
-    public static void testOcrReattachesACloseApostropheEnding() {
+    public static void testOcrReattachesCloseApostropheEndingsAndCurrencyFractions() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();
         emon.Port.Cells et = emon.Port.newCells();
@@ -329,9 +330,13 @@ public final class Paratest {
         ptOcrLine(wd, ln, et, emon.Testport.textBlob("rock’ n roll tune"), 28000, 2000, 1);
         ptOcrLine(wd, ln, et, emon.Testport.textBlob("Price 12 dollars today"), 34000, 2000, 1);
         ptOcrLine(wd, ln, et, emon.Testport.textBlob("Printed’ s explicit space"), 40000, 2000, 0);
+        ptOcrLine(wd, ln, et, emon.Testport.textBlob("RM96. 20 paid"), 46000, 1750, 1);
+        ptOcrLine(wd, ln, et, emon.Testport.textBlob("EUR7, 50 paid"), 52000, 1750, 1);
+        ptOcrLine(wd, ln, et, emon.Testport.textBlob("$12. 30 printed"), 58000, 1750, 0);
+        ptOcrLine(wd, ln, et, emon.Testport.textBlob("RM96. 20 distant"), 64000, 1200, 1);
         emon.Testport.assertEq(ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed");
         ptBrief(t, nodes, regions, text);
-        emon.Testport.assertText(t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space;", "OCR apostrophe endings join at overlapping boxes or unusually close gaps");
+        emon.Testport.assertText(t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space RM96.20 paid EUR7,50 paid $12. 30 printed RM96. 20 distant;", "join only OCR endings and currency fractions within the gap limits");
     }
     public static void testAReceiptSeparatorRetainsTextAndBreaksTheFlow() {
         emon.Port.Cells wd = emon.Port.newCells();

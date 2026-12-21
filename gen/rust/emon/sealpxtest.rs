@@ -595,3 +595,43 @@ fn test_the_views_are_asked_for_by_hash_and_asked_again_the_same() {
     crate::testport::assert_that(sx_w() >= 16, "and a record is at least 16 cells");
     crate::testport::assert_that(rv_seal() >= 48, "the views' ids come after the targeted passes'");
 }
+#[test]
+fn test_clipped_footer_needs_a_time_and_printed_rows() {
+    let views: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let prims: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let inks: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let cand: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ink: i32 = spt_ink(inks, ir_color());
+    let curve: i32 = spt_prim(prims, pm_curve(), 4300, 8300, 3300, 2000, ink, 6841925, 1, 60);
+    let mut i: i32 = 0;
+    vw_new(views, 1, vk_render(), -1, -1, 576, 432, 30000, 0, -1, 0, 0, 0, 0, 0);
+    pm_set(prims, curve, pmf_fill(), 386);
+    pm_set(prims, curve, pmf_conf(), 300);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 79);
+    crate::port::cells_push(text, 84);
+    crate::port::cells_push(text, 65);
+    crate::port::cells_push(text, 76);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 58);
+    crate::port::cells_push(text, 49);
+    crate::port::cells_push(text, 48);
+    while i < 4 {
+        let y: i32 = 7000 + (i * 650);
+        ow_new(words, 1, 2200, y, 3400, y + 450, 2200, y, 3400, y, 0, 0, 0, 5, i, 700, -1);
+        ow_new(words, 1, 4100, y, 5400, y + 450, 4100, y, 5400, y, 0, 0, 5, 5, i, 700, -1);
+        ol_new(lines, 1, 2200, y, 5400, y + 450, 2200, y, 5400, y, 0, 0, i * 2, 2);
+        i += 1;
+    }
+    crate::testport::assert_eq(sx_find(1, views, 0, prims, inks, 13800, 10300, cand), 1, "one footer curve");
+    crate::testport::assert_eq(sx_protect_summary_shadow(cand, prims, lines, words, text, 0, 3, 10300), -1, "too few printed rows");
+    crate::port::cells_set(text, 7, 46);
+    crate::testport::assert_eq(sx_protect_summary_shadow(cand, prims, lines, words, text, 0, 4, 10300), -1, "a price is not a time");
+    crate::port::cells_set(text, 7, 58);
+    crate::testport::assert_eq(sx_protect_summary_shadow(cand, prims, lines, words, text, 0, 4, 10300), 6300, "return the top of the footer");
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), -3, "crop remains evidence only");
+}

@@ -1054,4 +1054,44 @@ public static class Retargettest {
         emon.Testport.AssertEq(Retarget.RtReconcileItems(lines, words, text, scr, 9, 0, items), 0, "two different rows can close the gap");
         emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScSelBase() + 3), 3, "keep the original in a tie");
     }
+    [Xunit.Fact]
+    public static void TestFooterCropMustHaveAnIndependentWitness() {
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        int k = 0;
+        Scan.ScPrep(scr);
+        // AB_CD EF EF, AB CD EF EF and AB_CD EF EF
+        emon.Port.CellsPush(text, 65);
+        emon.Port.CellsPush(text, 66);
+        emon.Port.CellsPush(text, 95);
+        emon.Port.CellsPush(text, 67);
+        emon.Port.CellsPush(text, 68);
+        emon.Port.CellsPush(text, 69);
+        emon.Port.CellsPush(text, 70);
+        RttPricedLine(lines, words, 100, 100, 5, 2, 3);
+        RttPricedLine(lines, words, 100, 100, 5, 2, 4);
+        RttPricedLine(lines, words, 100, 100, 5, 2, 3);
+        while (k < 3) {
+            Evidence.OrNew(runs, 1, k);
+            Evidence.OlSet(lines, k, Evidence.OlfRun(), k);
+            k += 1;
+        }
+        Evidence.OwSet(words, 0, Evidence.HdTstart(), 0);
+        Evidence.OwSet(words, 0, Evidence.HdTlen(), 5);
+        Evidence.OwSet(words, 3, Evidence.HdTstart(), 0);
+        Evidence.OwSet(words, 4, Evidence.HdTstart(), 3);
+        Evidence.OwSet(words, 7, Evidence.HdTstart(), 0);
+        Evidence.OwSet(words, 7, Evidence.HdTlen(), 5);
+        emon.Port.CellsSet(scr, Scan.ScSelBase(), 0);
+        Evidence.OrSet(runs, 1, Evidence.OrfPass(), Evidence.OpSealStrip());
+        Evidence.OrSet(runs, 2, Evidence.OrfPass(), Evidence.OpSealStrip());
+        emon.Testport.AssertEq(Retarget.RtNoticeReading(runs, lines, words, text, scr, 1, 0, 0, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 0, "two crops alone do not confirm the line");
+        Evidence.OrSet(runs, 2, Evidence.OrfPass(), Evidence.OpBodyInk());
+        emon.Testport.AssertEq(Retarget.RtNoticeReading(runs, lines, words, text, scr, 1, 0, 300, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 0, "ignore lines above the footer");
+        emon.Testport.AssertEq(Retarget.RtNoticeReading(runs, lines, words, text, scr, 1, 0, 0, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells()), 1, "the full reading confirms the split");
+        emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScSelBase()), 1, "select the recorded clean crop");
+    }
 }

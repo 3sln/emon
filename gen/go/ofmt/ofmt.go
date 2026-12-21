@@ -273,7 +273,7 @@ func fmtDate(text *port.Cells, start int32, end int32) int32 {
 	return 0
 }
 
-func fmtTime(text *port.Cells, start int32, end int32) int32 {
+func FmtTime(text *port.Cells, start int32, end int32) int32 {
 	var i int32 = fmtDigits(text, start, end)
 	var first int32 = 0
 	if ((i - start) < 1) || ((i - start) > 2) {
@@ -346,7 +346,7 @@ func OfmtValid(text *port.Cells, start int32, count int32) int32 {
 	if fmtDate(text, start, end) == 1 {
 		return 1
 	}
-	if fmtTime(text, start, end) == 1 {
+	if FmtTime(text, start, end) == 1 {
 		return 1
 	}
 	return fmtPercent(text, start, end)
@@ -359,7 +359,7 @@ func fmtAsciiDigit(cp int32) int32 {
 	return 0
 }
 
-func fmtCurrencyEnd(text *port.Cells, start int32, end int32) int32 {
+func FmtCurrencyEnd(text *port.Cells, start int32, end int32) int32 {
 	if start >= end {
 		return start
 	}
@@ -463,7 +463,7 @@ func FmtValue(text *port.Cells, start int32, count int32, meta *port.Cells) int6
 	if i >= end {
 		return int64(0)
 	}
-	pend = fmtCurrencyEnd(text, i, end)
+	pend = FmtCurrencyEnd(text, i, end)
 	if pend > i {
 		prefix = i
 		i = pend
@@ -492,7 +492,7 @@ func FmtValue(text *port.Cells, start int32, count int32, meta *port.Cells) int6
 	}
 	if pend == prefix {
 		prefix = i
-		pend = fmtCurrencyEnd(text, i, end)
+		pend = FmtCurrencyEnd(text, i, end)
 		i = pend
 	}
 	if paren == 1 {

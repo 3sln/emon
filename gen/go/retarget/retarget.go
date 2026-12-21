@@ -3225,3 +3225,96 @@ func RtReconcileItems(lines *port.Cells, words *port.Cells, text *port.Cells, sc
 	scan.ScSelSet(scr, pick, replacement)
 	return 1
 }
+
+func rtNoticeText(lines *port.Cells, words *port.Cells, text *port.Cells, l int32, dst *port.Cells) int32 {
+	// Only short uppercase notices. An underscore may be a rule between words. Never change account numbers, timestamps or prices.
+	port.CellsDrop(dst, 0)
+	var n int32 = evidence.OlGet(lines, l, evidence.LhCount())
+	var w int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+	var end int32 = w + n
+	var joined int32 = 0
+	if (n < 3) || (n > 12) {
+		return -1
+	}
+	for w < end {
+		var start int32 = evidence.OwGet(words, w, evidence.HdTstart())
+		var size int32 = evidence.OwGet(words, w, evidence.HdTlen())
+		var j int32 = 0
+		if (size < 2) || (size > 24) {
+			return -1
+		}
+		if port.CellsLen(dst) > 0 {
+			port.CellsPush(dst, 32)
+		}
+		for j < size {
+			var cp int32 = port.CellsAt(text, start+j)
+			if (cp == 95) && (j >= 2) && ((j + 2) < size) {
+				joined = 1
+				port.CellsPush(dst, 32)
+			} else {
+				if (cp < 65) || (cp > 90) {
+					return -1
+				}
+				port.CellsPush(dst, cp)
+			}
+			j += 1
+		}
+		w += 1
+	}
+	return joined
+}
+
+func rtNoticeDiff(a *port.Cells, b *port.Cells) int32 {
+	var i int32 = 0
+	var diff int32 = 0
+	if port.CellsLen(a) != port.CellsLen(b) {
+		return 3
+	}
+	for i < port.CellsLen(a) {
+		if port.CellsAt(a, i) != port.CellsAt(b, i) {
+			if (port.CellsAt(a, i) == 32) || (port.CellsAt(b, i) == 32) {
+				return 3
+			}
+			diff += 1
+		}
+		i += 1
+	}
+	return diff
+}
+
+func RtNoticeReading(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, l0 int32, top int32, original *port.Cells, candidate *port.Cells, other *port.Cells) int32 {
+	// Keep a clean crop of a damaged footer line only when a separate full reading confirms every letter and boundary.
+	if (n > 200) || ((evidence.OlCount(lines) - l0) > 1200) {
+		return 0
+	}
+	var k int32 = 0
+	for k < n {
+		var l int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var a int32 = l0
+		var pick int32 = -1
+		if (evidence.OlGet(lines, l, evidence.LhY0()) >= top) && (rtNoticeText(lines, words, text, l, original) == 1) {
+			for a < evidence.OlCount(lines) {
+				var r int32 = evidence.OlGet(lines, a, evidence.OlfRun())
+				if (r >= 0) && (evidence.OrGet(runs, r, evidence.OrfPass()) == evidence.OpSealStrip()) && (rtOvl(lines, a, l) >= 850) && (rtNoticeText(lines, words, text, a, other) == 0) && (rtNoticeDiff(original, other) <= 2) {
+					if (pick >= 0) && (rtNoticeDiff(candidate, other) != 0) {
+						return 0
+					}
+					pick = a
+					rtNoticeText(lines, words, text, a, candidate)
+				}
+				a += 1
+			}
+			a = l0
+			for (pick >= 0) && (a < evidence.OlCount(lines)) {
+				var q int32 = evidence.OlGet(lines, a, evidence.OlfRun())
+				if (q >= 0) && (evidence.OrGet(runs, q, evidence.OrfPass()) != evidence.OpSealStrip()) && (q != evidence.OlGet(lines, l, evidence.OlfRun())) && (rtOvl(lines, a, l) >= 850) && (rtNoticeText(lines, words, text, a, other) >= 0) && (rtNoticeDiff(candidate, other) == 0) {
+					scan.ScSelSet(scr, k, pick)
+					return 1
+				}
+				a += 1
+			}
+		}
+		k += 1
+	}
+	return 0
+}

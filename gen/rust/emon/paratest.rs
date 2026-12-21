@@ -311,6 +311,7 @@ pub(crate) fn pt_ocr_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::p
     if ocr == 1 {
         ln_set(ln, l, lf_src(), sr_ocr());
         while i < wd_count(wd) {
+            wd_set(wd, i, hd_line(), l);
             wd_set(wd, i, wf_src(), sr_ocr());
             i += 1;
         }
@@ -318,7 +319,7 @@ pub(crate) fn pt_ocr_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::p
     return 0;
 }
 #[test]
-fn test_ocr_reattaches_a_close_apostrophe_ending() {
+fn test_ocr_reattaches_close_apostrophe_endings_and_currency_fractions() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -342,9 +343,13 @@ fn test_ocr_reattaches_a_close_apostrophe_ending() {
     pt_ocr_line(wd, ln, et, &crate::testport::text_blob("rock’ n roll tune")[..], 28000, 2000, 1);
     pt_ocr_line(wd, ln, et, &crate::testport::text_blob("Price 12 dollars today")[..], 34000, 2000, 1);
     pt_ocr_line(wd, ln, et, &crate::testport::text_blob("Printed’ s explicit space")[..], 40000, 2000, 0);
+    pt_ocr_line(wd, ln, et, &crate::testport::text_blob("RM96. 20 paid")[..], 46000, 1750, 1);
+    pt_ocr_line(wd, ln, et, &crate::testport::text_blob("EUR7, 50 paid")[..], 52000, 1750, 1);
+    pt_ocr_line(wd, ln, et, &crate::testport::text_blob("$12. 30 printed")[..], 58000, 1750, 0);
+    pt_ocr_line(wd, ln, et, &crate::testport::text_blob("RM96. 20 distant")[..], 64000, 1200, 1);
     crate::testport::assert_eq(pt_run(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "well formed");
     pt_brief(t, nodes, regions, text);
-    crate::testport::assert_text(t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space;", "OCR apostrophe endings join at overlapping boxes or unusually close gaps");
+    crate::testport::assert_text(t, "P1:Collector’s Choice Restaurant We'RE having lunch Quoted’ s ordinary gap rock’ n roll tune Price 12 dollars today Printed’ s explicit space RM96.20 paid EUR7,50 paid $12. 30 printed RM96. 20 distant;", "join only OCR endings and currency fractions within the gap limits");
 }
 #[test]
 fn test_a_receipt_separator_retains_text_and_breaks_the_flow() {

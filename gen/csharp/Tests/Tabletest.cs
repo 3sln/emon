@@ -6347,4 +6347,30 @@ public static class Tabletest {
         emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, body, 1, emon.Port.NewCells(), 1, 1), 0, "valid receipt table");
         emon.Testport.AssertText(body, "T2w;Gb;R;C[Subtotal];C[24.05];R;C[Tax];C[1.97];R;C[DINE IN Total];C[26.02];R;C[CP Card];C[26.02];R;C[Authorizing...];C[];R;C[Balance Due];C[26.02];", "Authorizing... is a row of its own: Balance would have fit after it, and it after CP Card");
     }
+    [Xunit.Fact]
+    public static void TestTableKeepsCentsWithACurrencyPrefixOnTheSameLine() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells tw = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        System.Text.StringBuilder @out = emon.Testport.NewText();
+        int i = 0;
+        TtW(wd, et, emon.Testport.TextBlob("$12."), 1000, 1000, 2600, 1800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("30"), 2800, 1000, 3600, 1800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("12."), 4000, 1000, 5200, 1800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("30"), 5400, 1000, 6200, 1800, 0);
+        while (i < 4) {
+            Evidence.WdSet(wd, i, Evidence.WfSrc(), Model.SrOcr());
+            Evidence.WdSet(wd, i, Evidence.HdLine(), 0);
+            emon.Port.CellsPush(tw, i);
+            i += 1;
+        }
+        Table.TbWordsRaw(wd, et, tw, 0, 4, raw, emon.Port.NewCells(), 0);
+        i = 0;
+        while (i < emon.Port.CellsLen(raw)) {
+            emon.Port.TextCp(@out, emon.Port.CellsAt(raw, i));
+            i += 1;
+        }
+        emon.Testport.AssertText(@out, "$12.30 12. 30", "a bare number could be a list item");
+    }
 }

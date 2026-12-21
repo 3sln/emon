@@ -262,6 +262,36 @@ public static class Profile {
         }
         return flags;
     }
+    public static bool PfJoinCents(emon.Port.Cells wd, emon.Port.Cells et, int a, int b) {
+        // A currency prefix licenses a wider gap before two OCR cents digits, up to one typical character width. Keep both source boxes.
+        if ((a < 0) || (Evidence.WdGet(wd, b, Evidence.HdTlen()) != 2) || (Evidence.WdGet(wd, a, Evidence.HdTlen()) < 3) || (Evidence.WdGet(wd, a, Evidence.HdLine()) != Evidence.WdGet(wd, b, Evidence.HdLine())) || (Evidence.WdGet(wd, a, Evidence.HdLine()) < 0) || (((Evidence.WdGet(wd, a, Evidence.WfSrc()) & Evidence.WdGet(wd, b, Evidence.WfSrc())) & Model.SrOcr()) == 0) || (Evidence.WdGet(wd, a, Evidence.WfWbreak()) == Evidence.WbGap()) || (Evidence.WdGet(wd, a, Evidence.WfWbreak()) == Evidence.WbLineEnd())) {
+            return 0 == 1;
+        }
+        int start = Evidence.WdGet(wd, a, Evidence.HdTstart());
+        int n = Evidence.WdGet(wd, a, Evidence.HdTlen());
+        int tail = Evidence.WdGet(wd, b, Evidence.HdTstart());
+        int end = (start + n) - 1;
+        if ((start < 0) || (tail < 0) || (n > 12) || ((emon.Port.CellsAt(et, end) != 46) && (emon.Port.CellsAt(et, end) != 44)) || (Ofmt.FmtDigit(emon.Port.CellsAt(et, tail)) == 0) || (Ofmt.FmtDigit(emon.Port.CellsAt(et, tail + 1)) == 0)) {
+            return 0 == 1;
+        }
+        int j = Ofmt.FmtCurrencyEnd(et, start, end);
+        int x = Evidence.WdGet(wd, b, Evidence.HdX0());
+        int right = Evidence.WdGet(wd, a, Evidence.HdX1());
+        int gap = x - right;
+        int top = Evidence.WdGet(wd, a, Evidence.HdY0());
+        int bottom = Evidence.WdGet(wd, a, Evidence.HdY1());
+        int y = (Evidence.WdGet(wd, b, Evidence.HdY0()) + Evidence.WdGet(wd, b, Evidence.HdY1())) / 2;
+        if ((j == start) || (j >= end)) {
+            return 0 == 1;
+        }
+        while (j < end) {
+            if (Ofmt.FmtDigit(emon.Port.CellsAt(et, j)) == 0) {
+                return 0 == 1;
+            }
+            j += 1;
+        }
+        return (top < y) && (y < bottom) && (x > Evidence.WdGet(wd, a, Evidence.HdX0())) && (Evidence.WdGet(wd, b, Evidence.HdX1()) > right) && (gap <= ((right - Evidence.WdGet(wd, a, Evidence.HdX0())) / n)) && (gap <= ((Evidence.WdGet(wd, b, Evidence.HdX1()) - x) / 2));
+    }
     internal static bool PfSplitMoney(emon.Port.Cells words, emon.Port.Cells text, int whole, int cents) {
         // OCR sometimes divides a decimal amount into two tight boxes. The decimal point may stay with either part.
         int start = Evidence.WdGet(words, whole, Evidence.HdTstart());

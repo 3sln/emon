@@ -73,7 +73,7 @@
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.textbreak :refer [txb-separated txb-cut txb-normalize txl-push txl-cut txl-attach]]
             [emon.pdfdoc :refer [pd-pg-count pd-pg-crop pd-pg-rotate]]
-            [emon.profile :refer [ls-receipt-separator ls-financial-row ls-financial-absorbed ls-receipt-body ls-receipt-total pf-join-financial-fields pf-money-word]]
+            [emon.profile :refer [ls-receipt-separator ls-financial-row ls-financial-absorbed ls-receipt-body ls-receipt-total pf-join-financial-fields pf-money-word pf-join-cents]]
             [kin.lang :refer [defn defconst defdata declarefn return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and bit-or]]))
 
@@ -837,7 +837,7 @@
                   (and (or (== a 114) (== a 118)) (== b 101)))))))
 
 (defn ^Bool pa-ocr-join [^Cells wd ^Cells ln ^Cells et ^I32 l ^I32 w ^I32 ts ^I32 tl]
-  (comment "OCR can read an apostrophe and its ending in separate boxes. The words stay separate as evidence.")
+  (comment "OCR can split a currency amount or an apostrophe ending into separate boxes. The words stay separate as evidence.")
   (if (!= (ln-get ln l (lh-dir)) 0) (return (== 0 1)))
   (let [^I32 prev (- w 1)
         ^I32 last-start (wd-get wd prev (hd-tstart))
@@ -847,6 +847,7 @@
     (if (or (== boundary (wb-gap)) (== boundary (wb-line-end))) (return (== 0 1)))
     (if (== (bit-and (bit-and (wd-get wd prev (wf-src)) (wd-get wd w (wf-src))) (sr-ocr)) 0)
       (return (== 0 1)))
+    (if (pf-join-cents wd et prev w) (return (== 1 1)))
     (let [^I32 apostrophe (cells-at et (+ last-start (- last-len 1)))]
       (if (and (!= apostrophe 39) (!= apostrophe 8217)) (return (== 0 1))))
     (if (not (pa-apostrophe-ending et ts tl)) (return (== 0 1)))

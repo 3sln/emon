@@ -284,6 +284,37 @@ func pfLineTerms(words *port.Cells, lines *port.Cells, text *port.Cells, line in
 	return flags
 }
 
+func PfJoinCents(wd *port.Cells, et *port.Cells, a int32, b int32) bool {
+	// A currency prefix licenses a wider gap before two OCR cents digits, up to one typical character width. Keep both source boxes.
+	if (a < 0) || (evidence.WdGet(wd, b, evidence.HdTlen()) != 2) || (evidence.WdGet(wd, a, evidence.HdTlen()) < 3) || (evidence.WdGet(wd, a, evidence.HdLine()) != evidence.WdGet(wd, b, evidence.HdLine())) || (evidence.WdGet(wd, a, evidence.HdLine()) < 0) || (((evidence.WdGet(wd, a, evidence.WfSrc()) & evidence.WdGet(wd, b, evidence.WfSrc())) & model.SrOcr()) == 0) || (evidence.WdGet(wd, a, evidence.WfWbreak()) == evidence.WbGap()) || (evidence.WdGet(wd, a, evidence.WfWbreak()) == evidence.WbLineEnd()) {
+		return 0 == 1
+	}
+	var start int32 = evidence.WdGet(wd, a, evidence.HdTstart())
+	var n int32 = evidence.WdGet(wd, a, evidence.HdTlen())
+	var tail int32 = evidence.WdGet(wd, b, evidence.HdTstart())
+	var end int32 = (start + n) - 1
+	if (start < 0) || (tail < 0) || (n > 12) || ((port.CellsAt(et, end) != 46) && (port.CellsAt(et, end) != 44)) || (ofmt.FmtDigit(port.CellsAt(et, tail)) == 0) || (ofmt.FmtDigit(port.CellsAt(et, tail+1)) == 0) {
+		return 0 == 1
+	}
+	var j int32 = ofmt.FmtCurrencyEnd(et, start, end)
+	var x int32 = evidence.WdGet(wd, b, evidence.HdX0())
+	var right int32 = evidence.WdGet(wd, a, evidence.HdX1())
+	var gap int32 = x - right
+	var top int32 = evidence.WdGet(wd, a, evidence.HdY0())
+	var bottom int32 = evidence.WdGet(wd, a, evidence.HdY1())
+	var y int32 = (evidence.WdGet(wd, b, evidence.HdY0()) + evidence.WdGet(wd, b, evidence.HdY1())) / 2
+	if (j == start) || (j >= end) {
+		return 0 == 1
+	}
+	for j < end {
+		if ofmt.FmtDigit(port.CellsAt(et, j)) == 0 {
+			return 0 == 1
+		}
+		j += 1
+	}
+	return (top < y) && (y < bottom) && (x > evidence.WdGet(wd, a, evidence.HdX0())) && (evidence.WdGet(wd, b, evidence.HdX1()) > right) && (gap <= ((right - evidence.WdGet(wd, a, evidence.HdX0())) / n)) && (gap <= ((evidence.WdGet(wd, b, evidence.HdX1()) - x) / 2))
+}
+
 func pfSplitMoney(words *port.Cells, text *port.Cells, whole int32, cents int32) bool {
 	// OCR sometimes divides a decimal amount into two tight boxes. The decimal point may stay with either part.
 	var start int32 = evidence.WdGet(words, whole, evidence.HdTstart())
