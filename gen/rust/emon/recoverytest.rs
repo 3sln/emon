@@ -411,4 +411,58 @@ fn test_purchase_review() {
     crate::port::cells_set(s, 6, 107);
     crate::port::cells_set(tape, 15, 1);
     crate::testport::assert_eq(rc_review_plan(w, s, tape, 150, 40, boxes), 0, "no modifier");
+    crate::port::cells_set(tape, 15, 0);
+    crate::port::cells_set(tape, 14, 28);
+    crate::port::cells_set(tape, 24, si_quantity());
+    crate::port::cells_set(tape, 25, 0);
+    crate::port::cells_set(tape, 26, 1);
+    crate::port::cells_set(tape, 28, 34);
+    crate::port::cells_set(tape, 29, 1);
+    crate::testport::assert_eq(rc_review_plan(w, s, tape, 150, 40, boxes), 1, "quantity backs one item with modifier");
+    crate::port::cells_drop(jobs, 0);
+    crate::testport::assert_eq(rc_review_crop(boxes, 150, 40, 1, jobs), 1, "single band");
+    crate::testport::assert_eq(rc_review_crop(boxes, 150, 40, 2, jobs), 1, "single strip");
+    crate::testport::assert_eq(crate::port::cells_at(jobs, 2), 4, "wider context");
+    crate::testport::assert_eq(crate::port::cells_at(jobs, 9), 7, "different strip");
+    crate::testport::assert_eq(rc_review_crop(boxes, 150, 40, 2, jobs), 0, "duplicate pixels cannot confirm");
+}
+#[test]
+fn test_purchase_review_window() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tape: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let boxes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let jobs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut row: i32 = 0;
+    let mut y: i32 = 0;
+    text_append_utf8(s, &crate::testport::text_blob("Food4.00")[..], 0, 8);
+    crate::port::cells_grow(tape, 44, 0);
+    crate::port::cells_set(tape, 0, 44);
+    crate::port::cells_set(tape, 1, 1);
+    crate::port::cells_set(tape, 2, si_line_items());
+    crate::port::cells_set(tape, 3, 14);
+    crate::port::cells_set(tape, 4, si_description());
+    crate::port::cells_set(tape, 9, si_line_total());
+    while i < 3 {
+        row = 14 + (i * 10);
+        crate::port::cells_set(tape, row, row + 10);
+        crate::port::cells_set(tape, row + 2, si_description());
+        crate::port::cells_set(tape, row + 3, i * 2);
+        crate::port::cells_set(tape, row + 4, 1 + (i * 2));
+        crate::port::cells_set(tape, row + 6, si_line_total());
+        crate::port::cells_set(tape, row + 7, 1 + (i * 2));
+        crate::port::cells_set(tape, row + 8, 2 + (i * 2));
+        if 0 < i {
+            y = 24000 + (i * 4800);
+        }
+        rct_word(w, 19, 2400, y, 12000, y + 1920, 0, 4);
+        rct_word(w, 19, 14400, y, 16800, y + 1920, 4, 4);
+        i += 1;
+    }
+    crate::testport::assert_eq(rc_review_plan(w, s, tape, 1600, 1600, boxes), 2, "slide past oversized gap");
+    crate::testport::assert_eq(crate::port::cells_at(boxes, 1), 1200, "later rows retained");
+    crate::testport::assert_eq(rc_review_crop(boxes, 1600, 1600, 1, jobs), 1, "smaller band fits");
+    crate::testport::assert_eq(crate::port::cells_at(jobs, 1), 2, "enlarged band");
+    crate::testport::assert_eq(crate::port::cells_at(jobs, 6), 819200, "charge enlarged pixels");
 }

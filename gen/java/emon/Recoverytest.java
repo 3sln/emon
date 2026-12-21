@@ -399,5 +399,58 @@ public final class Recoverytest {
         emon.Port.cellsSet(s, 6, 107);
         emon.Port.cellsSet(tape, 15, 1);
         emon.Testport.assertEq(Recovery.rcReviewPlan(w, s, tape, 150, 40, boxes), 0, "no modifier");
+        emon.Port.cellsSet(tape, 15, 0);
+        emon.Port.cellsSet(tape, 14, 28);
+        emon.Port.cellsSet(tape, 24, Semantic.siQuantity());
+        emon.Port.cellsSet(tape, 25, 0);
+        emon.Port.cellsSet(tape, 26, 1);
+        emon.Port.cellsSet(tape, 28, 34);
+        emon.Port.cellsSet(tape, 29, 1);
+        emon.Testport.assertEq(Recovery.rcReviewPlan(w, s, tape, 150, 40, boxes), 1, "quantity backs one item with modifier");
+        emon.Port.cellsDrop(jobs, 0);
+        emon.Testport.assertEq(Recovery.rcReviewCrop(boxes, 150, 40, 1, jobs), 1, "single band");
+        emon.Testport.assertEq(Recovery.rcReviewCrop(boxes, 150, 40, 2, jobs), 1, "single strip");
+        emon.Testport.assertEq(emon.Port.cellsAt(jobs, 2), 4, "wider context");
+        emon.Testport.assertEq(emon.Port.cellsAt(jobs, 9), 7, "different strip");
+        emon.Testport.assertEq(Recovery.rcReviewCrop(boxes, 150, 40, 2, jobs), 0, "duplicate pixels cannot confirm");
+    }
+    public static void testPurchaseReviewWindow() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells tape = emon.Port.newCells();
+        emon.Port.Cells boxes = emon.Port.newCells();
+        emon.Port.Cells jobs = emon.Port.newCells();
+        int i = 0;
+        int row = 0;
+        int y = 0;
+        Model.textAppendUtf8(s, emon.Testport.textBlob("Food4.00"), 0, 8);
+        emon.Port.cellsGrow(tape, 44, 0);
+        emon.Port.cellsSet(tape, 0, 44);
+        emon.Port.cellsSet(tape, 1, 1);
+        emon.Port.cellsSet(tape, 2, Semantic.siLineItems());
+        emon.Port.cellsSet(tape, 3, 14);
+        emon.Port.cellsSet(tape, 4, Semantic.siDescription());
+        emon.Port.cellsSet(tape, 9, Semantic.siLineTotal());
+        while (i < 3) {
+            row = 14 + (i * 10);
+            emon.Port.cellsSet(tape, row, row + 10);
+            emon.Port.cellsSet(tape, row + 2, Semantic.siDescription());
+            emon.Port.cellsSet(tape, row + 3, i * 2);
+            emon.Port.cellsSet(tape, row + 4, 1 + (i * 2));
+            emon.Port.cellsSet(tape, row + 6, Semantic.siLineTotal());
+            emon.Port.cellsSet(tape, row + 7, 1 + (i * 2));
+            emon.Port.cellsSet(tape, row + 8, 2 + (i * 2));
+            if (0 < i) {
+                y = 24000 + (i * 4800);
+            }
+            rctWord(w, 19, 2400, y, 12000, y + 1920, 0, 4);
+            rctWord(w, 19, 14400, y, 16800, y + 1920, 4, 4);
+            i += 1;
+        }
+        emon.Testport.assertEq(Recovery.rcReviewPlan(w, s, tape, 1600, 1600, boxes), 2, "slide past oversized gap");
+        emon.Testport.assertEq(emon.Port.cellsAt(boxes, 1), 1200, "later rows retained");
+        emon.Testport.assertEq(Recovery.rcReviewCrop(boxes, 1600, 1600, 1, jobs), 1, "smaller band fits");
+        emon.Testport.assertEq(emon.Port.cellsAt(jobs, 1), 2, "enlarged band");
+        emon.Testport.assertEq(emon.Port.cellsAt(jobs, 6), 819200, "charge enlarged pixels");
     }
 }

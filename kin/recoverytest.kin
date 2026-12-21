@@ -8,7 +8,7 @@
             [emon.reading :refer [rd-get rd-source-run]]
             [emon.lexicon :refer [lx-build]]
             [emon.evidence :refer [or-new ln-count wd-count]]
-            [emon.semantic :refer [si-line-items si-description si-line-total si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
+            [emon.semantic :refer [si-line-items si-description si-line-total si-quantity si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
             [emon.recovery :refer [rc-review-plan rc-review-crop rc-review-text rc-review-stage rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
             [kin.lang :refer [defn return let while do set if + - * <]]))
 
@@ -286,4 +286,39 @@
     (assert-eq (rc-review-plan w s tape 150 40 boxes) 0 "summary label")
     (cells-set s 6 107)
     (cells-set tape 15 1)
-    (assert-eq (rc-review-plan w s tape 150 40 boxes) 0 "no modifier")))
+    (assert-eq (rc-review-plan w s tape 150 40 boxes) 0 "no modifier")
+    (cells-set tape 15 0)
+    (cells-set tape 14 28) (cells-set tape 24 (si-quantity))
+    (cells-set tape 25 0) (cells-set tape 26 1)
+    (cells-set tape 28 34) (cells-set tape 29 1)
+    (assert-eq (rc-review-plan w s tape 150 40 boxes) 1 "quantity backs one item with modifier")
+    (cells-drop jobs 0)
+    (assert-eq (rc-review-crop boxes 150 40 1 jobs) 1 "single band")
+    (assert-eq (rc-review-crop boxes 150 40 2 jobs) 1 "single strip")
+    (assert-eq (cells-at jobs 2) 4 "wider context")
+    (assert-eq (cells-at jobs 9) 7 "different strip")
+    (assert-eq (rc-review-crop boxes 150 40 2 jobs) 0 "duplicate pixels cannot confirm")))
+
+(deftest test-purchase-review-window
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells tape (new-cells)
+        ^Cells boxes (new-cells) ^Cells jobs (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 row 0 ^:mut ^I32 y 0]
+    (text-append-utf8 s (text-blob "Food4.00") 0 8)
+    (cells-grow tape 44 0)
+    (cells-set tape 0 44) (cells-set tape 1 1) (cells-set tape 2 (si-line-items)) (cells-set tape 3 14)
+    (cells-set tape 4 (si-description)) (cells-set tape 9 (si-line-total))
+    (while (< i 3)
+      (do (set row (+ 14 (* i 10)))
+          (cells-set tape row (+ row 10))
+          (cells-set tape (+ row 2) (si-description)) (cells-set tape (+ row 3) (* i 2))
+          (cells-set tape (+ row 4) (+ 1 (* i 2))) (cells-set tape (+ row 6) (si-line-total))
+          (cells-set tape (+ row 7) (+ 1 (* i 2))) (cells-set tape (+ row 8) (+ 2 (* i 2)))
+          (if (< 0 i) (set y (+ 24000 (* i 4800))))
+          (rct-word w 19 2400 y 12000 (+ y 1920) 0 4)
+          (rct-word w 19 14400 y 16800 (+ y 1920) 4 4)
+          (set i (+ i 1))))
+    (assert-eq (rc-review-plan w s tape 1600 1600 boxes) 2 "slide past oversized gap")
+    (assert-eq (cells-at boxes 1) 1200 "later rows retained")
+    (assert-eq (rc-review-crop boxes 1600 1600 1 jobs) 1 "smaller band fits")
+    (assert-eq (cells-at jobs 1) 2 "enlarged band")
+    (assert-eq (cells-at jobs 6) 819200 "charge enlarged pixels")))

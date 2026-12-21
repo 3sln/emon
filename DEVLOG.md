@@ -18097,3 +18097,50 @@ rerun is a development comparison.
 - [x] Run 1,695 laws on each generated target, plus drift, host
   boundary, API, docs and CI coverage checks.
 - [ ] **Signed off** (maintainer)
+
+### D1079 — Review bounded groups of purchase rows
+
+D1078 counted 221 matched rows. Only 170 received a band read. The
+other 51 belonged to plans that exceeded the pixel budget. Report
+matchedWithBand separately in the CORD scorer. On cached first-pass
+Vision observations, 66 reference pairs were on scans with just one
+semantic row and 41 were on scans with long ordinary tables.
+
+Keep the longest aligned group of up to eight main rows that fits,
+preferring the earlier group on ties. Ignore modifiers as candidates.
+Break at an unsafe row and retain the existing summary stop. Allow a
+single row with quantity or unit-price evidence. Widen its band so the
+strip can offer different evidence. Never count an identical request
+as confirmation. Keep the shared limits of eight reads and 1 MiB.
+
+- [x] On cached first passes the bounded window alone reached 243
+  matched rows. Doubling large text still excluded many rows. A second
+  experiment used native resolution if doubling exceeded the budget
+  and the shortest cell was at least 32 pixels high. That reached 291
+  rows. Both variants preserved the boxes of all 65 previously requested
+  bands and all 170 previously matched rows in those bands.
+- [x] Reject the native band variant. Its 224 auxiliary reads produced
+  five gains and one lost pair. All three crops read SUSTARD BRIOCHE
+  where the page correctly read CUSTARD BRIOCHE on CORD test 69.
+  Agreement within a single OCR engine can repeat the same error.
+
+| CORD set | Matched with band before | After | Primary correct | Reviewed correct | Band / strip / cell calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| validation | 76 | 105 | 89 | 91 | 58 / 16 / 3 |
+| test | 79 | 118 | 92 | 93 | 60 / 26 / 10 |
+| physical-rows | 15 | 20 | 15 | 16 | 10 / 5 / 3 |
+
+- [x] Repeat all 212 Vision scans on the final enlarged-window build.
+  The two runs gave identical boxes, requests, primary and proposed
+  cell text. Of 456 reference pairs, 243 uniquely matched a reread
+  region, up from 170. On those 243, normalized correct pairs went
+  from 196 to 200. No correct matched cell was lost. Two proposed cell
+  changes could not be scored. Punctuation is ignored for scoring.
+- [ ] Keep this offline. The extra coverage costs 191 auxiliary reads
+  versus 105 previously, for only one additional normalized pair gain.
+  Investigate primary item detection, including absent or merged rows,
+  before scheduling more rereads. Verify on independent scans before
+  drawing conclusions about end-to-end performance.
+- [x] Verify 1,696 laws on each generated target plus drift, host,
+  API, docs and CI coverage checks.
+- [ ] **Signed off** (maintainer)

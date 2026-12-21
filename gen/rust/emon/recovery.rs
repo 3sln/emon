@@ -1464,57 +1464,6 @@ pub(crate) fn rc_review_label(w: &mut crate::port::Cells, s: &mut crate::port::C
     }
     return 0;
 }
-pub fn rc_review_plan(w: &mut crate::port::Cells, s: &mut crate::port::Cells, tape: &mut crate::port::Cells, width: i32, height: i32, mut boxes: &mut crate::port::Cells) -> i32 {
-    crate::port::cells_drop(boxes, 0);
-    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
-    let mut row: i32 = 0;
-    let mut j: i32 = 0;
-    let mut name: i32 = 0;
-    let mut price: i32 = 0;
-    let mut p: i32 = 0;
-    if (width < 1) || (height < 1) || (width > 8192) || (height > 8192) || (rd_count(w) > 4096) || (crate::port::cells_len(tape) < 4) || (crate::port::cells_at(tape, 0) != crate::port::cells_len(tape)) || (crate::port::cells_at(tape, 1) != 1) || (crate::port::cells_at(tape, 2) != si_line_items()) {
-        return 0;
-    }
-    row = crate::port::cells_at(tape, 3);
-    while row < crate::port::cells_len(tape) {
-        if (p >= 64) || (crate::port::cells_at(tape, row + 1) == 1) {
-            return 0;
-        }
-        j = row + 2;
-        name = -1;
-        price = -1;
-        while j < crate::port::cells_at(tape, row) {
-            if crate::port::cells_at(tape, j) == si_description() {
-                name = j;
-            }
-            if crate::port::cells_at(tape, j) == si_line_total() {
-                price = j;
-            }
-            j = rc_next_cell(tape, j);
-        }
-        if (name < 0) || (price < 0) || (rc_review_box(w, tape, name, width, height, tmp) == 0) || (rc_review_box(w, tape, price, width, height, tmp) == 0) {
-            return 0;
-        }
-        if (crate::port::cells_at(tmp, p + 2) >= crate::port::cells_at(tmp, p + 4)) || (crate::port::cells_at(tmp, p + 1) >= crate::port::cells_at(tmp, p + 7)) || (crate::port::cells_at(tmp, p + 5) >= crate::port::cells_at(tmp, p + 3)) {
-            return 0;
-        }
-        if (p > 0) && ((crate::port::cells_at(tmp, p + 1) <= crate::port::cells_at(tmp, p - 7)) || (crate::port::cells_at(tmp, p + 5) <= crate::port::cells_at(tmp, p - 3)) || (crate::port::cells_at(tmp, p + 4) >= crate::port::cells_at(tmp, p - 2)) || (crate::port::cells_at(tmp, p + 6) <= crate::port::cells_at(tmp, p - 4))) {
-            return 0;
-        }
-        if rc_review_label(w, s, tape, name) == 1 {
-            crate::port::cells_drop(tmp, p);
-            row = crate::port::cells_len(tape);
-        } else {
-            p += 8;
-            row = crate::port::cells_at(tape, row);
-        }
-    }
-    if p < 16 {
-        return 0;
-    }
-    crate::port::cells_swap(boxes, tmp);
-    return p / 8;
-}
 pub fn rc_review_crop(boxes: &mut crate::port::Cells, width: i32, height: i32, view: i32, mut requests: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut end: i32 = crate::port::cells_len(boxes);
@@ -1526,7 +1475,7 @@ pub fn rc_review_crop(boxes: &mut crate::port::Cells, width: i32, height: i32, v
     let mut pad: i32 = 0;
     let mut cost: i32 = 0;
     let mut step: i32 = 8;
-    if (end < 16) || (view < 1) || (view > 25) || (crate::port::cells_len(requests) >= 56) {
+    if (end < 8) || (view < 1) || (view > 25) || (crate::port::cells_len(requests) >= 56) {
         return 0;
     }
     if view >= 10 {
@@ -1556,12 +1505,23 @@ pub fn rc_review_crop(boxes: &mut crate::port::Cells, width: i32, height: i32, v
         b = rc_max(b, bot);
         i += step;
     }
+    // For a single item include extra context in the band. Never count identical band and strip views twice.
+    if (crate::port::cells_len(boxes) == 8) && (view == 1) {
+        pad *= 2;
+    }
     l = rc_max(0, l - pad);
     t = rc_max(0, t - pad);
     r = rc_min(width, r + pad);
     b = rc_min(height, b + pad);
     if ((scale * (r - l)) > 8192) || ((scale * (b - t)) > 8192) {
         return 0;
+    }
+    i = 0;
+    while i < crate::port::cells_len(requests) {
+        if (scale == crate::port::cells_at(requests, i + 1)) && (l == crate::port::cells_at(requests, i + 2)) && (t == crate::port::cells_at(requests, i + 3)) && (r == crate::port::cells_at(requests, i + 4)) && (b == crate::port::cells_at(requests, i + 5)) {
+            return 0;
+        }
+        i += 7;
     }
     cost = (scale * scale) * ((r - l) * (b - t));
     if crate::port::cells_len(requests) > 0 {
@@ -1578,6 +1538,83 @@ pub fn rc_review_crop(boxes: &mut crate::port::Cells, width: i32, height: i32, v
     crate::port::cells_push(requests, b);
     crate::port::cells_push(requests, cost);
     return 1;
+}
+pub(crate) fn rc_review_row(w: &mut crate::port::Cells, s: &mut crate::port::Cells, tape: &mut crate::port::Cells, row: i32, width: i32, height: i32, mut tmp: &mut crate::port::Cells) -> i32 {
+    let mut j: i32 = row + 2;
+    let mut name: i32 = -1;
+    let mut price: i32 = -1;
+    let mut kind: i32 = 1;
+    let p: i32 = crate::port::cells_len(tmp);
+    while j < crate::port::cells_at(tape, row) {
+        if crate::port::cells_at(tape, j) == si_description() {
+            name = j;
+        }
+        if crate::port::cells_at(tape, j) == si_line_total() {
+            price = j;
+        }
+        if (crate::port::cells_at(tape, j) == si_quantity()) || (crate::port::cells_at(tape, j) == si_unit_price()) {
+            kind = 2;
+        }
+        j = rc_next_cell(tape, j);
+    }
+    if (name < 0) || (price < 0) || (rc_review_box(w, tape, name, width, height, tmp) == 0) || (rc_review_box(w, tape, price, width, height, tmp) == 0) {
+        return 0;
+    }
+    if rc_review_label(w, s, tape, name) == 1 {
+        return -1;
+    }
+    if (crate::port::cells_at(tmp, p + 2) >= crate::port::cells_at(tmp, p + 4)) || (crate::port::cells_at(tmp, p + 1) >= crate::port::cells_at(tmp, p + 7)) || (crate::port::cells_at(tmp, p + 5) >= crate::port::cells_at(tmp, p + 3)) {
+        return 0;
+    }
+    return kind;
+}
+pub(crate) fn rc_review_shift(mut tmp: &mut crate::port::Cells, skip: i32) -> i32 {
+    let mut i: i32 = skip;
+    while i < crate::port::cells_len(tmp) {
+        crate::port::cells_set(tmp, i - skip, crate::port::cells_at(tmp, i));
+        i += 1;
+    }
+    crate::port::cells_drop(tmp, i - skip);
+    return 0;
+}
+pub fn rc_review_plan(w: &mut crate::port::Cells, s: &mut crate::port::Cells, tape: &mut crate::port::Cells, width: i32, height: i32, mut boxes: &mut crate::port::Cells) -> i32 {
+    crate::port::cells_drop(boxes, 0);
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let jobs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut row: i32 = 0;
+    let mut kind: i32 = 0;
+    let mut p: i32 = 0;
+    let mut steps: i32 = 0;
+    if (width < 1) || (height < 1) || (width > 8192) || (height > 8192) || (rd_count(w) > 4096) || (crate::port::cells_len(tape) < 4) || (crate::port::cells_at(tape, 0) != crate::port::cells_len(tape)) || (crate::port::cells_at(tape, 1) != 1) || (crate::port::cells_at(tape, 2) != si_line_items()) {
+        return 0;
+    }
+    row = crate::port::cells_at(tape, 3);
+    while (row < crate::port::cells_len(tape)) && (steps < 128) && (crate::port::cells_len(boxes) < 64) {
+        steps += 1;
+        if crate::port::cells_at(tape, row + 1) != 1 {
+            p = crate::port::cells_len(tmp);
+            kind = rc_review_row(w, s, tape, row, width, height, tmp);
+            if kind < 0 {
+                return crate::port::cells_len(boxes) / 8;
+            }
+            if kind == 0 {
+                crate::port::cells_drop(tmp, 0);
+            } else {
+                if (p > 0) && ((crate::port::cells_at(tmp, p + 1) <= crate::port::cells_at(tmp, p - 7)) || (crate::port::cells_at(tmp, p + 5) <= crate::port::cells_at(tmp, p - 3)) || (crate::port::cells_at(tmp, p + 4) >= crate::port::cells_at(tmp, p - 2)) || (crate::port::cells_at(tmp, p + 6) <= crate::port::cells_at(tmp, p - 4))) {
+                    rc_review_shift(tmp, p);
+                }
+                crate::port::cells_drop(jobs, 0);
+                while (crate::port::cells_len(tmp) > 0) && (rc_review_crop(tmp, width, height, 1, jobs) == 0) {
+                    rc_review_shift(tmp, 8);
+                }
+                if (crate::port::cells_len(tmp) > crate::port::cells_len(boxes)) && ((crate::port::cells_len(tmp) > 8) || (kind == 2)) {
+                    crate::port::cells_copy_into(boxes, tmp);
+                }
+            }
+        }
+        row = crate::port::cells_at(tape, row);
+    }
+    return crate::port::cells_len(boxes) / 8;
 }
 pub fn rc_review_text(boxes: &mut crate::port::Cells, cell: i32, w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut result: &mut crate::port::Cells) -> i32 {
     crate::port::cells_drop(result, 0);

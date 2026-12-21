@@ -1535,58 +1535,6 @@ func rcReviewLabel(w *port.Cells, s *port.Cells, tape *port.Cells, name int32) i
 	return 0
 }
 
-func RcReviewPlan(w *port.Cells, s *port.Cells, tape *port.Cells, width int32, height int32, boxes *port.Cells) int32 {
-	port.CellsDrop(boxes, 0)
-	var tmp *port.Cells = port.NewCells()
-	var row int32 = 0
-	var j int32 = 0
-	var name int32 = 0
-	var price int32 = 0
-	var p int32 = 0
-	if (width < 1) || (height < 1) || (width > 8192) || (height > 8192) || (reading.RdCount(w) > 4096) || (port.CellsLen(tape) < 4) || (port.CellsAt(tape, 0) != port.CellsLen(tape)) || (port.CellsAt(tape, 1) != 1) || (port.CellsAt(tape, 2) != semantic.SiLineItems()) {
-		return 0
-	}
-	row = port.CellsAt(tape, 3)
-	for row < port.CellsLen(tape) {
-		if (p >= 64) || (port.CellsAt(tape, row+1) == 1) {
-			return 0
-		}
-		j = row + 2
-		name = -1
-		price = -1
-		for j < port.CellsAt(tape, row) {
-			if port.CellsAt(tape, j) == semantic.SiDescription() {
-				name = j
-			}
-			if port.CellsAt(tape, j) == semantic.SiLineTotal() {
-				price = j
-			}
-			j = rcNextCell(tape, j)
-		}
-		if (name < 0) || (price < 0) || (rcReviewBox(w, tape, name, width, height, tmp) == 0) || (rcReviewBox(w, tape, price, width, height, tmp) == 0) {
-			return 0
-		}
-		if (port.CellsAt(tmp, p+2) >= port.CellsAt(tmp, p+4)) || (port.CellsAt(tmp, p+1) >= port.CellsAt(tmp, p+7)) || (port.CellsAt(tmp, p+5) >= port.CellsAt(tmp, p+3)) {
-			return 0
-		}
-		if (p > 0) && ((port.CellsAt(tmp, p+1) <= port.CellsAt(tmp, p-7)) || (port.CellsAt(tmp, p+5) <= port.CellsAt(tmp, p-3)) || (port.CellsAt(tmp, p+4) >= port.CellsAt(tmp, p-2)) || (port.CellsAt(tmp, p+6) <= port.CellsAt(tmp, p-4))) {
-			return 0
-		}
-		if rcReviewLabel(w, s, tape, name) == 1 {
-			port.CellsDrop(tmp, p)
-			row = port.CellsLen(tape)
-		} else {
-			p += 8
-			row = port.CellsAt(tape, row)
-		}
-	}
-	if p < 16 {
-		return 0
-	}
-	port.CellsSwap(boxes, tmp)
-	return p / 8
-}
-
 func RcReviewCrop(boxes *port.Cells, width int32, height int32, view int32, requests *port.Cells) int32 {
 	var i int32 = 0
 	var end int32 = port.CellsLen(boxes)
@@ -1598,7 +1546,7 @@ func RcReviewCrop(boxes *port.Cells, width int32, height int32, view int32, requ
 	var pad int32 = 0
 	var cost int32 = 0
 	var step int32 = 8
-	if (end < 16) || (view < 1) || (view > 25) || (port.CellsLen(requests) >= 56) {
+	if (end < 8) || (view < 1) || (view > 25) || (port.CellsLen(requests) >= 56) {
 		return 0
 	}
 	if view >= 10 {
@@ -1628,12 +1576,23 @@ func RcReviewCrop(boxes *port.Cells, width int32, height int32, view int32, requ
 		b = rcMax(b, bot)
 		i += step
 	}
+	// For a single item include extra context in the band. Never count identical band and strip views twice.
+	if (port.CellsLen(boxes) == 8) && (view == 1) {
+		pad *= 2
+	}
 	l = rcMax(0, l-pad)
 	t = rcMax(0, t-pad)
 	r = rcMin(width, r+pad)
 	b = rcMin(height, b+pad)
 	if ((scale * (r - l)) > 8192) || ((scale * (b - t)) > 8192) {
 		return 0
+	}
+	i = 0
+	for i < port.CellsLen(requests) {
+		if (scale == port.CellsAt(requests, i+1)) && (l == port.CellsAt(requests, i+2)) && (t == port.CellsAt(requests, i+3)) && (r == port.CellsAt(requests, i+4)) && (b == port.CellsAt(requests, i+5)) {
+			return 0
+		}
+		i += 7
 	}
 	cost = (scale * scale) * ((r - l) * (b - t))
 	if port.CellsLen(requests) > 0 {
@@ -1650,6 +1609,86 @@ func RcReviewCrop(boxes *port.Cells, width int32, height int32, view int32, requ
 	port.CellsPush(requests, b)
 	port.CellsPush(requests, cost)
 	return 1
+}
+
+func rcReviewRow(w *port.Cells, s *port.Cells, tape *port.Cells, row int32, width int32, height int32, tmp *port.Cells) int32 {
+	var j int32 = row + 2
+	var name int32 = -1
+	var price int32 = -1
+	var kind int32 = 1
+	var p int32 = port.CellsLen(tmp)
+	for j < port.CellsAt(tape, row) {
+		if port.CellsAt(tape, j) == semantic.SiDescription() {
+			name = j
+		}
+		if port.CellsAt(tape, j) == semantic.SiLineTotal() {
+			price = j
+		}
+		if (port.CellsAt(tape, j) == semantic.SiQuantity()) || (port.CellsAt(tape, j) == semantic.SiUnitPrice()) {
+			kind = 2
+		}
+		j = rcNextCell(tape, j)
+	}
+	if (name < 0) || (price < 0) || (rcReviewBox(w, tape, name, width, height, tmp) == 0) || (rcReviewBox(w, tape, price, width, height, tmp) == 0) {
+		return 0
+	}
+	if rcReviewLabel(w, s, tape, name) == 1 {
+		return -1
+	}
+	if (port.CellsAt(tmp, p+2) >= port.CellsAt(tmp, p+4)) || (port.CellsAt(tmp, p+1) >= port.CellsAt(tmp, p+7)) || (port.CellsAt(tmp, p+5) >= port.CellsAt(tmp, p+3)) {
+		return 0
+	}
+	return kind
+}
+
+func rcReviewShift(tmp *port.Cells, skip int32) int32 {
+	var i int32 = skip
+	for i < port.CellsLen(tmp) {
+		port.CellsSet(tmp, i-skip, port.CellsAt(tmp, i))
+		i += 1
+	}
+	port.CellsDrop(tmp, i-skip)
+	return 0
+}
+
+func RcReviewPlan(w *port.Cells, s *port.Cells, tape *port.Cells, width int32, height int32, boxes *port.Cells) int32 {
+	port.CellsDrop(boxes, 0)
+	var tmp *port.Cells = port.NewCells()
+	var jobs *port.Cells = port.NewCells()
+	var row int32 = 0
+	var kind int32 = 0
+	var p int32 = 0
+	var steps int32 = 0
+	if (width < 1) || (height < 1) || (width > 8192) || (height > 8192) || (reading.RdCount(w) > 4096) || (port.CellsLen(tape) < 4) || (port.CellsAt(tape, 0) != port.CellsLen(tape)) || (port.CellsAt(tape, 1) != 1) || (port.CellsAt(tape, 2) != semantic.SiLineItems()) {
+		return 0
+	}
+	row = port.CellsAt(tape, 3)
+	for (row < port.CellsLen(tape)) && (steps < 128) && (port.CellsLen(boxes) < 64) {
+		steps += 1
+		if port.CellsAt(tape, row+1) != 1 {
+			p = port.CellsLen(tmp)
+			kind = rcReviewRow(w, s, tape, row, width, height, tmp)
+			if kind < 0 {
+				return port.CellsLen(boxes) / 8
+			}
+			if kind == 0 {
+				port.CellsDrop(tmp, 0)
+			} else {
+				if (p > 0) && ((port.CellsAt(tmp, p+1) <= port.CellsAt(tmp, p-7)) || (port.CellsAt(tmp, p+5) <= port.CellsAt(tmp, p-3)) || (port.CellsAt(tmp, p+4) >= port.CellsAt(tmp, p-2)) || (port.CellsAt(tmp, p+6) <= port.CellsAt(tmp, p-4))) {
+					rcReviewShift(tmp, p)
+				}
+				port.CellsDrop(jobs, 0)
+				for (port.CellsLen(tmp) > 0) && (RcReviewCrop(tmp, width, height, 1, jobs) == 0) {
+					rcReviewShift(tmp, 8)
+				}
+				if (port.CellsLen(tmp) > port.CellsLen(boxes)) && ((port.CellsLen(tmp) > 8) || (kind == 2)) {
+					port.CellsCopyInto(boxes, tmp)
+				}
+			}
+		}
+		row = port.CellsAt(tape, row)
+	}
+	return port.CellsLen(boxes) / 8
 }
 
 func RcReviewText(boxes *port.Cells, cell int32, w *port.Cells, s *port.Cells, result *port.Cells) int32 {

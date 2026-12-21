@@ -419,4 +419,58 @@ func TestPurchaseReview(emonT *testing.T) {
 	port.CellsSet(s, 6, 107)
 	port.CellsSet(tape, 15, 1)
 	port.AssertEq(emonT, recovery.RcReviewPlan(w, s, tape, 150, 40, boxes), 0, "no modifier")
+	port.CellsSet(tape, 15, 0)
+	port.CellsSet(tape, 14, 28)
+	port.CellsSet(tape, 24, semantic.SiQuantity())
+	port.CellsSet(tape, 25, 0)
+	port.CellsSet(tape, 26, 1)
+	port.CellsSet(tape, 28, 34)
+	port.CellsSet(tape, 29, 1)
+	port.AssertEq(emonT, recovery.RcReviewPlan(w, s, tape, 150, 40, boxes), 1, "quantity backs one item with modifier")
+	port.CellsDrop(jobs, 0)
+	port.AssertEq(emonT, recovery.RcReviewCrop(boxes, 150, 40, 1, jobs), 1, "single band")
+	port.AssertEq(emonT, recovery.RcReviewCrop(boxes, 150, 40, 2, jobs), 1, "single strip")
+	port.AssertEq(emonT, port.CellsAt(jobs, 2), 4, "wider context")
+	port.AssertEq(emonT, port.CellsAt(jobs, 9), 7, "different strip")
+	port.AssertEq(emonT, recovery.RcReviewCrop(boxes, 150, 40, 2, jobs), 0, "duplicate pixels cannot confirm")
+}
+
+func TestPurchaseReviewWindow(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var tape *port.Cells = port.NewCells()
+	var boxes *port.Cells = port.NewCells()
+	var jobs *port.Cells = port.NewCells()
+	var i int32 = 0
+	var row int32 = 0
+	var y int32 = 0
+	model.TextAppendUtf8(s, port.TextBlob("Food4.00"), 0, 8)
+	port.CellsGrow(tape, 44, 0)
+	port.CellsSet(tape, 0, 44)
+	port.CellsSet(tape, 1, 1)
+	port.CellsSet(tape, 2, semantic.SiLineItems())
+	port.CellsSet(tape, 3, 14)
+	port.CellsSet(tape, 4, semantic.SiDescription())
+	port.CellsSet(tape, 9, semantic.SiLineTotal())
+	for i < 3 {
+		row = 14 + (i * 10)
+		port.CellsSet(tape, row, row+10)
+		port.CellsSet(tape, row+2, semantic.SiDescription())
+		port.CellsSet(tape, row+3, i*2)
+		port.CellsSet(tape, row+4, 1+(i*2))
+		port.CellsSet(tape, row+6, semantic.SiLineTotal())
+		port.CellsSet(tape, row+7, 1+(i*2))
+		port.CellsSet(tape, row+8, 2+(i*2))
+		if 0 < i {
+			y = 24000 + (i * 4800)
+		}
+		rctWord(w, 19, 2400, y, 12000, y+1920, 0, 4)
+		rctWord(w, 19, 14400, y, 16800, y+1920, 4, 4)
+		i += 1
+	}
+	port.AssertEq(emonT, recovery.RcReviewPlan(w, s, tape, 1600, 1600, boxes), 2, "slide past oversized gap")
+	port.AssertEq(emonT, port.CellsAt(boxes, 1), 1200, "later rows retained")
+	port.AssertEq(emonT, recovery.RcReviewCrop(boxes, 1600, 1600, 1, jobs), 1, "smaller band fits")
+	port.AssertEq(emonT, port.CellsAt(jobs, 1), 2, "enlarged band")
+	port.AssertEq(emonT, port.CellsAt(jobs, 6), 819200, "charge enlarged pixels")
 }

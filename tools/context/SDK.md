@@ -780,13 +780,17 @@ done
 
 The adapter uses the grayscale first pass, with 24 centipoints per
 pixel. It runs layout and interpretation, then asks Kin for regions
-from a single item table with two to eight aligned rows. Wrapped cells,
-modifiers and ambiguous geometry disqualify a proposal. A description
-ending with a colon and optional short count stops the review before
-that row. This leaves the semantic table intact. The first request
-doubles the band.
-A differing cell can trigger an enlarged row. Agreement of both crops
-can trigger a native cell check. All requests together cost at most
+from a single item table. Kin selects the longest aligned group of up
+to eight main rows that fits a band request, preferring the earliest
+group on a tie. It skips modifiers. A wrapped cell or ambiguous geometry
+splits the group. A description ending with a colon and optional short
+count stops review before that row. A lone row requires a quantity or
+unit-price column value and gets a wider band than its row crop.
+
+A differing cell can trigger a row crop. When both readings agree
+against the page, Kin requests the individual cell at native resolution.
+Bands and rows use 2× enlargement. Identical requests cannot corroborate
+each other. All requests together cost at most
 eight reads and 1 MiB of grayscale pixels per page. A proposal is an
 alternative in the benchmark only. No SDK output is replaced.
 
@@ -795,7 +799,9 @@ paired reference fields as D1077 without the document-level eligibility
 filters. Require both boxes to overlap at least half of each respective
 box area, with a unique row match in both directions. Report unmatched
 changes separately. Primary and reviewed counts refer only to matched
-pairs, including candidates where the request budget prevented a read.
+pairs. Compare `matchedWithBand` to count matched rows that actually
+received a band read. Earlier planners could propose oversized bands
+that were never read.
 Scoring ignores punctuation. Do not treat it as proof of monetary
 accuracy. The adapter's raw output contains OCR text. Keep it local.
 

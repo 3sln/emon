@@ -407,5 +407,59 @@ public static class Recoverytest {
         emon.Port.CellsSet(s, 6, 107);
         emon.Port.CellsSet(tape, 15, 1);
         emon.Testport.AssertEq(Recovery.RcReviewPlan(w, s, tape, 150, 40, boxes), 0, "no modifier");
+        emon.Port.CellsSet(tape, 15, 0);
+        emon.Port.CellsSet(tape, 14, 28);
+        emon.Port.CellsSet(tape, 24, Semantic.SiQuantity());
+        emon.Port.CellsSet(tape, 25, 0);
+        emon.Port.CellsSet(tape, 26, 1);
+        emon.Port.CellsSet(tape, 28, 34);
+        emon.Port.CellsSet(tape, 29, 1);
+        emon.Testport.AssertEq(Recovery.RcReviewPlan(w, s, tape, 150, 40, boxes), 1, "quantity backs one item with modifier");
+        emon.Port.CellsDrop(jobs, 0);
+        emon.Testport.AssertEq(Recovery.RcReviewCrop(boxes, 150, 40, 1, jobs), 1, "single band");
+        emon.Testport.AssertEq(Recovery.RcReviewCrop(boxes, 150, 40, 2, jobs), 1, "single strip");
+        emon.Testport.AssertEq(emon.Port.CellsAt(jobs, 2), 4, "wider context");
+        emon.Testport.AssertEq(emon.Port.CellsAt(jobs, 9), 7, "different strip");
+        emon.Testport.AssertEq(Recovery.RcReviewCrop(boxes, 150, 40, 2, jobs), 0, "duplicate pixels cannot confirm");
+    }
+    [Xunit.Fact]
+    public static void TestPurchaseReviewWindow() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells tape = emon.Port.NewCells();
+        emon.Port.Cells boxes = emon.Port.NewCells();
+        emon.Port.Cells jobs = emon.Port.NewCells();
+        int i = 0;
+        int row = 0;
+        int y = 0;
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("Food4.00"), 0, 8);
+        emon.Port.CellsGrow(tape, 44, 0);
+        emon.Port.CellsSet(tape, 0, 44);
+        emon.Port.CellsSet(tape, 1, 1);
+        emon.Port.CellsSet(tape, 2, Semantic.SiLineItems());
+        emon.Port.CellsSet(tape, 3, 14);
+        emon.Port.CellsSet(tape, 4, Semantic.SiDescription());
+        emon.Port.CellsSet(tape, 9, Semantic.SiLineTotal());
+        while (i < 3) {
+            row = 14 + (i * 10);
+            emon.Port.CellsSet(tape, row, row + 10);
+            emon.Port.CellsSet(tape, row + 2, Semantic.SiDescription());
+            emon.Port.CellsSet(tape, row + 3, i * 2);
+            emon.Port.CellsSet(tape, row + 4, 1 + (i * 2));
+            emon.Port.CellsSet(tape, row + 6, Semantic.SiLineTotal());
+            emon.Port.CellsSet(tape, row + 7, 1 + (i * 2));
+            emon.Port.CellsSet(tape, row + 8, 2 + (i * 2));
+            if (0 < i) {
+                y = 24000 + (i * 4800);
+            }
+            RctWord(w, 19, 2400, y, 12000, y + 1920, 0, 4);
+            RctWord(w, 19, 14400, y, 16800, y + 1920, 4, 4);
+            i += 1;
+        }
+        emon.Testport.AssertEq(Recovery.RcReviewPlan(w, s, tape, 1600, 1600, boxes), 2, "slide past oversized gap");
+        emon.Testport.AssertEq(emon.Port.CellsAt(boxes, 1), 1200, "later rows retained");
+        emon.Testport.AssertEq(Recovery.RcReviewCrop(boxes, 1600, 1600, 1, jobs), 1, "smaller band fits");
+        emon.Testport.AssertEq(emon.Port.CellsAt(jobs, 1), 2, "enlarged band");
+        emon.Testport.AssertEq(emon.Port.CellsAt(jobs, 6), 819200, "charge enlarged pixels");
     }
 }

@@ -118,7 +118,7 @@ function evaluateReview(runner, dictionary, scans) {
     .trim().split('\n').map(JSON.parse)
   if (reports.length!==scans.length) throw Error('missing review result')
   const stats = {scans:scans.length, proposed:0, bands:0, strips:0, cells:0, maxPixels:0,
-    references:0, candidates:0, matched:0, primary:0, reviewed:0, gains:0, losses:0,
+    references:0, candidates:0, matched:0, matchedWithBand:0, primary:0, reviewed:0, gains:0, losses:0,
     changes:0, improvedCells:0, lostCells:0, unscoredChanges:0}
   function overlap([l,t,r,b],[x,y,u,v]) {
     const area = Math.max(0,Math.min(r,u)-Math.max(l,x))*Math.max(0,Math.min(b,v)-Math.max(t,y))
@@ -156,6 +156,7 @@ function evaluateReview(runner, dictionary, scans) {
         continue
       }
       stats.matched++
+      if (Requests?.[0]===1) stats.matchedWithBand++
       const before = hits[0].map(({value},k)=>norm(primary[k])===value)
       const after = hits[0].map(({value},k)=>norm(picked[k])===value)
       stats.improvedCells+=after.filter((ok,k)=>ok&&!before[k]).length
