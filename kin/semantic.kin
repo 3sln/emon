@@ -5582,6 +5582,23 @@
     (cells-set rows (+ at 4) label) (cells-set rows (+ at 5) (+ label 1)))
   (return 0))
 
+(defn ^:pub ^I32 si-marked-tax [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
+                          ^I32 label ^I32 total ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "Only extend a verified payment block when the two preceding printed amounts also balance.")
+  (let [^I32 sub (- label 2) ^I32 tax (- label 1) ^:mut ^I32 a 0 ^:mut ^I32 b 0
+        ^:mut ^I32 stop 0 ^:mut ^I32 net 0 ^:mut ^I32 charge 0]
+    (if (or (< sub 0) (== (si-close-row w sub tax 3) 0) (== (si-close-row w tax label 3) 0)
+            (!= (si-part w s sub keys idx q work hits) (si-subtotal))
+            (!= (si-part w s tax keys idx q work hits) (si-tax))) (return 0))
+    (set a (si-dot-price w s sub)) (set b (si-dot-price w s tax))
+    (if (or (< a 0) (<= b a) (== (si-close-row w a b 3) 0)) (return 0))
+    (set stop (rd-end w s a)) (si-label w s a stop 0 raw) (set net (si-number raw (si-subtotal)))
+    (set stop (rd-end w s b)) (si-label w s b stop 0 raw) (set charge (si-number raw (si-tax)))
+    (if (or (<= net 0) (<= charge 0) (>= charge net) (!= (- total net) charge)) (return 0))
+    (si-post-price w s rows (si-subtotal) sub a raw)
+    (si-post-price w s rows (si-tax) tax b raw)
+    (return 1)))
+
 (defn ^:pub ^I32 si-marked-tender [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
                              ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "A repeated bullet can obscure label links. Require cash and a printed settlement before reading through the markers.")
@@ -5613,6 +5630,7 @@
                                          (!= (cells-at s pos) 67) (!= (cells-at s (+ pos 1)) 71))) (return 0))
                             (set pos (rd-end w s c)) (si-label w s c pos 0 raw) (set change (si-number raw (si-change)))
                             (if (!= change (- paid total)) (return 0))))
+                      (si-marked-tax w s keys idx rows first total raw q work hits)
                       (si-post-price w s rows (si-total) first a raw)
                       (si-post-price w s rows (si-cash) i b raw)
                       (if (> paid total) (si-post-price w s rows (si-change) last c raw))
@@ -5628,6 +5646,28 @@
              (> (rd-get w price (hd-x0)) (rd-get w label (hd-x1)))
              (<= delta (quot h 2)) (>= delta (- 0 (quot h 2)))) (return 1)))
   (return 0))
+
+(defn ^I32 si-offset-cash [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 label ^I32 price
+                          ^I32 offset ^I32 total ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "A clearer pass can supply the cash label. Both the amount and its label must follow the verified slope in that pass.")
+  (let [^:mut ^I32 i (- label 96) ^:mut ^I32 j 0]
+    (if (< i 0) (set i 0))
+    (while (and (< i (rd-count w)) (< i (+ label 97)))
+      (do (if (and (== (si-same w i label) 1) (== (si-part w s i keys idx q work hits) (si-total))
+                   (< (+ i 1) (rd-count w)) (== (si-close-row w i (+ i 1) 3) 1)
+                   (== (si-part w s (+ i 1) keys idx q work hits) (si-cash)))
+            (do (set j (- i 20)) (if (< j 0) (set j 0))
+                (while (and (< (+ j 1) (rd-count w)) (< j (+ i 21)))
+                  (do (if (and (== (si-same w price j) 1) (== (si-offset-row w i j offset) 1)
+                               (== (si-close-row w j (+ j 1) 3) 1)
+                               (== (si-offset-row w (+ i 1) (+ j 1) offset) 1))
+                        (do (si-label w s (+ j 1) (+ j 2) 0 raw)
+                            (if (== (si-number raw (si-cash)) total)
+                              (do (si-post-price w s rows (si-cash) (+ i 1) (+ j 1) raw)
+                                  (return 1)))))
+                      (set j (+ j 1))))))
+          (set i (+ i 1))))
+    (return 0)))
 
 (defn ^I32 si-offset-summary [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
                               ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
@@ -5659,6 +5699,7 @@
                         (do (si-post-price w s rows (si-subtotal) sub (- p 1) raw)
                             (si-post-price w s rows (si-tax) tax p raw)
                             (si-post-price w s rows (si-total) label (+ p 1) raw)
+                            (si-offset-cash w s keys idx rows label (+ p 1) offset total raw q work hits)
                             (return offset)))))))
           (set i (+ i 11))))
     (return 0)))

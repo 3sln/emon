@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -296,6 +296,22 @@
     (assert-eq (si-marked-tender w s keys idx rows raw q work hits) 1 "cash minus change")
     (assert-eq (cells-at rows 8) 1200 "printed total")
     (assert-eq (cells-at rows 17) 5 "detached bullet is outside the price")))
+
+(deftest test-marked-tax-needs-balanced-total
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells raw (new-cells)
+        ^Cells keys (new-cells) ^Cells idx (new-cells) ^Cells work (new-cells) ^Cells q (new-cells) ^Cells hits (new-cells)]
+    (sit-load s (text-blob "020en--\tsubtotal\n030en--\ttax\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "SUBTOTALTAXTOTAL•1200•120"))
+    (sit-basket-word w 100 100 0 0 8)
+    (sit-basket-word w 100 250 1 8 3)
+    (sit-basket-word w 100 400 2 11 5)
+    (sit-basket-word w 900 100 3 16 5)
+    (sit-basket-word w 900 250 4 21 4)
+    (assert-eq (si-marked-tax w s keys idx rows 2 132100 raw q work hits) 0 "unexplained difference")
+    (assert-eq (cells-len rows) 0 "no speculative charges")
+    (assert-eq (si-marked-tax w s keys idx rows 2 132000 raw q work hits) 1 "balanced charges")
+    (assert-eq (cells-at rows 19) 12000 "explicit tax")))
 
 (deftest test-tilted-column-alignment
   (let [^Cells w (new-cells)]

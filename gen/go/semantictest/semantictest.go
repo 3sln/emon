@@ -410,6 +410,30 @@ func TestPaymentsBehindPriceMarkers(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(rows, 17), 5, "detached bullet is outside the price")
 }
 
+func TestMarkedTaxNeedsBalancedTotal(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var keys *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	var work *port.Cells = port.NewCells()
+	var q *port.Cells = port.NewCells()
+	var hits *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("020en--\tsubtotal\n030en--\ttax\n"))
+	lexicon.LxBuild(s, keys, idx, work)
+	sitLoad(s, port.TextBlob("SUBTOTALTAXTOTAL•1200•120"))
+	sitBasketWord(w, 100, 100, 0, 0, 8)
+	sitBasketWord(w, 100, 250, 1, 8, 3)
+	sitBasketWord(w, 100, 400, 2, 11, 5)
+	sitBasketWord(w, 900, 100, 3, 16, 5)
+	sitBasketWord(w, 900, 250, 4, 21, 4)
+	port.AssertEq(emonT, semantic.SiMarkedTax(w, s, keys, idx, rows, 2, 132100, raw, q, work, hits), 0, "unexplained difference")
+	port.AssertEq(emonT, port.CellsLen(rows), 0, "no speculative charges")
+	port.AssertEq(emonT, semantic.SiMarkedTax(w, s, keys, idx, rows, 2, 132000, raw, q, work, hits), 1, "balanced charges")
+	port.AssertEq(emonT, port.CellsAt(rows, 19), 12000, "explicit tax")
+}
+
 func TestTiltedColumnAlignment(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	sitBasketWord(w, 100, 100, 0, 0, 1)

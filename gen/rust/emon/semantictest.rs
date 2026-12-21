@@ -401,6 +401,30 @@ fn test_payments_behind_price_markers() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 17), 5, "detached bullet is outside the price");
 }
 #[test]
+fn test_marked_tax_needs_balanced_total() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("020en--\tsubtotal\n030en--\ttax\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("SUBTOTALTAXTOTAL•1200•120")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 8);
+    sit_basket_word(w, 100, 250, 1, 8, 3);
+    sit_basket_word(w, 100, 400, 2, 11, 5);
+    sit_basket_word(w, 900, 100, 3, 16, 5);
+    sit_basket_word(w, 900, 250, 4, 21, 4);
+    crate::testport::assert_eq(si_marked_tax(w, s, keys, idx, rows, 2, 132100, raw, q, work, hits), 0, "unexplained difference");
+    crate::testport::assert_eq(crate::port::cells_len(rows), 0, "no speculative charges");
+    crate::testport::assert_eq(si_marked_tax(w, s, keys, idx, rows, 2, 132000, raw, q, work, hits), 1, "balanced charges");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 19), 12000, "explicit tax");
+}
+#[test]
 fn test_tilted_column_alignment() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     sit_basket_word(w, 100, 100, 0, 0, 1);

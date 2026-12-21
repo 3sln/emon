@@ -10525,6 +10525,36 @@ pub(crate) fn si_post_price(w: &mut crate::port::Cells, s: &mut crate::port::Cel
     crate::port::cells_set(rows, at + 5, label + 1);
     return 0;
 }
+pub fn si_marked_tax(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, label: i32, total: i32, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // Only extend a verified payment block when the two preceding printed amounts also balance.
+    let sub: i32 = label - 2;
+    let tax: i32 = label - 1;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut stop: i32 = 0;
+    let mut net: i32 = 0;
+    let mut charge: i32 = 0;
+    if (sub < 0) || (si_close_row(w, sub, tax, 3) == 0) || (si_close_row(w, tax, label, 3) == 0) || (si_part(w, s, sub, keys, idx, q, work, hits) != si_subtotal()) || (si_part(w, s, tax, keys, idx, q, work, hits) != si_tax()) {
+        return 0;
+    }
+    a = si_dot_price(w, s, sub);
+    b = si_dot_price(w, s, tax);
+    if (a < 0) || (b <= a) || (si_close_row(w, a, b, 3) == 0) {
+        return 0;
+    }
+    stop = rd_end(w, s, a);
+    si_label(w, s, a, stop, 0, raw);
+    net = si_number(raw, si_subtotal());
+    stop = rd_end(w, s, b);
+    si_label(w, s, b, stop, 0, raw);
+    charge = si_number(raw, si_tax());
+    if (net <= 0) || (charge <= 0) || (charge >= net) || ((total - net) != charge) {
+        return 0;
+    }
+    si_post_price(w, s, rows, si_subtotal(), sub, a, raw);
+    si_post_price(w, s, rows, si_tax(), tax, b, raw);
+    return 1;
+}
 pub fn si_marked_tender(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // A repeated bullet can obscure label links. Require cash and a printed settlement before reading through the markers.
     let mut i: i32 = 1;
@@ -10581,6 +10611,7 @@ pub fn si_marked_tender(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
                         return 0;
                     }
                 }
+                si_marked_tax(w, s, keys, idx, rows, first, total, raw, q, work, hits);
                 si_post_price(w, s, rows, si_total(), first, a, raw);
                 si_post_price(w, s, rows, si_cash(), i, b, raw);
                 if paid > total {
@@ -10598,6 +10629,34 @@ pub fn si_offset_row(w: &mut crate::port::Cells, label: i32, price: i32, offset:
     let delta: i32 = si_centre_delta(w, price, label) - offset;
     if (rd_get(w, label, hd_page()) == rd_get(w, price, hd_page())) && (rd_get(w, label, 16) == rd_get(w, price, 16)) && (rd_get(w, price, hd_x0()) > rd_get(w, label, hd_x1())) && (delta <= (h / 2)) && (delta >= (0 - (h / 2))) {
         return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_offset_cash(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, label: i32, price: i32, offset: i32, total: i32, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // A clearer pass can supply the cash label. Both the amount and its label must follow the verified slope in that pass.
+    let mut i: i32 = label - 96;
+    let mut j: i32 = 0;
+    if i < 0 {
+        i = 0;
+    }
+    while (i < rd_count(w)) && (i < (label + 97)) {
+        if (si_same(w, i, label) == 1) && (si_part(w, s, i, keys, idx, q, work, hits) == si_total()) && ((i + 1) < rd_count(w)) && (si_close_row(w, i, i + 1, 3) == 1) && (si_part(w, s, i + 1, keys, idx, q, work, hits) == si_cash()) {
+            j = i - 20;
+            if j < 0 {
+                j = 0;
+            }
+            while ((j + 1) < rd_count(w)) && (j < (i + 21)) {
+                if (si_same(w, price, j) == 1) && (si_offset_row(w, i, j, offset) == 1) && (si_close_row(w, j, j + 1, 3) == 1) && (si_offset_row(w, i + 1, j + 1, offset) == 1) {
+                    si_label(w, s, j + 1, j + 2, 0, raw);
+                    if si_number(raw, si_cash()) == total {
+                        si_post_price(w, s, rows, si_cash(), i + 1, j + 1, raw);
+                        return 1;
+                    }
+                }
+                j += 1;
+            }
+        }
+        i += 1;
     }
     return 0;
 }
@@ -10647,6 +10706,7 @@ pub(crate) fn si_offset_summary(w: &mut crate::port::Cells, s: &mut crate::port:
                     si_post_price(w, s, rows, si_subtotal(), sub, p - 1, raw);
                     si_post_price(w, s, rows, si_tax(), tax, p, raw);
                     si_post_price(w, s, rows, si_total(), label, p + 1, raw);
+                    si_offset_cash(w, s, keys, idx, rows, label, p + 1, offset, total, raw, q, work, hits);
                     return offset;
                 }
             }

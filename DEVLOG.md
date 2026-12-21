@@ -401,7 +401,7 @@ unmatched counts. See GRAPH for split results and D1041 for limits.
 
 ### Existing benchmarks
 
-**Receipts 0.7** (CORD test, 16/99 clean Vision and 20/99 clean PP-OCR receipts on distinct scans)
+**Receipts 0.7** (CORD test, 17/99 clean Vision and 20/99 clean PP-OCR receipts on distinct scans)
 - [x] Keep separately priced purchases out of wrapped descriptions across OCR readings (D1108).
 - [x] Reconcile tilted coded baskets and tipped card slips (D1047).
 - [x] Separate four-digit payment suffixes from corroborated card and wallet prices (D1044–D1045).
@@ -18874,6 +18874,23 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   and all 136 issue replays. Six alternating Rust runs over 400
   recordings took a median 174.0 → 178.7 ms per batch including
   dictionary loading and output. This timing excludes OCR.
-- [ ] Follow up on the tilted cash label and the tax above an
+- [x] D1112 follows up on the tilted cash label and the tax above an
   abbreviated total. Verify each using independent printed amounts.
+- [ ] **Signed off** (maintainer)
+
+### D1112 — Verify the remaining cash and tax amounts
+
+- [x] After finding a consistent tilt, allow a different OCR reading
+  to link the cash label to the repeated payable only when it also
+  sees Total and both right-hand values follow the verified slope.
+  For marked settlements, recover the preceding labeled subtotal
+  and tax if they sum exactly to the confirmed total.
+- [x] Compared with 12f2b56c. Vision gained one correct cash field on
+  validation and one tax on test. Both receipts now match completely
+  (24/98 and 17/99 clean). No other CORD scores changed. The cases
+  were inspected during development, including the test receipt.
+- [x] Replayed 1,322 additional SROIE and Nordic observations across
+  both engines. Outputs matched 12f2b56c. Compared with f0c8b07f,
+  five SROIE outputs differed with unchanged reference scores.
+  All 1,737 laws per target, SDK tests, drift and issue replays passed.
 - [ ] **Signed off** (maintainer)

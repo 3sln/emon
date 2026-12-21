@@ -382,6 +382,29 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 8), 1200, "printed total");
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 17), 5, "detached bullet is outside the price");
     }
+    public static void testMarkedTaxNeedsBalancedTotal() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("020en--\tsubtotal\n030en--\ttax\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("SUBTOTALTAXTOTAL•1200•120"));
+        sitBasketWord(w, 100, 100, 0, 0, 8);
+        sitBasketWord(w, 100, 250, 1, 8, 3);
+        sitBasketWord(w, 100, 400, 2, 11, 5);
+        sitBasketWord(w, 900, 100, 3, 16, 5);
+        sitBasketWord(w, 900, 250, 4, 21, 4);
+        emon.Testport.assertEq(Semantic.siMarkedTax(w, s, keys, idx, rows, 2, 132100, raw, q, work, hits), 0, "unexplained difference");
+        emon.Testport.assertEq(emon.Port.cellsLen(rows), 0, "no speculative charges");
+        emon.Testport.assertEq(Semantic.siMarkedTax(w, s, keys, idx, rows, 2, 132000, raw, q, work, hits), 1, "balanced charges");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 19), 12000, "explicit tax");
+    }
     public static void testTiltedColumnAlignment() {
         emon.Port.Cells w = emon.Port.newCells();
         sitBasketWord(w, 100, 100, 0, 0, 1);

@@ -10516,6 +10516,36 @@ public static class Semantic {
         emon.Port.CellsSet(rows, at + 5, label + 1);
         return 0;
     }
+    public static int SiMarkedTax(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int label, int total, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Only extend a verified payment block when the two preceding printed amounts also balance.
+        int sub = label - 2;
+        int tax = label - 1;
+        int a = 0;
+        int b = 0;
+        int stop = 0;
+        int net = 0;
+        int charge = 0;
+        if ((sub < 0) || (SiCloseRow(w, sub, tax, 3) == 0) || (SiCloseRow(w, tax, label, 3) == 0) || (SiPart(w, s, sub, keys, idx, q, work, hits) != SiSubtotal()) || (SiPart(w, s, tax, keys, idx, q, work, hits) != SiTax())) {
+            return 0;
+        }
+        a = SiDotPrice(w, s, sub);
+        b = SiDotPrice(w, s, tax);
+        if ((a < 0) || (b <= a) || (SiCloseRow(w, a, b, 3) == 0)) {
+            return 0;
+        }
+        stop = Physical.RdEnd(w, s, a);
+        SiLabel(w, s, a, stop, 0, raw);
+        net = SiNumber(raw, SiSubtotal());
+        stop = Physical.RdEnd(w, s, b);
+        SiLabel(w, s, b, stop, 0, raw);
+        charge = SiNumber(raw, SiTax());
+        if ((net <= 0) || (charge <= 0) || (charge >= net) || ((total - net) != charge)) {
+            return 0;
+        }
+        SiPostPrice(w, s, rows, SiSubtotal(), sub, a, raw);
+        SiPostPrice(w, s, rows, SiTax(), tax, b, raw);
+        return 1;
+    }
     public static int SiMarkedTender(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // A repeated bullet can obscure label links. Require cash and a printed settlement before reading through the markers.
         int i = 1;
@@ -10572,6 +10602,7 @@ public static class Semantic {
                             return 0;
                         }
                     }
+                    SiMarkedTax(w, s, keys, idx, rows, first, total, raw, q, work, hits);
                     SiPostPrice(w, s, rows, SiTotal(), first, a, raw);
                     SiPostPrice(w, s, rows, SiCash(), i, b, raw);
                     if (paid > total) {
@@ -10589,6 +10620,34 @@ public static class Semantic {
         int delta = SiCentreDelta(w, price, label) - offset;
         if ((Reading.RdGet(w, label, Evidence.HdPage()) == Reading.RdGet(w, price, Evidence.HdPage())) && (Reading.RdGet(w, label, 16) == Reading.RdGet(w, price, 16)) && (Reading.RdGet(w, price, Evidence.HdX0()) > Reading.RdGet(w, label, Evidence.HdX1())) && (delta <= (h / 2)) && (delta >= (0 - (h / 2)))) {
             return 1;
+        }
+        return 0;
+    }
+    internal static int SiOffsetCash(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int label, int price, int offset, int total, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // A clearer pass can supply the cash label. Both the amount and its label must follow the verified slope in that pass.
+        int i = label - 96;
+        int j = 0;
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i < Reading.RdCount(w)) && (i < (label + 97))) {
+            if ((SiSame(w, i, label) == 1) && (SiPart(w, s, i, keys, idx, q, work, hits) == SiTotal()) && ((i + 1) < Reading.RdCount(w)) && (SiCloseRow(w, i, i + 1, 3) == 1) && (SiPart(w, s, i + 1, keys, idx, q, work, hits) == SiCash())) {
+                j = i - 20;
+                if (j < 0) {
+                    j = 0;
+                }
+                while (((j + 1) < Reading.RdCount(w)) && (j < (i + 21))) {
+                    if ((SiSame(w, price, j) == 1) && (SiOffsetRow(w, i, j, offset) == 1) && (SiCloseRow(w, j, j + 1, 3) == 1) && (SiOffsetRow(w, i + 1, j + 1, offset) == 1)) {
+                        SiLabel(w, s, j + 1, j + 2, 0, raw);
+                        if (SiNumber(raw, SiCash()) == total) {
+                            SiPostPrice(w, s, rows, SiCash(), i + 1, j + 1, raw);
+                            return 1;
+                        }
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
         }
         return 0;
     }
@@ -10638,6 +10697,7 @@ public static class Semantic {
                         SiPostPrice(w, s, rows, SiSubtotal(), sub, p - 1, raw);
                         SiPostPrice(w, s, rows, SiTax(), tax, p, raw);
                         SiPostPrice(w, s, rows, SiTotal(), label, p + 1, raw);
+                        SiOffsetCash(w, s, keys, idx, rows, label, p + 1, offset, total, raw, q, work, hits);
                         return offset;
                     }
                 }

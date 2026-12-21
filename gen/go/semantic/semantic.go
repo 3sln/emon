@@ -10746,6 +10746,37 @@ func siPostPrice(w *port.Cells, s *port.Cells, rows *port.Cells, role int32, lab
 	return 0
 }
 
+func SiMarkedTax(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, label int32, total int32, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// Only extend a verified payment block when the two preceding printed amounts also balance.
+	var sub int32 = label - 2
+	var tax int32 = label - 1
+	var a int32 = 0
+	var b int32 = 0
+	var stop int32 = 0
+	var net int32 = 0
+	var charge int32 = 0
+	if (sub < 0) || (siCloseRow(w, sub, tax, 3) == 0) || (siCloseRow(w, tax, label, 3) == 0) || (siPart(w, s, sub, keys, idx, q, work, hits) != SiSubtotal()) || (siPart(w, s, tax, keys, idx, q, work, hits) != SiTax()) {
+		return 0
+	}
+	a = siDotPrice(w, s, sub)
+	b = siDotPrice(w, s, tax)
+	if (a < 0) || (b <= a) || (siCloseRow(w, a, b, 3) == 0) {
+		return 0
+	}
+	stop = physical.RdEnd(w, s, a)
+	siLabel(w, s, a, stop, 0, raw)
+	net = siNumber(raw, SiSubtotal())
+	stop = physical.RdEnd(w, s, b)
+	siLabel(w, s, b, stop, 0, raw)
+	charge = siNumber(raw, SiTax())
+	if (net <= 0) || (charge <= 0) || (charge >= net) || ((total - net) != charge) {
+		return 0
+	}
+	siPostPrice(w, s, rows, SiSubtotal(), sub, a, raw)
+	siPostPrice(w, s, rows, SiTax(), tax, b, raw)
+	return 1
+}
+
 func SiMarkedTender(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// A repeated bullet can obscure label links. Require cash and a printed settlement before reading through the markers.
 	var i int32 = 1
@@ -10802,6 +10833,7 @@ func SiMarkedTender(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Ce
 						return 0
 					}
 				}
+				SiMarkedTax(w, s, keys, idx, rows, first, total, raw, q, work, hits)
 				siPostPrice(w, s, rows, SiTotal(), first, a, raw)
 				siPostPrice(w, s, rows, SiCash(), i, b, raw)
 				if paid > total {
@@ -10820,6 +10852,35 @@ func SiOffsetRow(w *port.Cells, label int32, price int32, offset int32) int32 {
 	var delta int32 = siCentreDelta(w, price, label) - offset
 	if (reading.RdGet(w, label, evidence.HdPage()) == reading.RdGet(w, price, evidence.HdPage())) && (reading.RdGet(w, label, 16) == reading.RdGet(w, price, 16)) && (reading.RdGet(w, price, evidence.HdX0()) > reading.RdGet(w, label, evidence.HdX1())) && (delta <= (h / 2)) && (delta >= (0 - (h / 2))) {
 		return 1
+	}
+	return 0
+}
+
+func siOffsetCash(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, label int32, price int32, offset int32, total int32, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// A clearer pass can supply the cash label. Both the amount and its label must follow the verified slope in that pass.
+	var i int32 = label - 96
+	var j int32 = 0
+	if i < 0 {
+		i = 0
+	}
+	for (i < reading.RdCount(w)) && (i < (label + 97)) {
+		if (siSame(w, i, label) == 1) && (siPart(w, s, i, keys, idx, q, work, hits) == SiTotal()) && ((i + 1) < reading.RdCount(w)) && (siCloseRow(w, i, i+1, 3) == 1) && (siPart(w, s, i+1, keys, idx, q, work, hits) == SiCash()) {
+			j = i - 20
+			if j < 0 {
+				j = 0
+			}
+			for ((j + 1) < reading.RdCount(w)) && (j < (i + 21)) {
+				if (siSame(w, price, j) == 1) && (SiOffsetRow(w, i, j, offset) == 1) && (siCloseRow(w, j, j+1, 3) == 1) && (SiOffsetRow(w, i+1, j+1, offset) == 1) {
+					siLabel(w, s, j+1, j+2, 0, raw)
+					if siNumber(raw, SiCash()) == total {
+						siPostPrice(w, s, rows, SiCash(), i+1, j+1, raw)
+						return 1
+					}
+				}
+				j += 1
+			}
+		}
+		i += 1
 	}
 	return 0
 }
@@ -10870,6 +10931,7 @@ func siOffsetSummary(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.C
 					siPostPrice(w, s, rows, SiSubtotal(), sub, p-1, raw)
 					siPostPrice(w, s, rows, SiTax(), tax, p, raw)
 					siPostPrice(w, s, rows, SiTotal(), label, p+1, raw)
+					siOffsetCash(w, s, keys, idx, rows, label, p+1, offset, total, raw, q, work, hits)
 					return offset
 				}
 			}
