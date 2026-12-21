@@ -18015,3 +18015,40 @@ pass. Other formats still go through the same sample conversion.
   generation and drift, API and CI coverage checks, and the installed JS
   consumer. Optional PDFium and Tesseract.js smoke tests were unavailable.
 - [ ] **Signed off** (maintainer)
+
+### D1077 — Compare purchase band, row and cell OCR with known boxes
+
+Use tools/context/purchase_crops.mjs and the local Vision bridge
+(documented in tools/context/SDK.md). Hold the grayscale page, provider
+and word-center scoring fixed. CORD supplies both the geometry and the
+expected strings. Count normalized alphanumeric name and price pairs.
+This ignores separators and tests recognition only. A document qualifies
+with two to eight eligible pairs and each enlarged strategy within its
+own pixel budget. The experiment runs all requests to compare them.
+
+| CORD set | Eligible scans | Pairs | Page | Band | Strips | Cells | Band + strips | All three |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| validation | 35/100 | 101 | 84 | 81 | 80 | 80 | 87 | 86 |
+| test | 40/100 | 120 | 83 | 89 | 81 | 83 | 87 | 87 |
+| physical-rows | 6/12 | 17 | 10 | 13 | 13 | 15 | 13 | 13 |
+
+The final two columns replace individual cells only on nonempty
+agreement. Band and strips together lost one correct test name, NASI
+PUTIH becoming NASI PUTIN. Checking a third, native-size crop blocked
+this change. Three-way agreement gained nine pairs with no observed
+correct cell lost. Filling only blanks gained none. The third check
+was chosen after inspecting the test regression. Only physical-rows
+was evaluated separately after that choice, and all sets have seen
+prior Emon development. These results are exploratory.
+
+- [x] Recheck the original joint_rows.mjs path. Three related inputs
+  still produced three balanced results from 21 requests. On the same
+  two-item photo and its variants, doubled bands and strips using the
+  existing detector's boxes still misread names. Keep the dedicated
+  seven-crop probe for these cases.
+- [x] Verify CI coverage, generated docs and the local bridge build.
+- [ ] In Kin, locate candidates from primary observations without labels
+  from the reference set. Request a third read only for disputed cells.
+  Check punctuation, printed totals, cost and displaced primary evidence
+  on new merchants before changing any default.
+- [ ] **Signed off** (maintainer)

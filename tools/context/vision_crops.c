@@ -1,13 +1,17 @@
-// Offline, local-only bridge for joint_rows.mjs. One line per gray crop.
+// Local Vision benchmark bridge. One line per grayscale request.
 #include "../../host/vision/emon_vision.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
-int main(void) {
+int main(int argc, char **argv) {
+    int words = argc == 2 && !strcmp(argv[1], "--words");
+    if (argc != 1 && !words) return 1;
     const char *languages[] = {"es-MX", "en-US"};
     int w, h;
     while (scanf("%d %d", &w, &h) == 2) {
-        if (getchar() != '\n' || w < 1 || h < 1 || w > 4096 || h > 512 || w * h > 350000)
+        if (getchar() != '\n' || w < 1 || h < 1 || w > 8192 || h > 8192 ||
+            (words ? w * h > 32000000 : w > 4096 || h > 512 || w * h > 350000))
             return 1;
         size_t size = (size_t)w * h;
         unsigned char *pixels = malloc(size);
@@ -22,6 +26,15 @@ int main(void) {
             return 1;
         }
         for (int i = 0; i < result.nlines; ++i) {
+            if (words) {
+                for (int j = 0; j < result.lines[i].nwords; ++j) {
+                    ev_word word = result.lines[i].words[j];
+                    ev_quad q = word.quad;
+                    printf("%.2f %.2f %s\t", (q.x[0]+q.x[1]+q.x[2]+q.x[3])/4,
+                           (q.y[0]+q.y[1]+q.y[2]+q.y[3])/4, word.text);
+                }
+                continue;
+            }
             if (i) putchar(' ');
             for (const char *p = result.lines[i].text; *p; ++p)
                 putchar(*p == '\n' || *p == '\r' ? ' ' : *p);

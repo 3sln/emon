@@ -723,6 +723,43 @@ read as a total. The runner receives just the four candidate rows using
 crop rectangles, local line numbers and zero confidence. The probe
 does not bind nodes, preserve full word provenance or change SDK output.
 
+### Compare OCR strategies on labeled purchase rows (D1077)
+
+Build the Vision bridge above and run the two splits separately.
+
+```sh
+node tools/context/purchase_crops.mjs .cache/vision-crops corpus/financial/cord-v2/validation
+node tools/context/purchase_crops.mjs .cache/vision-crops corpus/financial/cord-v2/test
+```
+
+This local diagnostic uses CORD reference boxes to **locate and score**
+the crops. It measures OCR with known geometry. It bypasses the SDK's
+row detection, layout and amount parser. Both splits have been used in
+earlier Emon development. Keep fresh examples for release decisions.
+
+Group menu names and prices by group ID. Keep names to the left of
+digit-only normalized prices with overlapping vertical spans. Include
+scans with two to eight such pairs for which the padded 2× band and
+the set of 2× strips each fit within 1 MiB of grayscale pixels. These
+are separate experimental budgets. All strategies use the same Vision
+settings (es-MX and en-US) on grayscale pixels.
+
+- `page` reads the entire image once at original size.
+- `band` doubles the combined item region by nearest neighbor.
+- `strip` doubles each individual row the same way.
+- `cells` reads the individual names and prices at native size.
+- `agreed` takes nonempty matching band and strip readings per cell.
+  `fill` restricts these changes to blank cells. `confirmed` also
+  requires the native cell to agree with band and strip, allowing
+  corrections of nonblank text. All three otherwise keep the page text.
+
+Assign words by center and concatenate left to right. Compare uppercase
+NFKC letters and numbers only. This ignores punctuation including
+monetary separators. A pair requires both cells. Gains and losses are
+relative to page pairs. `lostCells` counts any previously correct cell
+that changed, even within an already incorrect pair. `complete` counts
+documents with every eligible pair correct. No OCR text is logged.
+
 ### Full document replay of joint crops (D1064)
 
 Use the same trusted inputs as D1063. On Apple Silicon macOS, set
