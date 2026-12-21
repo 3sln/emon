@@ -1397,6 +1397,257 @@ public static class Recovery {
         }
         return cell + 4;
     }
+    internal static int RcReviewBox(emon.Port.Cells w, emon.Port.Cells tape, int cell, int width, int height, emon.Port.Cells boxes) {
+        int i = emon.Port.CellsAt(tape, cell + 1);
+        int end = emon.Port.CellsAt(tape, cell + 2);
+        int l = width;
+        int t = height;
+        int r = 0;
+        int b = 0;
+        if ((i < 0) || (end <= i) || (end > Reading.RdCount(w)) || ((end - i) > 32) || (emon.Port.CellsAt(tape, cell + 3) == -2)) {
+            return 0;
+        }
+        while (i < end) {
+            if ((Reading.RdGet(w, i, 0) != 1) || (Reading.RdGet(w, i, 16) != 0) || (Reading.RdGet(w, i, 1) < 0) || (Reading.RdGet(w, i, 2) < 0) || (Reading.RdGet(w, i, 3) <= Reading.RdGet(w, i, 1)) || (Reading.RdGet(w, i, 4) <= Reading.RdGet(w, i, 2)) || (Reading.RdGet(w, i, 3) > (width * 24)) || (Reading.RdGet(w, i, 4) > (height * 24))) {
+                return 0;
+            }
+            l = RcMin(l, Reading.RdGet(w, i, 1) / 24);
+            t = RcMin(t, Reading.RdGet(w, i, 2) / 24);
+            r = RcMax(r, (Reading.RdGet(w, i, 3) + 23) / 24);
+            b = RcMax(b, (Reading.RdGet(w, i, 4) + 23) / 24);
+            i += 1;
+        }
+        emon.Port.CellsPush(boxes, l);
+        emon.Port.CellsPush(boxes, t);
+        emon.Port.CellsPush(boxes, r);
+        emon.Port.CellsPush(boxes, b);
+        return 1;
+    }
+    internal static int RcReviewLabel(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells tape, int name) {
+        int i = emon.Port.CellsAt(tape, name + 1);
+        int end = emon.Port.CellsAt(tape, name + 2);
+        int j = 0;
+        int c = 0;
+        int tail = -1;
+        while (i < end) {
+            if (Reading.RdGet(w, i, 12) > 64) {
+                return 0;
+            }
+            j = 0;
+            while (j < Reading.RdGet(w, i, 12)) {
+                c = emon.Port.CellsAt(s, Reading.RdGet(w, i, 11) + j);
+                if ((c == 58) || (c == 65306)) {
+                    tail = 0;
+                } else if ((tail >= 0) && (c != 32)) {
+                    if ((c >= 48) && (c <= 57)) {
+                        tail += 1;
+                    } else {
+                        tail = -1;
+                    }
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        if ((tail >= 0) && (tail <= 4)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int RcReviewPlan(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells tape, int width, int height, emon.Port.Cells boxes) {
+        emon.Port.CellsDrop(boxes, 0);
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        int row = 0;
+        int j = 0;
+        int name = 0;
+        int price = 0;
+        int p = 0;
+        if ((width < 1) || (height < 1) || (width > 8192) || (height > 8192) || (Reading.RdCount(w) > 4096) || (emon.Port.CellsLen(tape) < 4) || (emon.Port.CellsAt(tape, 0) != emon.Port.CellsLen(tape)) || (emon.Port.CellsAt(tape, 1) != 1) || (emon.Port.CellsAt(tape, 2) != Semantic.SiLineItems())) {
+            return 0;
+        }
+        row = emon.Port.CellsAt(tape, 3);
+        while (row < emon.Port.CellsLen(tape)) {
+            if ((p >= 64) || (emon.Port.CellsAt(tape, row + 1) == 1)) {
+                return 0;
+            }
+            j = row + 2;
+            name = -1;
+            price = -1;
+            while (j < emon.Port.CellsAt(tape, row)) {
+                if (emon.Port.CellsAt(tape, j) == Semantic.SiDescription()) {
+                    name = j;
+                }
+                if (emon.Port.CellsAt(tape, j) == Semantic.SiLineTotal()) {
+                    price = j;
+                }
+                j = RcNextCell(tape, j);
+            }
+            if ((name < 0) || (price < 0) || (RcReviewBox(w, tape, name, width, height, tmp) == 0) || (RcReviewBox(w, tape, price, width, height, tmp) == 0)) {
+                return 0;
+            }
+            if ((emon.Port.CellsAt(tmp, p + 2) >= emon.Port.CellsAt(tmp, p + 4)) || (emon.Port.CellsAt(tmp, p + 1) >= emon.Port.CellsAt(tmp, p + 7)) || (emon.Port.CellsAt(tmp, p + 5) >= emon.Port.CellsAt(tmp, p + 3))) {
+                return 0;
+            }
+            if ((p > 0) && ((emon.Port.CellsAt(tmp, p + 1) <= emon.Port.CellsAt(tmp, p - 7)) || (emon.Port.CellsAt(tmp, p + 5) <= emon.Port.CellsAt(tmp, p - 3)) || (emon.Port.CellsAt(tmp, p + 4) >= emon.Port.CellsAt(tmp, p - 2)) || (emon.Port.CellsAt(tmp, p + 6) <= emon.Port.CellsAt(tmp, p - 4)))) {
+                return 0;
+            }
+            if (RcReviewLabel(w, s, tape, name) == 1) {
+                emon.Port.CellsDrop(tmp, p);
+                row = emon.Port.CellsLen(tape);
+            } else {
+                p += 8;
+                row = emon.Port.CellsAt(tape, row);
+            }
+        }
+        if (p < 16) {
+            return 0;
+        }
+        emon.Port.CellsSwap(boxes, tmp);
+        return p / 8;
+    }
+    public static int RcReviewCrop(emon.Port.Cells boxes, int width, int height, int view, emon.Port.Cells requests) {
+        int i = 0;
+        int end = emon.Port.CellsLen(boxes);
+        int scale = 2;
+        int l = width;
+        int t = height;
+        int r = 0;
+        int b = 0;
+        int pad = 0;
+        int cost = 0;
+        int step = 8;
+        if ((end < 16) || (view < 1) || (view > 25) || (emon.Port.CellsLen(requests) >= 56)) {
+            return 0;
+        }
+        if (view >= 10) {
+            i = 4 * (view - 10);
+            step = 4;
+            scale = 1;
+        } else if (view > 1) {
+            i = 8 * (view - 2);
+        }
+        if ((i + step) > end) {
+            return 0;
+        }
+        if (view > 1) {
+            end = i + step;
+        }
+        while (i < end) {
+            l = RcMin(l, emon.Port.CellsAt(boxes, i));
+            r = RcMax(r, emon.Port.CellsAt(boxes, i + (step - 2)));
+            int top = emon.Port.CellsAt(boxes, i + 1);
+            int bot = emon.Port.CellsAt(boxes, i + 3);
+            if (step == 8) {
+                top = RcMin(top, emon.Port.CellsAt(boxes, i + 5));
+                bot = RcMax(bot, emon.Port.CellsAt(boxes, i + 7));
+            }
+            pad = RcMax(pad, (((bot - top) * scale) + 7) / 8);
+            t = RcMin(t, top);
+            b = RcMax(b, bot);
+            i += step;
+        }
+        l = RcMax(0, l - pad);
+        t = RcMax(0, t - pad);
+        r = RcMin(width, r + pad);
+        b = RcMin(height, b + pad);
+        if (((scale * (r - l)) > 8192) || ((scale * (b - t)) > 8192)) {
+            return 0;
+        }
+        cost = (scale * scale) * ((r - l) * (b - t));
+        if (emon.Port.CellsLen(requests) > 0) {
+            cost += emon.Port.CellsAt(requests, emon.Port.CellsLen(requests) - 1);
+        }
+        if (cost > 1048576) {
+            return 0;
+        }
+        emon.Port.CellsPush(requests, view);
+        emon.Port.CellsPush(requests, scale);
+        emon.Port.CellsPush(requests, l);
+        emon.Port.CellsPush(requests, t);
+        emon.Port.CellsPush(requests, r);
+        emon.Port.CellsPush(requests, b);
+        emon.Port.CellsPush(requests, cost);
+        return 1;
+    }
+    public static int RcReviewText(emon.Port.Cells boxes, int cell, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells result) {
+        emon.Port.CellsDrop(result, 0);
+        int p = cell * 4;
+        emon.Port.Cells ids = emon.Port.NewCells();
+        int i = 0;
+        int j = 0;
+        int x = 0;
+        int y = 0;
+        int k = 0;
+        int c = 0;
+        if ((cell < 0) || (p >= emon.Port.CellsLen(boxes)) || (Reading.RdCount(w) > 4096)) {
+            return 0;
+        }
+        while (i < Reading.RdCount(w)) {
+            x = Reading.RdGet(w, i, 1) + Reading.RdGet(w, i, 3);
+            y = Reading.RdGet(w, i, 2) + Reading.RdGet(w, i, 4);
+            if ((x >= (48 * emon.Port.CellsAt(boxes, p))) && (x < (48 * emon.Port.CellsAt(boxes, p + 2))) && (y >= (48 * emon.Port.CellsAt(boxes, p + 1))) && (y < (48 * emon.Port.CellsAt(boxes, p + 3)))) {
+                j = emon.Port.CellsLen(ids);
+                if ((j >= 32) || (Reading.RdGet(w, i, 12) > 64)) {
+                    return 0;
+                }
+                emon.Port.CellsPush(ids, i);
+                while ((j > 0) && (Reading.RdGet(w, emon.Port.CellsAt(ids, j - 1), 1) > Reading.RdGet(w, i, 1))) {
+                    emon.Port.CellsSet(ids, j, emon.Port.CellsAt(ids, j - 1));
+                    j -= 1;
+                }
+                emon.Port.CellsSet(ids, j, i);
+            }
+            i += 1;
+        }
+        i = 0;
+        while (i < emon.Port.CellsLen(ids)) {
+            k = emon.Port.CellsAt(ids, i);
+            j = 0;
+            while (j < Reading.RdGet(w, k, 12)) {
+                c = emon.Port.CellsAt(s, Reading.RdGet(w, k, 11) + j);
+                if ((c >= 97) && (c <= 122)) {
+                    c -= 32;
+                }
+                if (c > 32) {
+                    emon.Port.CellsPush(result, c);
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return emon.Port.CellsLen(result);
+    }
+    internal static int RcReviewMatch(emon.Port.Cells a, emon.Port.Cells b) {
+        int i = 0;
+        if (emon.Port.CellsLen(a) != emon.Port.CellsLen(b)) {
+            return 0;
+        }
+        while (i < emon.Port.CellsLen(a)) {
+            if (emon.Port.CellsAt(a, i) != emon.Port.CellsAt(b, i)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int RcReviewStage(emon.Port.Cells page, emon.Port.Cells band, emon.Port.Cells strip, emon.Port.Cells detail, int stage) {
+        if ((emon.Port.CellsLen(band) == 0) || (emon.Port.CellsLen(band) > 64) || (RcReviewMatch(page, band) == 1)) {
+            return 0;
+        }
+        if (stage == 1) {
+            return 1;
+        }
+        if (RcReviewMatch(band, strip) == 0) {
+            return 0;
+        }
+        if (stage == 2) {
+            return 2;
+        }
+        if ((stage == 3) && (RcReviewMatch(strip, detail) == 1)) {
+            return 3;
+        }
+        return 0;
+    }
     internal static int RcPosition(emon.Enctx.Arenas m, int n) {
         int pos = 0;
         int prev = 0;

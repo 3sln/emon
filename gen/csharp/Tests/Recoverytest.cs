@@ -341,4 +341,71 @@ public static class Recoverytest {
         emon.Testport.AssertEq(emon.Port.CellsAt(ids, 0), 2, "upper crop read last");
         emon.Testport.AssertEq(emon.Port.CellsAt(ids, 1), 1, "lower crop read first");
     }
+    [Xunit.Fact]
+    public static void TestPurchaseReview() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells tape = emon.Port.NewCells();
+        emon.Port.Cells boxes = emon.Port.NewCells();
+        emon.Port.Cells jobs = emon.Port.NewCells();
+        emon.Port.Cells a = emon.Port.NewCells();
+        emon.Port.Cells b = emon.Port.NewCells();
+        emon.Port.Cells none = emon.Port.NewCells();
+        emon.Port.Cells c = emon.Port.NewCells();
+        emon.Port.Cells d = emon.Port.NewCells();
+        int i = 0;
+        int at = 0;
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("BAGmilk2.00"), 0, 11);
+        emon.Port.CellsGrow(tape, 34, 0);
+        emon.Port.CellsSet(tape, 0, 34);
+        emon.Port.CellsSet(tape, 1, 1);
+        emon.Port.CellsSet(tape, 2, Semantic.SiLineItems());
+        emon.Port.CellsSet(tape, 3, 14);
+        emon.Port.CellsSet(tape, 4, Semantic.SiDescription());
+        emon.Port.CellsSet(tape, 9, Semantic.SiLineTotal());
+        while (i < 2) {
+            at = 14 + (10 * i);
+            emon.Port.CellsSet(tape, at, at + 10);
+            emon.Port.CellsSet(tape, at + 2, Semantic.SiDescription());
+            emon.Port.CellsSet(tape, at + 3, 3 * i);
+            emon.Port.CellsSet(tape, at + 4, (3 * i) + 2);
+            emon.Port.CellsSet(tape, at + 6, Semantic.SiLineTotal());
+            emon.Port.CellsSet(tape, at + 7, (3 * i) + 2);
+            emon.Port.CellsSet(tape, at + 8, (3 * i) + 3);
+            at = 24 + (360 * i);
+            RctWord(w, 19, 960, at, 1440, at + 240, 0, 3);
+            RctWord(w, 19, 240, at, 900, at + 240, 3, 4);
+            RctWord(w, 19, 2400, at, 3000, at + 240, 7, 4);
+            i += 1;
+        }
+        emon.Testport.AssertEq(Recovery.RcReviewPlan(w, s, tape, 150, 40, boxes), 2, "semantic rows in one table");
+        emon.Testport.AssertEq(Recovery.RcReviewText(boxes, 0, w, s, a), 7, "two name tokens");
+        emon.Testport.AssertEq(emon.Port.CellsAt(a, 0), 77, "leftmost token first");
+        emon.Testport.AssertEq(Recovery.RcReviewText(boxes, 1, w, s, b), 4, "price");
+        emon.Testport.AssertEq(emon.Port.CellsAt(b, 1), 46, "keep separator");
+        Recovery.RcReviewText(boxes, 0, w, s, c);
+        emon.Testport.AssertEq(Recovery.RcReviewStage(a, c, none, d, 1), 0, "unchanged");
+        emon.Testport.AssertEq(Recovery.RcReviewStage(a, b, none, d, 1), 1, "dispute");
+        emon.Testport.AssertEq(Recovery.RcReviewStage(a, b, c, none, 2), 0, "conflict");
+        Recovery.RcReviewText(boxes, 1, w, s, c);
+        emon.Testport.AssertEq(Recovery.RcReviewStage(a, b, c, none, 2), 2, "confirm");
+        emon.Testport.AssertEq(Recovery.RcReviewStage(a, b, c, none, 3), 0, "failed crop");
+        Recovery.RcReviewText(boxes, 1, w, s, d);
+        emon.Testport.AssertEq(Recovery.RcReviewStage(a, b, c, d, 3), 3, "alternative");
+        emon.Testport.AssertEq(Recovery.RcReviewCrop(boxes, 150, 40, 1, jobs), 1, "band");
+        emon.Testport.AssertEq(emon.Port.CellsAt(jobs, 3), 0, "clipped top");
+        emon.Testport.AssertEq(Recovery.RcReviewCrop(boxes, 150, 40, 4, jobs), 0, "no third row");
+        emon.Port.CellsSet(jobs, 6, 1048570);
+        emon.Testport.AssertEq(Recovery.RcReviewCrop(boxes, 150, 40, 10, jobs), 0, "pixel cap");
+        emon.Testport.AssertEq(Recovery.RcReviewPlan(w, s, tape, 115, 40, boxes), 0, "outside raster");
+        emon.Port.CellsSet(tape, 2, Semantic.SiTransactions());
+        emon.Testport.AssertEq(Recovery.RcReviewPlan(w, s, tape, 150, 40, boxes), 0, "no statement");
+        emon.Testport.AssertEq(emon.Port.CellsLen(boxes), 0, "clear stale boxes");
+        emon.Port.CellsSet(tape, 2, Semantic.SiLineItems());
+        emon.Port.CellsSet(s, 6, 58);
+        emon.Testport.AssertEq(Recovery.RcReviewPlan(w, s, tape, 150, 40, boxes), 0, "summary label");
+        emon.Port.CellsSet(s, 6, 107);
+        emon.Port.CellsSet(tape, 15, 1);
+        emon.Testport.AssertEq(Recovery.RcReviewPlan(w, s, tape, 150, 40, boxes), 0, "no modifier");
+    }
 }

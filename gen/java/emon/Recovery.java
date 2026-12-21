@@ -1397,6 +1397,257 @@ public final class Recovery {
         }
         return cell + 4;
     }
+    public static int rcReviewBox(emon.Port.Cells w, emon.Port.Cells tape, int cell, int width, int height, emon.Port.Cells boxes) {
+        int i = emon.Port.cellsAt(tape, cell + 1);
+        int end = emon.Port.cellsAt(tape, cell + 2);
+        int l = width;
+        int t = height;
+        int r = 0;
+        int b = 0;
+        if ((i < 0) || (end <= i) || (end > Reading.rdCount(w)) || ((end - i) > 32) || (emon.Port.cellsAt(tape, cell + 3) == -2)) {
+            return 0;
+        }
+        while (i < end) {
+            if ((Reading.rdGet(w, i, 0) != 1) || (Reading.rdGet(w, i, 16) != 0) || (Reading.rdGet(w, i, 1) < 0) || (Reading.rdGet(w, i, 2) < 0) || (Reading.rdGet(w, i, 3) <= Reading.rdGet(w, i, 1)) || (Reading.rdGet(w, i, 4) <= Reading.rdGet(w, i, 2)) || (Reading.rdGet(w, i, 3) > (width * 24)) || (Reading.rdGet(w, i, 4) > (height * 24))) {
+                return 0;
+            }
+            l = rcMin(l, Reading.rdGet(w, i, 1) / 24);
+            t = rcMin(t, Reading.rdGet(w, i, 2) / 24);
+            r = rcMax(r, (Reading.rdGet(w, i, 3) + 23) / 24);
+            b = rcMax(b, (Reading.rdGet(w, i, 4) + 23) / 24);
+            i += 1;
+        }
+        emon.Port.cellsPush(boxes, l);
+        emon.Port.cellsPush(boxes, t);
+        emon.Port.cellsPush(boxes, r);
+        emon.Port.cellsPush(boxes, b);
+        return 1;
+    }
+    public static int rcReviewLabel(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells tape, int name) {
+        int i = emon.Port.cellsAt(tape, name + 1);
+        int end = emon.Port.cellsAt(tape, name + 2);
+        int j = 0;
+        int c = 0;
+        int tail = -1;
+        while (i < end) {
+            if (Reading.rdGet(w, i, 12) > 64) {
+                return 0;
+            }
+            j = 0;
+            while (j < Reading.rdGet(w, i, 12)) {
+                c = emon.Port.cellsAt(s, Reading.rdGet(w, i, 11) + j);
+                if ((c == 58) || (c == 65306)) {
+                    tail = 0;
+                } else if ((tail >= 0) && (c != 32)) {
+                    if ((c >= 48) && (c <= 57)) {
+                        tail += 1;
+                    } else {
+                        tail = -1;
+                    }
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        if ((tail >= 0) && (tail <= 4)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int rcReviewPlan(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells tape, int width, int height, emon.Port.Cells boxes) {
+        emon.Port.cellsDrop(boxes, 0);
+        emon.Port.Cells tmp = emon.Port.newCells();
+        int row = 0;
+        int j = 0;
+        int name = 0;
+        int price = 0;
+        int p = 0;
+        if ((width < 1) || (height < 1) || (width > 8192) || (height > 8192) || (Reading.rdCount(w) > 4096) || (emon.Port.cellsLen(tape) < 4) || (emon.Port.cellsAt(tape, 0) != emon.Port.cellsLen(tape)) || (emon.Port.cellsAt(tape, 1) != 1) || (emon.Port.cellsAt(tape, 2) != Semantic.siLineItems())) {
+            return 0;
+        }
+        row = emon.Port.cellsAt(tape, 3);
+        while (row < emon.Port.cellsLen(tape)) {
+            if ((p >= 64) || (emon.Port.cellsAt(tape, row + 1) == 1)) {
+                return 0;
+            }
+            j = row + 2;
+            name = -1;
+            price = -1;
+            while (j < emon.Port.cellsAt(tape, row)) {
+                if (emon.Port.cellsAt(tape, j) == Semantic.siDescription()) {
+                    name = j;
+                }
+                if (emon.Port.cellsAt(tape, j) == Semantic.siLineTotal()) {
+                    price = j;
+                }
+                j = rcNextCell(tape, j);
+            }
+            if ((name < 0) || (price < 0) || (rcReviewBox(w, tape, name, width, height, tmp) == 0) || (rcReviewBox(w, tape, price, width, height, tmp) == 0)) {
+                return 0;
+            }
+            if ((emon.Port.cellsAt(tmp, p + 2) >= emon.Port.cellsAt(tmp, p + 4)) || (emon.Port.cellsAt(tmp, p + 1) >= emon.Port.cellsAt(tmp, p + 7)) || (emon.Port.cellsAt(tmp, p + 5) >= emon.Port.cellsAt(tmp, p + 3))) {
+                return 0;
+            }
+            if ((p > 0) && ((emon.Port.cellsAt(tmp, p + 1) <= emon.Port.cellsAt(tmp, p - 7)) || (emon.Port.cellsAt(tmp, p + 5) <= emon.Port.cellsAt(tmp, p - 3)) || (emon.Port.cellsAt(tmp, p + 4) >= emon.Port.cellsAt(tmp, p - 2)) || (emon.Port.cellsAt(tmp, p + 6) <= emon.Port.cellsAt(tmp, p - 4)))) {
+                return 0;
+            }
+            if (rcReviewLabel(w, s, tape, name) == 1) {
+                emon.Port.cellsDrop(tmp, p);
+                row = emon.Port.cellsLen(tape);
+            } else {
+                p += 8;
+                row = emon.Port.cellsAt(tape, row);
+            }
+        }
+        if (p < 16) {
+            return 0;
+        }
+        emon.Port.cellsSwap(boxes, tmp);
+        return p / 8;
+    }
+    public static int rcReviewCrop(emon.Port.Cells boxes, int width, int height, int view, emon.Port.Cells requests) {
+        int i = 0;
+        int end = emon.Port.cellsLen(boxes);
+        int scale = 2;
+        int l = width;
+        int t = height;
+        int r = 0;
+        int b = 0;
+        int pad = 0;
+        int cost = 0;
+        int step = 8;
+        if ((end < 16) || (view < 1) || (view > 25) || (emon.Port.cellsLen(requests) >= 56)) {
+            return 0;
+        }
+        if (view >= 10) {
+            i = 4 * (view - 10);
+            step = 4;
+            scale = 1;
+        } else if (view > 1) {
+            i = 8 * (view - 2);
+        }
+        if ((i + step) > end) {
+            return 0;
+        }
+        if (view > 1) {
+            end = i + step;
+        }
+        while (i < end) {
+            l = rcMin(l, emon.Port.cellsAt(boxes, i));
+            r = rcMax(r, emon.Port.cellsAt(boxes, i + (step - 2)));
+            int top = emon.Port.cellsAt(boxes, i + 1);
+            int bot = emon.Port.cellsAt(boxes, i + 3);
+            if (step == 8) {
+                top = rcMin(top, emon.Port.cellsAt(boxes, i + 5));
+                bot = rcMax(bot, emon.Port.cellsAt(boxes, i + 7));
+            }
+            pad = rcMax(pad, (((bot - top) * scale) + 7) / 8);
+            t = rcMin(t, top);
+            b = rcMax(b, bot);
+            i += step;
+        }
+        l = rcMax(0, l - pad);
+        t = rcMax(0, t - pad);
+        r = rcMin(width, r + pad);
+        b = rcMin(height, b + pad);
+        if (((scale * (r - l)) > 8192) || ((scale * (b - t)) > 8192)) {
+            return 0;
+        }
+        cost = (scale * scale) * ((r - l) * (b - t));
+        if (emon.Port.cellsLen(requests) > 0) {
+            cost += emon.Port.cellsAt(requests, emon.Port.cellsLen(requests) - 1);
+        }
+        if (cost > 1048576) {
+            return 0;
+        }
+        emon.Port.cellsPush(requests, view);
+        emon.Port.cellsPush(requests, scale);
+        emon.Port.cellsPush(requests, l);
+        emon.Port.cellsPush(requests, t);
+        emon.Port.cellsPush(requests, r);
+        emon.Port.cellsPush(requests, b);
+        emon.Port.cellsPush(requests, cost);
+        return 1;
+    }
+    public static int rcReviewText(emon.Port.Cells boxes, int cell, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells result) {
+        emon.Port.cellsDrop(result, 0);
+        int p = cell * 4;
+        emon.Port.Cells ids = emon.Port.newCells();
+        int i = 0;
+        int j = 0;
+        int x = 0;
+        int y = 0;
+        int k = 0;
+        int c = 0;
+        if ((cell < 0) || (p >= emon.Port.cellsLen(boxes)) || (Reading.rdCount(w) > 4096)) {
+            return 0;
+        }
+        while (i < Reading.rdCount(w)) {
+            x = Reading.rdGet(w, i, 1) + Reading.rdGet(w, i, 3);
+            y = Reading.rdGet(w, i, 2) + Reading.rdGet(w, i, 4);
+            if ((x >= (48 * emon.Port.cellsAt(boxes, p))) && (x < (48 * emon.Port.cellsAt(boxes, p + 2))) && (y >= (48 * emon.Port.cellsAt(boxes, p + 1))) && (y < (48 * emon.Port.cellsAt(boxes, p + 3)))) {
+                j = emon.Port.cellsLen(ids);
+                if ((j >= 32) || (Reading.rdGet(w, i, 12) > 64)) {
+                    return 0;
+                }
+                emon.Port.cellsPush(ids, i);
+                while ((j > 0) && (Reading.rdGet(w, emon.Port.cellsAt(ids, j - 1), 1) > Reading.rdGet(w, i, 1))) {
+                    emon.Port.cellsSet(ids, j, emon.Port.cellsAt(ids, j - 1));
+                    j -= 1;
+                }
+                emon.Port.cellsSet(ids, j, i);
+            }
+            i += 1;
+        }
+        i = 0;
+        while (i < emon.Port.cellsLen(ids)) {
+            k = emon.Port.cellsAt(ids, i);
+            j = 0;
+            while (j < Reading.rdGet(w, k, 12)) {
+                c = emon.Port.cellsAt(s, Reading.rdGet(w, k, 11) + j);
+                if ((c >= 97) && (c <= 122)) {
+                    c -= 32;
+                }
+                if (c > 32) {
+                    emon.Port.cellsPush(result, c);
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return emon.Port.cellsLen(result);
+    }
+    public static int rcReviewMatch(emon.Port.Cells a, emon.Port.Cells b) {
+        int i = 0;
+        if (emon.Port.cellsLen(a) != emon.Port.cellsLen(b)) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(a)) {
+            if (emon.Port.cellsAt(a, i) != emon.Port.cellsAt(b, i)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int rcReviewStage(emon.Port.Cells page, emon.Port.Cells band, emon.Port.Cells strip, emon.Port.Cells detail, int stage) {
+        if ((emon.Port.cellsLen(band) == 0) || (emon.Port.cellsLen(band) > 64) || (rcReviewMatch(page, band) == 1)) {
+            return 0;
+        }
+        if (stage == 1) {
+            return 1;
+        }
+        if (rcReviewMatch(band, strip) == 0) {
+            return 0;
+        }
+        if (stage == 2) {
+            return 2;
+        }
+        if ((stage == 3) && (rcReviewMatch(strip, detail) == 1)) {
+            return 3;
+        }
+        return 0;
+    }
     public static int rcPosition(emon.Enctx.Arenas m, int n) {
         int pos = 0;
         int prev = 0;

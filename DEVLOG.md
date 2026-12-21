@@ -18052,3 +18052,48 @@ prior Emon development. These results are exploratory.
   Check punctuation, printed totals, cost and displaced primary evidence
   on new merchants before changing any default.
 - [ ] **Signed off** (maintainer)
+
+### D1078 — Locate purchase rereads from the first pass in Kin
+
+Develop feature logic directly in Kin. Use the generated Go target for
+the short feedback loop. Keep OCR calls, pixel transfer and corpus scoring
+in the adapters and development tools. The offline purchase_review.go
+driver receives image paths and a dictionary. Only after that process
+exits does purchase_crops.mjs load the reference rows for scoring.
+
+Use the semantic table's description and line-total source spans to
+locate one aligned purchase block. Skip modifiers and wrapped cells.
+Ask for a 2× band, then a 2× strip only on disagreement, then a native
+cell only if the enlarged views agree against the page. Order OCR words
+by position and retain punctuation when comparing. Charge all requests
+against eight views and 1 MiB of grayscale pixels per scan. These are
+experimental alternatives. No change to SDK defaults or primary output.
+
+Before the summary check, test had three changes outside the unambiguous
+reference matches. Two were summary fields in the item table, including
+a subtotal and an article count. The third was a price correction from
+17,000 to 77,000 matching the reference text but failing the geometry
+check. Keep the scoring threshold. Stop review at a label ending with a
+colon and an optional short count. This rule used test evidence, so the
+rerun is a development comparison.
+
+| CORD set | Scans | Reference pairs | Proposed | Matched | Primary correct | Reviewed correct | Band / row / cell calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| validation | 100 | 194 | 116 | 102 | 89 | 90 | 29 / 9 / 2 |
+| test | 100 | 218 | 118 | 103 | 82 | 83 | 31 / 15 / 7 |
+| physical-rows | 12 | 44 | 17 | 16 | 11 | 12 | 5 / 4 / 3 |
+
+- [x] Compare all 212 scans using local grayscale Vision first passes
+  and the everything dictionary. Of 78 plans, 65 fit the band budget.
+  Total auxiliary calls were 105. The largest request set used 1,046,906
+  pixels. Across 221 uniquely matched rows, normalized correct pairs
+  went from 182 to 185 with zero lost correct cells. One of nine proposed
+  cell changes was outside the matched set. See tools/context/SDK.md for
+  the overlap test and normalization. These scores exclude unmatched
+  rows and ignore punctuation. They do not measure final SDK extraction.
+- [ ] Address missing or merged rows outside the semantic spans and
+  compare cost and field correctness on independent merchants. Check
+  monetary separators and arithmetic before using any replacement.
+- [x] Run 1,695 laws on each generated target, plus drift, host
+  boundary, API, docs and CI coverage checks.
+- [ ] **Signed off** (maintainer)

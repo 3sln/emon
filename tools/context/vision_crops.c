@@ -6,12 +6,13 @@
 
 int main(int argc, char **argv) {
     int words = argc == 2 && !strcmp(argv[1], "--words");
-    if (argc != 1 && !words) return 1;
+    int boxes = argc == 2 && !strcmp(argv[1], "--boxes");
+    if (argc != 1 && !words && !boxes) return 1;
     const char *languages[] = {"es-MX", "en-US"};
     int w, h;
     while (scanf("%d %d", &w, &h) == 2) {
         if (getchar() != '\n' || w < 1 || h < 1 || w > 8192 || h > 8192 ||
-            (words ? w * h > 32000000 : w > 4096 || h > 512 || w * h > 350000))
+            (words || boxes ? w * h > 32000000 : w > 4096 || h > 512 || w * h > 350000))
             return 1;
         size_t size = (size_t)w * h;
         unsigned char *pixels = malloc(size);
@@ -26,10 +27,16 @@ int main(int argc, char **argv) {
             return 1;
         }
         for (int i = 0; i < result.nlines; ++i) {
-            if (words) {
+            if (words || boxes) {
                 for (int j = 0; j < result.lines[i].nwords; ++j) {
                     ev_word word = result.lines[i].words[j];
                     ev_quad q = word.quad;
+                    if (boxes) {
+                        printf("%d %.3f", i, result.lines[i].confidence);
+                        for (int k = 0; k < 4; ++k) printf(" %.2f %.2f", q.x[k], q.y[k]);
+                        printf(" %s\t", word.text);
+                        continue;
+                    }
                     printf("%.2f %.2f %s\t", (q.x[0]+q.x[1]+q.x[2]+q.x[3])/4,
                            (q.y[0]+q.y[1]+q.y[2]+q.y[3])/4, word.text);
                 }

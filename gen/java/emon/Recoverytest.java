@@ -334,4 +334,70 @@ public final class Recoverytest {
         emon.Testport.assertEq(emon.Port.cellsAt(ids, 0), 2, "upper crop read last");
         emon.Testport.assertEq(emon.Port.cellsAt(ids, 1), 1, "lower crop read first");
     }
+    public static void testPurchaseReview() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells tape = emon.Port.newCells();
+        emon.Port.Cells boxes = emon.Port.newCells();
+        emon.Port.Cells jobs = emon.Port.newCells();
+        emon.Port.Cells a = emon.Port.newCells();
+        emon.Port.Cells b = emon.Port.newCells();
+        emon.Port.Cells none = emon.Port.newCells();
+        emon.Port.Cells c = emon.Port.newCells();
+        emon.Port.Cells d = emon.Port.newCells();
+        int i = 0;
+        int at = 0;
+        Model.textAppendUtf8(s, emon.Testport.textBlob("BAGmilk2.00"), 0, 11);
+        emon.Port.cellsGrow(tape, 34, 0);
+        emon.Port.cellsSet(tape, 0, 34);
+        emon.Port.cellsSet(tape, 1, 1);
+        emon.Port.cellsSet(tape, 2, Semantic.siLineItems());
+        emon.Port.cellsSet(tape, 3, 14);
+        emon.Port.cellsSet(tape, 4, Semantic.siDescription());
+        emon.Port.cellsSet(tape, 9, Semantic.siLineTotal());
+        while (i < 2) {
+            at = 14 + (10 * i);
+            emon.Port.cellsSet(tape, at, at + 10);
+            emon.Port.cellsSet(tape, at + 2, Semantic.siDescription());
+            emon.Port.cellsSet(tape, at + 3, 3 * i);
+            emon.Port.cellsSet(tape, at + 4, (3 * i) + 2);
+            emon.Port.cellsSet(tape, at + 6, Semantic.siLineTotal());
+            emon.Port.cellsSet(tape, at + 7, (3 * i) + 2);
+            emon.Port.cellsSet(tape, at + 8, (3 * i) + 3);
+            at = 24 + (360 * i);
+            rctWord(w, 19, 960, at, 1440, at + 240, 0, 3);
+            rctWord(w, 19, 240, at, 900, at + 240, 3, 4);
+            rctWord(w, 19, 2400, at, 3000, at + 240, 7, 4);
+            i += 1;
+        }
+        emon.Testport.assertEq(Recovery.rcReviewPlan(w, s, tape, 150, 40, boxes), 2, "semantic rows in one table");
+        emon.Testport.assertEq(Recovery.rcReviewText(boxes, 0, w, s, a), 7, "two name tokens");
+        emon.Testport.assertEq(emon.Port.cellsAt(a, 0), 77, "leftmost token first");
+        emon.Testport.assertEq(Recovery.rcReviewText(boxes, 1, w, s, b), 4, "price");
+        emon.Testport.assertEq(emon.Port.cellsAt(b, 1), 46, "keep separator");
+        Recovery.rcReviewText(boxes, 0, w, s, c);
+        emon.Testport.assertEq(Recovery.rcReviewStage(a, c, none, d, 1), 0, "unchanged");
+        emon.Testport.assertEq(Recovery.rcReviewStage(a, b, none, d, 1), 1, "dispute");
+        emon.Testport.assertEq(Recovery.rcReviewStage(a, b, c, none, 2), 0, "conflict");
+        Recovery.rcReviewText(boxes, 1, w, s, c);
+        emon.Testport.assertEq(Recovery.rcReviewStage(a, b, c, none, 2), 2, "confirm");
+        emon.Testport.assertEq(Recovery.rcReviewStage(a, b, c, none, 3), 0, "failed crop");
+        Recovery.rcReviewText(boxes, 1, w, s, d);
+        emon.Testport.assertEq(Recovery.rcReviewStage(a, b, c, d, 3), 3, "alternative");
+        emon.Testport.assertEq(Recovery.rcReviewCrop(boxes, 150, 40, 1, jobs), 1, "band");
+        emon.Testport.assertEq(emon.Port.cellsAt(jobs, 3), 0, "clipped top");
+        emon.Testport.assertEq(Recovery.rcReviewCrop(boxes, 150, 40, 4, jobs), 0, "no third row");
+        emon.Port.cellsSet(jobs, 6, 1048570);
+        emon.Testport.assertEq(Recovery.rcReviewCrop(boxes, 150, 40, 10, jobs), 0, "pixel cap");
+        emon.Testport.assertEq(Recovery.rcReviewPlan(w, s, tape, 115, 40, boxes), 0, "outside raster");
+        emon.Port.cellsSet(tape, 2, Semantic.siTransactions());
+        emon.Testport.assertEq(Recovery.rcReviewPlan(w, s, tape, 150, 40, boxes), 0, "no statement");
+        emon.Testport.assertEq(emon.Port.cellsLen(boxes), 0, "clear stale boxes");
+        emon.Port.cellsSet(tape, 2, Semantic.siLineItems());
+        emon.Port.cellsSet(s, 6, 58);
+        emon.Testport.assertEq(Recovery.rcReviewPlan(w, s, tape, 150, 40, boxes), 0, "summary label");
+        emon.Port.cellsSet(s, 6, 107);
+        emon.Port.cellsSet(tape, 15, 1);
+        emon.Testport.assertEq(Recovery.rcReviewPlan(w, s, tape, 150, 40, boxes), 0, "no modifier");
+    }
 }

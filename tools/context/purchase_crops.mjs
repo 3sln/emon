@@ -88,19 +88,83 @@ function probe(file, truth) {
 }
 
 const scans = readdirSync(dir).filter(x=>/^cord_.*\.png$/.test(x)).sort()
-const docs = []
-for (const scan of scans) {
-  const record = JSON.parse(readFileSync(join(dir,scan.replace(/\.png$/,'.json'))))
-  const rows = probe(join(dir,scan),JSON.parse(record.ground_truth))
-  if (rows) docs.push(rows)
+if (process.argv[4] === '--review') {
+  evaluateReview(process.argv[5], process.argv[6], scans)
+} else {
+  const docs = []
+  for (const scan of scans) {
+    const record = JSON.parse(readFileSync(join(dir,scan.replace(/\.png$/,'.json'))))
+    const rows = probe(join(dir,scan),JSON.parse(record.ground_truth))
+    if (rows) docs.push(rows)
+  }
+  const rows = docs.flat()
+  const pair = answer => answer.every(Boolean)
+  console.log({scans:scans.length,documents:docs.length,rows:rows.length})
+  for (const [i,mode] of ['page','band','strip','agreed','fill','cells','confirmed'].entries()) {
+    console.log(mode,{names:rows.filter(r=>r[i][0]).length,prices:rows.filter(r=>r[i][1]).length,
+      pairs:rows.filter(r=>pair(r[i])).length,gains:rows.filter(r=>!pair(r[0])&&pair(r[i])).length,
+      losses:rows.filter(r=>pair(r[0])&&!pair(r[i])).length,
+      lostCells:rows.reduce((n,r)=>n+r[0].filter((ok,k)=>ok&&!r[i][k]).length,0),
+      complete:docs.filter(d=>d.every(r=>pair(r[i]))).length})
+  }
 }
-const rows = docs.flat()
-const pair = answer => answer.every(Boolean)
-console.log({scans:scans.length,documents:docs.length,rows:rows.length})
-for (const [i,mode] of ['page','band','strip','agreed','fill','cells','confirmed'].entries()) {
-  console.log(mode,{names:rows.filter(r=>r[i][0]).length,prices:rows.filter(r=>r[i][1]).length,
-    pairs:rows.filter(r=>pair(r[i])).length,gains:rows.filter(r=>!pair(r[0])&&pair(r[i])).length,
-    losses:rows.filter(r=>pair(r[0])&&!pair(r[i])).length,
-    lostCells:rows.reduce((n,r)=>n+r[0].filter((ok,k)=>ok&&!r[i][k]).length,0),
-    complete:docs.filter(d=>d.every(r=>pair(r[i]))).length})
+
+// Evaluate only after the adapter has finished. It receives image paths
+// and the dictionary, never the reference text, row count or geometry.
+function evaluateReview(runner, dictionary, scans) {
+  if (!dictionary) throw Error('expected --review <runner> <dictionary>')
+  const input = scans.map(scan=>join(dir,scan)+'\n').join('')
+  const reports = execFileSync(runner,[bridge,dictionary],{input,encoding:'utf8',maxBuffer:8388608})
+    .trim().split('\n').map(JSON.parse)
+  if (reports.length!==scans.length) throw Error('missing review result')
+  const stats = {scans:scans.length, proposed:0, bands:0, strips:0, cells:0, maxPixels:0,
+    references:0, candidates:0, matched:0, primary:0, reviewed:0, gains:0, losses:0,
+    changes:0, improvedCells:0, lostCells:0, unscoredChanges:0}
+  function overlap([l,t,r,b],[x,y,u,v]) {
+    const area = Math.max(0,Math.min(r,u)-Math.max(l,x))*Math.max(0,Math.min(b,v)-Math.max(t,y))
+    return 2*area >= Math.max((r-l)*(b-t),(u-x)*(v-y))
+  }
+  for (const [i,scan] of scans.entries()) {
+    const record = JSON.parse(readFileSync(join(dir,scan.replace(/\.png$/,'.json'))))
+    const labels = items(JSON.parse(record.ground_truth).valid_line)
+    stats.references+=labels.length
+    const {Boxes,Requests,Primary,Picked} = reports[i]
+    if (!Boxes) continue
+    stats.proposed++
+    if (Requests) {
+      if (Requests.length>56 || Requests.at(-1)>1048576) throw Error('budget exceeded')
+      stats.maxPixels=Math.max(stats.maxPixels,Requests.at(-1))
+      for (let j=0;j<Requests.length;j+=7) {
+        const view=Requests[j]
+        stats[view===1?'bands':view<10?'strips':'cells']++
+      }
+    }
+    const matches = []
+    for (let j=0;j<Boxes.length;j+=8) {
+      matches.push(labels.filter(row=>row.every(({box},k)=>
+        overlap(box,Boxes.slice(j+4*k,j+4*k+4)))))
+    }
+    for (const [j,hits] of matches.entries()) {
+      stats.candidates++
+      const primary = Primary.slice(2*j,2*j+2)
+      const picked = Picked.slice(2*j,2*j+2)
+      const changed = picked.filter((v,k)=>v!==primary[k]).length
+      stats.changes+=changed
+      // Require an unambiguous match in both directions.
+      if (hits.length!==1 || matches.some((other,m)=>m!==j && other.includes(hits[0]))) {
+        stats.unscoredChanges+=changed
+        continue
+      }
+      stats.matched++
+      const before = hits[0].map(({value},k)=>norm(primary[k])===value)
+      const after = hits[0].map(({value},k)=>norm(picked[k])===value)
+      stats.improvedCells+=after.filter((ok,k)=>ok&&!before[k]).length
+      stats.lostCells+=before.filter((ok,k)=>ok&&!after[k]).length
+      stats.primary+=Number(before.every(Boolean))
+      stats.reviewed+=Number(after.every(Boolean))
+      stats.gains+=Number(!before.every(Boolean)&&after.every(Boolean))
+      stats.losses+=Number(before.every(Boolean)&&!after.every(Boolean))
+    }
+  }
+  console.log(stats)
 }

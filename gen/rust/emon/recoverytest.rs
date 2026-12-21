@@ -345,3 +345,70 @@ fn test_price_projection_rolls_back_invalid_observations() {
     crate::testport::assert_eq(crate::port::cells_at(ids, 0), 2, "upper crop read last");
     crate::testport::assert_eq(crate::port::cells_at(ids, 1), 1, "lower crop read first");
 }
+#[test]
+fn test_purchase_review() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tape: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let boxes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let jobs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let b: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let none: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let c: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let d: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut at: i32 = 0;
+    text_append_utf8(s, &crate::testport::text_blob("BAGmilk2.00")[..], 0, 11);
+    crate::port::cells_grow(tape, 34, 0);
+    crate::port::cells_set(tape, 0, 34);
+    crate::port::cells_set(tape, 1, 1);
+    crate::port::cells_set(tape, 2, si_line_items());
+    crate::port::cells_set(tape, 3, 14);
+    crate::port::cells_set(tape, 4, si_description());
+    crate::port::cells_set(tape, 9, si_line_total());
+    while i < 2 {
+        at = 14 + (10 * i);
+        crate::port::cells_set(tape, at, at + 10);
+        crate::port::cells_set(tape, at + 2, si_description());
+        crate::port::cells_set(tape, at + 3, 3 * i);
+        crate::port::cells_set(tape, at + 4, (3 * i) + 2);
+        crate::port::cells_set(tape, at + 6, si_line_total());
+        crate::port::cells_set(tape, at + 7, (3 * i) + 2);
+        crate::port::cells_set(tape, at + 8, (3 * i) + 3);
+        at = 24 + (360 * i);
+        rct_word(w, 19, 960, at, 1440, at + 240, 0, 3);
+        rct_word(w, 19, 240, at, 900, at + 240, 3, 4);
+        rct_word(w, 19, 2400, at, 3000, at + 240, 7, 4);
+        i += 1;
+    }
+    crate::testport::assert_eq(rc_review_plan(w, s, tape, 150, 40, boxes), 2, "semantic rows in one table");
+    crate::testport::assert_eq(rc_review_text(boxes, 0, w, s, a), 7, "two name tokens");
+    crate::testport::assert_eq(crate::port::cells_at(a, 0), 77, "leftmost token first");
+    crate::testport::assert_eq(rc_review_text(boxes, 1, w, s, b), 4, "price");
+    crate::testport::assert_eq(crate::port::cells_at(b, 1), 46, "keep separator");
+    rc_review_text(boxes, 0, w, s, c);
+    crate::testport::assert_eq(rc_review_stage(a, c, none, d, 1), 0, "unchanged");
+    crate::testport::assert_eq(rc_review_stage(a, b, none, d, 1), 1, "dispute");
+    crate::testport::assert_eq(rc_review_stage(a, b, c, none, 2), 0, "conflict");
+    rc_review_text(boxes, 1, w, s, c);
+    crate::testport::assert_eq(rc_review_stage(a, b, c, none, 2), 2, "confirm");
+    crate::testport::assert_eq(rc_review_stage(a, b, c, none, 3), 0, "failed crop");
+    rc_review_text(boxes, 1, w, s, d);
+    crate::testport::assert_eq(rc_review_stage(a, b, c, d, 3), 3, "alternative");
+    crate::testport::assert_eq(rc_review_crop(boxes, 150, 40, 1, jobs), 1, "band");
+    crate::testport::assert_eq(crate::port::cells_at(jobs, 3), 0, "clipped top");
+    crate::testport::assert_eq(rc_review_crop(boxes, 150, 40, 4, jobs), 0, "no third row");
+    crate::port::cells_set(jobs, 6, 1048570);
+    crate::testport::assert_eq(rc_review_crop(boxes, 150, 40, 10, jobs), 0, "pixel cap");
+    crate::testport::assert_eq(rc_review_plan(w, s, tape, 115, 40, boxes), 0, "outside raster");
+    crate::port::cells_set(tape, 2, si_transactions());
+    crate::testport::assert_eq(rc_review_plan(w, s, tape, 150, 40, boxes), 0, "no statement");
+    crate::testport::assert_eq(crate::port::cells_len(boxes), 0, "clear stale boxes");
+    crate::port::cells_set(tape, 2, si_line_items());
+    crate::port::cells_set(s, 6, 58);
+    crate::testport::assert_eq(rc_review_plan(w, s, tape, 150, 40, boxes), 0, "summary label");
+    crate::port::cells_set(s, 6, 107);
+    crate::port::cells_set(tape, 15, 1);
+    crate::testport::assert_eq(rc_review_plan(w, s, tape, 150, 40, boxes), 0, "no modifier");
+}

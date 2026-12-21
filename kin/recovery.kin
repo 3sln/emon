@@ -16,7 +16,7 @@
             [emon.oil :refer [oil-record-check-bitmap oil-get oh-engine oil-first-word oil-nwords oil-word-next oil-wcp oil-wlen]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
             [emon.model :refer [page-w page-h model-init node-prev node-attr-int-or fk-colspan nk-cell node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
-            [emon.semantic :refer [si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
+            [emon.semantic :refer [si-line-items si-description si-line-total si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
 (defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
@@ -857,6 +857,158 @@
 (defn ^I32 rc-next-cell [^Cells tape ^I32 cell]
   (if (== (cells-at tape (+ cell 3)) -2) (return (+ cell 6)))
   (return (+ cell 4)))
+
+;; Offline purchase review. The semantic tape owns the source spans. Never
+;; combine tables, guess missing cells or treat a wrapped name as one line.
+;; Each output row holds two half-open pixel boxes, description then total.
+(defn ^I32 rc-review-box [^Cells w ^Cells tape ^I32 cell ^I32 width ^I32 height ^:mut ^Cells boxes]
+  (let [^:mut ^I32 i (cells-at tape (+ cell 1)) ^I32 end (cells-at tape (+ cell 2))
+        ^:mut ^I32 l width ^:mut ^I32 t height ^:mut ^I32 r 0 ^:mut ^I32 b 0]
+    (if (or (< i 0) (<= end i) (> end (rd-count w)) (> (- end i) 32)
+            (== (cells-at tape (+ cell 3)) -2)) (return 0))
+    (while (< i end)
+      (do (if (or (!= (rd-get w i 0) 1) (!= (rd-get w i 16) 0)
+                  (< (rd-get w i 1) 0) (< (rd-get w i 2) 0)
+                  (<= (rd-get w i 3) (rd-get w i 1)) (<= (rd-get w i 4) (rd-get w i 2))
+                  (> (rd-get w i 3) (* width 24)) (> (rd-get w i 4) (* height 24))) (return 0))
+          (set l (rc-min l (quot (rd-get w i 1) 24))) (set t (rc-min t (quot (rd-get w i 2) 24)))
+          (set r (rc-max r (quot (+ (rd-get w i 3) 23) 24))) (set b (rc-max b (quot (+ (rd-get w i 4) 23) 24)))
+          (set i (+ i 1))))
+    (cells-push boxes l) (cells-push boxes t) (cells-push boxes r) (cells-push boxes b))
+  (return 1))
+
+;; A label ending in a colon, optionally followed by a count, can mark
+;; the transition to summary fields even when OCR damaged the label.
+;; Only bound the review here. Do not remove or reclassify source rows.
+(defn ^I32 rc-review-label [^Cells w ^Cells s ^Cells tape ^I32 name]
+  (let [^:mut ^I32 i (cells-at tape (+ name 1)) ^I32 end (cells-at tape (+ name 2))
+        ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 tail -1]
+    (while (< i end)
+      (do (if (> (rd-get w i 12) 64) (return 0))
+          (set j 0)
+          (while (< j (rd-get w i 12))
+            (do (set c (cells-at s (+ (rd-get w i 11) j)))
+                (if (or (== c 58) (== c 65306)) (set tail 0)
+                  (if (and (>= tail 0) (!= c 32))
+                    (if (and (>= c 48) (<= c 57)) (set tail (+ tail 1)) (set tail -1))))
+                (set j (+ j 1))))
+          (set i (+ i 1))))
+    (if (and (>= tail 0) (<= tail 4)) (return 1)))
+  (return 0))
+
+(defn ^:pub ^I32 rc-review-plan [^Cells w ^Cells s ^Cells tape ^I32 width ^I32 height ^:mut ^Cells boxes]
+  (cells-drop boxes 0)
+  (let [^Cells tmp (new-cells) ^:mut ^I32 row 0 ^:mut ^I32 j 0 ^:mut ^I32 name 0
+        ^:mut ^I32 price 0 ^:mut ^I32 p 0]
+    (if (or (< width 1) (< height 1) (> width 8192) (> height 8192) (> (rd-count w) 4096)
+            (< (cells-len tape) 4) (!= (cells-at tape 0) (cells-len tape))
+            (!= (cells-at tape 1) 1) (!= (cells-at tape 2) (si-line-items))) (return 0))
+    (set row (cells-at tape 3))
+    (while (< row (cells-len tape))
+      (do (if (or (>= p 64) (== (cells-at tape (+ row 1)) 1)) (return 0))
+          (set j (+ row 2)) (set name -1) (set price -1)
+          (while (< j (cells-at tape row))
+            (do (if (== (cells-at tape j) (si-description)) (set name j))
+                (if (== (cells-at tape j) (si-line-total)) (set price j))
+                (set j (rc-next-cell tape j))))
+          (if (or (< name 0) (< price 0)
+                  (== (rc-review-box w tape name width height tmp) 0)
+                  (== (rc-review-box w tape price width height tmp) 0)) (return 0))
+          (if (or (>= (cells-at tmp (+ p 2)) (cells-at tmp (+ p 4)))
+                  (>= (cells-at tmp (+ p 1)) (cells-at tmp (+ p 7)))
+                  (>= (cells-at tmp (+ p 5)) (cells-at tmp (+ p 3)))) (return 0))
+          (if (and (> p 0)
+                   (or (<= (cells-at tmp (+ p 1)) (cells-at tmp (- p 7)))
+                       (<= (cells-at tmp (+ p 5)) (cells-at tmp (- p 3)))
+                       (>= (cells-at tmp (+ p 4)) (cells-at tmp (- p 2)))
+                       (<= (cells-at tmp (+ p 6)) (cells-at tmp (- p 4))))) (return 0))
+          (if (== (rc-review-label w s tape name) 1)
+            (do (cells-drop tmp p) (set row (cells-len tape)))
+            (do (set p (+ p 8)) (set row (cells-at tape row))))))
+    (if (< p 16) (return 0))
+    (cells-swap boxes tmp)
+    (return (quot p 8))))
+
+;; View 1 is the enlarged table. Views 2..9 are enlarged rows and
+;; 10..25 are native cells. Charge all views to one grayscale budget.
+(defn ^:pub ^I32 rc-review-crop [^Cells boxes ^I32 width ^I32 height ^I32 view ^:mut ^Cells requests]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 end (cells-len boxes) ^:mut ^I32 scale 2
+        ^:mut ^I32 l width ^:mut ^I32 t height ^:mut ^I32 r 0 ^:mut ^I32 b 0
+        ^:mut ^I32 pad 0 ^:mut ^I32 cost 0 ^:mut ^I32 step 8]
+    (if (or (< end 16) (< view 1) (> view 25) (>= (cells-len requests) 56)) (return 0))
+    (if (>= view 10)
+      (do (set i (* 4 (- view 10))) (set step 4) (set scale 1))
+      (if (> view 1) (set i (* 8 (- view 2)))))
+    (if (> (+ i step) end) (return 0))
+    (if (> view 1) (set end (+ i step)))
+    (while (< i end)
+      (do (set l (rc-min l (cells-at boxes i)))
+          (set r (rc-max r (cells-at boxes (+ i (- step 2)))))
+          (let [^:mut ^I32 top (cells-at boxes (+ i 1)) ^:mut ^I32 bot (cells-at boxes (+ i 3))]
+            (if (== step 8)
+              (do (set top (rc-min top (cells-at boxes (+ i 5))))
+                  (set bot (rc-max bot (cells-at boxes (+ i 7))))))
+            (set pad (rc-max pad (quot (+ (* (- bot top) scale) 7) 8)))
+            (set t (rc-min t top)) (set b (rc-max b bot)))
+          (set i (+ i step))))
+    (set l (rc-max 0 (- l pad))) (set t (rc-max 0 (- t pad)))
+    (set r (rc-min width (+ r pad))) (set b (rc-min height (+ b pad)))
+    (if (or (> (* scale (- r l)) 8192) (> (* scale (- b t)) 8192)) (return 0))
+    (set cost (* (* scale scale) (* (- r l) (- b t))))
+    (if (> (cells-len requests) 0) (set cost (+ cost (cells-at requests (- (cells-len requests) 1)))))
+    (if (> cost 1048576) (return 0))
+    (cells-push requests view) (cells-push requests scale)
+    (cells-push requests l) (cells-push requests t) (cells-push requests r) (cells-push requests b)
+    (cells-push requests cost))
+  (return 1))
+
+;; Collect in geometric order regardless of the OCR provider's word order.
+;; Keep separators and signs. A crop may not manufacture a decimal point
+;; through normalization.
+(defn ^:pub ^I32 rc-review-text [^Cells boxes ^I32 cell ^Cells w ^Cells s ^:mut ^Cells result]
+  (cells-drop result 0)
+  (let [^I32 p (* cell 4) ^Cells ids (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 j 0
+        ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 k 0 ^:mut ^I32 c 0]
+    (if (or (< cell 0) (>= p (cells-len boxes)) (> (rd-count w) 4096)) (return 0))
+    (while (< i (rd-count w))
+      (do (set x (+ (rd-get w i 1) (rd-get w i 3))) (set y (+ (rd-get w i 2) (rd-get w i 4)))
+          (if (and (>= x (* 48 (cells-at boxes p))) (< x (* 48 (cells-at boxes (+ p 2))))
+                   (>= y (* 48 (cells-at boxes (+ p 1)))) (< y (* 48 (cells-at boxes (+ p 3)))))
+            (do (set j (cells-len ids))
+                (if (or (>= j 32) (> (rd-get w i 12) 64)) (return 0))
+                (cells-push ids i)
+                (while (and (> j 0) (> (rd-get w (cells-at ids (- j 1)) 1) (rd-get w i 1)))
+                  (do (cells-set ids j (cells-at ids (- j 1))) (set j (- j 1))))
+                (cells-set ids j i)))
+          (set i (+ i 1))))
+    (set i 0)
+    (while (< i (cells-len ids))
+      (do (set k (cells-at ids i)) (set j 0)
+          (while (< j (rd-get w k 12))
+            (do (set c (cells-at s (+ (rd-get w k 11) j)))
+                (if (and (>= c 97) (<= c 122)) (set c (- c 32)))
+                (if (> c 32) (cells-push result c))
+                (set j (+ j 1))))
+          (set i (+ i 1)))))
+  (return (cells-len result)))
+
+(defn ^I32 rc-review-match [^Cells a ^Cells b]
+  (let [^:mut ^I32 i 0]
+    (if (!= (cells-len a) (cells-len b)) (return 0))
+    (while (< i (cells-len a))
+      (do (if (!= (cells-at a i) (cells-at b i)) (return 0))
+          (set i (+ i 1)))))
+  (return 1))
+
+;; Return 1 to ask for a row, 2 for a cell, 3 to nominate the native
+;; reading as an alternative. Missing evidence always keeps the primary.
+(defn ^:pub ^I32 rc-review-stage [^Cells page ^Cells band ^Cells strip ^Cells detail ^I32 stage]
+  (if (or (== (cells-len band) 0) (> (cells-len band) 64) (== (rc-review-match page band) 1)) (return 0))
+  (if (== stage 1) (return 1))
+  (if (== (rc-review-match band strip) 0) (return 0))
+  (if (== stage 2) (return 2))
+  (if (and (== stage 3) (== (rc-review-match strip detail) 1)) (return 3))
+  (return 0))
 
 (defn ^I32 rc-position [^Arenas m ^I32 n]
   (let [^:mut ^I32 pos 0 ^:mut ^I32 prev 0]

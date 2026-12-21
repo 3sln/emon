@@ -760,6 +760,45 @@ relative to page pairs. `lostCells` counts any previously correct cell
 that changed, even within an already incorrect pair. `complete` counts
 documents with every eligible pair correct. No OCR text is logged.
 
+### Automatic purchase review probe (D1078)
+
+Use the same local prerequisites and rebuild the Vision bridge above.
+Implement the planner and review policy in Kin. For a quick iteration,
+build the generated Go target and run the offline adapter. It accepts
+only a bridge path, a dictionary and image paths on standard input.
+The scorer opens the CORD annotations after the adapter exits.
+
+```sh
+bb emit
+kin/scripts/emon-go-build
+(cd .cache/emon-go && go build -o ../purchase-review ../../tools/context/purchase_review.go)
+for split in validation test physical-rows; do
+  node tools/context/purchase_crops.mjs .cache/vision-crops \
+    "$DATA/cord-v2/$split" --review .cache/purchase-review .cache/all.lex
+done
+```
+
+The adapter uses the grayscale first pass, with 24 centipoints per
+pixel. It runs layout and interpretation, then asks Kin for regions
+from a single item table with two to eight aligned rows. Wrapped cells,
+modifiers and ambiguous geometry disqualify a proposal. A description
+ending with a colon and optional short count stops the review before
+that row. This leaves the semantic table intact. The first request
+doubles the band.
+A differing cell can trigger an enlarged row. Agreement of both crops
+can trigger a native cell check. All requests together cost at most
+eight reads and 1 MiB of grayscale pixels per page. A proposal is an
+alternative in the benchmark only. No SDK output is replaced.
+
+All scans enter the review. The scorer considers the same horizontally
+paired reference fields as D1077 without the document-level eligibility
+filters. Require both boxes to overlap at least half of each respective
+box area, with a unique row match in both directions. Report unmatched
+changes separately. Primary and reviewed counts refer only to matched
+pairs, including candidates where the request budget prevented a read.
+Scoring ignores punctuation. Do not treat it as proof of monetary
+accuracy. The adapter's raw output contains OCR text. Keep it local.
+
 ### Full document replay of joint crops (D1064)
 
 Use the same trusted inputs as D1063. On Apple Silicon macOS, set
