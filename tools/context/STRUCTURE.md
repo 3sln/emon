@@ -1,5 +1,62 @@
 # Does interpretation change the reconstructed document?
 
+## D1121 follow-up · December 21, 2026
+
+The baseline below remains frozen at `16ca75d9`. At `544fc16c` the same
+935 cases used the same dictionary, driver modes and scoring rules.
+Ten receipt outputs and four statement outputs changed. Every previous
+intact description and amount pair stayed intact, with 24 additional
+pairs across CORD and pinned replays. Selected field values, word
+ranges, interpretation context and the multiset of body tokens were
+preserved. Six receipts changed reading order.
+
+| Receipt check | D1120 | D1121 |
+| --- | ---: | ---: |
+| CORD predictions matching printed name and price | 325 | 325 |
+| Of those, distinct cells in the same DOM row | 170 | 184 |
+| Also isolated amount, expected name and unique row | 150 | 166 |
+| Strict CORD main rows (all predictions) | 74 | 78 |
+| Pinned replay pairs in distinct cells | 180 | 187 |
+| Strict replay main rows | 90 | 91 |
+
+The extra 16 clean pairs consist of 14 recovered paragraph pairs and
+two items previously sharing a row. Test 41 now renders the repeated
+waters and two following products in a second table. Test 6 gets two
+rows with their own prices. Test 70 still has headings and intervening
+modifiers. The stricter main-row gains are smaller because a printed
+quantity often stays beside its description. Two semantic tables now
+span multiple physical grids where rows were formerly outside any grid.
+A gratuity caption in a replay exposed a false grouping during development.
+The final rule excludes recognized summary captions from paragraph runs.
+
+The Rust resolver now uses Kin's running-balance evidence on unclassified
+grids when the dictionary includes balances. It requires at least five
+verified transitions with both directions represented, or eight if one
+direction is missing. A continuation with only an interior text
+cell and at least two trailing blanks can be ignored for scoring. Other
+irregular rows interrupt the sequence. Rendering retains all those rows.
+
+| Statement cases | New transaction grids | Complete amount and balance pairs | Direction checks |
+| --- | ---: | ---: | ---: |
+| Two bank benchmark PDFs | 3 | 36 | 33 checkable balance transitions |
+| Agami scanned Type 1 | 5 | 149/161 | 138 |
+| Agami scanned Type 2 | 4 | 98/162 | 0 |
+
+All complete scan pairs match in source order against the corresponding
+digital JSON references. The amount comparison uses magnitude and the
+balance comparison preserves sign. Eight partial rows are excluded.
+These are development examples. No direction is inferred from a
+missing or ambiguous marker. The scans still lack a document-level
+statement genre. Five other Arq and benchmark PDFs remain unclassified.
+The digital Agami holdout (180 documents) scored identically before
+and after the change.
+
+Run `node tools/context/check-scan-ledgers.mjs "$out"` against the scan
+outputs named `livebank_<first 16 SHA-256 hex digits>.resolved.json`.
+It checks coverage, order, amounts, balances and any assigned directions.
+
+---
+
 D1120 · December 21, 2026 · Native Rust driver with Kin at `16ca75d9`
 
 **Correct receipt interpretation frequently fails to reach the visible table.**

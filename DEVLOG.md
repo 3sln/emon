@@ -19072,3 +19072,32 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [ ] Evaluate statement header and grid continuity signals on the
   two paired scan layouts and seven unclassified statements.
 - [ ] **Signed off** (maintainer)
+
+### D1121 — Feed supported purchases back into the DOM and recover unlabeled ledgers
+
+- [x] 544fc16c implements two-column paragraph runs and two-product
+  whitespace row splits in Kin. Preserve the source text and rebuild
+  bindings after validation. Reviewing a false grouping in #49 led
+  to a summary-caption guard, including gratuities.
+- [x] Repeated all 935 runs from D1120. Ten receipts changed and
+  gained 24 intact pairs without losing one. Of 325 CORD predictions
+  matching reference names and prices, distinct-cell pairs rose
+  170 → 184 and text-checked unique rows rose 150 → 166. Six changed
+  reading order. Two now span grids. No body tokens were lost.
+  [Audit and limits](tools/context/STRUCTURE.md).
+- [x] Kin can corroborate a ledger without a strong document prior
+  using repeated balance changes, skipping isolated description
+  continuations. The Rust resolver projects the verified grids.
+  Two benchmark statements gained 36 complete pairs. On the paired
+  scans, 149/161 and 98/162 matched in order with eight other partial
+  rows. All 138 assigned signs matched. The digital holdout (180
+  documents) had unchanged scores.
+- [x] Added three Kin laws and a paired scan regression check. All
+  1,750 laws passed on Go, Rust, Java and C#. Also passed the 57
+  Rust engine tests, 110-file resolution check, drift and
+  targeted rendered HTML checks for CORD test 6, 41 and 70.
+- [ ] Recover heading and modifier runs, then study cross-grid
+  continuity without joining invoice summary tables to products.
+- [ ] Review the 109 complete scan pairs with no direction and the
+  five remaining Arq and benchmark PDFs with no transaction role.
+- [ ] **Signed off** (maintainer)
