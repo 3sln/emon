@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next]]
-            [emon.semantic :refer [si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -200,3 +200,31 @@
     (assert-eq (cells-at skip 5) 1 "a suggested amount stays reserved")
     (assert-eq (cells-at rows 8) 250 "the separately printed tip remains")
     (assert-eq (cells-at rows 6) 7 "its source is preserved")))
+
+(deftest test-numeric-receipt-headers
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "SalemOR97301Order#1234"))
+    (sit-basket-word w 0 100 0 0 5)
+    (sit-basket-word w 500 100 0 5 2)
+    (sit-basket-word w 1000 100 0 7 5)
+    (sit-basket-word w 0 300 1 12 6)
+    (sit-basket-word w 1000 300 1 18 4)
+    (assert-eq (si-header-number w s 0 2 2) 1 "city region ZIP")
+    (assert-eq (si-header-number w s 1 2 2) 0 "two letters alone are insufficient")
+    (assert-eq (si-header-number w s 3 4 4) 1 "printed order reference")
+    (cells-set s 12 65)
+    (assert-eq (si-header-number w s 3 4 4) 0 "ordinary product and integer price")))
+
+(deftest test-tilted-item-witness
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "1Tea2.001Coffee3.00"))
+    (sit-basket-word w 0 180 0 0 1)
+    (sit-basket-word w 500 175 0 1 3)
+    (sit-basket-word w 1600 110 0 4 4)
+    (sit-basket-word w 0 330 1 8 1)
+    (sit-basket-word w 500 325 1 9 6)
+    (sit-basket-word w 1600 260 1 15 4)
+    (assert-eq (si-parallel-count w s 0 3 0 2) 0 "one OCR line alone cannot resolve tilt")
+    (assert-eq (si-parallel-count w s 0 6 0 2) 1 "two parallel priced rows")
+    (cells-set w 97 350)
+    (assert-eq (si-parallel-count w s 0 6 0 2) 0 "adjacent price on a different slope")))

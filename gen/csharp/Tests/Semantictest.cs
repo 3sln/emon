@@ -266,4 +266,36 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 8), 250, "the separately printed tip remains");
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 6), 7, "its source is preserved");
     }
+    [Xunit.Fact]
+    public static void TestNumericReceiptHeaders() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("SalemOR97301Order#1234"));
+        SitBasketWord(w, 0, 100, 0, 0, 5);
+        SitBasketWord(w, 500, 100, 0, 5, 2);
+        SitBasketWord(w, 1000, 100, 0, 7, 5);
+        SitBasketWord(w, 0, 300, 1, 12, 6);
+        SitBasketWord(w, 1000, 300, 1, 18, 4);
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 0, 2, 2), 1, "city region ZIP");
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 1, 2, 2), 0, "two letters alone are insufficient");
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 3, 4, 4), 1, "printed order reference");
+        emon.Port.CellsSet(s, 12, 65);
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 3, 4, 4), 0, "ordinary product and integer price");
+    }
+    [Xunit.Fact]
+    public static void TestTiltedItemWitness() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("1Tea2.001Coffee3.00"));
+        SitBasketWord(w, 0, 180, 0, 0, 1);
+        SitBasketWord(w, 500, 175, 0, 1, 3);
+        SitBasketWord(w, 1600, 110, 0, 4, 4);
+        SitBasketWord(w, 0, 330, 1, 8, 1);
+        SitBasketWord(w, 500, 325, 1, 9, 6);
+        SitBasketWord(w, 1600, 260, 1, 15, 4);
+        emon.Testport.AssertEq(Semantic.SiParallelCount(w, s, 0, 3, 0, 2), 0, "one OCR line alone cannot resolve tilt");
+        emon.Testport.AssertEq(Semantic.SiParallelCount(w, s, 0, 6, 0, 2), 1, "two parallel priced rows");
+        emon.Port.CellsSet(w, 97, 350);
+        emon.Testport.AssertEq(Semantic.SiParallelCount(w, s, 0, 6, 0, 2), 0, "adjacent price on a different slope");
+    }
 }

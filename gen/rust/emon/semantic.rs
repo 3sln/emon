@@ -3523,6 +3523,38 @@ pub(crate) fn si_price_prefix(w: &mut crate::port::Cells, s: &mut crate::port::C
     }
     return 0;
 }
+pub fn si_parallel_count(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, qty: i32, price: i32) -> i32 {
+    // A tilted row needs a second count and price on another nearby OCR line with the same column edges and vertical offset.
+    let h: i32 = rd_get(w, price, hd_y1()) - rd_get(w, price, hd_y0());
+    let x: i32 = rd_get(w, qty, hd_x0());
+    let edge: i32 = rd_get(w, price, hd_x1());
+    let dy: i32 = rd_get(w, qty, hd_y0()) - rd_get(w, price, hd_y0());
+    let mut i: i32 = qty - 12;
+    let mut j: i32 = 0;
+    if (h <= 0) || (si_digits(w, s, qty, 2) <= 0) {
+        return 0;
+    }
+    if i < first {
+        i = first;
+    }
+    while (i < end) && (i <= (qty + 12)) {
+        let dx: i32 = rd_get(w, i, hd_x0()) - x;
+        let line: i32 = rd_get(w, i, hd_line());
+        if (line >= 0) && (line != rd_get(w, qty, hd_line())) && (dx <= h) && (dx >= (0 - h)) && ((si_close_row(w, i, qty, 3) == 1) || (si_close_row(w, qty, i, 3) == 1)) && (si_digits(w, s, i, 2) > 0) {
+            j = i + 2;
+            while (j < end) && (j <= (i + 10)) && (rd_get(w, j, hd_line()) == line) {
+                let gap: i32 = rd_get(w, j, hd_x1()) - edge;
+                let delta: i32 = (rd_get(w, i, hd_y0()) - rd_get(w, j, hd_y0())) - dy;
+                if (gap >= (0 - h)) && (gap <= h) && (delta <= (h / 3)) && (delta >= (0 - (h / 3))) && (rd_get(w, j, hd_tlen()) >= 4) && (rd_number(w, s, j) == 1) {
+                    return 1;
+                }
+                j += 1;
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub(crate) fn si_item(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, price: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Work back from the rightmost amount. A quantity can precede the name or follow it.
     let mut i: i32 = price - 56;
@@ -3606,7 +3638,7 @@ pub(crate) fn si_item(w: &mut crate::port::Cells, s: &mut crate::port::Cells, fi
                     if ((i + 1) == price) && (si_price_prefix(w, s, i) == 1) {
                         n = 0;
                     }
-                    if (n > 0) && ((n > 1) || (a >= 0)) && ((rd_align(w, i, price) == 1) || ((a >= 0) && (rd_align(w, a, i) == 1))) {
+                    if (n > 0) && ((n > 1) || (a >= 0)) && ((rd_align(w, i, price) == 1) || ((a >= 0) && (rd_align(w, a, i) == 1)) || ((qty >= first) && (qty < i) && (i < price) && (rd_get(w, i, hd_line()) >= 0) && (rd_get(w, qty, hd_line()) == rd_get(w, i, hd_line())) && (rd_get(w, i, hd_line()) == rd_get(w, price, hd_line())) && (rd_align(w, qty, i) == 1) && (si_parallel_count(w, s, first, end, qty, price) == 1))) {
                         dist = si_row_distance(w, i, price);
                         if (a >= 0) && (i <= (b + 1)) && ((a > price) || (i < price)) && (rd_get(w, i, hd_line()) == rd_get(w, a, hd_line())) {
                             b = i + 1;
@@ -4953,6 +4985,82 @@ pub(crate) fn si_photo_summary(w: &mut crate::port::Cells, s: &mut crate::port::
     }
     return 0;
 }
+pub fn si_header_number(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, b: i32, price: i32) -> i32 {
+    // A bare integer beside a receipt identifier or at the end of a city, region and postal line.
+    if (b <= a) || (b != price) || (rd_get(w, price, hd_tlen()) < 3) || (si_digits(w, s, price, 7) < 0) || (rd_align(w, b - 1, price) == 0) {
+        return 0;
+    }
+    let last: i32 = b - 1;
+    let mut start: i32 = rd_get(w, last, hd_tstart());
+    let mut n: i32 = rd_get(w, last, hd_tlen());
+    let mut term: i32 = pf_word_term(s, start, n);
+    if (term == 4096) || (term == 8388608) || (term == 32772) {
+        return 1;
+    }
+    if (a == last) || (rd_get(w, price, hd_tlen()) != 5) || (si_letters(w, s, last - 1) < 2) || (rd_align(w, last - 1, price) == 0) {
+        return 0;
+    }
+    if (n == 3) && (crate::port::cells_at(s, start) == 44) {
+        start += 1;
+        n = 2;
+    }
+    if (n == 3) && (crate::port::cells_at(s, start + 2) == 46) {
+        n = 2;
+    }
+    if (n == 2) && (crate::port::cells_at(s, start) >= 65) && (crate::port::cells_at(s, start) <= 90) && (crate::port::cells_at(s, start + 1) >= 65) && (crate::port::cells_at(s, start + 1) <= 90) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_header_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
+    // Classify leading metadata after assembling the basket. Removing candidates earlier can make a phone fragment replace a ZIP.
+    let mut i: i32 = 0;
+    let mut out: i32 = 0;
+    let mut j: i32 = 0;
+    let mut page: i32 = -1;
+    let mut leading: i32 = 1;
+    let mut decimal: i32 = 0;
+    while i < crate::port::cells_len(items) {
+        let a: i32 = crate::port::cells_at(items, i);
+        let b: i32 = crate::port::cells_at(items, i + 1);
+        let p: i32 = crate::port::cells_at(items, i + 2);
+        if page != rd_get(w, p, hd_page()) {
+            page = rd_get(w, p, hd_page());
+            leading = 1;
+            decimal = 0;
+        }
+        if (leading == 1) && (crate::port::cells_at(items, i + 8) == (p + 1)) && (crate::port::cells_at(items, i + 3) < 0) && (crate::port::cells_at(items, i + 4) < 0) && (crate::port::cells_at(items, i + 5) < 0) && (si_header_number(w, s, a, b, p) == 1) {
+            j = 0;
+            while (decimal == 0) && (j < crate::port::cells_len(rows)) {
+                let v: i32 = crate::port::cells_at(rows, j + 6);
+                let role: i32 = crate::port::cells_at(rows, j);
+                let end: i32 = rd_get(w, v, hd_tstart()) + rd_get(w, v, hd_tlen());
+                if ((role == si_total()) || (role == si_subtotal()) || (role == si_due())) && (rd_get(w, v, hd_page()) == page) && (rd_get(w, v, hd_y0()) > rd_get(w, p, hd_y1())) && (crate::port::cells_at(rows, j + 8) > 0) && (rd_get(w, v, hd_tlen()) >= 4) && ((crate::port::cells_at(s, end - 3) == 46) || (crate::port::cells_at(s, end - 3) == 44)) {
+                    decimal = 1;
+                }
+                j += 11;
+            }
+            if decimal == 0 {
+                leading = 0;
+            }
+        } else {
+            leading = 0;
+        }
+        if leading == 0 {
+            if out != i {
+                j = 0;
+                while j < 10 {
+                    crate::port::cells_set(items, out + j, crate::port::cells_at(items, i + j));
+                    j += 1;
+                }
+            }
+            out += 10;
+        }
+        i += 10;
+    }
+    crate::port::cells_drop(items, out);
+    return 0;
+}
 pub(crate) fn si_receipt(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, genre: i32, doc: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // Bound the receipt block by a summary row. Never borrow words from another run or page.
     let mut first: i32 = 0;
@@ -5114,6 +5222,7 @@ pub(crate) fn si_receipt(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     }
     si_resolve_items(w, s, rows, items, n, q, hits, raw);
     si_reductions(w, s, rows, items, raw);
+    si_header_items(w, s, rows, items);
     return 0;
 }
 pub(crate) fn si_marked(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
@@ -7326,6 +7435,40 @@ pub(crate) fn si_contacts(w: &mut crate::port::Cells, s: &mut crate::port::Cells
     }
     return 0;
 }
+pub(crate) fn si_guide_caption(w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32, role: i32, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // Tip and Total can head columns of examples below Suggested Gratuity. Do not attach the first option to either caption.
+    if (role != si_tip()) && (role != si_total()) {
+        return 0;
+    }
+    let mut i: i32 = word - 7;
+    let mut cue: i32 = 0;
+    if i < 0 {
+        i = 0;
+    }
+    while i < word {
+        if (rd_get(w, word, 16) == rd_get(w, i, 16)) && ((rd_align(w, word, i) == 1) || (si_close_row(w, i, word, 3) == 1)) && (pf_word_term(s, rd_get(w, i, hd_tstart()), rd_get(w, i, hd_tlen())) == 4194304) {
+            cue = 1;
+        }
+        i += 1;
+    }
+    if cue == 0 {
+        return 0;
+    }
+    if role == si_tip() {
+        return 1;
+    }
+    i = word - 2;
+    if i < 0 {
+        i = 0;
+    }
+    while (i <= (word + 2)) && (i < rd_count(w)) {
+        if (i != word) && (rd_get(w, word, 16) == rd_get(w, i, 16)) && (rd_align(w, word, i) == 1) && (si_part(w, s, i, keys, idx, q, work, hits) == si_tip()) {
+            return 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub(crate) fn si_labels(mut t: &mut String, mut rows: &mut crate::port::Cells, mut used: &mut crate::port::Cells, occupied: i32, w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut end: i32 = 0;
@@ -7365,7 +7508,7 @@ pub(crate) fn si_labels(mut t: &mut String, mut rows: &mut crate::port::Cells, m
                 role = part;
             }
         }
-        if (role > 0) && (crate::port::cells_at(used, i) == 0) && ((i == 0) || (rd_neighbor(w, i - 1, i) == 0) || (rd_get(w, i - 1, hd_line()) != rd_get(w, i, hd_line())) || ((si_summary_amount(role) == 1) && (si_caption_price(w, s, used, i, best) >= 0))) && ((best >= rd_count(w)) || (rd_neighbor(w, best - 1, best) == 0) || (rd_get(w, best, hd_line()) != rd_get(w, i, hd_line())) || (rd_number(w, s, best) > 0)) {
+        if (role > 0) && (crate::port::cells_at(used, i) == 0) && (si_guide_caption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (rd_neighbor(w, i - 1, i) == 0) || (rd_get(w, i - 1, hd_line()) != rd_get(w, i, hd_line())) || ((si_summary_amount(role) == 1) && (si_caption_price(w, s, used, i, best) >= 0))) && ((best >= rd_count(w)) || (rd_neighbor(w, best - 1, best) == 0) || (rd_get(w, best, hd_line()) != rd_get(w, i, hd_line())) || (rd_number(w, s, best) > 0)) {
             si_stacked(w, s, rows, used, raw, i, best, role, occupied);
             if count > 0 {
                 crate::port::text_cp(t, 44);

@@ -1355,6 +1355,29 @@
                           (and (== n 3) (== (cells-at s (+ a 2)) 46) (!= (mn-code s a 2) 0)))) (return 1))
     (return 0)))
 
+(defn ^:pub ^I32 si-parallel-count [^Cells w ^Cells s ^I32 first ^I32 end ^I32 qty ^I32 price]
+  (comment "A tilted row needs a second count and price on another nearby OCR line with the same column edges and vertical offset.")
+  (let [^I32 h (- (rd-get w price (hd-y1)) (rd-get w price (hd-y0)))
+        ^I32 x (rd-get w qty (hd-x0)) ^I32 edge (rd-get w price (hd-x1))
+        ^I32 dy (- (rd-get w qty (hd-y0)) (rd-get w price (hd-y0)))
+        ^:mut ^I32 i (- qty 12) ^:mut ^I32 j 0]
+    (if (or (<= h 0) (<= (si-digits w s qty 2) 0)) (return 0))
+    (if (< i first) (set i first))
+    (while (and (< i end) (<= i (+ qty 12)))
+      (let [^I32 dx (- (rd-get w i (hd-x0)) x) ^I32 line (rd-get w i (hd-line))]
+        (if (and (>= line 0) (!= line (rd-get w qty (hd-line))) (<= dx h) (>= dx (- 0 h))
+                 (or (== (si-close-row w i qty 3) 1) (== (si-close-row w qty i 3) 1))
+                 (> (si-digits w s i 2) 0))
+          (do (set j (+ i 2))
+              (while (and (< j end) (<= j (+ i 10)) (== (rd-get w j (hd-line)) line))
+                (let [^I32 gap (- (rd-get w j (hd-x1)) edge)
+                      ^I32 delta (- (- (rd-get w i (hd-y0)) (rd-get w j (hd-y0))) dy)]
+                  (if (and (>= gap (- 0 h)) (<= gap h) (<= delta (quot h 3)) (>= delta (- 0 (quot h 3)))
+                           (>= (rd-get w j (hd-tlen)) 4) (== (rd-number w s j) 1)) (return 1))
+                  (set j (+ j 1))))))
+        (set i (+ i 1))))
+    (return 0)))
+
 (defn ^I32 si-item [^Cells w ^Cells s ^I32 first ^I32 end ^I32 price ^:mut ^Cells items ^:mut ^Cells raw]
   (comment "Work back from the rightmost amount. A quantity can precede the name or follow it.")
   (let [^:mut ^I32 i (- price 56) ^:mut ^I32 a -1 ^:mut ^I32 b 0 ^:mut ^I32 qty -1 ^:mut ^I32 unit -1
@@ -1394,7 +1417,12 @@
                             (comment "A separate currency prefix beside the price cannot be the product name.")
                             (if (and (== (+ i 1) price) (== (si-price-prefix w s i) 1)) (set n 0))
                             (if (and (> n 0) (or (> n 1) (>= a 0))
-                                     (or (== (rd-align w i price) 1) (and (>= a 0) (== (rd-align w a i) 1))))
+                                     (or (== (rd-align w i price) 1) (and (>= a 0) (== (rd-align w a i) 1))
+                                         (and (>= qty first) (< qty i) (< i price) (>= (rd-get w i (hd-line)) 0)
+                                              (== (rd-get w qty (hd-line)) (rd-get w i (hd-line)))
+                                              (== (rd-get w i (hd-line)) (rd-get w price (hd-line)))
+                                              (== (rd-align w qty i) 1)
+                                              (== (si-parallel-count w s first end qty price) 1))))
                               (do (set dist (si-row-distance w i price))
                                   (if (and (>= a 0) (<= i (+ b 1)) (or (> a price) (< i price))
                                            (== (rd-get w i (hd-line)) (rd-get w a (hd-line))))
@@ -2244,6 +2272,52 @@
           (set end next)))
     (return 0)))
 
+(defn ^:pub ^I32 si-header-number [^Cells w ^Cells s ^I32 a ^I32 b ^I32 price]
+  (comment "A bare integer beside a receipt identifier or at the end of a city, region and postal line.")
+  (if (or (<= b a) (!= b price) (< (rd-get w price (hd-tlen)) 3) (< (si-digits w s price 7) 0)
+          (== (rd-align w (- b 1) price) 0)) (return 0))
+  (let [^I32 last (- b 1) ^:mut ^I32 start (rd-get w last (hd-tstart))
+        ^:mut ^I32 n (rd-get w last (hd-tlen)) ^:mut ^I32 term (pf-word-term s start n)]
+    (if (or (== term 4096) (== term 8388608) (== term 32772)) (return 1))
+    (if (or (== a last) (!= (rd-get w price (hd-tlen)) 5)
+            (< (si-letters w s (- last 1)) 2) (== (rd-align w (- last 1) price) 0)) (return 0))
+    (if (and (== n 3) (== (cells-at s start) 44)) (do (set start (+ start 1)) (set n 2)))
+    (if (and (== n 3) (== (cells-at s (+ start 2)) 46)) (set n 2))
+    (if (and (== n 2) (>= (cells-at s start) 65) (<= (cells-at s start) 90)
+             (>= (cells-at s (+ start 1)) 65) (<= (cells-at s (+ start 1)) 90)) (return 1))
+    (return 0)))
+
+(defn ^I32 si-header-items [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items]
+  (comment "Classify leading metadata after assembling the basket. Removing candidates earlier can make a phone fragment replace a ZIP.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 out 0 ^:mut ^I32 j 0 ^:mut ^I32 page -1 ^:mut ^I32 leading 1 ^:mut ^I32 decimal 0]
+    (while (< i (cells-len items))
+      (let [^I32 a (cells-at items i) ^I32 b (cells-at items (+ i 1)) ^I32 p (cells-at items (+ i 2))]
+        (if (!= page (rd-get w p (hd-page))) (do (set page (rd-get w p (hd-page))) (set leading 1) (set decimal 0)))
+        (if (and (== leading 1) (== (cells-at items (+ i 8)) (+ p 1))
+                 (< (cells-at items (+ i 3)) 0) (< (cells-at items (+ i 4)) 0) (< (cells-at items (+ i 5)) 0)
+                 (== (si-header-number w s a b p) 1))
+          (do (set j 0)
+              (while (and (== decimal 0) (< j (cells-len rows)))
+                (let [^I32 v (cells-at rows (+ j 6)) ^I32 role (cells-at rows j)
+                      ^I32 end (+ (rd-get w v (hd-tstart)) (rd-get w v (hd-tlen)))]
+                  (if (and (or (== role (si-total)) (== role (si-subtotal)) (== role (si-due)))
+                           (== (rd-get w v (hd-page)) page) (> (rd-get w v (hd-y0)) (rd-get w p (hd-y1)))
+                           (> (cells-at rows (+ j 8)) 0) (>= (rd-get w v (hd-tlen)) 4)
+                           (or (== (cells-at s (- end 3)) 46) (== (cells-at s (- end 3)) 44)))
+                    (set decimal 1))
+                  (set j (+ j 11))))
+              (if (== decimal 0) (set leading 0)))
+          (set leading 0))
+        (if (== leading 0)
+          (do (if (!= out i)
+                (do (set j 0)
+                    (while (< j 10)
+                      (do (cells-set items (+ out j) (cells-at items (+ i j))) (set j (+ j 1))))))
+              (set out (+ out 10))))
+        (set i (+ i 10))))
+    (cells-drop items out)
+    (return 0)))
+
 (defn ^I32 si-receipt [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 genre ^I32 doc
                        ^:mut ^Cells items ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "Bound the receipt block by a summary row. Never borrow words from another run or page.")
@@ -2332,6 +2406,7 @@
       (set n 1))
     (si-resolve-items w s rows items n q hits raw)
     (si-reductions w s rows items raw)
+    (si-header-items w s rows items)
     (return 0)))
 
 (defn ^I32 si-marked [^Cells w ^Cells s ^I32 i]
@@ -3618,6 +3693,28 @@
           (set i (+ i 1))))
     (return 0)))
 
+(defn ^I32 si-guide-caption [^Cells w ^Cells s ^I32 word ^I32 role ^Cells keys ^Cells idx
+                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "Tip and Total can head columns of examples below Suggested Gratuity. Do not attach the first option to either caption.")
+  (if (and (!= role (si-tip)) (!= role (si-total))) (return 0))
+  (let [^:mut ^I32 i (- word 7) ^:mut ^I32 cue 0]
+    (if (< i 0) (set i 0))
+    (while (< i word)
+      (do (if (and (== (rd-get w word 16) (rd-get w i 16))
+                   (or (== (rd-align w word i) 1) (== (si-close-row w i word 3) 1))
+                   (== (pf-word-term s (rd-get w i (hd-tstart)) (rd-get w i (hd-tlen))) 4194304))
+            (set cue 1))
+          (set i (+ i 1))))
+    (if (== cue 0) (return 0))
+    (if (== role (si-tip)) (return 1))
+    (set i (- word 2))
+    (if (< i 0) (set i 0))
+    (while (and (<= i (+ word 2)) (< i (rd-count w)))
+      (do (if (and (!= i word) (== (rd-get w word 16) (rd-get w i 16))
+                   (== (rd-align w word i) 1) (== (si-part w s i keys idx q work hits) (si-tip))) (return 1))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^I32 si-labels [^:mut ^Text t ^:mut ^Cells rows ^:mut ^Cells used ^I32 occupied ^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells raw
                       ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 i 0 ^:mut ^I32 end 0 ^:mut ^I32 best 0 ^:mut ^I32 role 0 ^:mut ^I32 part 0 ^:mut ^I32 count 0]
@@ -3644,6 +3741,7 @@
                 (if (and (> part 0) (or (<= part (si-service)) (== part (si-card-payment)) (== part (si-electronic-payment)) (and (>= part (si-opening-balance)) (<= part (si-current-charges)))))
                   (do (set best end) (set role part)))))
           (if (and (> role 0) (== (cells-at used i) 0)
+                   (== (si-guide-caption w s i role keys idx q work hits) 0)
                    (or (== i 0) (== (rd-neighbor w (- i 1) i) 0) (!= (rd-get w (- i 1) (hd-line)) (rd-get w i (hd-line)))
                        (and (== (si-summary-amount role) 1) (>= (si-caption-price w s used i best) 0)))
                    (or (>= best (rd-count w)) (== (rd-neighbor w (- best 1) best) 0)

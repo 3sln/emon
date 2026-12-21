@@ -257,4 +257,34 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 8), 250, "the separately printed tip remains");
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 6), 7, "its source is preserved");
     }
+    public static void testNumericReceiptHeaders() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("SalemOR97301Order#1234"));
+        sitBasketWord(w, 0, 100, 0, 0, 5);
+        sitBasketWord(w, 500, 100, 0, 5, 2);
+        sitBasketWord(w, 1000, 100, 0, 7, 5);
+        sitBasketWord(w, 0, 300, 1, 12, 6);
+        sitBasketWord(w, 1000, 300, 1, 18, 4);
+        emon.Testport.assertEq(Semantic.siHeaderNumber(w, s, 0, 2, 2), 1, "city region ZIP");
+        emon.Testport.assertEq(Semantic.siHeaderNumber(w, s, 1, 2, 2), 0, "two letters alone are insufficient");
+        emon.Testport.assertEq(Semantic.siHeaderNumber(w, s, 3, 4, 4), 1, "printed order reference");
+        emon.Port.cellsSet(s, 12, 65);
+        emon.Testport.assertEq(Semantic.siHeaderNumber(w, s, 3, 4, 4), 0, "ordinary product and integer price");
+    }
+    public static void testTiltedItemWitness() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("1Tea2.001Coffee3.00"));
+        sitBasketWord(w, 0, 180, 0, 0, 1);
+        sitBasketWord(w, 500, 175, 0, 1, 3);
+        sitBasketWord(w, 1600, 110, 0, 4, 4);
+        sitBasketWord(w, 0, 330, 1, 8, 1);
+        sitBasketWord(w, 500, 325, 1, 9, 6);
+        sitBasketWord(w, 1600, 260, 1, 15, 4);
+        emon.Testport.assertEq(Semantic.siParallelCount(w, s, 0, 3, 0, 2), 0, "one OCR line alone cannot resolve tilt");
+        emon.Testport.assertEq(Semantic.siParallelCount(w, s, 0, 6, 0, 2), 1, "two parallel priced rows");
+        emon.Port.cellsSet(w, 97, 350);
+        emon.Testport.assertEq(Semantic.siParallelCount(w, s, 0, 6, 0, 2), 0, "adjacent price on a different slope");
+    }
 }

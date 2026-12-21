@@ -278,3 +278,35 @@ func TestTipOptionsStayOutOfSettlement(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(rows, 8), 250, "the separately printed tip remains")
 	port.AssertEq(emonT, port.CellsAt(rows, 6), 7, "its source is preserved")
 }
+
+func TestNumericReceiptHeaders(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("SalemOR97301Order#1234"))
+	sitBasketWord(w, 0, 100, 0, 0, 5)
+	sitBasketWord(w, 500, 100, 0, 5, 2)
+	sitBasketWord(w, 1000, 100, 0, 7, 5)
+	sitBasketWord(w, 0, 300, 1, 12, 6)
+	sitBasketWord(w, 1000, 300, 1, 18, 4)
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 2, 2), 1, "city region ZIP")
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 1, 2, 2), 0, "two letters alone are insufficient")
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 3, 4, 4), 1, "printed order reference")
+	port.CellsSet(s, 12, 65)
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 3, 4, 4), 0, "ordinary product and integer price")
+}
+
+func TestTiltedItemWitness(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("1Tea2.001Coffee3.00"))
+	sitBasketWord(w, 0, 180, 0, 0, 1)
+	sitBasketWord(w, 500, 175, 0, 1, 3)
+	sitBasketWord(w, 1600, 110, 0, 4, 4)
+	sitBasketWord(w, 0, 330, 1, 8, 1)
+	sitBasketWord(w, 500, 325, 1, 9, 6)
+	sitBasketWord(w, 1600, 260, 1, 15, 4)
+	port.AssertEq(emonT, semantic.SiParallelCount(w, s, 0, 3, 0, 2), 0, "one OCR line alone cannot resolve tilt")
+	port.AssertEq(emonT, semantic.SiParallelCount(w, s, 0, 6, 0, 2), 1, "two parallel priced rows")
+	port.CellsSet(w, 97, 350)
+	port.AssertEq(emonT, semantic.SiParallelCount(w, s, 0, 6, 0, 2), 0, "adjacent price on a different slope")
+}

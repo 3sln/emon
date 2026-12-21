@@ -3588,6 +3588,39 @@ func siPricePrefix(w *port.Cells, s *port.Cells, i int32) int32 {
 	return 0
 }
 
+func SiParallelCount(w *port.Cells, s *port.Cells, first int32, end int32, qty int32, price int32) int32 {
+	// A tilted row needs a second count and price on another nearby OCR line with the same column edges and vertical offset.
+	var h int32 = reading.RdGet(w, price, evidence.HdY1()) - reading.RdGet(w, price, evidence.HdY0())
+	var x int32 = reading.RdGet(w, qty, evidence.HdX0())
+	var edge int32 = reading.RdGet(w, price, evidence.HdX1())
+	var dy int32 = reading.RdGet(w, qty, evidence.HdY0()) - reading.RdGet(w, price, evidence.HdY0())
+	var i int32 = qty - 12
+	var j int32 = 0
+	if (h <= 0) || (siDigits(w, s, qty, 2) <= 0) {
+		return 0
+	}
+	if i < first {
+		i = first
+	}
+	for (i < end) && (i <= (qty + 12)) {
+		var dx int32 = reading.RdGet(w, i, evidence.HdX0()) - x
+		var line int32 = reading.RdGet(w, i, evidence.HdLine())
+		if (line >= 0) && (line != reading.RdGet(w, qty, evidence.HdLine())) && (dx <= h) && (dx >= (0 - h)) && ((siCloseRow(w, i, qty, 3) == 1) || (siCloseRow(w, qty, i, 3) == 1)) && (siDigits(w, s, i, 2) > 0) {
+			j = i + 2
+			for (j < end) && (j <= (i + 10)) && (reading.RdGet(w, j, evidence.HdLine()) == line) {
+				var gap int32 = reading.RdGet(w, j, evidence.HdX1()) - edge
+				var delta int32 = (reading.RdGet(w, i, evidence.HdY0()) - reading.RdGet(w, j, evidence.HdY0())) - dy
+				if (gap >= (0 - h)) && (gap <= h) && (delta <= (h / 3)) && (delta >= (0 - (h / 3))) && (reading.RdGet(w, j, evidence.HdTlen()) >= 4) && (physical.RdNumber(w, s, j) == 1) {
+					return 1
+				}
+				j += 1
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
 func siItem(w *port.Cells, s *port.Cells, first int32, end int32, price int32, items *port.Cells, raw *port.Cells) int32 {
 	// Work back from the rightmost amount. A quantity can precede the name or follow it.
 	var i int32 = price - 56
@@ -3671,7 +3704,7 @@ func siItem(w *port.Cells, s *port.Cells, first int32, end int32, price int32, i
 					if ((i + 1) == price) && (siPricePrefix(w, s, i) == 1) {
 						n = 0
 					}
-					if (n > 0) && ((n > 1) || (a >= 0)) && ((physical.RdAlign(w, i, price) == 1) || ((a >= 0) && (physical.RdAlign(w, a, i) == 1))) {
+					if (n > 0) && ((n > 1) || (a >= 0)) && ((physical.RdAlign(w, i, price) == 1) || ((a >= 0) && (physical.RdAlign(w, a, i) == 1)) || ((qty >= first) && (qty < i) && (i < price) && (reading.RdGet(w, i, evidence.HdLine()) >= 0) && (reading.RdGet(w, qty, evidence.HdLine()) == reading.RdGet(w, i, evidence.HdLine())) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, price, evidence.HdLine())) && (physical.RdAlign(w, qty, i) == 1) && (SiParallelCount(w, s, first, end, qty, price) == 1))) {
 						dist = siRowDistance(w, i, price)
 						if (a >= 0) && (i <= (b + 1)) && ((a > price) || (i < price)) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, a, evidence.HdLine())) {
 							b = i + 1
@@ -5048,6 +5081,84 @@ func siPhotoSummary(w *port.Cells, s *port.Cells, rows *port.Cells, stop int32) 
 	return 0
 }
 
+func SiHeaderNumber(w *port.Cells, s *port.Cells, a int32, b int32, price int32) int32 {
+	// A bare integer beside a receipt identifier or at the end of a city, region and postal line.
+	if (b <= a) || (b != price) || (reading.RdGet(w, price, evidence.HdTlen()) < 3) || (siDigits(w, s, price, 7) < 0) || (physical.RdAlign(w, b-1, price) == 0) {
+		return 0
+	}
+	var last int32 = b - 1
+	var start int32 = reading.RdGet(w, last, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, last, evidence.HdTlen())
+	var term int32 = profile.PfWordTerm(s, start, n)
+	if (term == 4096) || (term == 8388608) || (term == 32772) {
+		return 1
+	}
+	if (a == last) || (reading.RdGet(w, price, evidence.HdTlen()) != 5) || (siLetters(w, s, last-1) < 2) || (physical.RdAlign(w, last-1, price) == 0) {
+		return 0
+	}
+	if (n == 3) && (port.CellsAt(s, start) == 44) {
+		start += 1
+		n = 2
+	}
+	if (n == 3) && (port.CellsAt(s, start+2) == 46) {
+		n = 2
+	}
+	if (n == 2) && (port.CellsAt(s, start) >= 65) && (port.CellsAt(s, start) <= 90) && (port.CellsAt(s, start+1) >= 65) && (port.CellsAt(s, start+1) <= 90) {
+		return 1
+	}
+	return 0
+}
+
+func siHeaderItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells) int32 {
+	// Classify leading metadata after assembling the basket. Removing candidates earlier can make a phone fragment replace a ZIP.
+	var i int32 = 0
+	var out int32 = 0
+	var j int32 = 0
+	var page int32 = -1
+	var leading int32 = 1
+	var decimal int32 = 0
+	for i < port.CellsLen(items) {
+		var a int32 = port.CellsAt(items, i)
+		var b int32 = port.CellsAt(items, i+1)
+		var p int32 = port.CellsAt(items, i+2)
+		if page != reading.RdGet(w, p, evidence.HdPage()) {
+			page = reading.RdGet(w, p, evidence.HdPage())
+			leading = 1
+			decimal = 0
+		}
+		if (leading == 1) && (port.CellsAt(items, i+8) == (p + 1)) && (port.CellsAt(items, i+3) < 0) && (port.CellsAt(items, i+4) < 0) && (port.CellsAt(items, i+5) < 0) && (SiHeaderNumber(w, s, a, b, p) == 1) {
+			j = 0
+			for (decimal == 0) && (j < port.CellsLen(rows)) {
+				var v int32 = port.CellsAt(rows, j+6)
+				var role int32 = port.CellsAt(rows, j)
+				var end int32 = reading.RdGet(w, v, evidence.HdTstart()) + reading.RdGet(w, v, evidence.HdTlen())
+				if ((role == SiTotal()) || (role == SiSubtotal()) || (role == SiDue())) && (reading.RdGet(w, v, evidence.HdPage()) == page) && (reading.RdGet(w, v, evidence.HdY0()) > reading.RdGet(w, p, evidence.HdY1())) && (port.CellsAt(rows, j+8) > 0) && (reading.RdGet(w, v, evidence.HdTlen()) >= 4) && ((port.CellsAt(s, end-3) == 46) || (port.CellsAt(s, end-3) == 44)) {
+					decimal = 1
+				}
+				j += 11
+			}
+			if decimal == 0 {
+				leading = 0
+			}
+		} else {
+			leading = 0
+		}
+		if leading == 0 {
+			if out != i {
+				j = 0
+				for j < 10 {
+					port.CellsSet(items, out+j, port.CellsAt(items, i+j))
+					j += 1
+				}
+			}
+			out += 10
+		}
+		i += 10
+	}
+	port.CellsDrop(items, out)
+	return 0
+}
+
 func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, genre int32, doc int32, items *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// Bound the receipt block by a summary row. Never borrow words from another run or page.
 	var first int32 = 0
@@ -5209,6 +5320,7 @@ func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 	}
 	siResolveItems(w, s, rows, items, n, q, hits, raw)
 	siReductions(w, s, rows, items, raw)
+	siHeaderItems(w, s, rows, items)
 	return 0
 }
 
@@ -7473,6 +7585,41 @@ func siContacts(w *port.Cells, s *port.Cells, keys *port.Cells, rows *port.Cells
 	return 0
 }
 
+func siGuideCaption(w *port.Cells, s *port.Cells, word int32, role int32, keys *port.Cells, idx *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// Tip and Total can head columns of examples below Suggested Gratuity. Do not attach the first option to either caption.
+	if (role != SiTip()) && (role != SiTotal()) {
+		return 0
+	}
+	var i int32 = word - 7
+	var cue int32 = 0
+	if i < 0 {
+		i = 0
+	}
+	for i < word {
+		if (reading.RdGet(w, word, 16) == reading.RdGet(w, i, 16)) && ((physical.RdAlign(w, word, i) == 1) || (siCloseRow(w, i, word, 3) == 1)) && (profile.PfWordTerm(s, reading.RdGet(w, i, evidence.HdTstart()), reading.RdGet(w, i, evidence.HdTlen())) == 4194304) {
+			cue = 1
+		}
+		i += 1
+	}
+	if cue == 0 {
+		return 0
+	}
+	if role == SiTip() {
+		return 1
+	}
+	i = word - 2
+	if i < 0 {
+		i = 0
+	}
+	for (i <= (word + 2)) && (i < reading.RdCount(w)) {
+		if (i != word) && (reading.RdGet(w, word, 16) == reading.RdGet(w, i, 16)) && (physical.RdAlign(w, word, i) == 1) && (siPart(w, s, i, keys, idx, q, work, hits) == SiTip()) {
+			return 1
+		}
+		i += 1
+	}
+	return 0
+}
+
 func siLabels(t *strings.Builder, rows *port.Cells, used *port.Cells, occupied int32, w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var i int32 = 0
 	var end int32 = 0
@@ -7512,7 +7659,7 @@ func siLabels(t *strings.Builder, rows *port.Cells, used *port.Cells, occupied i
 				role = part
 			}
 		}
-		if (role > 0) && (port.CellsAt(used, i) == 0) && ((i == 0) || (physical.RdNeighbor(w, i-1, i) == 0) || (reading.RdGet(w, i-1, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || ((siSummaryAmount(role) == 1) && (siCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= reading.RdCount(w)) || (physical.RdNeighbor(w, best-1, best) == 0) || (reading.RdGet(w, best, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || (physical.RdNumber(w, s, best) > 0)) {
+		if (role > 0) && (port.CellsAt(used, i) == 0) && (siGuideCaption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (physical.RdNeighbor(w, i-1, i) == 0) || (reading.RdGet(w, i-1, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || ((siSummaryAmount(role) == 1) && (siCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= reading.RdCount(w)) || (physical.RdNeighbor(w, best-1, best) == 0) || (reading.RdGet(w, best, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || (physical.RdNumber(w, s, best) > 0)) {
 			siStacked(w, s, rows, used, raw, i, best, role, occupied)
 			if count > 0 {
 				port.TextCp(t, 44)

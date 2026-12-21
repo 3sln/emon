@@ -18527,3 +18527,37 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   1,716 laws passed per target on Rust, Go, Java and C#, and drift
   passed. The tipping-guide examples are synthetic.
 - [ ] **Signed off** (maintainer)
+
+### D1097 — Check tipping guides against photographed receipts (#58)
+
+- [x] Compared the Go SDK with 6d4f3315 using the English generic
+  and receipt shards and Tesseract PSM 6 and 4 on the same 200
+  ExpressExpense SRD photos. Inspected changed purchase rows and
+  compared disputed readings with the scans. This is a differential
+  audit. SRD has no exhaustive reference transcription.
+- [x] A Suggested Gratuity heading above Tip and Total captions
+  prevents stacked matching from treating the first example as a
+  settlement. PSM 6 no longer reports 53.44 on 1065 or 16.51 on 1078.
+  Actual totals 45.79 and 14.18 survive. On 1174 the charged 10.49
+  gratuity survives even though a 25% recommendation repeats it.
+  Added a Go SDK regression using the printed layout of 1065.
+- [x] Filter leading identifiers and city/region/postal rows after
+  assembling the basket, with a decimal summary below. Filtering
+  candidates earlier displaced a wings order and admitted phone
+  fragments. Removed 58 metadata rows in PSM 6 and 41 in PSM 4.
+  Some damaged identifiers such as Irder# still look like purchases.
+- [x] Require a second nearby count and price with matching column
+  edges and slope before relaxing alignment on a tilted OCR line.
+  Trusting OCR line IDs alone misplaced coffee and martini prices.
+  Recovered empanadas (1042), a side salad (1071) and both free
+  beverages (1149). Corrected the meal on 1067 from 6.95 to 14.95.
+- [x] The outputs changed on 55 scans in PSM 6 and 39 in PSM 4.
+  A separate check with 100 CORD test and the first 100 SROIE test
+  annotations had identical SDK outputs. Used CORD word boxes clipped
+  to nonnegative coordinates and proportional word boxes for SROIE
+  text spans. This checks interpretation independently of image OCR.
+- [x] Confirmed the new SDK regression fails on 6d4f3315 with both
+  totals and passes with only 45.79. All 80 locked replays matched,
+  1,718 laws passed per target on Rust, Go, Java and C#, and drift
+  passed.
+- [ ] **Signed off** (maintainer)

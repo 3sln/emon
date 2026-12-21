@@ -269,3 +269,35 @@ fn test_tip_options_stay_out_of_settlement() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 8), 250, "the separately printed tip remains");
     crate::testport::assert_eq(crate::port::cells_at(rows, 6), 7, "its source is preserved");
 }
+#[test]
+fn test_numeric_receipt_headers() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("SalemOR97301Order#1234")[..]);
+    sit_basket_word(w, 0, 100, 0, 0, 5);
+    sit_basket_word(w, 500, 100, 0, 5, 2);
+    sit_basket_word(w, 1000, 100, 0, 7, 5);
+    sit_basket_word(w, 0, 300, 1, 12, 6);
+    sit_basket_word(w, 1000, 300, 1, 18, 4);
+    crate::testport::assert_eq(si_header_number(w, s, 0, 2, 2), 1, "city region ZIP");
+    crate::testport::assert_eq(si_header_number(w, s, 1, 2, 2), 0, "two letters alone are insufficient");
+    crate::testport::assert_eq(si_header_number(w, s, 3, 4, 4), 1, "printed order reference");
+    crate::port::cells_set(s, 12, 65);
+    crate::testport::assert_eq(si_header_number(w, s, 3, 4, 4), 0, "ordinary product and integer price");
+}
+#[test]
+fn test_tilted_item_witness() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("1Tea2.001Coffee3.00")[..]);
+    sit_basket_word(w, 0, 180, 0, 0, 1);
+    sit_basket_word(w, 500, 175, 0, 1, 3);
+    sit_basket_word(w, 1600, 110, 0, 4, 4);
+    sit_basket_word(w, 0, 330, 1, 8, 1);
+    sit_basket_word(w, 500, 325, 1, 9, 6);
+    sit_basket_word(w, 1600, 260, 1, 15, 4);
+    crate::testport::assert_eq(si_parallel_count(w, s, 0, 3, 0, 2), 0, "one OCR line alone cannot resolve tilt");
+    crate::testport::assert_eq(si_parallel_count(w, s, 0, 6, 0, 2), 1, "two parallel priced rows");
+    crate::port::cells_set(w, 97, 350);
+    crate::testport::assert_eq(si_parallel_count(w, s, 0, 6, 0, 2), 0, "adjacent price on a different slope");
+}

@@ -425,3 +425,46 @@ func TestTipGuideDoesNotBecomePayment(t *testing.T) {
 		}
 	}
 }
+
+func TestSuggestedGratuityTotalColumn(t *testing.T) {
+	// ExpressExpense SRD 1065. The first example balances exactly with the actual bill.
+	const pack = "010en--\ttotal\n061en--\ttip\n061en--\tgratuity\n"
+	var words []OcrObservation
+	add := func(line, left, right int32, text string) {
+		y := line * 30
+		words = append(words, OcrObservation{Text: text, Page: 1, Line: line,
+			Left: left, Right: right, Top: y, Bottom: y + 20, Confidence: 950})
+	}
+	add(1, 130, 195, "Total:")
+	add(1, 540, 610, "$45.79")
+	add(5, 264, 365, "Suggested")
+	add(5, 379, 470, "Gratuity")
+	add(6, 160, 168, "%")
+	add(6, 426, 459, "Tip")
+	add(6, 555, 609, "Total")
+	add(7, 127, 191, "18.00%")
+	add(7, 205, 225, "of")
+	add(7, 240, 292, "sale:")
+	add(7, 403, 459, "$7.65")
+	add(7, 473, 482, "=")
+	add(7, 544, 613, "$53.44")
+	got, err := InterpretOcr(words, pack, "en-US", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Rows []struct{ Role, Value string }
+	}
+	if err := json.Unmarshal([]byte(got.Annotations), &result); err != nil {
+		t.Fatal(err)
+	}
+	var amounts []string
+	for _, row := range result.Rows {
+		if row.Role == "total" || row.Role == "tip" {
+			amounts = append(amounts, row.Role+" "+row.Value)
+		}
+	}
+	if !reflect.DeepEqual(amounts, []string{"total $45.79"}) {
+		t.Fatalf("unexpected settlement %v", amounts)
+	}
+}

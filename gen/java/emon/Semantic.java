@@ -3514,6 +3514,38 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siParallelCount(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int qty, int price) {
+        // A tilted row needs a second count and price on another nearby OCR line with the same column edges and vertical offset.
+        int h = Reading.rdGet(w, price, Evidence.hdY1()) - Reading.rdGet(w, price, Evidence.hdY0());
+        int x = Reading.rdGet(w, qty, Evidence.hdX0());
+        int edge = Reading.rdGet(w, price, Evidence.hdX1());
+        int dy = Reading.rdGet(w, qty, Evidence.hdY0()) - Reading.rdGet(w, price, Evidence.hdY0());
+        int i = qty - 12;
+        int j = 0;
+        if ((h <= 0) || (siDigits(w, s, qty, 2) <= 0)) {
+            return 0;
+        }
+        if (i < first) {
+            i = first;
+        }
+        while ((i < end) && (i <= (qty + 12))) {
+            int dx = Reading.rdGet(w, i, Evidence.hdX0()) - x;
+            int line = Reading.rdGet(w, i, Evidence.hdLine());
+            if ((line >= 0) && (line != Reading.rdGet(w, qty, Evidence.hdLine())) && (dx <= h) && (dx >= (0 - h)) && ((siCloseRow(w, i, qty, 3) == 1) || (siCloseRow(w, qty, i, 3) == 1)) && (siDigits(w, s, i, 2) > 0)) {
+                j = i + 2;
+                while ((j < end) && (j <= (i + 10)) && (Reading.rdGet(w, j, Evidence.hdLine()) == line)) {
+                    int gap = Reading.rdGet(w, j, Evidence.hdX1()) - edge;
+                    int delta = (Reading.rdGet(w, i, Evidence.hdY0()) - Reading.rdGet(w, j, Evidence.hdY0())) - dy;
+                    if ((gap >= (0 - h)) && (gap <= h) && (delta <= (h / 3)) && (delta >= (0 - (h / 3))) && (Reading.rdGet(w, j, Evidence.hdTlen()) >= 4) && (Physical.rdNumber(w, s, j) == 1)) {
+                        return 1;
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int siItem(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int price, emon.Port.Cells items, emon.Port.Cells raw) {
         // Work back from the rightmost amount. A quantity can precede the name or follow it.
         int i = price - 56;
@@ -3597,7 +3629,7 @@ public final class Semantic {
                         if (((i + 1) == price) && (siPricePrefix(w, s, i) == 1)) {
                             n = 0;
                         }
-                        if ((n > 0) && ((n > 1) || (a >= 0)) && ((Physical.rdAlign(w, i, price) == 1) || ((a >= 0) && (Physical.rdAlign(w, a, i) == 1)))) {
+                        if ((n > 0) && ((n > 1) || (a >= 0)) && ((Physical.rdAlign(w, i, price) == 1) || ((a >= 0) && (Physical.rdAlign(w, a, i) == 1)) || ((qty >= first) && (qty < i) && (i < price) && (Reading.rdGet(w, i, Evidence.hdLine()) >= 0) && (Reading.rdGet(w, qty, Evidence.hdLine()) == Reading.rdGet(w, i, Evidence.hdLine())) && (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, price, Evidence.hdLine())) && (Physical.rdAlign(w, qty, i) == 1) && (siParallelCount(w, s, first, end, qty, price) == 1)))) {
                             dist = siRowDistance(w, i, price);
                             if ((a >= 0) && (i <= (b + 1)) && ((a > price) || (i < price)) && (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, a, Evidence.hdLine()))) {
                                 b = i + 1;
@@ -4944,6 +4976,82 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siHeaderNumber(emon.Port.Cells w, emon.Port.Cells s, int a, int b, int price) {
+        // A bare integer beside a receipt identifier or at the end of a city, region and postal line.
+        if ((b <= a) || (b != price) || (Reading.rdGet(w, price, Evidence.hdTlen()) < 3) || (siDigits(w, s, price, 7) < 0) || (Physical.rdAlign(w, b - 1, price) == 0)) {
+            return 0;
+        }
+        int last = b - 1;
+        int start = Reading.rdGet(w, last, Evidence.hdTstart());
+        int n = Reading.rdGet(w, last, Evidence.hdTlen());
+        int term = Profile.pfWordTerm(s, start, n);
+        if ((term == 4096) || (term == 8388608) || (term == 32772)) {
+            return 1;
+        }
+        if ((a == last) || (Reading.rdGet(w, price, Evidence.hdTlen()) != 5) || (siLetters(w, s, last - 1) < 2) || (Physical.rdAlign(w, last - 1, price) == 0)) {
+            return 0;
+        }
+        if ((n == 3) && (emon.Port.cellsAt(s, start) == 44)) {
+            start += 1;
+            n = 2;
+        }
+        if ((n == 3) && (emon.Port.cellsAt(s, start + 2) == 46)) {
+            n = 2;
+        }
+        if ((n == 2) && (emon.Port.cellsAt(s, start) >= 65) && (emon.Port.cellsAt(s, start) <= 90) && (emon.Port.cellsAt(s, start + 1) >= 65) && (emon.Port.cellsAt(s, start + 1) <= 90)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siHeaderItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items) {
+        // Classify leading metadata after assembling the basket. Removing candidates earlier can make a phone fragment replace a ZIP.
+        int i = 0;
+        int out = 0;
+        int j = 0;
+        int page = -1;
+        int leading = 1;
+        int decimal = 0;
+        while (i < emon.Port.cellsLen(items)) {
+            int a = emon.Port.cellsAt(items, i);
+            int b = emon.Port.cellsAt(items, i + 1);
+            int p = emon.Port.cellsAt(items, i + 2);
+            if (page != Reading.rdGet(w, p, Evidence.hdPage())) {
+                page = Reading.rdGet(w, p, Evidence.hdPage());
+                leading = 1;
+                decimal = 0;
+            }
+            if ((leading == 1) && (emon.Port.cellsAt(items, i + 8) == (p + 1)) && (emon.Port.cellsAt(items, i + 3) < 0) && (emon.Port.cellsAt(items, i + 4) < 0) && (emon.Port.cellsAt(items, i + 5) < 0) && (siHeaderNumber(w, s, a, b, p) == 1)) {
+                j = 0;
+                while ((decimal == 0) && (j < emon.Port.cellsLen(rows))) {
+                    int v = emon.Port.cellsAt(rows, j + 6);
+                    int role = emon.Port.cellsAt(rows, j);
+                    int end = Reading.rdGet(w, v, Evidence.hdTstart()) + Reading.rdGet(w, v, Evidence.hdTlen());
+                    if (((role == siTotal()) || (role == siSubtotal()) || (role == siDue())) && (Reading.rdGet(w, v, Evidence.hdPage()) == page) && (Reading.rdGet(w, v, Evidence.hdY0()) > Reading.rdGet(w, p, Evidence.hdY1())) && (emon.Port.cellsAt(rows, j + 8) > 0) && (Reading.rdGet(w, v, Evidence.hdTlen()) >= 4) && ((emon.Port.cellsAt(s, end - 3) == 46) || (emon.Port.cellsAt(s, end - 3) == 44))) {
+                        decimal = 1;
+                    }
+                    j += 11;
+                }
+                if (decimal == 0) {
+                    leading = 0;
+                }
+            } else {
+                leading = 0;
+            }
+            if (leading == 0) {
+                if (out != i) {
+                    j = 0;
+                    while (j < 10) {
+                        emon.Port.cellsSet(items, out + j, emon.Port.cellsAt(items, i + j));
+                        j += 1;
+                    }
+                }
+                out += 10;
+            }
+            i += 10;
+        }
+        emon.Port.cellsDrop(items, out);
+        return 0;
+    }
     public static int siReceipt(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int genre, int doc, emon.Port.Cells items, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // Bound the receipt block by a summary row. Never borrow words from another run or page.
         int first = 0;
@@ -5105,6 +5213,7 @@ public final class Semantic {
         }
         siResolveItems(w, s, rows, items, n, q, hits, raw);
         siReductions(w, s, rows, items, raw);
+        siHeaderItems(w, s, rows, items);
         return 0;
     }
     public static int siMarked(emon.Port.Cells w, emon.Port.Cells s, int i) {
@@ -7317,6 +7426,40 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siGuideCaption(emon.Port.Cells w, emon.Port.Cells s, int word, int role, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Tip and Total can head columns of examples below Suggested Gratuity. Do not attach the first option to either caption.
+        if ((role != siTip()) && (role != siTotal())) {
+            return 0;
+        }
+        int i = word - 7;
+        int cue = 0;
+        if (i < 0) {
+            i = 0;
+        }
+        while (i < word) {
+            if ((Reading.rdGet(w, word, 16) == Reading.rdGet(w, i, 16)) && ((Physical.rdAlign(w, word, i) == 1) || (siCloseRow(w, i, word, 3) == 1)) && (Profile.pfWordTerm(s, Reading.rdGet(w, i, Evidence.hdTstart()), Reading.rdGet(w, i, Evidence.hdTlen())) == 4194304)) {
+                cue = 1;
+            }
+            i += 1;
+        }
+        if (cue == 0) {
+            return 0;
+        }
+        if (role == siTip()) {
+            return 1;
+        }
+        i = word - 2;
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i <= (word + 2)) && (i < Reading.rdCount(w))) {
+            if ((i != word) && (Reading.rdGet(w, word, 16) == Reading.rdGet(w, i, 16)) && (Physical.rdAlign(w, word, i) == 1) && (siPart(w, s, i, keys, idx, q, work, hits) == siTip())) {
+                return 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int siLabels(StringBuilder t, emon.Port.Cells rows, emon.Port.Cells used, int occupied, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int i = 0;
         int end = 0;
@@ -7356,7 +7499,7 @@ public final class Semantic {
                     role = part;
                 }
             }
-            if ((role > 0) && (emon.Port.cellsAt(used, i) == 0) && ((i == 0) || (Physical.rdNeighbor(w, i - 1, i) == 0) || (Reading.rdGet(w, i - 1, Evidence.hdLine()) != Reading.rdGet(w, i, Evidence.hdLine())) || ((siSummaryAmount(role) == 1) && (siCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= Reading.rdCount(w)) || (Physical.rdNeighbor(w, best - 1, best) == 0) || (Reading.rdGet(w, best, Evidence.hdLine()) != Reading.rdGet(w, i, Evidence.hdLine())) || (Physical.rdNumber(w, s, best) > 0))) {
+            if ((role > 0) && (emon.Port.cellsAt(used, i) == 0) && (siGuideCaption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (Physical.rdNeighbor(w, i - 1, i) == 0) || (Reading.rdGet(w, i - 1, Evidence.hdLine()) != Reading.rdGet(w, i, Evidence.hdLine())) || ((siSummaryAmount(role) == 1) && (siCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= Reading.rdCount(w)) || (Physical.rdNeighbor(w, best - 1, best) == 0) || (Reading.rdGet(w, best, Evidence.hdLine()) != Reading.rdGet(w, i, Evidence.hdLine())) || (Physical.rdNumber(w, s, best) > 0))) {
                 siStacked(w, s, rows, used, raw, i, best, role, occupied);
                 if (count > 0) {
                     emon.Port.textCp(t, 44);
