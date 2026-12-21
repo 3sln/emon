@@ -757,6 +757,20 @@ func TestAStatementsTitleUnderTheCompanysNameIsFurnitureOnlyWhenItRecursWithIt(e
 	port.AssertEq(emonT, flRootsOf(wd2, ln2, et2, 3), 3, "a title on every page is the third line of the header")
 }
 
+func TestRepeatedLastTransactionRemainsInTheGrid(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var p int32 = 1
+	for p < 4 {
+		flCells(wd, ln, et, p, 69500, port.TextBlob("14"), port.TextBlob("S231"), port.TextBlob("06/01/2024"), port.TextBlob("DR"), port.TextBlob("10.00"))
+		flCells(wd, ln, et, p, 71200, port.TextBlob("15"), port.TextBlob("S232"), port.TextBlob("06/01/2024"), port.TextBlob("CR"), port.TextBlob("20.00"))
+		flBottom(wd, ln, et, port.TextBlob("Customer service"), p, 7200, 20000)
+		p += 1
+	}
+	port.AssertEq(emonT, flRootsOf(wd, ln, et, 3), 1, "only the isolated footer repeats outside the grid")
+}
+
 func TestAFooterOfFourPartsOnOneBaselineIsStillAFooter(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

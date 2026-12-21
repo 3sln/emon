@@ -10,8 +10,8 @@
             [emon.trace :refer [tr-sort-keys]]
             [emon.engine :refer [en-kind-pdf en-finish]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
-            [emon.model :refer [model-init node-count node-add-attr-text fk-metadata]]
-            [emon.semantic :refer [si-role-emit-name si-process si-interpret si-total si-subtotal]]
+            [emon.model :refer [model-init node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
+            [emon.semantic :refer [si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
 (defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
@@ -461,15 +461,84 @@
           (set i (+ i 1)))))
   (return 1))
 
+;; Each transaction cell retains a field ID in context. Do not also
+;; advertise the same field as a document-level facet.
+(defn ^:pub ^I32 rc-ledger-fields [^Cells tape ^I32 count ^:mut ^Cells flags]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 id 0]
+    (cells-drop flags 0) (cells-grow flags count 0)
+    (while (< i (cells-len tape))
+      (do (if (== (cells-at tape (+ i 2)) (si-transactions))
+            (do (set j (cells-at tape (+ i 3)))
+                (while (< j (cells-at tape i))
+                  (do (set k (+ j 2))
+                      (while (< k (cells-at tape j))
+                        (do (set id (cells-at tape (+ k 3)))
+                            (if (and (>= id 0) (< id count)) (cells-set flags id 1))
+                            (if (== id -2) (set k (+ k 2)))
+                            (set k (+ k 4))))
+                      (set j (cells-at tape j))))))
+          (set i (cells-at tape i))))
+    (return 0)))
+
+;; Sort the final facets by first contributing word. A parent equal to
+;; the next output position requests an account group BEFORE this field.
+;; Parent positions include inserted groups, never raw candidate offsets.
+(defn ^:pub ^I32 rc-facet-order [^Cells words ^Cells roles ^:mut ^Cells order ^:mut ^Cells parents]
+  (let [^I32 size (cells-len words) ^:mut ^I32 i 0 ^:mut ^I32 role 0
+        ^:mut ^I32 ledger 0 ^:mut ^I32 account -1 ^:mut ^I32 pos 0]
+    (cells-drop order 0) (cells-drop parents 0)
+    (while (< i size)
+      (do (if (== (cells-at roles i) (si-transactions)) (set ledger 1))
+          (cells-push order i) (set i (+ i 1))))
+    (tr-sort-keys words size order (new-cells))
+    (set i 0)
+    (while (< i size)
+      (do (set role (cells-at roles (cells-at order i)))
+          (if (and (== ledger 1) (== role (si-account-number)))
+            (do (set account pos) (set pos (+ pos 1))))
+          (if (or (== role (si-transactions)) (== role (si-account-number))
+                  (== role (si-opening-balance)) (== role (si-closing-balance)))
+            (cells-push parents account) (cells-push parents -1))
+          (set pos (+ pos 1)) (set i (+ i 1))))
+    (return pos)))
+
+;; A semantic section points to a physical table only on agreement.
+;; Include both word ranges for a wrapped description.
+(defn ^I32 rc-table-owner [^Cells nodes ^Cells refs ^Cells tape ^I32 at]
+  (let [^:mut ^I32 row (cells-at tape (+ at 3)) ^:mut ^I32 cell 0 ^:mut ^I32 i 0
+        ^:mut ^I32 end 0 ^:mut ^I32 n 0 ^:mut ^I32 owner -1 ^:mut ^I32 parts 0 ^:mut ^I32 next 0]
+    (while (< row (cells-at tape at))
+      (do (set cell (+ row 2))
+          (while (< cell (cells-at tape row))
+            (do (set parts 1)
+                (if (== (cells-at tape (+ cell 3)) -2) (set parts 2))
+                (set next (+ cell (+ 2 (* 2 parts))))
+                (set cell (+ cell 1))
+                (while (> parts 0)
+                  (do (set i (cells-at tape cell)) (set end (cells-at tape (+ cell 1)))
+                      (if (or (< i 0) (> end (cells-len refs))) (return 0))
+                      (while (< i end)
+                        (do (set n (cells-at refs i))
+                            (while (and (> n 0) (!= (node-kind nodes n) (nk-table)))
+                              (set n (node-parent nodes n)))
+                            (if (or (<= n 0) (and (>= owner 0) (!= owner n))) (return 0))
+                            (set owner n) (set i (+ i 1))))
+                      (set cell (+ cell 2)) (set parts (- parts 1))
+                      (if (> parts 0) (set cell (+ cell 1)))))
+                (set cell next)))
+          (set row (cells-at tape row))))
+    (return owner)))
+
 ;; The document stores a back-link {"facet": ordinal}. Each facet addresses
 ;; its owner and a complete row or section in context, including alternatives.
 (defn ^I32 rc-facet [^:mut ^Text t ^Arenas m ^:mut ^Cells counts ^Cells refs ^I32 first ^I32 end
-                     ^I32 role ^I32 ordinal ^I32 section ^I32 entry]
+                     ^I32 role ^I32 ordinal ^I32 section ^I32 entry ^I32 parent]
   (let [^I32 start (cells-len (fd m text)) ^:mut ^I32 n 0 ^:mut ^I32 i first]
-    (if (and (>= first 0) (< first end) (<= end (cells-len refs)))
+    (if (and (== section 0) (>= first 0) (< first end) (<= end (cells-len refs)))
       (do (set n (cells-at refs first))
           (while (< i end)
             (do (if (< (cells-at refs i) 0) (set n 0)) (set i (+ i 1))))))
+    (if (== section 1) (set n end))
     (if (< n 0) (set n 0))
     (cells-push (fd m text) 5)
     (cells-push (fd m text) 102) (cells-push (fd m text) 97) (cells-push (fd m text) 99)
@@ -477,32 +546,49 @@
     (cells-push (fd m text) -1) (cells-push (fd m text) ordinal)
     (node-add-attr-text (fd m nodes) (fd m attrs) n (fk-metadata) start 8)
     (if (> ordinal 0) (emit-ascii t ","))
-    (emit-ascii t "{\"key\":\"") (si-role-emit-name t role)
+    (emit-ascii t "{\"key\":\"")
+    (if (== role -1) (emit-ascii t "account") (si-role-emit-name t role))
     (emit-ascii t "\",\"node\":") (text-i32 t n)
     (emit-ascii t ",\"metadata\":") (text-i32 t (cells-at counts n))
     (cells-set counts n (+ (cells-at counts n) 1))
+    (if (>= parent 0) (do (emit-ascii t ",\"parent\":") (text-i32 t parent)))
     (if (== n 0) (emit-ascii t ",\"binding\":\"unbound\""))
     (if (== section 1) (emit-ascii t ",\"section\":") (emit-ascii t ",\"row\":"))
     (text-i32 t entry) (emit-ascii t "}")
     (return (+ ordinal 1))))
 
 (defn ^I32 rc-index [^:mut ^Text t ^Arenas m ^Cells refs ^Cells rows ^Cells groups ^Cells tape]
-  (let [^Cells counts (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 entry 0]
+  (let [^Cells counts (new-cells) ^Cells flags (new-cells) ^Cells order (new-cells) ^Cells parents (new-cells)
+        ^Cells words (new-cells) ^Cells roles (new-cells) ^Cells ends (new-cells) ^Cells entries (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 entry 0 ^:mut ^I32 section 0 ^:mut ^I32 parent 0]
     (cells-grow counts (node-count (fd m nodes)) 0)
-    (emit-ascii t ",\"facets\":[")
-    (while (< i (cells-len rows))
-      (do (if (== (cells-at groups (* 5 (quot i 11))) i)
-            (do (set k (rc-facet t m counts refs (cells-at rows (+ i 6)) (cells-at rows (+ i 10))
-                                 (cells-at rows i) k 0 entry))
-                (set entry (+ entry 1))))
-          (set i (+ i 11))))
-    (set i 0) (set entry 0)
+    (rc-ledger-fields tape (quot (cells-len rows) 11) flags)
+    ;; Sections precede fields on ties. Encode section n as -1-n.
     (while (< i (cells-len tape))
       (do (set j (cells-at tape (+ i 3)))
           (if (< (+ j 4) (cells-at tape i))
-            (set k (rc-facet t m counts refs (cells-at tape (+ j 3)) (cells-at tape (+ j 4))
-                             (cells-at tape (+ i 2)) k 1 entry)))
+            (do (cells-push words (cells-at tape (+ j 3))) (cells-push ends (rc-table-owner (fd m nodes) refs tape i))
+                (cells-push roles (cells-at tape (+ i 2))) (cells-push entries (- -1 entry))))
           (set i (cells-at tape i)) (set entry (+ entry 1))))
+    (set i 0) (set entry 0)
+    (while (< i (cells-len rows))
+      (do (if (== (cells-at groups (* 5 (quot i 11))) i)
+            (do (if (== (cells-at flags (quot i 11)) 0)
+                  (do (cells-push words (cells-at rows (+ i 6))) (cells-push ends (cells-at rows (+ i 10)))
+                      (cells-push roles (cells-at rows i)) (cells-push entries entry)))
+                (set entry (+ entry 1))))
+          (set i (+ i 11))))
+    (rc-facet-order words roles order parents)
+    (emit-ascii t ",\"facets\":[")
+    (set i 0)
+    (while (< i (cells-len order))
+      (do (set j (cells-at order i)) (set entry (cells-at entries j)) (set parent (cells-at parents i))
+          (set section 0)
+          (if (< entry 0) (do (set section 1) (set entry (- -1 entry))))
+          (if (== parent k)
+            (set k (rc-facet t m counts refs (cells-at words j) (cells-at ends j) -1 k 0 entry -1)))
+          (set k (rc-facet t m counts refs (cells-at words j) (cells-at ends j) (cells-at roles j) k section entry parent))
+          (set i (+ i 1))))
     (emit-ascii t "],\"wordNodes\":[")
     (set i 0)
     (while (< i (cells-len refs))

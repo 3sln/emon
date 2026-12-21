@@ -10,6 +10,7 @@ import (
 	"emon/model"
 	"emon/port"
 	"emon/recovery"
+	"emon/semantic"
 	"testing"
 )
 
@@ -146,4 +147,39 @@ func TestCaptureAmounts(emonT *testing.T) {
 	port.CellsDrop(s, 3)
 	port.AssertEq(emonT, continuity.CtAmount(s, 2), 240, "one decimal place")
 	port.AssertEq(emonT, continuity.CtAmount(s, 0), -1, "incomplete grouping")
+}
+
+func TestAccountGroupsFollowDocumentOrder(emonT *testing.T) {
+	var words *port.Cells = port.NewCells()
+	var roles *port.Cells = port.NewCells()
+	var order *port.Cells = port.NewCells()
+	var parents *port.Cells = port.NewCells()
+	port.CellsPush(words, 10)
+	port.CellsPush(roles, semantic.SiAccountNumber())
+	port.CellsPush(words, 12)
+	port.CellsPush(roles, semantic.SiOpeningBalance())
+	port.AssertEq(emonT, recovery.RcFacetOrder(words, roles, order, parents), 2, "no groups without a ledger")
+	port.AssertEq(emonT, port.CellsAt(parents, 1), -1, "balance is independent")
+	port.CellsPush(words, 32)
+	port.CellsPush(roles, semantic.SiTransactions())
+	port.CellsPush(words, 1)
+	port.CellsPush(roles, semantic.SiTransactions())
+	port.CellsPush(words, 20)
+	port.CellsPush(roles, semantic.SiTransactions())
+	port.CellsPush(words, 30)
+	port.CellsPush(roles, semantic.SiAccountNumber())
+	port.CellsPush(words, 31)
+	port.CellsPush(roles, semantic.SiTotal())
+	port.CellsPush(words, 33)
+	port.CellsPush(roles, semantic.SiClosingBalance())
+	port.AssertEq(emonT, recovery.RcFacetOrder(words, roles, order, parents), 10, "two account groups")
+	port.AssertEq(emonT, port.CellsAt(order, 0), 3, "earliest ledger first")
+	port.AssertEq(emonT, port.CellsAt(parents, 0), -1, "never borrow an account from later in the document")
+	port.AssertEq(emonT, port.CellsAt(parents, 1), 1, "first group precedes its number")
+	port.AssertEq(emonT, port.CellsAt(parents, 2), 1, "first opening balance")
+	port.AssertEq(emonT, port.CellsAt(parents, 3), 1, "first account ledger")
+	port.AssertEq(emonT, port.CellsAt(parents, 4), 5, "second group includes prior insertion")
+	port.AssertEq(emonT, port.CellsAt(parents, 5), -1, "unrelated field stays independent")
+	port.AssertEq(emonT, port.CellsAt(parents, 6), 5, "second account ledger")
+	port.AssertEq(emonT, port.CellsAt(parents, 7), 5, "second closing balance")
 }

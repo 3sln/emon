@@ -17797,3 +17797,34 @@ signs once. Scalar currency normalization follows row export.
 - [ ] Move the remaining Rust-specific account grouping, rich node records
   and live crop fulfillment into shared processing and target adapters.
 - [ ] **Signed off** (maintainer)
+
+### D1070 — Scope ledger facets in Kin and preserve repeated bottom rows
+
+Kin orders facet candidates by the first contributing word, inserts an
+account group for each recognized account number when a ledger exists,
+and computes parent positions in the final sequence. Transactions and
+opening and closing balances use the preceding account. Tables before
+any account have no parent. An omitted heading between accounts remains
+ambiguous. A field owned by a ledger cell stays in context with its
+field ID and no longer repeats as a standalone facet.
+
+The Go, Java and C# section anchors now require the cell ranges to agree
+on one physical table. Combining two copies of the synthetic three-page
+statement with distinct account numbers exposed repeated transactions
+lost to footer detection. Four of six sections had no common table.
+Keep a bottom row of four or more cells when the previous row is nearby
+and agrees in outer edges and text height. Isolated four-part footers
+still qualify as running furniture.
+
+- [x] The six-page experiment now binds all six sections and 220 rows
+  under two accounts. Removing the first page of a single statement
+  left 76 transactions in two sections without an invented account.
+  Rust agreed on facet keys, node IDs and parents. Go, Java and C#
+  produced byte-identical JSON across twelve PDFs.
+- [x] The footer change alone preserved resolved JSON on all 110 synthetic
+  PDFs. The full change preserved the held-out Agami audit on both
+  digital layouts, 29,092 full rows of 29,118 across 180 statements.
+- [x] All four targets passed 1,691 laws each. Rust passed 57 engine
+  tests. Keep the new account-order, footer and SDK regression tests.
+- [ ] Share the remaining rich node annotations and live crop requests.
+- [ ] **Signed off** (maintainer)

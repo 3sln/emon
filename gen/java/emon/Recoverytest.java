@@ -136,4 +136,38 @@ public final class Recoverytest {
         emon.Testport.assertEq(Continuity.ctAmount(s, 2), 240, "one decimal place");
         emon.Testport.assertEq(Continuity.ctAmount(s, 0), -1, "incomplete grouping");
     }
+    public static void testAccountGroupsFollowDocumentOrder() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells roles = emon.Port.newCells();
+        emon.Port.Cells order = emon.Port.newCells();
+        emon.Port.Cells parents = emon.Port.newCells();
+        emon.Port.cellsPush(words, 10);
+        emon.Port.cellsPush(roles, Semantic.siAccountNumber());
+        emon.Port.cellsPush(words, 12);
+        emon.Port.cellsPush(roles, Semantic.siOpeningBalance());
+        emon.Testport.assertEq(Recovery.rcFacetOrder(words, roles, order, parents), 2, "no groups without a ledger");
+        emon.Testport.assertEq(emon.Port.cellsAt(parents, 1), -1, "balance is independent");
+        emon.Port.cellsPush(words, 32);
+        emon.Port.cellsPush(roles, Semantic.siTransactions());
+        emon.Port.cellsPush(words, 1);
+        emon.Port.cellsPush(roles, Semantic.siTransactions());
+        emon.Port.cellsPush(words, 20);
+        emon.Port.cellsPush(roles, Semantic.siTransactions());
+        emon.Port.cellsPush(words, 30);
+        emon.Port.cellsPush(roles, Semantic.siAccountNumber());
+        emon.Port.cellsPush(words, 31);
+        emon.Port.cellsPush(roles, Semantic.siTotal());
+        emon.Port.cellsPush(words, 33);
+        emon.Port.cellsPush(roles, Semantic.siClosingBalance());
+        emon.Testport.assertEq(Recovery.rcFacetOrder(words, roles, order, parents), 10, "two account groups");
+        emon.Testport.assertEq(emon.Port.cellsAt(order, 0), 3, "earliest ledger first");
+        emon.Testport.assertEq(emon.Port.cellsAt(parents, 0), -1, "never borrow an account from later in the document");
+        emon.Testport.assertEq(emon.Port.cellsAt(parents, 1), 1, "first group precedes its number");
+        emon.Testport.assertEq(emon.Port.cellsAt(parents, 2), 1, "first opening balance");
+        emon.Testport.assertEq(emon.Port.cellsAt(parents, 3), 1, "first account ledger");
+        emon.Testport.assertEq(emon.Port.cellsAt(parents, 4), 5, "second group includes prior insertion");
+        emon.Testport.assertEq(emon.Port.cellsAt(parents, 5), -1, "unrelated field stays independent");
+        emon.Testport.assertEq(emon.Port.cellsAt(parents, 6), 5, "second account ledger");
+        emon.Testport.assertEq(emon.Port.cellsAt(parents, 7), 5, "second closing balance");
+    }
 }

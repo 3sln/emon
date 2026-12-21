@@ -139,4 +139,39 @@ public static class Recoverytest {
         emon.Testport.AssertEq(Continuity.CtAmount(s, 2), 240, "one decimal place");
         emon.Testport.AssertEq(Continuity.CtAmount(s, 0), -1, "incomplete grouping");
     }
+    [Xunit.Fact]
+    public static void TestAccountGroupsFollowDocumentOrder() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells roles = emon.Port.NewCells();
+        emon.Port.Cells order = emon.Port.NewCells();
+        emon.Port.Cells parents = emon.Port.NewCells();
+        emon.Port.CellsPush(words, 10);
+        emon.Port.CellsPush(roles, Semantic.SiAccountNumber());
+        emon.Port.CellsPush(words, 12);
+        emon.Port.CellsPush(roles, Semantic.SiOpeningBalance());
+        emon.Testport.AssertEq(Recovery.RcFacetOrder(words, roles, order, parents), 2, "no groups without a ledger");
+        emon.Testport.AssertEq(emon.Port.CellsAt(parents, 1), -1, "balance is independent");
+        emon.Port.CellsPush(words, 32);
+        emon.Port.CellsPush(roles, Semantic.SiTransactions());
+        emon.Port.CellsPush(words, 1);
+        emon.Port.CellsPush(roles, Semantic.SiTransactions());
+        emon.Port.CellsPush(words, 20);
+        emon.Port.CellsPush(roles, Semantic.SiTransactions());
+        emon.Port.CellsPush(words, 30);
+        emon.Port.CellsPush(roles, Semantic.SiAccountNumber());
+        emon.Port.CellsPush(words, 31);
+        emon.Port.CellsPush(roles, Semantic.SiTotal());
+        emon.Port.CellsPush(words, 33);
+        emon.Port.CellsPush(roles, Semantic.SiClosingBalance());
+        emon.Testport.AssertEq(Recovery.RcFacetOrder(words, roles, order, parents), 10, "two account groups");
+        emon.Testport.AssertEq(emon.Port.CellsAt(order, 0), 3, "earliest ledger first");
+        emon.Testport.AssertEq(emon.Port.CellsAt(parents, 0), -1, "never borrow an account from later in the document");
+        emon.Testport.AssertEq(emon.Port.CellsAt(parents, 1), 1, "first group precedes its number");
+        emon.Testport.AssertEq(emon.Port.CellsAt(parents, 2), 1, "first opening balance");
+        emon.Testport.AssertEq(emon.Port.CellsAt(parents, 3), 1, "first account ledger");
+        emon.Testport.AssertEq(emon.Port.CellsAt(parents, 4), 5, "second group includes prior insertion");
+        emon.Testport.AssertEq(emon.Port.CellsAt(parents, 5), -1, "unrelated field stays independent");
+        emon.Testport.AssertEq(emon.Port.CellsAt(parents, 6), 5, "second account ledger");
+        emon.Testport.AssertEq(emon.Port.CellsAt(parents, 7), 5, "second closing balance");
+    }
 }

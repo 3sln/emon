@@ -6,6 +6,7 @@ use crate::emon::evidence::*;
 use crate::emon::lexicon::*;
 use crate::emon::model::*;
 use crate::emon::recovery::*;
+use crate::emon::semantic::*;
 
 pub(crate) fn rct_word(mut w: &mut crate::port::Cells, stride: i32, x: i32, y: i32, r: i32, b: i32, at: i32, size: i32) -> i32 {
     let base: i32 = crate::port::cells_len(w);
@@ -140,4 +141,39 @@ fn test_capture_amounts() {
     crate::port::cells_drop(s, 3);
     crate::testport::assert_eq(ct_amount(s, 2), 240, "one decimal place");
     crate::testport::assert_eq(ct_amount(s, 0), -1, "incomplete grouping");
+}
+#[test]
+fn test_account_groups_follow_document_order() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let roles: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let order: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let parents: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_push(words, 10);
+    crate::port::cells_push(roles, si_account_number());
+    crate::port::cells_push(words, 12);
+    crate::port::cells_push(roles, si_opening_balance());
+    crate::testport::assert_eq(rc_facet_order(words, roles, order, parents), 2, "no groups without a ledger");
+    crate::testport::assert_eq(crate::port::cells_at(parents, 1), -1, "balance is independent");
+    crate::port::cells_push(words, 32);
+    crate::port::cells_push(roles, si_transactions());
+    crate::port::cells_push(words, 1);
+    crate::port::cells_push(roles, si_transactions());
+    crate::port::cells_push(words, 20);
+    crate::port::cells_push(roles, si_transactions());
+    crate::port::cells_push(words, 30);
+    crate::port::cells_push(roles, si_account_number());
+    crate::port::cells_push(words, 31);
+    crate::port::cells_push(roles, si_total());
+    crate::port::cells_push(words, 33);
+    crate::port::cells_push(roles, si_closing_balance());
+    crate::testport::assert_eq(rc_facet_order(words, roles, order, parents), 10, "two account groups");
+    crate::testport::assert_eq(crate::port::cells_at(order, 0), 3, "earliest ledger first");
+    crate::testport::assert_eq(crate::port::cells_at(parents, 0), -1, "never borrow an account from later in the document");
+    crate::testport::assert_eq(crate::port::cells_at(parents, 1), 1, "first group precedes its number");
+    crate::testport::assert_eq(crate::port::cells_at(parents, 2), 1, "first opening balance");
+    crate::testport::assert_eq(crate::port::cells_at(parents, 3), 1, "first account ledger");
+    crate::testport::assert_eq(crate::port::cells_at(parents, 4), 5, "second group includes prior insertion");
+    crate::testport::assert_eq(crate::port::cells_at(parents, 5), -1, "unrelated field stays independent");
+    crate::testport::assert_eq(crate::port::cells_at(parents, 6), 5, "second account ledger");
+    crate::testport::assert_eq(crate::port::cells_at(parents, 7), 5, "second closing balance");
 }

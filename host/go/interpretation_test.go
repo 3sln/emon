@@ -184,3 +184,57 @@ func TestInlineVariantMetadata(t *testing.T) {
 		}
 	}
 }
+
+func TestStatementFacets(t *testing.T) {
+	const pack = "122en--\tbalance\n132en--\tcredit\n142en--\tdebit\n150en--\taccount number\n672en--\topening balance\n"
+	r, err := NewEngine(DefaultConfig()).Resolve(BytesInput(synth(t, "bank-statement")), DefaultOptions(), pack, "en-US")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var idx struct {
+		Facets []struct {
+			Key             string
+			Parent, Section *int
+			Node            int32
+			Metadata        int
+		}
+		Context struct {
+			Sections []struct {
+				Tables []struct{ Rows []json.RawMessage }
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(r.Index), &idx); err != nil {
+		t.Fatal(err)
+	}
+	account, tables, rows := -1, 0, 0
+	for i, f := range idx.Facets {
+		n, ok := r.Document.Node(f.Node)
+		if !ok || f.Node == 0 || n.Metadata()[f.Metadata]["facet"] != int32(i) {
+			t.Fatalf("bad anchor for %s", f.Key)
+		}
+		switch f.Key {
+		case "account":
+			if account >= 0 || f.Parent != nil {
+				t.Fatal("duplicate or nested account")
+			}
+			account = i
+		case "account_number", "opening_balance", "transactions":
+			if account < 0 || f.Parent == nil || *f.Parent != account {
+				t.Fatal("missing scope", f.Key)
+			}
+			if f.Key == "transactions" {
+				if f.Section == nil || n.Kind().Name() != "table" {
+					t.Fatal("missing transaction table")
+				}
+				tables++
+				rows += len(idx.Context.Sections[*f.Section].Tables[0].Rows)
+			}
+		case "credit", "debit", "balance":
+			t.Fatal("duplicate top-level ledger field", f.Key)
+		}
+	}
+	if tables != 3 || rows != 110 {
+		t.Fatal("ledger sections and rows", tables, rows)
+	}
+}

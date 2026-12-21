@@ -714,6 +714,19 @@ public final class Furnituretest {
         flLine(wd2, ln2, et2, emon.Testport.textBlob("Women account for research"), 3, 4500, 7050, 30000, 8350, 0, 1000);
         emon.Testport.assertEq(flRootsOf(wd2, ln2, et2, 3), 3, "a title on every page is the third line of the header");
     }
+    public static void testRepeatedLastTransactionRemainsInTheGrid() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        int p = 1;
+        while (p < 4) {
+            flCells(wd, ln, et, p, 69500, emon.Testport.textBlob("14"), emon.Testport.textBlob("S231"), emon.Testport.textBlob("06/01/2024"), emon.Testport.textBlob("DR"), emon.Testport.textBlob("10.00"));
+            flCells(wd, ln, et, p, 71200, emon.Testport.textBlob("15"), emon.Testport.textBlob("S232"), emon.Testport.textBlob("06/01/2024"), emon.Testport.textBlob("CR"), emon.Testport.textBlob("20.00"));
+            flBottom(wd, ln, et, emon.Testport.textBlob("Customer service"), p, 7200, 20000);
+            p += 1;
+        }
+        emon.Testport.assertEq(flRootsOf(wd, ln, et, 3), 1, "only the isolated footer repeats outside the grid");
+    }
     public static void testAFooterOfFourPartsOnOneBaselineIsStillAFooter() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

@@ -108,10 +108,20 @@ Go, Java and C# take dictionary text and an optional locale guess (empty
 string if unknown). They return a Model and a JSON string for the index.
 A node metadata record contains the zero-based `facet` position in
 `index.facets`. The facet's `row` or `section` selects the complete
-annotation in context. For tables the node anchors the first contributing
-cell. `index.wordNodes[word]` gives each word's block ID or -1 for no
-unique match. These adapters use the configured OCR provider. Live purchase
-crop requests and Rust's additional account grouping are still separate.
+annotation in context. A section points to a physical table when all cell
+ranges agree on its owner. Otherwise it stays on the root with an unbound
+annotation. `index.wordNodes[word]` gives each word's block ID or -1 for no
+unique match. These adapters use the configured OCR provider. They do not
+automatically request purchase crops.
+
+On statements with a recognized transaction table, an account number
+introduces an `account` group. The group's row identifies the account
+number in the Go, Java and C# index. The number, opening and closing
+balances and transaction tables carry a zero-based `parent` position in
+the full facet list. A table preceding the first account stays ungrouped.
+A missing heading between two accounts can still leave the second table
+under the first account. Transaction cells link to context rows by
+`fieldId` and do not repeat as top-level facets.
 
 ### Rust and Wasm binding details
 

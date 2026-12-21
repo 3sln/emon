@@ -749,6 +749,50 @@ pub(crate) fn fu_row_cells(ln: &mut crate::port::Cells, l: i32) -> i32 {
     }
     return n;
 }
+pub(crate) fn fu_bottom_grid(ln: &mut crate::port::Cells, l: i32) -> i32 {
+    let page: i32 = ln_get(ln, l, lh_page());
+    let y: i32 = ln_get(ln, l, lh_y0()) + ln_get(ln, l, lh_y1());
+    let h: i32 = fu_max(1, ln_get(ln, l, lh_y1()) - ln_get(ln, l, lh_y0()));
+    let start: i32 = fu_max(0, l - 40);
+    let stop: i32 = fu_min(ln_count(ln), l + 41);
+    let mut i: i32 = start;
+    let mut dy: i32 = 0;
+    let mut gap: i32 = 0;
+    let mut n: i32 = 0;
+    let mut left: i32 = 2147483647;
+    let mut right: i32 = 0;
+    let mut prev_left: i32 = 2147483647;
+    let mut prev_right: i32 = 0;
+    while i < stop {
+        if page == ln_get(ln, i, lh_page()) {
+            dy = y - (ln_get(ln, i, lh_y0()) + ln_get(ln, i, lh_y1()));
+            if fu_abs(dy) <= h {
+                left = fu_min(left, ln_get(ln, i, lh_x0()));
+                right = fu_max(right, ln_get(ln, i, lh_x1()));
+            }
+            if (dy > h) && (dy <= (5 * h)) && ((gap == 0) || (dy < gap)) {
+                gap = dy;
+            }
+        }
+        i += 1;
+    }
+    if gap == 0 {
+        return 0;
+    }
+    i = start;
+    while i < stop {
+        if (page == ln_get(ln, i, lh_page())) && (fu_abs((y - gap) - (ln_get(ln, i, lh_y0()) + ln_get(ln, i, lh_y1()))) <= h) && (fu_abs(h - (ln_get(ln, i, lh_y1()) - ln_get(ln, i, lh_y0()))) <= (h / 4)) {
+            n += 1;
+            prev_left = fu_min(prev_left, ln_get(ln, i, lh_x0()));
+            prev_right = fu_max(prev_right, ln_get(ln, i, lh_x1()));
+        }
+        i += 1;
+    }
+    if (n >= FU_CELLS) && (fu_abs(left - prev_left) <= h) && (fu_abs(right - prev_right) <= h) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn fu_interior_footer(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, l: i32, h: i32) -> i32 {
     // D799: small print at the end of the text can precede a large blank bottom margin. This is only a candidate:
     // recurrence, isolation and coverage still decide ownership. Any larger text below keeps it in the body.
@@ -819,7 +863,7 @@ pub(crate) fn fu_scan(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, 
                     zone = 3;
                 }
             }
-            if (zone == 1) && (fu_row_cells(ln, l) >= FU_CELLS) {
+            if ((zone == 1) || (zone == 2)) && (fu_row_cells(ln, l) >= FU_CELLS) && ((zone == 1) || (fu_bottom_grid(ln, l) == 1)) {
                 zone = 0;
             }
             if (zone == 0) && ((rot < 100) || (rot > 35900)) {

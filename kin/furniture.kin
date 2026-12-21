@@ -611,6 +611,37 @@
           (set q (+ q 1))))
     (return n)))
 
+;; A four-part footer can recur. Protect a bottom row only when it
+;; continues a nearby grid with the same outer edges and text height.
+(defn ^I32 fu-bottom-grid [^Cells ln ^I32 l]
+  (let [^I32 page (ln-get ln l (lh-page))
+        ^I32 y (+ (ln-get ln l (lh-y0)) (ln-get ln l (lh-y1)))
+        ^I32 h (fu-max 1 (- (ln-get ln l (lh-y1)) (ln-get ln l (lh-y0))))
+        ^I32 start (fu-max 0 (- l 40)) ^I32 stop (fu-min (ln-count ln) (+ l 41))
+        ^:mut ^I32 i start ^:mut ^I32 dy 0 ^:mut ^I32 gap 0 ^:mut ^I32 n 0
+        ^:mut ^I32 left 2147483647 ^:mut ^I32 right 0 ^:mut ^I32 prev-left 2147483647 ^:mut ^I32 prev-right 0]
+    (while (< i stop)
+      (do (if (== page (ln-get ln i (lh-page)))
+            (do (set dy (- y (+ (ln-get ln i (lh-y0)) (ln-get ln i (lh-y1)))))
+                (if (<= (fu-abs dy) h)
+                  (do (set left (fu-min left (ln-get ln i (lh-x0))))
+                      (set right (fu-max right (ln-get ln i (lh-x1))))))
+                (if (and (> dy h) (<= dy (* 5 h)) (or (== gap 0) (< dy gap))) (set gap dy))))
+          (set i (+ i 1))))
+    (if (== gap 0) (return 0))
+    (set i start)
+    (while (< i stop)
+      (do (if (and (== page (ln-get ln i (lh-page)))
+                   (<= (fu-abs (- (- y gap) (+ (ln-get ln i (lh-y0)) (ln-get ln i (lh-y1))))) h)
+                   (<= (fu-abs (- h (- (ln-get ln i (lh-y1)) (ln-get ln i (lh-y0))))) (quot h 4)))
+            (do (set n (+ n 1))
+                (set prev-left (fu-min prev-left (ln-get ln i (lh-x0))))
+                (set prev-right (fu-max prev-right (ln-get ln i (lh-x1))))))
+          (set i (+ i 1))))
+    (if (and (>= n FU_CELLS) (<= (fu-abs (- left prev-left)) h) (<= (fu-abs (- right prev-right)) h))
+      (return 1))
+    (return 0)))
+
 (defn ^I32 fu-interior-footer [^Cells wd ^Cells ln ^I32 l ^I32 h]
   (comment "D799: small print at the end of the text can precede a large blank bottom margin. This is only a candidate:")
   (comment "recurrence, isolation and coverage still decide ownership. Any larger text below keeps it in the body.")
@@ -663,7 +694,8 @@
                   (if (or (< (fu-abs (- rot 9000)) 100) (< (fu-abs (- rot 27000)) 100))
                     (if (or (< cx2 (quot (* w FU_SIDE) 500)) (> cx2 (quot (* w (- 1000 FU_SIDE)) 500)))
                       (set zone 3))))
-                (if (and (== zone 1) (>= (fu-row-cells ln l) FU_CELLS)) (set zone 0))
+                (if (and (or (== zone 1) (== zone 2)) (>= (fu-row-cells ln l) FU_CELLS)
+                         (or (== zone 1) (== (fu-bottom-grid ln l) 1))) (set zone 0))
                 (if (and (== zone 0) (or (< rot 100) (> rot 35900)))
                   (if (and (< (fu-row-cells ln l) FU_CELLS) (== (fu-interior-footer wd ln l h) 1)) (set zone 4)))
                 (if (> zone 0)

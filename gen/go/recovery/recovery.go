@@ -823,11 +823,124 @@ func RcMaskFused(w *port.Cells, fw *port.Cells, dropped *port.Cells) int32 {
 	return 1
 }
 
-func rcFacet(t *strings.Builder, m *enctx.Arenas, counts *port.Cells, refs *port.Cells, first int32, end int32, role int32, ordinal int32, section int32, entry int32) int32 {
+func RcLedgerFields(tape *port.Cells, count int32, flags *port.Cells) int32 {
+	var i int32 = 0
+	var j int32 = 0
+	var k int32 = 0
+	var id int32 = 0
+	port.CellsDrop(flags, 0)
+	port.CellsGrow(flags, count, 0)
+	for i < port.CellsLen(tape) {
+		if port.CellsAt(tape, i+2) == semantic.SiTransactions() {
+			j = port.CellsAt(tape, i+3)
+			for j < port.CellsAt(tape, i) {
+				k = j + 2
+				for k < port.CellsAt(tape, j) {
+					id = port.CellsAt(tape, k+3)
+					if (id >= 0) && (id < count) {
+						port.CellsSet(flags, id, 1)
+					}
+					if id == -2 {
+						k += 2
+					}
+					k += 4
+				}
+				j = port.CellsAt(tape, j)
+			}
+		}
+		i = port.CellsAt(tape, i)
+	}
+	return 0
+}
+
+func RcFacetOrder(words *port.Cells, roles *port.Cells, order *port.Cells, parents *port.Cells) int32 {
+	var size int32 = port.CellsLen(words)
+	var i int32 = 0
+	var role int32 = 0
+	var ledger int32 = 0
+	var account int32 = -1
+	var pos int32 = 0
+	port.CellsDrop(order, 0)
+	port.CellsDrop(parents, 0)
+	for i < size {
+		if port.CellsAt(roles, i) == semantic.SiTransactions() {
+			ledger = 1
+		}
+		port.CellsPush(order, i)
+		i += 1
+	}
+	trace.TrSortKeys(words, size, order, port.NewCells())
+	i = 0
+	for i < size {
+		role = port.CellsAt(roles, port.CellsAt(order, i))
+		if (ledger == 1) && (role == semantic.SiAccountNumber()) {
+			account = pos
+			pos += 1
+		}
+		if (role == semantic.SiTransactions()) || (role == semantic.SiAccountNumber()) || (role == semantic.SiOpeningBalance()) || (role == semantic.SiClosingBalance()) {
+			port.CellsPush(parents, account)
+		} else {
+			port.CellsPush(parents, -1)
+		}
+		pos += 1
+		i += 1
+	}
+	return pos
+}
+
+func rcTableOwner(nodes *port.Cells, refs *port.Cells, tape *port.Cells, at int32) int32 {
+	var row int32 = port.CellsAt(tape, at+3)
+	var cell int32 = 0
+	var i int32 = 0
+	var end int32 = 0
+	var n int32 = 0
+	var owner int32 = -1
+	var parts int32 = 0
+	var next int32 = 0
+	for row < port.CellsAt(tape, at) {
+		cell = row + 2
+		for cell < port.CellsAt(tape, row) {
+			parts = 1
+			if port.CellsAt(tape, cell+3) == -2 {
+				parts = 2
+			}
+			next = cell + (2 + (2 * parts))
+			cell += 1
+			for parts > 0 {
+				i = port.CellsAt(tape, cell)
+				end = port.CellsAt(tape, cell+1)
+				if (i < 0) || (end > port.CellsLen(refs)) {
+					return 0
+				}
+				for i < end {
+					n = port.CellsAt(refs, i)
+					for (n > 0) && (model.NodeKind(nodes, n) != model.NkTable()) {
+						n = model.NodeParent(nodes, n)
+					}
+					if (n <= 0) || ((owner >= 0) && (owner != n)) {
+						return 0
+					}
+					owner = n
+					i += 1
+				}
+				cell += 2
+				parts -= 1
+				if parts > 0 {
+					cell += 1
+				}
+			}
+			cell = next
+		}
+		row = port.CellsAt(tape, row)
+	}
+	return owner
+}
+
+func rcFacet(t *strings.Builder, m *enctx.Arenas, counts *port.Cells, refs *port.Cells, first int32, end int32, role int32, ordinal int32, section int32, entry int32, parent int32) int32 {
 	var start int32 = port.CellsLen(m.Text)
 	var n int32 = 0
 	var i int32 = first
-	if (first >= 0) && (first < end) && (end <= port.CellsLen(refs)) {
+	if (section == 0) && (first >= 0) && (first < end) && (end <= port.CellsLen(refs)) {
 		n = port.CellsAt(refs, first)
 		for i < end {
 			if port.CellsAt(refs, i) < 0 {
@@ -835,6 +948,9 @@ func rcFacet(t *strings.Builder, m *enctx.Arenas, counts *port.Cells, refs *port
 			}
 			i += 1
 		}
+	}
+	if section == 1 {
+		n = end
 	}
 	if n < 0 {
 		n = 0
@@ -852,12 +968,20 @@ func rcFacet(t *strings.Builder, m *enctx.Arenas, counts *port.Cells, refs *port
 		port.TextAscii(t, ",")
 	}
 	port.TextAscii(t, "{\"key\":\"")
-	semantic.SiRoleEmitName(t, role)
+	if role == -1 {
+		port.TextAscii(t, "account")
+	} else {
+		semantic.SiRoleEmitName(t, role)
+	}
 	port.TextAscii(t, "\",\"node\":")
 	port.TextI32(t, n)
 	port.TextAscii(t, ",\"metadata\":")
 	port.TextI32(t, port.CellsAt(counts, n))
 	port.CellsSet(counts, n, port.CellsAt(counts, n)+1)
+	if parent >= 0 {
+		port.TextAscii(t, ",\"parent\":")
+		port.TextI32(t, parent)
+	}
 	if n == 0 {
 		port.TextAscii(t, ",\"binding\":\"unbound\"")
 	}
@@ -873,28 +997,63 @@ func rcFacet(t *strings.Builder, m *enctx.Arenas, counts *port.Cells, refs *port
 
 func rcIndex(t *strings.Builder, m *enctx.Arenas, refs *port.Cells, rows *port.Cells, groups *port.Cells, tape *port.Cells) int32 {
 	var counts *port.Cells = port.NewCells()
+	var flags *port.Cells = port.NewCells()
+	var order *port.Cells = port.NewCells()
+	var parents *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var roles *port.Cells = port.NewCells()
+	var ends *port.Cells = port.NewCells()
+	var entries *port.Cells = port.NewCells()
 	var i int32 = 0
 	var j int32 = 0
 	var k int32 = 0
 	var entry int32 = 0
+	var section int32 = 0
+	var parent int32 = 0
 	port.CellsGrow(counts, model.NodeCount(m.Nodes), 0)
-	port.TextAscii(t, ",\"facets\":[")
+	RcLedgerFields(tape, port.CellsLen(rows)/11, flags)
+	for i < port.CellsLen(tape) {
+		j = port.CellsAt(tape, i+3)
+		if (j + 4) < port.CellsAt(tape, i) {
+			port.CellsPush(words, port.CellsAt(tape, j+3))
+			port.CellsPush(ends, rcTableOwner(m.Nodes, refs, tape, i))
+			port.CellsPush(roles, port.CellsAt(tape, i+2))
+			port.CellsPush(entries, -1-entry)
+		}
+		i = port.CellsAt(tape, i)
+		entry += 1
+	}
+	i = 0
+	entry = 0
 	for i < port.CellsLen(rows) {
 		if port.CellsAt(groups, 5*(i/11)) == i {
-			k = rcFacet(t, m, counts, refs, port.CellsAt(rows, i+6), port.CellsAt(rows, i+10), port.CellsAt(rows, i), k, 0, entry)
+			if port.CellsAt(flags, i/11) == 0 {
+				port.CellsPush(words, port.CellsAt(rows, i+6))
+				port.CellsPush(ends, port.CellsAt(rows, i+10))
+				port.CellsPush(roles, port.CellsAt(rows, i))
+				port.CellsPush(entries, entry)
+			}
 			entry += 1
 		}
 		i += 11
 	}
+	RcFacetOrder(words, roles, order, parents)
+	port.TextAscii(t, ",\"facets\":[")
 	i = 0
-	entry = 0
-	for i < port.CellsLen(tape) {
-		j = port.CellsAt(tape, i+3)
-		if (j + 4) < port.CellsAt(tape, i) {
-			k = rcFacet(t, m, counts, refs, port.CellsAt(tape, j+3), port.CellsAt(tape, j+4), port.CellsAt(tape, i+2), k, 1, entry)
+	for i < port.CellsLen(order) {
+		j = port.CellsAt(order, i)
+		entry = port.CellsAt(entries, j)
+		parent = port.CellsAt(parents, i)
+		section = 0
+		if entry < 0 {
+			section = 1
+			entry = -1 - entry
 		}
-		i = port.CellsAt(tape, i)
-		entry += 1
+		if parent == k {
+			k = rcFacet(t, m, counts, refs, port.CellsAt(words, j), port.CellsAt(ends, j), -1, k, 0, entry, -1)
+		}
+		k = rcFacet(t, m, counts, refs, port.CellsAt(words, j), port.CellsAt(ends, j), port.CellsAt(roles, j), k, section, entry, parent)
+		i += 1
 	}
 	port.TextAscii(t, "],\"wordNodes\":[")
 	i = 0

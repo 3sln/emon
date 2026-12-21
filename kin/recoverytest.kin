@@ -6,7 +6,8 @@
             [emon.continuity :refer [ct-amount ct-fraction]]
             [emon.lexicon :refer [lx-build]]
             [emon.evidence :refer [ln-count wd-count]]
-            [emon.recovery :refer [rc-plan rc-amount rc-accept rc-resolve]]
+            [emon.semantic :refer [si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
+            [emon.recovery :refer [rc-facet-order rc-plan rc-amount rc-accept rc-resolve]]
             [kin.lang :refer [defn return let while do set if + - * <]]))
 
 (defn ^I32 rct-word [^:mut ^Cells w ^I32 stride ^I32 x ^I32 y ^I32 r ^I32 b ^I32 at ^I32 size]
@@ -111,3 +112,26 @@
     (cells-drop s 3)
     (assert-eq (ct-amount s 2) 240 "one decimal place")
     (assert-eq (ct-amount s 0) -1 "incomplete grouping")))
+
+(deftest test-account-groups-follow-document-order
+  (let [^Cells words (new-cells) ^Cells roles (new-cells) ^Cells order (new-cells) ^Cells parents (new-cells)]
+    (cells-push words 10) (cells-push roles (si-account-number))
+    (cells-push words 12) (cells-push roles (si-opening-balance))
+    (assert-eq (rc-facet-order words roles order parents) 2 "no groups without a ledger")
+    (assert-eq (cells-at parents 1) -1 "balance is independent")
+    (cells-push words 32) (cells-push roles (si-transactions))
+    (cells-push words 1) (cells-push roles (si-transactions))
+    (cells-push words 20) (cells-push roles (si-transactions))
+    (cells-push words 30) (cells-push roles (si-account-number))
+    (cells-push words 31) (cells-push roles (si-total))
+    (cells-push words 33) (cells-push roles (si-closing-balance))
+    (assert-eq (rc-facet-order words roles order parents) 10 "two account groups")
+    (assert-eq (cells-at order 0) 3 "earliest ledger first")
+    (assert-eq (cells-at parents 0) -1 "never borrow an account from later in the document")
+    (assert-eq (cells-at parents 1) 1 "first group precedes its number")
+    (assert-eq (cells-at parents 2) 1 "first opening balance")
+    (assert-eq (cells-at parents 3) 1 "first account ledger")
+    (assert-eq (cells-at parents 4) 5 "second group includes prior insertion")
+    (assert-eq (cells-at parents 5) -1 "unrelated field stays independent")
+    (assert-eq (cells-at parents 6) 5 "second account ledger")
+    (assert-eq (cells-at parents 7) 5 "second closing balance")))

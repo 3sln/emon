@@ -827,6 +827,51 @@ func fuRowCells(ln *port.Cells, l int32) int32 {
 	return n
 }
 
+func fuBottomGrid(ln *port.Cells, l int32) int32 {
+	var page int32 = evidence.LnGet(ln, l, evidence.LhPage())
+	var y int32 = evidence.LnGet(ln, l, evidence.LhY0()) + evidence.LnGet(ln, l, evidence.LhY1())
+	var h int32 = fuMax(1, evidence.LnGet(ln, l, evidence.LhY1())-evidence.LnGet(ln, l, evidence.LhY0()))
+	var start int32 = fuMax(0, l-40)
+	var stop int32 = fuMin(evidence.LnCount(ln), l+41)
+	var i int32 = start
+	var dy int32 = 0
+	var gap int32 = 0
+	var n int32 = 0
+	var left int32 = 2147483647
+	var right int32 = 0
+	var prevLeft int32 = 2147483647
+	var prevRight int32 = 0
+	for i < stop {
+		if page == evidence.LnGet(ln, i, evidence.LhPage()) {
+			dy = y - (evidence.LnGet(ln, i, evidence.LhY0()) + evidence.LnGet(ln, i, evidence.LhY1()))
+			if fuAbs(dy) <= h {
+				left = fuMin(left, evidence.LnGet(ln, i, evidence.LhX0()))
+				right = fuMax(right, evidence.LnGet(ln, i, evidence.LhX1()))
+			}
+			if (dy > h) && (dy <= (5 * h)) && ((gap == 0) || (dy < gap)) {
+				gap = dy
+			}
+		}
+		i += 1
+	}
+	if gap == 0 {
+		return 0
+	}
+	i = start
+	for i < stop {
+		if (page == evidence.LnGet(ln, i, evidence.LhPage())) && (fuAbs((y-gap)-(evidence.LnGet(ln, i, evidence.LhY0())+evidence.LnGet(ln, i, evidence.LhY1()))) <= h) && (fuAbs(h-(evidence.LnGet(ln, i, evidence.LhY1())-evidence.LnGet(ln, i, evidence.LhY0()))) <= (h / 4)) {
+			n += 1
+			prevLeft = fuMin(prevLeft, evidence.LnGet(ln, i, evidence.LhX0()))
+			prevRight = fuMax(prevRight, evidence.LnGet(ln, i, evidence.LhX1()))
+		}
+		i += 1
+	}
+	if (n >= fuCells) && (fuAbs(left-prevLeft) <= h) && (fuAbs(right-prevRight) <= h) {
+		return 1
+	}
+	return 0
+}
+
 func fuInteriorFooter(wd *port.Cells, ln *port.Cells, l int32, h int32) int32 {
 	// D799: small print at the end of the text can precede a large blank bottom margin. This is only a candidate:
 	// recurrence, isolation and coverage still decide ownership. Any larger text below keeps it in the body.
@@ -898,7 +943,7 @@ func fuScan(wd *port.Cells, ln *port.Cells, et *port.Cells, gl *port.Cells, mk *
 					zone = 3
 				}
 			}
-			if (zone == 1) && (fuRowCells(ln, l) >= fuCells) {
+			if ((zone == 1) || (zone == 2)) && (fuRowCells(ln, l) >= fuCells) && ((zone == 1) || (fuBottomGrid(ln, l) == 1)) {
 				zone = 0
 			}
 			if (zone == 0) && ((rot < 100) || (rot > 35900)) {

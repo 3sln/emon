@@ -747,6 +747,50 @@ public static class Furniture {
         }
         return n;
     }
+    internal static int FuBottomGrid(emon.Port.Cells ln, int l) {
+        int page = Evidence.LnGet(ln, l, Evidence.LhPage());
+        int y = Evidence.LnGet(ln, l, Evidence.LhY0()) + Evidence.LnGet(ln, l, Evidence.LhY1());
+        int h = FuMax(1, Evidence.LnGet(ln, l, Evidence.LhY1()) - Evidence.LnGet(ln, l, Evidence.LhY0()));
+        int start = FuMax(0, l - 40);
+        int stop = FuMin(Evidence.LnCount(ln), l + 41);
+        int i = start;
+        int dy = 0;
+        int gap = 0;
+        int n = 0;
+        int left = 2147483647;
+        int right = 0;
+        int prevLeft = 2147483647;
+        int prevRight = 0;
+        while (i < stop) {
+            if (page == Evidence.LnGet(ln, i, Evidence.LhPage())) {
+                dy = y - (Evidence.LnGet(ln, i, Evidence.LhY0()) + Evidence.LnGet(ln, i, Evidence.LhY1()));
+                if (FuAbs(dy) <= h) {
+                    left = FuMin(left, Evidence.LnGet(ln, i, Evidence.LhX0()));
+                    right = FuMax(right, Evidence.LnGet(ln, i, Evidence.LhX1()));
+                }
+                if ((dy > h) && (dy <= (5 * h)) && ((gap == 0) || (dy < gap))) {
+                    gap = dy;
+                }
+            }
+            i += 1;
+        }
+        if (gap == 0) {
+            return 0;
+        }
+        i = start;
+        while (i < stop) {
+            if ((page == Evidence.LnGet(ln, i, Evidence.LhPage())) && (FuAbs((y - gap) - (Evidence.LnGet(ln, i, Evidence.LhY0()) + Evidence.LnGet(ln, i, Evidence.LhY1()))) <= h) && (FuAbs(h - (Evidence.LnGet(ln, i, Evidence.LhY1()) - Evidence.LnGet(ln, i, Evidence.LhY0()))) <= (h / 4))) {
+                n += 1;
+                prevLeft = FuMin(prevLeft, Evidence.LnGet(ln, i, Evidence.LhX0()));
+                prevRight = FuMax(prevRight, Evidence.LnGet(ln, i, Evidence.LhX1()));
+            }
+            i += 1;
+        }
+        if ((n >= FuCells) && (FuAbs(left - prevLeft) <= h) && (FuAbs(right - prevRight) <= h)) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int FuInteriorFooter(emon.Port.Cells wd, emon.Port.Cells ln, int l, int h) {
         // D799: small print at the end of the text can precede a large blank bottom margin. This is only a candidate:
         // recurrence, isolation and coverage still decide ownership. Any larger text below keeps it in the body.
@@ -817,7 +861,7 @@ public static class Furniture {
                         zone = 3;
                     }
                 }
-                if ((zone == 1) && (FuRowCells(ln, l) >= FuCells)) {
+                if (((zone == 1) || (zone == 2)) && (FuRowCells(ln, l) >= FuCells) && ((zone == 1) || (FuBottomGrid(ln, l) == 1))) {
                     zone = 0;
                 }
                 if ((zone == 0) && ((rot < 100) || (rot > 35900))) {

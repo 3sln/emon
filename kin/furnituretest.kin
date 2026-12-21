@@ -599,6 +599,15 @@
     (fl-line wd2 ln2 et2 (text-blob "Women account for research") 3 4500 7050 30000 8350 0 1000)
     (assert-eq (fl-roots-of wd2 ln2 et2 3) 3 "a title on every page is the third line of the header")))
 
+(deftest test-repeated-last-transaction-remains-in-the-grid
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^:mut ^I32 p 1]
+    (while (< p 4)
+      (do (fl-cells wd ln et p 69500 (text-blob "14") (text-blob "S231") (text-blob "06/01/2024") (text-blob "DR") (text-blob "10.00"))
+          (fl-cells wd ln et p 71200 (text-blob "15") (text-blob "S232") (text-blob "06/01/2024") (text-blob "CR") (text-blob "20.00"))
+          (fl-bottom wd ln et (text-blob "Customer service") p 7200 20000)
+          (set p (+ p 1))))
+    (assert-eq (fl-roots-of wd ln et 3) 1 "only the isolated footer repeats outside the grid")))
+
 (deftest test-a-footer-of-four-parts-on-one-baseline-is-still-a-footer
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)]
     (comment "D583: only a row in the TOP zone is a table's (the first data row under a repeated header): a footer of four parts on its baseline (the real statement's address, phone and notice) is furniture,")

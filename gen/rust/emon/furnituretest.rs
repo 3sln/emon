@@ -735,6 +735,20 @@ fn test_a_statements_title_under_the_companys_name_is_furniture_only_when_it_rec
     crate::testport::assert_eq(fl_roots_of(wd2, ln2, et2, 3), 3, "a title on every page is the third line of the header");
 }
 #[test]
+fn test_repeated_last_transaction_remains_in_the_grid() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut p: i32 = 1;
+    while p < 4 {
+        fl_cells(wd, ln, et, p, 69500, &crate::testport::text_blob("14")[..], &crate::testport::text_blob("S231")[..], &crate::testport::text_blob("06/01/2024")[..], &crate::testport::text_blob("DR")[..], &crate::testport::text_blob("10.00")[..]);
+        fl_cells(wd, ln, et, p, 71200, &crate::testport::text_blob("15")[..], &crate::testport::text_blob("S232")[..], &crate::testport::text_blob("06/01/2024")[..], &crate::testport::text_blob("CR")[..], &crate::testport::text_blob("20.00")[..]);
+        fl_bottom(wd, ln, et, &crate::testport::text_blob("Customer service")[..], p, 7200, 20000);
+        p += 1;
+    }
+    crate::testport::assert_eq(fl_roots_of(wd, ln, et, 3), 1, "only the isolated footer repeats outside the grid");
+}
+#[test]
 fn test_a_footer_of_four_parts_on_one_baseline_is_still_a_footer() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
