@@ -31,7 +31,7 @@ func LsReceiptTotal() int32 {
 	return 131072
 }
 
-var pfTerms [1131]int32 = [1131]int32{
+var pfTerms [1170]int32 = [1170]int32{
 	7, 1, 114, 101, 99, 101, 105, 112, 116, 0, 0, 0, 0,
 	6, 1, 114, 101, 99, 105, 98, 111, 0, 0, 0, 0, 0,
 	5, 1, 115, 116, 114, 117, 107, 0, 0, 0, 0, 0, 0,
@@ -100,6 +100,9 @@ var pfTerms [1131]int32 = [1131]int32{
 	5, 8388608, 99, 104, 101, 99, 107, 0, 0, 0, 0, 0, 0,
 	5, 8388608, 116, 97, 98, 108, 101, 0, 0, 0, 0, 0, 0,
 	5, 8388608, 115, 116, 111, 114, 101, 0, 0, 0, 0, 0, 0,
+	11, 8388608, 116, 114, 97, 110, 115, 97, 99, 116, 105, 111, 110,
+	3, 16777216, 116, 101, 108, 0, 0, 0, 0, 0, 0, 0, 0,
+	5, 16777216, 112, 104, 111, 110, 101, 0, 0, 0, 0, 0, 0,
 	8, 8224, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
 	9, 8224, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
 	3, 16416, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -135,6 +138,36 @@ func pfPunctuation(cp int32) bool {
 	return (cp == 46) || (cp == 58) || (cp == 35) || (cp == 40) || (cp == 41) || (cp == 91) || (cp == 93)
 }
 
+func PfDamagedReference(text *port.Cells, start int32, n int32) int32 {
+	// For marked identifiers only. Require a unique long reference label within one substitution.
+	if (n < 5) || (n > 11) {
+		return 0
+	}
+	var row int32 = 0
+	var hits int32 = 0
+	for row < 90 {
+		var term int32 = pfTerms[row*13+1]
+		var k int32 = 0
+		var errors int32 = 0
+		if ((term == 4096) || (term == 8388608)) && (n == pfTerms[row*13+0]) {
+			for (k < n) && (errors <= 1) {
+				if pfFold(port.CellsAt(text, start+k)) != pfTerms[row*13+(k+2)] {
+					errors += 1
+				}
+				k += 1
+			}
+			if errors == 1 {
+				hits += 1
+			}
+		}
+		row += 1
+	}
+	if hits == 1 {
+		return 1
+	}
+	return 0
+}
+
 func PfWordTerm(text *port.Cells, start int32, count int32) int32 {
 	var lo int32 = start
 	var hi int32 = start + count
@@ -149,7 +182,7 @@ func PfWordTerm(text *port.Cells, start int32, count int32) int32 {
 	if lo == hi {
 		return 0
 	}
-	for row < 87 {
+	for row < 90 {
 		if (hi - lo) == pfTerms[row*13+0] {
 			k = 0
 			for (k < (hi - lo)) && (pfFold(port.CellsAt(text, lo+k)) == pfTerms[row*13+(k+2)]) {

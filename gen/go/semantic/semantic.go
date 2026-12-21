@@ -5081,30 +5081,119 @@ func siPhotoSummary(w *port.Cells, s *port.Cells, rows *port.Cells, stop int32) 
 	return 0
 }
 
+func siReferenceMarker(w *port.Cells, s *port.Cells, i int32) int32 {
+	var start int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+	if ((n == 1) || ((n == 2) && (port.CellsAt(s, start+1) == 58))) && (port.CellsAt(s, start) == 35) {
+		return 1
+	}
+	return 0
+}
+
+func siNearbyServer(w *port.Cells, s *port.Cells, p int32) int32 {
+	var i int32 = p - 10
+	if i < 0 {
+		i = 0
+	}
+	for (i < reading.RdCount(w)) && (i <= (p + 10)) {
+		if (reading.RdGet(w, i, 16) == reading.RdGet(w, p, 16)) && ((physical.RdAlign(w, p, i) == 1) || (siCloseRow(w, p, i, 5) == 1) || (siCloseRow(w, i, p, 5) == 1)) && (profile.PfWordTerm(s, reading.RdGet(w, i, evidence.HdTstart()), reading.RdGet(w, i, evidence.HdTlen())) == 32772) {
+			return 1
+		}
+		i += 1
+	}
+	return 0
+}
+
+func siPostalPhone(w *port.Cells, s *port.Cells, price int32) int32 {
+	// A printed telephone on the next line can corroborate a fully spelled region. One intervening label is allowed.
+	var i int32 = price + 1
+	for (i < reading.RdCount(w)) && (i <= (price + 2)) {
+		if (siCloseRow(w, price, i, 3) == 1) && ((siPhoneShape(w, s, i, i+1, 0, 0) > 0) || (((i + 1) < reading.RdCount(w)) && (reading.RdGet(w, i, 16) == reading.RdGet(w, i+1, 16)) && (physical.RdAlign(w, i, i+1) == 1) && (siPhoneShape(w, s, i, i+2, 0, 0) > 0))) {
+			return 1
+		}
+		i += 1
+	}
+	return 0
+}
+
 func SiHeaderNumber(w *port.Cells, s *port.Cells, a int32, b int32, price int32) int32 {
 	// A bare integer beside a receipt identifier or at the end of a city, region and postal line.
-	if (b <= a) || (b != price) || (reading.RdGet(w, price, evidence.HdTlen()) < 3) || (siDigits(w, s, price, 7) < 0) || (physical.RdAlign(w, b-1, price) == 0) {
+	if (b <= a) || (price < b) || (price > (b + 1)) || (reading.RdGet(w, price, evidence.HdTlen()) < 3) || (siDigits(w, s, price, 7) < 0) || (physical.RdAlign(w, b-1, price) == 0) {
 		return 0
 	}
 	var last int32 = b - 1
 	var start int32 = reading.RdGet(w, last, evidence.HdTstart())
 	var n int32 = reading.RdGet(w, last, evidence.HdTlen())
 	var term int32 = profile.PfWordTerm(s, start, n)
+	var marked int32 = 0
+	var comma int32 = 0
+	if b != price {
+		if (siReferenceMarker(w, s, b) == 0) || (physical.RdAlign(w, b, price) == 0) {
+			return 0
+		}
+		marked = 1
+	}
 	if (term == 4096) || (term == 8388608) || (term == 32772) {
+		return 1
+	}
+	if (n > 0) && (port.CellsAt(s, start+n+-1) == 35) {
+		n -= 1
+		marked = 1
+	}
+	if marked == 1 {
+		if (profile.PfDamagedReference(s, start, n) == 1) && (siNearbyServer(w, s, price) == 1) {
+			return 1
+		}
+		return 0
+	}
+	if (term == 16777216) && ((price + 1) < reading.RdCount(w)) && (physical.RdAlign(w, price, price+1) == 1) && (siPhoneShape(w, s, price, price+2, 0, 1) > 0) {
 		return 1
 	}
 	if (a == last) || (reading.RdGet(w, price, evidence.HdTlen()) != 5) || (siLetters(w, s, last-1) < 2) || (physical.RdAlign(w, last-1, price) == 0) {
 		return 0
 	}
-	if (n == 3) && (port.CellsAt(s, start) == 44) {
-		start += 1
+	var city int32 = last - 1
+	var end int32 = reading.RdGet(w, city, evidence.HdTstart()) + reading.RdGet(w, city, evidence.HdTlen())
+	if port.CellsAt(s, end-1) == 44 {
+		comma = 1
+	}
+	if (n >= 3) && (port.CellsAt(s, start+n+-3) == 44) {
+		start = start + n + -2
+		n = 2
+		comma = 1
+	}
+	if (n == 3) && ((port.CellsAt(s, start+2) == 46) || (port.CellsAt(s, start+2) == 44)) {
 		n = 2
 	}
-	if (n == 3) && (port.CellsAt(s, start+2) == 46) {
-		n = 2
-	}
-	if (n == 2) && (port.CellsAt(s, start) >= 65) && (port.CellsAt(s, start) <= 90) && (port.CellsAt(s, start+1) >= 65) && (port.CellsAt(s, start+1) <= 90) {
+	if (n == 2) && (((port.CellsAt(s, start) >= 65) && (port.CellsAt(s, start) <= 90) && (port.CellsAt(s, start+1) >= 65) && (port.CellsAt(s, start+1) <= 90)) || ((comma == 1) && (siLetters(w, s, last) == 2))) {
 		return 1
+	}
+	if (n >= 3) && (siLetters(w, s, last) == 3) && ((comma == 1) || ((a < (last - 1)) && (port.CellsAt(s, start) >= 65) && (port.CellsAt(s, start) <= 90))) && (siPostalPhone(w, s, price) == 1) {
+		return 1
+	}
+	return 0
+}
+
+func siLaterDecimals(w *port.Cells, s *port.Cells, items *port.Cells, at int32, price int32) int32 {
+	// A damaged summary may leave two independent product rows as the only evidence of decimal prices.
+	var i int32 = at + 10
+	var prev int32 = price
+	var count int32 = 0
+	for (i < port.CellsLen(items)) && (i <= (at + 80)) {
+		var p int32 = port.CellsAt(items, i+2)
+		var n int32 = reading.RdGet(w, p, evidence.HdTlen())
+		var end int32 = reading.RdGet(w, p, evidence.HdTstart()) + n
+		if reading.RdGet(w, price, evidence.HdPage()) != reading.RdGet(w, p, evidence.HdPage()) {
+			return 0
+		}
+		if (n >= 4) && (reading.RdGet(w, p, evidence.HdY0()) > reading.RdGet(w, prev, evidence.HdY1())) && (physical.RdNumber(w, s, p) == 1) && ((port.CellsAt(s, end-3) == 46) || (port.CellsAt(s, end-3) == 44)) {
+			prev = p
+			count += 1
+			if count == 2 {
+				return 1
+			}
+		}
+		i += 10
 	}
 	return 0
 }
@@ -5126,7 +5215,7 @@ func siHeaderItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.C
 			leading = 1
 			decimal = 0
 		}
-		if (leading == 1) && (port.CellsAt(items, i+8) == (p + 1)) && (port.CellsAt(items, i+3) < 0) && (port.CellsAt(items, i+4) < 0) && (port.CellsAt(items, i+5) < 0) && (SiHeaderNumber(w, s, a, b, p) == 1) {
+		if (leading == 1) && (port.CellsAt(items, i+8) == (p + 1)) && (port.CellsAt(items, i+3) < 0) && (port.CellsAt(items, i+5) < 0) && ((port.CellsAt(items, i+4) < 0) || ((reading.RdGet(w, p, evidence.HdTlen()) == 5) && ((physical.RdAlign(w, p, port.CellsAt(items, i+4)) == 0) || (port.CellsAt(items, i+4) < a)))) && (SiHeaderNumber(w, s, a, b, p) == 1) {
 			j = 0
 			for (decimal == 0) && (j < port.CellsLen(rows)) {
 				var v int32 = port.CellsAt(rows, j+6)
@@ -5136,6 +5225,9 @@ func siHeaderItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.C
 					decimal = 1
 				}
 				j += 11
+			}
+			if decimal == 0 {
+				decimal = siLaterDecimals(w, s, items, i, p)
 			}
 			if decimal == 0 {
 				leading = 0

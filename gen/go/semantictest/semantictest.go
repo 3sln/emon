@@ -310,3 +310,33 @@ func TestTiltedItemWitness(emonT *testing.T) {
 	port.CellsSet(w, 97, 350)
 	port.AssertEq(emonT, semantic.SiParallelCount(w, s, 0, 6, 0, 2), 0, "adjacent price on a different slope")
 }
+
+func TestSplitOrderReference(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("Order#:12345Server"))
+	sitBasketWord(w, 0, 100, 0, 0, 5)
+	sitBasketWord(w, 500, 100, 0, 5, 2)
+	sitBasketWord(w, 1000, 100, 0, 7, 5)
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 1, 2), 1, "split reference marker")
+	port.CellsSet(s, 0, 73)
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 1, 2), 0, "ambiguous damaged label")
+	sitBasketWord(w, 0, 250, 1, 12, 6)
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 1, 2), 1, "nearby server corroborates the marked order")
+	port.CellsSet(s, 5, 88)
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 1, 2), 0, "do not cross ordinary text")
+	port.CellsSet(s, 5, 35)
+	port.CellsSet(s, 1, 65)
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 1, 2), 0, "two errors are too many")
+}
+
+func TestPhoneFragmentAsPrice(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("Tel212555-0199"))
+	sitBasketWord(w, 0, 100, 0, 0, 3)
+	sitBasketWord(w, 500, 100, 0, 3, 3)
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 1, 1), 0, "no complete phone")
+	sitBasketWord(w, 1000, 100, 0, 6, 8)
+	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 1, 1), 1, "the following group completes the phone")
+}

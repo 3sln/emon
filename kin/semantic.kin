@@ -2,7 +2,7 @@
 (ns emon.semantic
   (:require [emon.lang :refer [I32 I64 i32 i64 add64 mul64 Cells Text new-cells defenum emit-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
-            [emon.profile :refer [pf-word-term]]
+            [emon.profile :refer [pf-damaged-reference pf-word-term]]
             [emon.reading :refer [rd-source-run rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
             [emon.ordinal :refer [ord-number ord-ending]]
             [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
@@ -2272,19 +2272,79 @@
           (set end next)))
     (return 0)))
 
+(defn ^I32 si-reference-marker [^Cells w ^Cells s ^I32 i]
+  (let [^I32 start (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen))]
+    (if (and (or (== n 1) (and (== n 2) (== (cells-at s (+ start 1)) 58)))
+             (== (cells-at s start) 35)) (return 1))
+    (return 0)))
+
+(defn ^I32 si-nearby-server [^Cells w ^Cells s ^I32 p]
+  (let [^:mut ^I32 i (- p 10)]
+    (if (< i 0) (set i 0))
+    (while (and (< i (rd-count w)) (<= i (+ p 10)))
+      (do (if (and (== (rd-get w i 16) (rd-get w p 16))
+                   (or (== (rd-align w p i) 1) (== (si-close-row w p i 5) 1) (== (si-close-row w i p 5) 1))
+                   (== (pf-word-term s (rd-get w i (hd-tstart)) (rd-get w i (hd-tlen))) 32772)) (return 1))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 si-postal-phone [^Cells w ^Cells s ^I32 price]
+  (comment "A printed telephone on the next line can corroborate a fully spelled region. One intervening label is allowed.")
+  (let [^:mut ^I32 i (+ price 1)]
+    (while (and (< i (rd-count w)) (<= i (+ price 2)))
+      (do (if (and (== (si-close-row w price i 3) 1)
+                   (or (> (si-phone-shape w s i (+ i 1) 0 0) 0)
+                       (and (< (+ i 1) (rd-count w)) (== (rd-get w i 16) (rd-get w (+ i 1) 16))
+                            (== (rd-align w i (+ i 1)) 1)
+                            (> (si-phone-shape w s i (+ i 2) 0 0) 0)))) (return 1))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^:pub ^I32 si-header-number [^Cells w ^Cells s ^I32 a ^I32 b ^I32 price]
   (comment "A bare integer beside a receipt identifier or at the end of a city, region and postal line.")
-  (if (or (<= b a) (!= b price) (< (rd-get w price (hd-tlen)) 3) (< (si-digits w s price 7) 0)
+  (if (or (<= b a) (< price b) (> price (+ b 1)) (< (rd-get w price (hd-tlen)) 3) (< (si-digits w s price 7) 0)
           (== (rd-align w (- b 1) price) 0)) (return 0))
   (let [^I32 last (- b 1) ^:mut ^I32 start (rd-get w last (hd-tstart))
-        ^:mut ^I32 n (rd-get w last (hd-tlen)) ^:mut ^I32 term (pf-word-term s start n)]
+        ^:mut ^I32 n (rd-get w last (hd-tlen)) ^I32 term (pf-word-term s start n)
+        ^:mut ^I32 marked 0 ^:mut ^I32 comma 0]
+    (if (!= b price)
+      (do (if (or (== (si-reference-marker w s b) 0) (== (rd-align w b price) 0)) (return 0))
+          (set marked 1)))
     (if (or (== term 4096) (== term 8388608) (== term 32772)) (return 1))
+    (if (and (> n 0) (== (cells-at s (+ start n -1)) 35))
+      (do (set n (- n 1)) (set marked 1)))
+    (if (== marked 1)
+      (do (if (and (== (pf-damaged-reference s start n) 1) (== (si-nearby-server w s price) 1)) (return 1))
+          (return 0)))
+    (if (and (== term 16777216) (< (+ price 1) (rd-count w)) (== (rd-align w price (+ price 1)) 1)
+             (> (si-phone-shape w s price (+ price 2) 0 1) 0)) (return 1))
     (if (or (== a last) (!= (rd-get w price (hd-tlen)) 5)
             (< (si-letters w s (- last 1)) 2) (== (rd-align w (- last 1) price) 0)) (return 0))
-    (if (and (== n 3) (== (cells-at s start) 44)) (do (set start (+ start 1)) (set n 2)))
-    (if (and (== n 3) (== (cells-at s (+ start 2)) 46)) (set n 2))
-    (if (and (== n 2) (>= (cells-at s start) 65) (<= (cells-at s start) 90)
-             (>= (cells-at s (+ start 1)) 65) (<= (cells-at s (+ start 1)) 90)) (return 1))
+    (let [^I32 city (- last 1) ^I32 end (+ (rd-get w city (hd-tstart)) (rd-get w city (hd-tlen)))]
+      (if (== (cells-at s (- end 1)) 44) (set comma 1)))
+    (if (and (>= n 3) (== (cells-at s (+ start n -3)) 44))
+      (do (set start (+ start n -2)) (set n 2) (set comma 1)))
+    (if (and (== n 3) (or (== (cells-at s (+ start 2)) 46) (== (cells-at s (+ start 2)) 44))) (set n 2))
+    (if (and (== n 2) (or (and (>= (cells-at s start) 65) (<= (cells-at s start) 90)
+                                 (>= (cells-at s (+ start 1)) 65) (<= (cells-at s (+ start 1)) 90))
+                           (and (== comma 1) (== (si-letters w s last) 2)))) (return 1))
+    (if (and (>= n 3) (== (si-letters w s last) 3)
+             (or (== comma 1) (and (< a (- last 1)) (>= (cells-at s start) 65) (<= (cells-at s start) 90)))
+             (== (si-postal-phone w s price) 1)) (return 1))
+    (return 0)))
+
+(defn ^I32 si-later-decimals [^Cells w ^Cells s ^Cells items ^I32 at ^I32 price]
+  (comment "A damaged summary may leave two independent product rows as the only evidence of decimal prices.")
+  (let [^:mut ^I32 i (+ at 10) ^:mut ^I32 prev price ^:mut ^I32 count 0]
+    (while (and (< i (cells-len items)) (<= i (+ at 80)))
+      (let [^I32 p (cells-at items (+ i 2)) ^I32 n (rd-get w p (hd-tlen))
+            ^I32 end (+ (rd-get w p (hd-tstart)) n)]
+        (if (!= (rd-get w price (hd-page)) (rd-get w p (hd-page))) (return 0))
+        (if (and (>= n 4) (> (rd-get w p (hd-y0)) (rd-get w prev (hd-y1)))
+                 (== (rd-number w s p) 1)
+                 (or (== (cells-at s (- end 3)) 46) (== (cells-at s (- end 3)) 44)))
+          (do (set prev p) (set count (+ count 1)) (if (== count 2) (return 1))))
+        (set i (+ i 10))))
     (return 0)))
 
 (defn ^I32 si-header-items [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items]
@@ -2294,7 +2354,11 @@
       (let [^I32 a (cells-at items i) ^I32 b (cells-at items (+ i 1)) ^I32 p (cells-at items (+ i 2))]
         (if (!= page (rd-get w p (hd-page))) (do (set page (rd-get w p (hd-page))) (set leading 1) (set decimal 0)))
         (if (and (== leading 1) (== (cells-at items (+ i 8)) (+ p 1))
-                 (< (cells-at items (+ i 3)) 0) (< (cells-at items (+ i 4)) 0) (< (cells-at items (+ i 5)) 0)
+                 (< (cells-at items (+ i 3)) 0) (< (cells-at items (+ i 5)) 0)
+                 (or (< (cells-at items (+ i 4)) 0)
+                     (and (== (rd-get w p (hd-tlen)) 5)
+                          (or (== (rd-align w p (cells-at items (+ i 4))) 0)
+                              (< (cells-at items (+ i 4)) a))))
                  (== (si-header-number w s a b p) 1))
           (do (set j 0)
               (while (and (== decimal 0) (< j (cells-len rows)))
@@ -2306,6 +2370,7 @@
                            (or (== (cells-at s (- end 3)) 46) (== (cells-at s (- end 3)) 44)))
                     (set decimal 1))
                   (set j (+ j 11))))
+              (if (== decimal 0) (set decimal (si-later-decimals w s items i p)))
               (if (== decimal 0) (set leading 0)))
           (set leading 0))
         (if (== leading 0)

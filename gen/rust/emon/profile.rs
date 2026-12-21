@@ -22,7 +22,7 @@ pub fn ls_receipt_total() -> i32 {
     // An isolated receipt total whose label and value were reunited.
     return 131072;
 }
-pub(crate) static PF_TERMS: [i32; 1131] = [
+pub(crate) static PF_TERMS: [i32; 1170] = [
     7, 1, 114, 101, 99, 101, 105, 112, 116, 0, 0, 0, 0,
     6, 1, 114, 101, 99, 105, 98, 111, 0, 0, 0, 0, 0,
     5, 1, 115, 116, 114, 117, 107, 0, 0, 0, 0, 0, 0,
@@ -91,6 +91,9 @@ pub(crate) static PF_TERMS: [i32; 1131] = [
     5, 8388608, 99, 104, 101, 99, 107, 0, 0, 0, 0, 0, 0,
     5, 8388608, 116, 97, 98, 108, 101, 0, 0, 0, 0, 0, 0,
     5, 8388608, 115, 116, 111, 114, 101, 0, 0, 0, 0, 0, 0,
+    11, 8388608, 116, 114, 97, 110, 115, 97, 99, 116, 105, 111, 110,
+    3, 16777216, 116, 101, 108, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 16777216, 112, 104, 111, 110, 101, 0, 0, 0, 0, 0, 0,
     8, 8224, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
     9, 8224, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
     3, 16416, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -123,6 +126,35 @@ pub(crate) fn pf_fold(cp: i32) -> i32 {
 pub(crate) fn pf_punctuation(cp: i32) -> bool {
     return (cp == 46) || (cp == 58) || (cp == 35) || (cp == 40) || (cp == 41) || (cp == 91) || (cp == 93);
 }
+pub fn pf_damaged_reference(text: &mut crate::port::Cells, start: i32, n: i32) -> i32 {
+    // For marked identifiers only. Require a unique long reference label within one substitution.
+    if (n < 5) || (n > 11) {
+        return 0;
+    }
+    let mut row: i32 = 0;
+    let mut hits: i32 = 0;
+    while row < 90 {
+        let term: i32 = PF_TERMS[(row * 13 + 1) as usize];
+        let mut k: i32 = 0;
+        let mut errors: i32 = 0;
+        if ((term == 4096) || (term == 8388608)) && (n == PF_TERMS[(row * 13 + 0) as usize]) {
+            while (k < n) && (errors <= 1) {
+                if pf_fold(crate::port::cells_at(text, start + k)) != PF_TERMS[(row * 13 + (k + 2)) as usize] {
+                    errors += 1;
+                }
+                k += 1;
+            }
+            if errors == 1 {
+                hits += 1;
+            }
+        }
+        row += 1;
+    }
+    if hits == 1 {
+        return 1;
+    }
+    return 0;
+}
 pub fn pf_word_term(text: &mut crate::port::Cells, start: i32, count: i32) -> i32 {
     let mut lo: i32 = start;
     let mut hi: i32 = start + count;
@@ -137,7 +169,7 @@ pub fn pf_word_term(text: &mut crate::port::Cells, start: i32, count: i32) -> i3
     if lo == hi {
         return 0;
     }
-    while row < 87 {
+    while row < 90 {
         if (hi - lo) == PF_TERMS[(row * 13 + 0) as usize] {
             k = 0;
             while (k < (hi - lo)) && (pf_fold(crate::port::cells_at(text, lo + k)) == PF_TERMS[(row * 13 + (k + 2)) as usize]) {

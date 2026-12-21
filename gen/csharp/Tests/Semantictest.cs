@@ -298,4 +298,34 @@ public static class Semantictest {
         emon.Port.CellsSet(w, 97, 350);
         emon.Testport.AssertEq(Semantic.SiParallelCount(w, s, 0, 6, 0, 2), 0, "adjacent price on a different slope");
     }
+    [Xunit.Fact]
+    public static void TestSplitOrderReference() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Order#:12345Server"));
+        SitBasketWord(w, 0, 100, 0, 0, 5);
+        SitBasketWord(w, 500, 100, 0, 5, 2);
+        SitBasketWord(w, 1000, 100, 0, 7, 5);
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 0, 1, 2), 1, "split reference marker");
+        emon.Port.CellsSet(s, 0, 73);
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 0, 1, 2), 0, "ambiguous damaged label");
+        SitBasketWord(w, 0, 250, 1, 12, 6);
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 0, 1, 2), 1, "nearby server corroborates the marked order");
+        emon.Port.CellsSet(s, 5, 88);
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 0, 1, 2), 0, "do not cross ordinary text");
+        emon.Port.CellsSet(s, 5, 35);
+        emon.Port.CellsSet(s, 1, 65);
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 0, 1, 2), 0, "two errors are too many");
+    }
+    [Xunit.Fact]
+    public static void TestPhoneFragmentAsPrice() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Tel212555-0199"));
+        SitBasketWord(w, 0, 100, 0, 0, 3);
+        SitBasketWord(w, 500, 100, 0, 3, 3);
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 0, 1, 1), 0, "no complete phone");
+        SitBasketWord(w, 1000, 100, 0, 6, 8);
+        emon.Testport.AssertEq(Semantic.SiHeaderNumber(w, s, 0, 1, 1), 1, "the following group completes the phone");
+    }
 }

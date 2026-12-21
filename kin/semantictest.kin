@@ -228,3 +228,29 @@
     (assert-eq (si-parallel-count w s 0 6 0 2) 1 "two parallel priced rows")
     (cells-set w 97 350)
     (assert-eq (si-parallel-count w s 0 6 0 2) 0 "adjacent price on a different slope")))
+
+(deftest test-split-order-reference
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "Order#:12345Server"))
+    (sit-basket-word w 0 100 0 0 5)
+    (sit-basket-word w 500 100 0 5 2)
+    (sit-basket-word w 1000 100 0 7 5)
+    (assert-eq (si-header-number w s 0 1 2) 1 "split reference marker")
+    (cells-set s 0 73)
+    (assert-eq (si-header-number w s 0 1 2) 0 "ambiguous damaged label")
+    (sit-basket-word w 0 250 1 12 6)
+    (assert-eq (si-header-number w s 0 1 2) 1 "nearby server corroborates the marked order")
+    (cells-set s 5 88)
+    (assert-eq (si-header-number w s 0 1 2) 0 "do not cross ordinary text")
+    (cells-set s 5 35)
+    (cells-set s 1 65)
+    (assert-eq (si-header-number w s 0 1 2) 0 "two errors are too many")))
+
+(deftest test-phone-fragment-as-price
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "Tel212555-0199"))
+    (sit-basket-word w 0 100 0 0 3)
+    (sit-basket-word w 500 100 0 3 3)
+    (assert-eq (si-header-number w s 0 1 1) 0 "no complete phone")
+    (sit-basket-word w 1000 100 0 6 8)
+    (assert-eq (si-header-number w s 0 1 1) 1 "the following group completes the phone")))

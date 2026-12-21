@@ -4985,30 +4985,115 @@ pub(crate) fn si_photo_summary(w: &mut crate::port::Cells, s: &mut crate::port::
     }
     return 0;
 }
+pub(crate) fn si_reference_marker(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    let start: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    if ((n == 1) || ((n == 2) && (crate::port::cells_at(s, start + 1) == 58))) && (crate::port::cells_at(s, start) == 35) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_nearby_server(w: &mut crate::port::Cells, s: &mut crate::port::Cells, p: i32) -> i32 {
+    let mut i: i32 = p - 10;
+    if i < 0 {
+        i = 0;
+    }
+    while (i < rd_count(w)) && (i <= (p + 10)) {
+        if (rd_get(w, i, 16) == rd_get(w, p, 16)) && ((rd_align(w, p, i) == 1) || (si_close_row(w, p, i, 5) == 1) || (si_close_row(w, i, p, 5) == 1)) && (pf_word_term(s, rd_get(w, i, hd_tstart()), rd_get(w, i, hd_tlen())) == 32772) {
+            return 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn si_postal_phone(w: &mut crate::port::Cells, s: &mut crate::port::Cells, price: i32) -> i32 {
+    // A printed telephone on the next line can corroborate a fully spelled region. One intervening label is allowed.
+    let mut i: i32 = price + 1;
+    while (i < rd_count(w)) && (i <= (price + 2)) {
+        if (si_close_row(w, price, i, 3) == 1) && ((si_phone_shape(w, s, i, i + 1, 0, 0) > 0) || (((i + 1) < rd_count(w)) && (rd_get(w, i, 16) == rd_get(w, i + 1, 16)) && (rd_align(w, i, i + 1) == 1) && (si_phone_shape(w, s, i, i + 2, 0, 0) > 0))) {
+            return 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub fn si_header_number(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, b: i32, price: i32) -> i32 {
     // A bare integer beside a receipt identifier or at the end of a city, region and postal line.
-    if (b <= a) || (b != price) || (rd_get(w, price, hd_tlen()) < 3) || (si_digits(w, s, price, 7) < 0) || (rd_align(w, b - 1, price) == 0) {
+    if (b <= a) || (price < b) || (price > (b + 1)) || (rd_get(w, price, hd_tlen()) < 3) || (si_digits(w, s, price, 7) < 0) || (rd_align(w, b - 1, price) == 0) {
         return 0;
     }
     let last: i32 = b - 1;
     let mut start: i32 = rd_get(w, last, hd_tstart());
     let mut n: i32 = rd_get(w, last, hd_tlen());
-    let mut term: i32 = pf_word_term(s, start, n);
+    let term: i32 = pf_word_term(s, start, n);
+    let mut marked: i32 = 0;
+    let mut comma: i32 = 0;
+    if b != price {
+        if (si_reference_marker(w, s, b) == 0) || (rd_align(w, b, price) == 0) {
+            return 0;
+        }
+        marked = 1;
+    }
     if (term == 4096) || (term == 8388608) || (term == 32772) {
+        return 1;
+    }
+    if (n > 0) && (crate::port::cells_at(s, start + n + -1) == 35) {
+        n -= 1;
+        marked = 1;
+    }
+    if marked == 1 {
+        if (pf_damaged_reference(s, start, n) == 1) && (si_nearby_server(w, s, price) == 1) {
+            return 1;
+        }
+        return 0;
+    }
+    if (term == 16777216) && ((price + 1) < rd_count(w)) && (rd_align(w, price, price + 1) == 1) && (si_phone_shape(w, s, price, price + 2, 0, 1) > 0) {
         return 1;
     }
     if (a == last) || (rd_get(w, price, hd_tlen()) != 5) || (si_letters(w, s, last - 1) < 2) || (rd_align(w, last - 1, price) == 0) {
         return 0;
     }
-    if (n == 3) && (crate::port::cells_at(s, start) == 44) {
-        start += 1;
+    let city: i32 = last - 1;
+    let end: i32 = rd_get(w, city, hd_tstart()) + rd_get(w, city, hd_tlen());
+    if crate::port::cells_at(s, end - 1) == 44 {
+        comma = 1;
+    }
+    if (n >= 3) && (crate::port::cells_at(s, start + n + -3) == 44) {
+        start = start + n + -2;
+        n = 2;
+        comma = 1;
+    }
+    if (n == 3) && ((crate::port::cells_at(s, start + 2) == 46) || (crate::port::cells_at(s, start + 2) == 44)) {
         n = 2;
     }
-    if (n == 3) && (crate::port::cells_at(s, start + 2) == 46) {
-        n = 2;
-    }
-    if (n == 2) && (crate::port::cells_at(s, start) >= 65) && (crate::port::cells_at(s, start) <= 90) && (crate::port::cells_at(s, start + 1) >= 65) && (crate::port::cells_at(s, start + 1) <= 90) {
+    if (n == 2) && (((crate::port::cells_at(s, start) >= 65) && (crate::port::cells_at(s, start) <= 90) && (crate::port::cells_at(s, start + 1) >= 65) && (crate::port::cells_at(s, start + 1) <= 90)) || ((comma == 1) && (si_letters(w, s, last) == 2))) {
         return 1;
+    }
+    if (n >= 3) && (si_letters(w, s, last) == 3) && ((comma == 1) || ((a < (last - 1)) && (crate::port::cells_at(s, start) >= 65) && (crate::port::cells_at(s, start) <= 90))) && (si_postal_phone(w, s, price) == 1) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_later_decimals(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, at: i32, price: i32) -> i32 {
+    // A damaged summary may leave two independent product rows as the only evidence of decimal prices.
+    let mut i: i32 = at + 10;
+    let mut prev: i32 = price;
+    let mut count: i32 = 0;
+    while (i < crate::port::cells_len(items)) && (i <= (at + 80)) {
+        let p: i32 = crate::port::cells_at(items, i + 2);
+        let n: i32 = rd_get(w, p, hd_tlen());
+        let end: i32 = rd_get(w, p, hd_tstart()) + n;
+        if rd_get(w, price, hd_page()) != rd_get(w, p, hd_page()) {
+            return 0;
+        }
+        if (n >= 4) && (rd_get(w, p, hd_y0()) > rd_get(w, prev, hd_y1())) && (rd_number(w, s, p) == 1) && ((crate::port::cells_at(s, end - 3) == 46) || (crate::port::cells_at(s, end - 3) == 44)) {
+            prev = p;
+            count += 1;
+            if count == 2 {
+                return 1;
+            }
+        }
+        i += 10;
     }
     return 0;
 }
@@ -5029,7 +5114,7 @@ pub(crate) fn si_header_items(w: &mut crate::port::Cells, s: &mut crate::port::C
             leading = 1;
             decimal = 0;
         }
-        if (leading == 1) && (crate::port::cells_at(items, i + 8) == (p + 1)) && (crate::port::cells_at(items, i + 3) < 0) && (crate::port::cells_at(items, i + 4) < 0) && (crate::port::cells_at(items, i + 5) < 0) && (si_header_number(w, s, a, b, p) == 1) {
+        if (leading == 1) && (crate::port::cells_at(items, i + 8) == (p + 1)) && (crate::port::cells_at(items, i + 3) < 0) && (crate::port::cells_at(items, i + 5) < 0) && ((crate::port::cells_at(items, i + 4) < 0) || ((rd_get(w, p, hd_tlen()) == 5) && ((rd_align(w, p, crate::port::cells_at(items, i + 4)) == 0) || (crate::port::cells_at(items, i + 4) < a)))) && (si_header_number(w, s, a, b, p) == 1) {
             j = 0;
             while (decimal == 0) && (j < crate::port::cells_len(rows)) {
                 let v: i32 = crate::port::cells_at(rows, j + 6);
@@ -5039,6 +5124,9 @@ pub(crate) fn si_header_items(w: &mut crate::port::Cells, s: &mut crate::port::C
                     decimal = 1;
                 }
                 j += 11;
+            }
+            if decimal == 0 {
+                decimal = si_later_decimals(w, s, items, i, p);
             }
             if decimal == 0 {
                 leading = 0;

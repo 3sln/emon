@@ -90,6 +90,9 @@ public static class Profile {
         5, 8388608, 99, 104, 101, 99, 107, 0, 0, 0, 0, 0, 0,
         5, 8388608, 116, 97, 98, 108, 101, 0, 0, 0, 0, 0, 0,
         5, 8388608, 115, 116, 111, 114, 101, 0, 0, 0, 0, 0, 0,
+        11, 8388608, 116, 114, 97, 110, 115, 97, 99, 116, 105, 111, 110,
+        3, 16777216, 116, 101, 108, 0, 0, 0, 0, 0, 0, 0, 0,
+        5, 16777216, 112, 104, 111, 110, 101, 0, 0, 0, 0, 0, 0,
         8, 8224, 115, 117, 98, 116, 111, 116, 97, 108, 0, 0, 0,
         9, 8224, 115, 117, 98, 45, 116, 111, 116, 97, 108, 0, 0,
         3, 16416, 116, 97, 120, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -122,6 +125,35 @@ public static class Profile {
     internal static bool PfPunctuation(int cp) {
         return (cp == 46) || (cp == 58) || (cp == 35) || (cp == 40) || (cp == 41) || (cp == 91) || (cp == 93);
     }
+    public static int PfDamagedReference(emon.Port.Cells text, int start, int n) {
+        // For marked identifiers only. Require a unique long reference label within one substitution.
+        if ((n < 5) || (n > 11)) {
+            return 0;
+        }
+        int row = 0;
+        int hits = 0;
+        while (row < 90) {
+            int term = PfTerms[row * 13 + 1];
+            int k = 0;
+            int errors = 0;
+            if (((term == 4096) || (term == 8388608)) && (n == PfTerms[row * 13 + 0])) {
+                while ((k < n) && (errors <= 1)) {
+                    if (PfFold(emon.Port.CellsAt(text, start + k)) != PfTerms[row * 13 + (k + 2)]) {
+                        errors += 1;
+                    }
+                    k += 1;
+                }
+                if (errors == 1) {
+                    hits += 1;
+                }
+            }
+            row += 1;
+        }
+        if (hits == 1) {
+            return 1;
+        }
+        return 0;
+    }
     public static int PfWordTerm(emon.Port.Cells text, int start, int count) {
         int lo = start;
         int hi = start + count;
@@ -136,7 +168,7 @@ public static class Profile {
         if (lo == hi) {
             return 0;
         }
-        while (row < 87) {
+        while (row < 90) {
             if ((hi - lo) == PfTerms[row * 13 + 0]) {
                 k = 0;
                 while ((k < (hi - lo)) && (PfFold(emon.Port.CellsAt(text, lo + k)) == PfTerms[row * 13 + (k + 2)])) {

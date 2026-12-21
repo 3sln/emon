@@ -4976,30 +4976,115 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siReferenceMarker(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        int start = Reading.rdGet(w, i, Evidence.hdTstart());
+        int n = Reading.rdGet(w, i, Evidence.hdTlen());
+        if (((n == 1) || ((n == 2) && (emon.Port.cellsAt(s, start + 1) == 58))) && (emon.Port.cellsAt(s, start) == 35)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siNearbyServer(emon.Port.Cells w, emon.Port.Cells s, int p) {
+        int i = p - 10;
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i < Reading.rdCount(w)) && (i <= (p + 10))) {
+            if ((Reading.rdGet(w, i, 16) == Reading.rdGet(w, p, 16)) && ((Physical.rdAlign(w, p, i) == 1) || (siCloseRow(w, p, i, 5) == 1) || (siCloseRow(w, i, p, 5) == 1)) && (Profile.pfWordTerm(s, Reading.rdGet(w, i, Evidence.hdTstart()), Reading.rdGet(w, i, Evidence.hdTlen())) == 32772)) {
+                return 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int siPostalPhone(emon.Port.Cells w, emon.Port.Cells s, int price) {
+        // A printed telephone on the next line can corroborate a fully spelled region. One intervening label is allowed.
+        int i = price + 1;
+        while ((i < Reading.rdCount(w)) && (i <= (price + 2))) {
+            if ((siCloseRow(w, price, i, 3) == 1) && ((siPhoneShape(w, s, i, i + 1, 0, 0) > 0) || (((i + 1) < Reading.rdCount(w)) && (Reading.rdGet(w, i, 16) == Reading.rdGet(w, i + 1, 16)) && (Physical.rdAlign(w, i, i + 1) == 1) && (siPhoneShape(w, s, i, i + 2, 0, 0) > 0)))) {
+                return 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int siHeaderNumber(emon.Port.Cells w, emon.Port.Cells s, int a, int b, int price) {
         // A bare integer beside a receipt identifier or at the end of a city, region and postal line.
-        if ((b <= a) || (b != price) || (Reading.rdGet(w, price, Evidence.hdTlen()) < 3) || (siDigits(w, s, price, 7) < 0) || (Physical.rdAlign(w, b - 1, price) == 0)) {
+        if ((b <= a) || (price < b) || (price > (b + 1)) || (Reading.rdGet(w, price, Evidence.hdTlen()) < 3) || (siDigits(w, s, price, 7) < 0) || (Physical.rdAlign(w, b - 1, price) == 0)) {
             return 0;
         }
         int last = b - 1;
         int start = Reading.rdGet(w, last, Evidence.hdTstart());
         int n = Reading.rdGet(w, last, Evidence.hdTlen());
         int term = Profile.pfWordTerm(s, start, n);
+        int marked = 0;
+        int comma = 0;
+        if (b != price) {
+            if ((siReferenceMarker(w, s, b) == 0) || (Physical.rdAlign(w, b, price) == 0)) {
+                return 0;
+            }
+            marked = 1;
+        }
         if ((term == 4096) || (term == 8388608) || (term == 32772)) {
+            return 1;
+        }
+        if ((n > 0) && (emon.Port.cellsAt(s, start + n + -1) == 35)) {
+            n -= 1;
+            marked = 1;
+        }
+        if (marked == 1) {
+            if ((Profile.pfDamagedReference(s, start, n) == 1) && (siNearbyServer(w, s, price) == 1)) {
+                return 1;
+            }
+            return 0;
+        }
+        if ((term == 16777216) && ((price + 1) < Reading.rdCount(w)) && (Physical.rdAlign(w, price, price + 1) == 1) && (siPhoneShape(w, s, price, price + 2, 0, 1) > 0)) {
             return 1;
         }
         if ((a == last) || (Reading.rdGet(w, price, Evidence.hdTlen()) != 5) || (siLetters(w, s, last - 1) < 2) || (Physical.rdAlign(w, last - 1, price) == 0)) {
             return 0;
         }
-        if ((n == 3) && (emon.Port.cellsAt(s, start) == 44)) {
-            start += 1;
+        int city = last - 1;
+        int end = Reading.rdGet(w, city, Evidence.hdTstart()) + Reading.rdGet(w, city, Evidence.hdTlen());
+        if (emon.Port.cellsAt(s, end - 1) == 44) {
+            comma = 1;
+        }
+        if ((n >= 3) && (emon.Port.cellsAt(s, start + n + -3) == 44)) {
+            start = start + n + -2;
+            n = 2;
+            comma = 1;
+        }
+        if ((n == 3) && ((emon.Port.cellsAt(s, start + 2) == 46) || (emon.Port.cellsAt(s, start + 2) == 44))) {
             n = 2;
         }
-        if ((n == 3) && (emon.Port.cellsAt(s, start + 2) == 46)) {
-            n = 2;
-        }
-        if ((n == 2) && (emon.Port.cellsAt(s, start) >= 65) && (emon.Port.cellsAt(s, start) <= 90) && (emon.Port.cellsAt(s, start + 1) >= 65) && (emon.Port.cellsAt(s, start + 1) <= 90)) {
+        if ((n == 2) && (((emon.Port.cellsAt(s, start) >= 65) && (emon.Port.cellsAt(s, start) <= 90) && (emon.Port.cellsAt(s, start + 1) >= 65) && (emon.Port.cellsAt(s, start + 1) <= 90)) || ((comma == 1) && (siLetters(w, s, last) == 2)))) {
             return 1;
+        }
+        if ((n >= 3) && (siLetters(w, s, last) == 3) && ((comma == 1) || ((a < (last - 1)) && (emon.Port.cellsAt(s, start) >= 65) && (emon.Port.cellsAt(s, start) <= 90))) && (siPostalPhone(w, s, price) == 1)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siLaterDecimals(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int at, int price) {
+        // A damaged summary may leave two independent product rows as the only evidence of decimal prices.
+        int i = at + 10;
+        int prev = price;
+        int count = 0;
+        while ((i < emon.Port.cellsLen(items)) && (i <= (at + 80))) {
+            int p = emon.Port.cellsAt(items, i + 2);
+            int n = Reading.rdGet(w, p, Evidence.hdTlen());
+            int end = Reading.rdGet(w, p, Evidence.hdTstart()) + n;
+            if (Reading.rdGet(w, price, Evidence.hdPage()) != Reading.rdGet(w, p, Evidence.hdPage())) {
+                return 0;
+            }
+            if ((n >= 4) && (Reading.rdGet(w, p, Evidence.hdY0()) > Reading.rdGet(w, prev, Evidence.hdY1())) && (Physical.rdNumber(w, s, p) == 1) && ((emon.Port.cellsAt(s, end - 3) == 46) || (emon.Port.cellsAt(s, end - 3) == 44))) {
+                prev = p;
+                count += 1;
+                if (count == 2) {
+                    return 1;
+                }
+            }
+            i += 10;
         }
         return 0;
     }
@@ -5020,7 +5105,7 @@ public final class Semantic {
                 leading = 1;
                 decimal = 0;
             }
-            if ((leading == 1) && (emon.Port.cellsAt(items, i + 8) == (p + 1)) && (emon.Port.cellsAt(items, i + 3) < 0) && (emon.Port.cellsAt(items, i + 4) < 0) && (emon.Port.cellsAt(items, i + 5) < 0) && (siHeaderNumber(w, s, a, b, p) == 1)) {
+            if ((leading == 1) && (emon.Port.cellsAt(items, i + 8) == (p + 1)) && (emon.Port.cellsAt(items, i + 3) < 0) && (emon.Port.cellsAt(items, i + 5) < 0) && ((emon.Port.cellsAt(items, i + 4) < 0) || ((Reading.rdGet(w, p, Evidence.hdTlen()) == 5) && ((Physical.rdAlign(w, p, emon.Port.cellsAt(items, i + 4)) == 0) || (emon.Port.cellsAt(items, i + 4) < a)))) && (siHeaderNumber(w, s, a, b, p) == 1)) {
                 j = 0;
                 while ((decimal == 0) && (j < emon.Port.cellsLen(rows))) {
                     int v = emon.Port.cellsAt(rows, j + 6);
@@ -5030,6 +5115,9 @@ public final class Semantic {
                         decimal = 1;
                     }
                     j += 11;
+                }
+                if (decimal == 0) {
+                    decimal = siLaterDecimals(w, s, items, i, p);
                 }
                 if (decimal == 0) {
                     leading = 0;

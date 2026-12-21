@@ -468,3 +468,58 @@ func TestSuggestedGratuityTotalColumn(t *testing.T) {
 		t.Fatalf("unexpected settlement %v", amounts)
 	}
 }
+
+func TestReceiptHeaderWithoutSummary(t *testing.T) {
+	const pack = "010en--\ttotal\n621en--\treceipt\n"
+	for _, tc := range []struct {
+		first string
+		want  []string
+	}{
+		{"Order #: 12345", []string{"Cake", "Coffee"}},
+		{"Austin, TX 78704", []string{"Cake", "Coffee"}},
+		{"Burger 519", []string{"Burger", "Cake", "Coffee"}},
+	} {
+		var words []OcrObservation
+		for i, line := range []string{"RECEIPT", tc.first, "Cake 4.50", "Coffee 2.30"} {
+			parts := strings.Fields(line)
+			for j, part := range parts {
+				x, y := int32(j*3600), int32(i*1700)
+				if j == len(parts)-1 {
+					x = 10000
+				}
+				words = append(words, OcrObservation{Text: part, Page: 1, Line: y, Left: x, Top: y, Right: x + 3100, Bottom: y + 1000, Confidence: 990})
+			}
+		}
+		got, err := InterpretOcr(words, pack, "en-US", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result struct {
+			Sections []struct {
+				Tables []struct {
+					Rows []struct {
+						Cells []struct{ Column, Value string }
+					}
+				}
+			}
+		}
+		if err := json.Unmarshal([]byte(got.Annotations), &result); err != nil {
+			t.Fatal(err)
+		}
+		var descriptions []string
+		for _, section := range result.Sections {
+			for _, table := range section.Tables {
+				for _, row := range table.Rows {
+					for _, cell := range row.Cells {
+						if cell.Column == "description" {
+							descriptions = append(descriptions, cell.Value)
+						}
+					}
+				}
+			}
+		}
+		if !reflect.DeepEqual(descriptions, tc.want) {
+			t.Errorf("%q gave %v, want %v", tc.first, descriptions, tc.want)
+		}
+	}
+}

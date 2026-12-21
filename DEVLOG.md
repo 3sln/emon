@@ -18561,3 +18561,23 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   1,718 laws passed per target on Rust, Go, Java and C#, and drift
   passed.
 - [ ] **Signed off** (maintainer)
+
+### D1098 — Keep marked references and postal details out of receipt purchases (#58)
+
+- [x] Handle split number markers, transaction references, phone fragments
+  and postal lines in Kin. Require a nearby server cue for a one-letter
+  reference label correction. When the summary is missing, two nearby
+  product rows with decimal prices can establish the basket.
+- [x] Compared with e8bfcd25 on the same 200 ExpressExpense SRD scans
+  using frozen English OCR. Removed 25 false rows across 23 scans in
+  Tesseract mode 6 and 15 across 14 in mode 4, affecting 25 distinct
+  scans overall. No rows were added or monetary fields changed. The
+  separate 100 CORD and 100 SROIE annotation replays were unchanged.
+  This measures changes in interpretation, not end-to-end accuracy.
+- [x] Retained ShackBurger 519 despite its missing decimal. SRD 1174
+  still includes Urder 415 as a purchase with insufficient supporting
+  evidence to correct the label.
+- [x] The new Go SDK regression failed on e8bfcd25 and passed here.
+  Seven targeted SDK tests and all 80 locked replays passed. Rust,
+  Go, Java and C# passed 1,720 laws each. Generated files passed drift.
+- [ ] **Signed off** (maintainer)

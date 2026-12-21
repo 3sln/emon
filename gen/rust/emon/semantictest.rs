@@ -301,3 +301,33 @@ fn test_tilted_item_witness() {
     crate::port::cells_set(w, 97, 350);
     crate::testport::assert_eq(si_parallel_count(w, s, 0, 6, 0, 2), 0, "adjacent price on a different slope");
 }
+#[test]
+fn test_split_order_reference() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Order#:12345Server")[..]);
+    sit_basket_word(w, 0, 100, 0, 0, 5);
+    sit_basket_word(w, 500, 100, 0, 5, 2);
+    sit_basket_word(w, 1000, 100, 0, 7, 5);
+    crate::testport::assert_eq(si_header_number(w, s, 0, 1, 2), 1, "split reference marker");
+    crate::port::cells_set(s, 0, 73);
+    crate::testport::assert_eq(si_header_number(w, s, 0, 1, 2), 0, "ambiguous damaged label");
+    sit_basket_word(w, 0, 250, 1, 12, 6);
+    crate::testport::assert_eq(si_header_number(w, s, 0, 1, 2), 1, "nearby server corroborates the marked order");
+    crate::port::cells_set(s, 5, 88);
+    crate::testport::assert_eq(si_header_number(w, s, 0, 1, 2), 0, "do not cross ordinary text");
+    crate::port::cells_set(s, 5, 35);
+    crate::port::cells_set(s, 1, 65);
+    crate::testport::assert_eq(si_header_number(w, s, 0, 1, 2), 0, "two errors are too many");
+}
+#[test]
+fn test_phone_fragment_as_price() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Tel212555-0199")[..]);
+    sit_basket_word(w, 0, 100, 0, 0, 3);
+    sit_basket_word(w, 500, 100, 0, 3, 3);
+    crate::testport::assert_eq(si_header_number(w, s, 0, 1, 1), 0, "no complete phone");
+    sit_basket_word(w, 1000, 100, 0, 6, 8);
+    crate::testport::assert_eq(si_header_number(w, s, 0, 1, 1), 1, "the following group completes the phone");
+}
