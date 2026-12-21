@@ -5149,6 +5149,28 @@ pub(crate) fn si_header_items(w: &mut crate::port::Cells, s: &mut crate::port::C
     crate::port::cells_drop(items, out);
     return 0;
 }
+pub(crate) fn si_item_subtotal_label(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, pos: i32, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    // A departmental or split subtotal may precede the document summary. Only exact dictionary suffixes without quantity, unit price or product code qualify.
+    let a: i32 = crate::port::cells_at(items, pos);
+    let b: i32 = crate::port::cells_at(items, pos + 1);
+    let p: i32 = crate::port::cells_at(items, pos + 2);
+    if (b <= a) || ((b - a) > 3) || (crate::port::cells_at(items, pos + 3) >= 0) || (crate::port::cells_at(items, pos + 4) >= 0) || (crate::port::cells_at(items, pos + 5) >= 0) || (rd_align(w, b - 1, p) == 0) {
+        return 0;
+    }
+    if si_part(w, s, b - 1, keys, idx, q, work, hits) == si_subtotal() {
+        return 1;
+    }
+    if (b == (a + 1)) || (rd_align(w, b - 2, p) == 0) {
+        return 0;
+    }
+    si_label(w, s, b - 2, b, 0, raw);
+    crate::port::cells_drop(q, 0);
+    lx_clean(raw, 0, crate::port::cells_len(raw), q, work);
+    if lx_component(keys, idx, q, hits, work) == si_subtotal() {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn si_receipt(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, genre: i32, doc: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // Bound the receipt block by a summary row. Never borrow words from another run or page.
     let mut first: i32 = 0;
@@ -5282,7 +5304,7 @@ pub(crate) fn si_receipt(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
                             if si_item(w, s, first, end, i, items, raw) == 1 {
                                 role = si_part(w, s, crate::port::cells_at(items, pos), keys, idx, q, work, hits);
                                 // An isolated count heading beside the summary amount is not a product.
-                                if (role == si_discount()) || (role == si_receipt_title()) || ((role == si_count()) && ((crate::port::cells_at(items, pos) + 1) == crate::port::cells_at(items, pos + 1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == si_due()))) {
+                                if (role == si_discount()) || (role == si_receipt_title()) || (si_item_subtotal_label(w, s, items, pos, keys, idx, q, work, hits, raw) == 1) || ((role == si_count()) && ((crate::port::cells_at(items, pos) + 1) == crate::port::cells_at(items, pos + 1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == si_due()))) {
                                     crate::port::cells_drop(items, pos);
                                 } else {
                                     si_wrap(w, s, pos, end, summary, items);

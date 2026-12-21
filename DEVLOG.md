@@ -18581,3 +18581,20 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   Seven targeted SDK tests and all 80 locked replays passed. Rust,
   Go, Java and C# passed 1,720 laws each. Generated files passed drift.
 - [ ] **Signed off** (maintainer)
+
+### D1099 — Exclude split and departmental subtotals from purchases (#58)
+
+- [x] Check short, aligned descriptions for an exact subtotal suffix
+  in the supplied dictionary, including a word split by OCR. Keep
+  candidates with quantity, unit price or product code evidence.
+- [x] Compared with a1539388 on the same 200 SRD scans. Removed eight
+  false rows in mode 6 and five in mode 4 across eight distinct scans.
+  Removed two SUB TOTAL rows in the 200 held-out annotation replays.
+  All retained purchase rows and extracted fields were unchanged.
+  This does not recover missing summary fields such as the food
+  subtotal on SRD 1160.
+- [x] Reproduced both failures against the previous Go SDK. Seven
+  targeted SDK tests passed, including positive product controls.
+  All 80 locked replays matched and all 1,720 laws passed on each
+  of Rust, Go, Java and C#. Generated bindings passed drift.
+- [ ] **Signed off** (maintainer)

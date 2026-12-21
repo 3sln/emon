@@ -469,18 +469,22 @@ func TestSuggestedGratuityTotalColumn(t *testing.T) {
 	}
 }
 
-func TestReceiptHeaderWithoutSummary(t *testing.T) {
-	const pack = "010en--\ttotal\n621en--\treceipt\n"
+func TestReceiptNonProductRows(t *testing.T) {
+	const pack = "010en--\ttotal\n020en--\tsubtotal\n030en--\ttax\n621en--\treceipt\n"
 	for _, tc := range []struct {
-		first string
+		lines string
 		want  []string
 	}{
-		{"Order #: 12345", []string{"Cake", "Coffee"}},
-		{"Austin, TX 78704", []string{"Cake", "Coffee"}},
-		{"Burger 519", []string{"Burger", "Cake", "Coffee"}},
+		{"Order #: 12345|Cake 4.50|Coffee 2.30", []string{"Cake", "Coffee"}},
+		{"Austin, TX 78704|Cake 4.50|Coffee 2.30", []string{"Cake", "Coffee"}},
+		{"Cake 4.50|Coffee 2.30|Bar Subtotal: 0.00|Food Subtotal: 6.80|Total 7.48", []string{"Cake", "Coffee"}},
+		{"Cake 4.50|Coffee 2.30|Sub Total: 6.80|Tax 0.68|Sub Total: 7.48", []string{"Cake", "Coffee"}},
+		{"2 Special Subtotal 5.19|Cake 4.50|Coffee 2.30", []string{"Special Subtotal", "Cake", "Coffee"}},
+		{"Subtotal Sandwich 5.19|Cake 4.50|Coffee 2.30", []string{"Subtotal Sandwich", "Cake", "Coffee"}},
+		{"Burger 519|Cake 4.50|Coffee 2.30", []string{"Burger", "Cake", "Coffee"}},
 	} {
 		var words []OcrObservation
-		for i, line := range []string{"RECEIPT", tc.first, "Cake 4.50", "Coffee 2.30"} {
+		for i, line := range strings.Split("RECEIPT|"+tc.lines, "|") {
 			parts := strings.Fields(line)
 			for j, part := range parts {
 				x, y := int32(j*3600), int32(i*1700)
@@ -519,7 +523,7 @@ func TestReceiptHeaderWithoutSummary(t *testing.T) {
 			}
 		}
 		if !reflect.DeepEqual(descriptions, tc.want) {
-			t.Errorf("%q gave %v, want %v", tc.first, descriptions, tc.want)
+			t.Errorf("%q gave %v, want %v", tc.lines, descriptions, tc.want)
 		}
 	}
 }

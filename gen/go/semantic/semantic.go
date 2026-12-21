@@ -5251,6 +5251,29 @@ func siHeaderItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.C
 	return 0
 }
 
+func siItemSubtotalLabel(w *port.Cells, s *port.Cells, items *port.Cells, pos int32, keys *port.Cells, idx *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, raw *port.Cells) int32 {
+	// A departmental or split subtotal may precede the document summary. Only exact dictionary suffixes without quantity, unit price or product code qualify.
+	var a int32 = port.CellsAt(items, pos)
+	var b int32 = port.CellsAt(items, pos+1)
+	var p int32 = port.CellsAt(items, pos+2)
+	if (b <= a) || ((b - a) > 3) || (port.CellsAt(items, pos+3) >= 0) || (port.CellsAt(items, pos+4) >= 0) || (port.CellsAt(items, pos+5) >= 0) || (physical.RdAlign(w, b-1, p) == 0) {
+		return 0
+	}
+	if siPart(w, s, b-1, keys, idx, q, work, hits) == SiSubtotal() {
+		return 1
+	}
+	if (b == (a + 1)) || (physical.RdAlign(w, b-2, p) == 0) {
+		return 0
+	}
+	siLabel(w, s, b-2, b, 0, raw)
+	port.CellsDrop(q, 0)
+	lexicon.LxClean(raw, 0, port.CellsLen(raw), q, work)
+	if lexicon.LxComponent(keys, idx, q, hits, work) == SiSubtotal() {
+		return 1
+	}
+	return 0
+}
+
 func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, genre int32, doc int32, items *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// Bound the receipt block by a summary row. Never borrow words from another run or page.
 	var first int32 = 0
@@ -5384,7 +5407,7 @@ func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 							if siItem(w, s, first, end, i, items, raw) == 1 {
 								role = siPart(w, s, port.CellsAt(items, pos), keys, idx, q, work, hits)
 								// An isolated count heading beside the summary amount is not a product.
-								if (role == SiDiscount()) || (role == SiReceiptTitle()) || ((role == SiCount()) && ((port.CellsAt(items, pos) + 1) == port.CellsAt(items, pos+1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == SiDue()))) {
+								if (role == SiDiscount()) || (role == SiReceiptTitle()) || (siItemSubtotalLabel(w, s, items, pos, keys, idx, q, work, hits, raw) == 1) || ((role == SiCount()) && ((port.CellsAt(items, pos) + 1) == port.CellsAt(items, pos+1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == SiDue()))) {
 									port.CellsDrop(items, pos)
 								} else {
 									siWrap(w, s, pos, end, summary, items)

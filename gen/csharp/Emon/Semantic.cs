@@ -5140,6 +5140,28 @@ public static class Semantic {
         emon.Port.CellsDrop(items, @out);
         return 0;
     }
+    internal static int SiItemSubtotalLabel(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int pos, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells raw) {
+        // A departmental or split subtotal may precede the document summary. Only exact dictionary suffixes without quantity, unit price or product code qualify.
+        int a = emon.Port.CellsAt(items, pos);
+        int b = emon.Port.CellsAt(items, pos + 1);
+        int p = emon.Port.CellsAt(items, pos + 2);
+        if ((b <= a) || ((b - a) > 3) || (emon.Port.CellsAt(items, pos + 3) >= 0) || (emon.Port.CellsAt(items, pos + 4) >= 0) || (emon.Port.CellsAt(items, pos + 5) >= 0) || (Physical.RdAlign(w, b - 1, p) == 0)) {
+            return 0;
+        }
+        if (SiPart(w, s, b - 1, keys, idx, q, work, hits) == SiSubtotal()) {
+            return 1;
+        }
+        if ((b == (a + 1)) || (Physical.RdAlign(w, b - 2, p) == 0)) {
+            return 0;
+        }
+        SiLabel(w, s, b - 2, b, 0, raw);
+        emon.Port.CellsDrop(q, 0);
+        Lexicon.LxClean(raw, 0, emon.Port.CellsLen(raw), q, work);
+        if (Lexicon.LxComponent(keys, idx, q, hits, work) == SiSubtotal()) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int SiReceipt(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int genre, int doc, emon.Port.Cells items, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // Bound the receipt block by a summary row. Never borrow words from another run or page.
         int first = 0;
@@ -5273,7 +5295,7 @@ public static class Semantic {
                                 if (SiItem(w, s, first, end, i, items, raw) == 1) {
                                     role = SiPart(w, s, emon.Port.CellsAt(items, pos), keys, idx, q, work, hits);
                                     // An isolated count heading beside the summary amount is not a product.
-                                    if ((role == SiDiscount()) || (role == SiReceiptTitle()) || ((role == SiCount()) && ((emon.Port.CellsAt(items, pos) + 1) == emon.Port.CellsAt(items, pos + 1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == SiDue())))) {
+                                    if ((role == SiDiscount()) || (role == SiReceiptTitle()) || (SiItemSubtotalLabel(w, s, items, pos, keys, idx, q, work, hits, raw) == 1) || ((role == SiCount()) && ((emon.Port.CellsAt(items, pos) + 1) == emon.Port.CellsAt(items, pos + 1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == SiDue())))) {
                                         emon.Port.CellsDrop(items, pos);
                                     } else {
                                         SiWrap(w, s, pos, end, summary, items);
