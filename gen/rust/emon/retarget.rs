@@ -3489,6 +3489,62 @@ pub fn rt_grouped_price(words: &mut crate::port::Cells, text: &mut crate::port::
     }
     return 1;
 }
+pub fn rt_repeated_amount(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, scr: &mut crate::port::Cells, n: i32, l0: i32, l: i32) -> i32 {
+    // A repeated amount followed by zero balance can disambiguate a later summary. Require separate rows, no other price on that edge and an aligned near-tied reread.
+    if (n < 4) || (n > 200) || ((ol_count(lines) - l0) > 1200) || (ol_get(lines, l, lh_count()) != 1) {
+        return -1;
+    }
+    let w: i32 = ol_get(lines, l, lh_first());
+    let y: i32 = ol_get(lines, l, lh_y0());
+    let edge: i32 = ol_get(lines, l, lh_x1());
+    let h: i32 = ol_get(lines, l, lh_y1()) - y;
+    let score: i32 = ow_get(words, w, hd_conf());
+    let mut k: i32 = 0;
+    let mut amount: i32 = -1;
+    let mut first: i32 = y;
+    let mut last: i32 = -1;
+    let mut balance: i32 = -1;
+    let mut hits: i32 = 0;
+    if (h <= 0) || (score < 350) || (score > 600) || (sc_price(words, text, w) <= 0) {
+        return -1;
+    }
+    while k < n {
+        let q: i32 = crate::port::cells_at(scr, sc_sel_base() + k);
+        let top: i32 = ol_get(lines, q, lh_y0());
+        if (ol_get(lines, q, lh_count()) == 1) && (top < y) && ((y - top) <= (7 * h)) && (rt_abs(edge - ol_get(lines, q, lh_x1())) <= h) {
+            let a: i32 = ol_get(lines, q, lh_first());
+            let v: i32 = sc_price(words, text, a);
+            if v == 0 {
+                if (balance >= 0) || (ow_get(words, a, hd_conf()) < 600) {
+                    return -1;
+                }
+                balance = top;
+            }
+            if v > 0 {
+                if (ow_get(words, a, hd_conf()) < 700) || ((amount > 0) && (amount != v)) {
+                    return -1;
+                }
+                amount = v;
+                hits += 1;
+                if top < first {
+                    first = top;
+                }
+                if top > last {
+                    last = top;
+                }
+            }
+        }
+        k += 1;
+    }
+    if (hits != 2) || ((last - first) < (h / 2)) || ((balance - last) < (h / 2)) || ((balance - first) > (3 * h)) || ((y - balance) < h) {
+        return -1;
+    }
+    let pick: i32 = rt_item_reading(lines, words, text, l0, l, amount);
+    if (pick < 0) || (ow_get(words, ol_get(lines, pick, lh_first()), hd_conf()) < (score - 25)) {
+        return -1;
+    }
+    return pick;
+}
 pub fn rt_recover_reading(runs: &mut crate::port::Cells, lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, n: i32, l0: i32) -> i32 {
     // Use only aligned observations from the same engine. A conflicting whole price vetoes the join.
     if (n > 200) || ((ol_count(lines) - l0) > 1200) {
@@ -3515,6 +3571,12 @@ pub fn rt_recover_reading(runs: &mut crate::port::Cells, lines: &mut crate::port
                     }
                 }
                 j += 1;
+            }
+        }
+        if (pick == -1) && (count == 1) && (r >= 0) {
+            pick = rt_repeated_amount(lines, words, text, scr, n, l0, l);
+            if (pick >= 0) && ((ol_get(lines, pick, olf_run()) < 0) || (or_get(runs, r, orf_engine()) != or_get(runs, ol_get(lines, pick, olf_run()), orf_engine()))) {
+                pick = -1;
             }
         }
         if pick >= 0 {

@@ -611,10 +611,29 @@ public final class Temporal {
         }
         return day;
     }
+    public static int tmJoinedClock(emon.Port.Cells s, int i, int end) {
+        // OCR can lose the space in YYYY/MM/DD HH:MM. Require both complete, valid values before creating an internal boundary.
+        if ((end - i) < 15) {
+            return 0;
+        }
+        int sep = emon.Port.cellsAt(s, i + 4);
+        int clock = i + 10;
+        if (((sep != 47) && (sep != 45) && (sep != 46)) || (emon.Port.cellsAt(s, i + 7) != sep) || (emon.Port.cellsAt(s, i + 12) != 58) || (tmValue(s, i, clock, 0) <= 0)) {
+            return 0;
+        }
+        int stop = tmEnd(s, clock, end);
+        if ((stop >= (clock + 5)) && (tmValue(s, clock, stop, 0) < 0)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int tmResume(emon.Port.Cells s, int start, int i, int j, int end) {
         // Only resume at a dash when the previous token was a validated range endpoint.
         if (j <= i) {
             return tmFind(s, start, i + 1, end);
+        }
+        if ((j == (i + 10)) && (tmJoinedClock(s, i, end) == 1)) {
+            return j;
         }
         if ((j < end) && (tmDash(emon.Port.cellsAt(s, j)) == 1)) {
             return j + 1;
@@ -622,6 +641,9 @@ public final class Temporal {
         return tmFind(s, start, j, end);
     }
     public static int tmStop(emon.Port.Cells s, int i, int end) {
+        if (tmJoinedClock(s, i, end) == 1) {
+            return i + 10;
+        }
         int j = tmEnd(s, i, end);
         if (j > i) {
             return j;

@@ -932,6 +932,41 @@ public static class Scantest {
         emon.Testport.AssertEq(emon.Port.CellsAt(et, Evidence.OwGet(owords, 2, Evidence.HdTstart()) + 4), 46, "the evidence keeps the engine's period");
     }
     [Xunit.Fact]
+    public static void TestStretchedBulletNeedsPhysicalAndCashEvidence() {
+        emon.Port.Cells ol = emon.Port.NewCells();
+        emon.Port.Cells ow = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells comps = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        int k = 0;
+        Scan.ScPrep(scr);
+        StWordl(ow, et, 700, 1000, 750, 0, 8226, 56, 44, 48, 48, 48, 0, 0, 0, 0);
+        StWordl(ow, et, 400, 630, 400, 1, 45, 56, 44, 0, 0, 0, 0, 0, 0, 0);
+        StWordl(ow, et, 680, 1000, 400, 1, 79, 48, 48, 0, 0, 0, 0, 0, 0, 0);
+        StWordl(ow, et, 700, 1000, 800, 2, 8226, 56, 44, 48, 48, 48, 0, 0, 0, 0);
+        StWordl(ow, et, 50, 300, 800, 3, 67, 65, 83, 72, 0, 0, 0, 0, 0, 0);
+        Evidence.OlNew(ol, 1, 700, 0, 1000, 100, 700, 100, 1000, 100, 0, 0, 0, 1);
+        Evidence.OlNew(ol, 1, 400, 150, 1000, 250, 400, 250, 1000, 250, 0, 0, 1, 2);
+        Evidence.OlNew(ol, 1, 700, 300, 1000, 400, 700, 400, 1000, 400, 0, 0, 3, 1);
+        Evidence.OlNew(ol, 1, 50, 300, 300, 400, 50, 400, 300, 400, 0, 0, 4, 1);
+        while (k < 4) {
+            emon.Port.CellsSet(scr, Scan.ScSelBase() + k, k);
+            k += 1;
+        }
+        Evidence.CoNew(comps, 1, 400, 190, 424, 206, 0);
+        Evidence.CoSet(comps, 0, Evidence.CfConf(), 700);
+        emon.Testport.AssertEq(Scan.ScStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), 0, "two observed matches and small dot");
+        emon.Port.CellsSet(et, 18, 66);
+        emon.Testport.AssertEq(Scan.ScStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), -1, "no cash");
+        emon.Port.CellsSet(et, 18, 67);
+        emon.Port.CellsSet(et, 13, 55);
+        emon.Testport.AssertEq(Scan.ScStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), -1, "conflicting payment");
+        emon.Port.CellsSet(et, 13, 56);
+        Evidence.CoNew(comps, 1, 400, 190, 466, 206, 0);
+        Evidence.CoSet(comps, 1, Evidence.CfConf(), 700);
+        emon.Testport.AssertEq(Scan.ScStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), -1, "a horizontal stroke vetoes the dot");
+    }
+    [Xunit.Fact]
     public static void TestSettlementPointNeedsExactChange() {
         emon.Port.Cells olines = emon.Port.NewCells();
         emon.Port.Cells owords = emon.Port.NewCells();

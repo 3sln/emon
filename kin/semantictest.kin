@@ -4,7 +4,7 @@
             [emon.port :refer [blob-len cells-len cells-at cells-drop cells-push cells-set]]
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
-            [emon.temporal :refer [tm-value tm-next]]
+            [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.semantic :refer [si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
@@ -14,6 +14,21 @@
   (cells-drop s 0)
   (text-append-utf8 s b 0 (blob-len b))
   (return (cells-len s)))
+
+(deftest test-fused-calendar-and-clock
+  (let [^Cells s (new-cells)]
+    (sit-load s (text-blob "2024/02/2921:03 sale"))
+    (assert-eq (tm-stop s 0 20) 10 "calendar boundary")
+    (assert-eq (tm-read s 0 10 0) 20240229 "leap day")
+    (assert-eq (tm-resume s 0 0 10 20) 10 "resume inside OCR token")
+    (assert-eq (tm-stop s 10 20) 15 "end of clock")
+    (assert-eq (tm-read s 10 15 0) -210301 "clock")
+    (sit-load s (text-blob "2023/02/2921:03"))
+    (let [^I32 end1 (tm-stop s 0 15)] (assert-eq (tm-read s 0 end1 0) 0 "non-leap day"))
+    (sit-load s (text-blob "2024-03-0724:00"))
+    (let [^I32 end2 (tm-stop s 0 15)] (assert-eq (tm-read s 0 end2 0) 0 "invalid hour"))
+    (sit-load s (text-blob "2024-03-0709:30X"))
+    (let [^I32 end3 (tm-stop s 0 16)] (assert-eq (tm-read s 0 end3 0) 0 "identifier suffix"))))
 
 (deftest test-date-order-and-clocks
   (let [^Cells s (new-cells)]

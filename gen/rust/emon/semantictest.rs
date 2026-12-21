@@ -14,6 +14,25 @@ pub(crate) fn sit_load(mut s: &mut crate::port::Cells, b: &[u8]) -> i32 {
     return crate::port::cells_len(s);
 }
 #[test]
+fn test_fused_calendar_and_clock() {
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("2024/02/2921:03 sale")[..]);
+    crate::testport::assert_eq(tm_stop(s, 0, 20), 10, "calendar boundary");
+    crate::testport::assert_eq(tm_read(s, 0, 10, 0), 20240229, "leap day");
+    crate::testport::assert_eq(tm_resume(s, 0, 0, 10, 20), 10, "resume inside OCR token");
+    crate::testport::assert_eq(tm_stop(s, 10, 20), 15, "end of clock");
+    crate::testport::assert_eq(tm_read(s, 10, 15, 0), -210301, "clock");
+    sit_load(s, &crate::testport::text_blob("2023/02/2921:03")[..]);
+    let end1: i32 = tm_stop(s, 0, 15);
+    crate::testport::assert_eq(tm_read(s, 0, end1, 0), 0, "non-leap day");
+    sit_load(s, &crate::testport::text_blob("2024-03-0724:00")[..]);
+    let end2: i32 = tm_stop(s, 0, 15);
+    crate::testport::assert_eq(tm_read(s, 0, end2, 0), 0, "invalid hour");
+    sit_load(s, &crate::testport::text_blob("2024-03-0709:30X")[..]);
+    let end3: i32 = tm_stop(s, 0, 16);
+    crate::testport::assert_eq(tm_read(s, 0, end3, 0), 0, "identifier suffix");
+}
+#[test]
 fn test_date_order_and_clocks() {
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
     sit_load(s, &crate::testport::text_blob("03/04/2026")[..]);

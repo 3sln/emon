@@ -20,7 +20,7 @@
                                    obf-orient obf-wdir obf-btype vwf-kind vk-engine-binary wb-space wb-line-end
                                    epf-page epf-flags eg-raster ep-count]]
             [emon.scan :refer [sc-write-rejected-ocr sc-admit-floor sc-admit-word sc-write-empty-ocr sc-trust sc-write-empty-regions sc-on-vrule sc-clean-text sc-word-agreement sc-format-control sc-unspaced sc-word-trust sc-lang sc-request sc-page sc-tag sc-tag-unread sc-mask-unread sc-unread-conf sc-eligible sc-write-bare sc-dct-span
-                               sc-settlement-point sc-emit-sel sc-prep sc-sel-base sc-xtra-ok sc-implausible sc-leader sc-amount-like sc-groups-fix sc-clip-edge sc-set-aside-clips sc-sel-set]]
+                               sc-stretched-amount sc-settlement-point sc-emit-sel sc-prep sc-sel-base sc-xtra-ok sc-implausible sc-leader sc-amount-like sc-groups-fix sc-clip-edge sc-set-aside-clips sc-sel-set]]
             [emon.calib :refer [cal-node-conf]]
             [emon.model :refer [model-init node-new node-add-flag node-add-src node-set-conf node-src node-conf node-flags
                                 node-text-start node-text-len node-add-region node-set-text node-attr attr-value page-new page-kind
@@ -825,6 +825,33 @@
     (assert-eq (wd-get words 2 (hd-tlen)) 9 "of the same length")
     (assert-eq (cells-at et (+ (wd-get words 3 (hd-tstart)) 5)) 44 "and `$(138.866)` is `$(138,866)`")
     (assert-eq (cells-at et (+ (ow-get owords 2 (hd-tstart)) 4)) 46 "the evidence keeps the engine's period")))
+
+(deftest test-stretched-bullet-needs-physical-and-cash-evidence
+  (let [^Cells ol (new-cells) ^Cells ow (new-cells) ^Cells et (new-cells)
+        ^Cells comps (new-cells) ^Cells scr (new-cells) ^:mut ^I32 k 0]
+    (sc-prep scr)
+    (st-wordl ow et 700 1000 750 0 8226 56 44 48 48 48 0 0 0 0)
+    (st-wordl ow et 400 630 400 1 45 56 44 0 0 0 0 0 0 0)
+    (st-wordl ow et 680 1000 400 1 79 48 48 0 0 0 0 0 0 0)
+    (st-wordl ow et 700 1000 800 2 8226 56 44 48 48 48 0 0 0 0)
+    (st-wordl ow et 50 300 800 3 67 65 83 72 0 0 0 0 0 0)
+    (ol-new ol 1 700 0 1000 100 700 100 1000 100 0 0 0 1)
+    (ol-new ol 1 400 150 1000 250 400 250 1000 250 0 0 1 2)
+    (ol-new ol 1 700 300 1000 400 700 400 1000 400 0 0 3 1)
+    (ol-new ol 1 50 300 300 400 50 400 300 400 0 0 4 1)
+    (while (< k 4) (do (cells-set scr (+ (sc-sel-base) k) k) (set k (+ k 1))))
+    (co-new comps 1 400 190 424 206 0)
+    (co-set comps 0 (cf-conf) 700)
+    (assert-eq (sc-stretched-amount ol ow et scr 4 1 comps 1) 0 "two observed matches and small dot")
+    (cells-set et 18 66)
+    (assert-eq (sc-stretched-amount ol ow et scr 4 1 comps 1) -1 "no cash")
+    (cells-set et 18 67)
+    (cells-set et 13 55)
+    (assert-eq (sc-stretched-amount ol ow et scr 4 1 comps 1) -1 "conflicting payment")
+    (cells-set et 13 56)
+    (co-new comps 1 400 190 466 206 0)
+    (co-set comps 1 (cf-conf) 700)
+    (assert-eq (sc-stretched-amount ol ow et scr 4 1 comps 1) -1 "a horizontal stroke vetoes the dot")))
 
 (deftest test-settlement-point-needs-exact-change
   (let [^Cells olines (new-cells) ^Cells owords (new-cells) ^Cells et (new-cells) ^Cells scr (new-cells)]

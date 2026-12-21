@@ -2371,6 +2371,31 @@
         (set i (+ i 1))))
     (return 1)))
 
+(defn ^:pub ^I32 rt-repeated-amount [^Cells lines ^Cells words ^Cells text ^Cells scr ^I32 n ^I32 l0 ^I32 l]
+  (comment "A repeated amount followed by zero balance can disambiguate a later summary. Require separate rows, no other price on that edge and an aligned near-tied reread.")
+  (if (or (< n 4) (> n 200) (> (- (ol-count lines) l0) 1200) (!= (ol-get lines l (lh-count)) 1)) (return -1))
+  (let [^I32 w (ol-get lines l (lh-first)) ^I32 y (ol-get lines l (lh-y0))
+        ^I32 edge (ol-get lines l (lh-x1)) ^I32 h (- (ol-get lines l (lh-y1)) y)
+        ^I32 score (ow-get words w (hd-conf)) ^:mut ^I32 k 0 ^:mut ^I32 amount -1
+        ^:mut ^I32 first y ^:mut ^I32 last -1 ^:mut ^I32 balance -1 ^:mut ^I32 hits 0]
+    (if (or (<= h 0) (< score 350) (> score 600) (<= (sc-price words text w) 0)) (return -1))
+    (while (< k n)
+      (let [^I32 q (cells-at scr (+ (sc-sel-base) k)) ^I32 top (ol-get lines q (lh-y0))]
+        (if (and (== (ol-get lines q (lh-count)) 1) (< top y) (<= (- y top) (* 7 h))
+                 (<= (rt-abs (- edge (ol-get lines q (lh-x1)))) h))
+          (let [^I32 a (ol-get lines q (lh-first)) ^I32 v (sc-price words text a)]
+            (if (== v 0) (do (if (or (>= balance 0) (< (ow-get words a (hd-conf)) 600)) (return -1)) (set balance top)))
+            (if (> v 0)
+              (do (if (or (< (ow-get words a (hd-conf)) 700) (and (> amount 0) (!= amount v))) (return -1))
+                  (set amount v) (set hits (+ hits 1))
+                  (if (< top first) (set first top)) (if (> top last) (set last top))))))
+        (set k (+ k 1))))
+    (if (or (!= hits 2) (< (- last first) (quot h 2)) (< (- balance last) (quot h 2))
+            (> (- balance first) (* 3 h)) (< (- y balance) h)) (return -1))
+    (let [^I32 pick (rt-item-reading lines words text l0 l amount)]
+      (if (or (< pick 0) (< (ow-get words (ol-get lines pick (lh-first)) (hd-conf)) (- score 25))) (return -1))
+      (return pick))))
+
 (defn ^:pub ^I32 rt-recover-reading [^Cells runs ^Cells lines ^Cells words ^Cells text ^:mut ^Cells scr ^I32 n ^I32 l0]
   (comment "Use only aligned observations from the same engine. A conflicting whole price vetoes the join.")
   (if (or (> n 200) (> (- (ol-count lines) l0) 1200)) (return 0))
@@ -2402,6 +2427,11 @@
                 (if (and (>= pick 0) (== (rt-receipt-word-equal words text (ol-get lines pick (lh-first)) b) 0))
                   (set pick -2) (set pick j)))
               (set j (+ j 1)))))
+        (if (and (== pick -1) (== count 1) (>= r 0))
+          (do (set pick (rt-repeated-amount lines words text scr n l0 l))
+              (if (and (>= pick 0) (or (< (ol-get lines pick (olf-run)) 0)
+                                      (!= (or-get runs r (orf-engine)) (or-get runs (ol-get lines pick (olf-run)) (orf-engine)))))
+                (set pick -1))))
         (if (>= pick 0) (do (sc-sel-set scr k pick) (set changed (+ changed 1))))
         (set k (+ k 1))))
     (return changed)))

@@ -1098,6 +1098,60 @@ public final class Retargettest {
         emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scSelBase()), 0, "original cash label");
         emon.Testport.assertEq(emon.Port.cellsAt(scr, Scan.scSelBase() + 1), 3, "whole price");
     }
+    public static void testRepeatedAmountNeedsZeroAndReread() {
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        int i = 0;
+        Scan.scPrep(scr);
+        emon.Port.cellsPush(text, 54);
+        emon.Port.cellsPush(text, 50);
+        emon.Port.cellsPush(text, 44);
+        emon.Port.cellsPush(text, 53);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 54);
+        emon.Port.cellsPush(text, 50);
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 53);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 56);
+        emon.Port.cellsPush(text, 50);
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 53);
+        emon.Port.cellsPush(text, 48);
+        emon.Port.cellsPush(text, 54);
+        emon.Port.cellsPush(text, 50);
+        emon.Port.cellsPush(text, 46);
+        emon.Port.cellsPush(text, 53);
+        emon.Port.cellsPush(text, 48);
+        rttPricedLine(lines, words, 800, 100, 0, 5, 1);
+        rttPricedLine(lines, words, 800, 200, 5, 5, 1);
+        rttPricedLine(lines, words, 800, 300, 10, 4, 1);
+        rttPricedLine(lines, words, 800, 600, 14, 5, 1);
+        rttPricedLine(lines, words, 800, 600, 19, 5, 1);
+        while (i < 4) {
+            emon.Port.cellsSet(scr, Scan.scSelBase() + i, i);
+            Evidence.olSet(lines, i, Evidence.olfRun(), 0);
+            i += 1;
+        }
+        Evidence.olSet(lines, 4, Evidence.olfRun(), 1);
+        Evidence.owSet(words, 3, Evidence.hdConf(), 540);
+        Evidence.owSet(words, 4, Evidence.hdConf(), 530);
+        emon.Testport.assertEq(Retarget.rtRepeatedAmount(lines, words, text, scr, 4, 0, 3), 4, "near-tied OCR matches both amounts");
+        emon.Port.cellsSet(text, 13, 49);
+        emon.Testport.assertEq(Retarget.rtRepeatedAmount(lines, words, text, scr, 4, 0, 3), -1, "nonzero balance");
+        emon.Port.cellsSet(text, 13, 48);
+        emon.Port.cellsSet(text, 5, 55);
+        emon.Testport.assertEq(Retarget.rtRepeatedAmount(lines, words, text, scr, 4, 0, 3), -1, "conflicting prices");
+        emon.Port.cellsSet(text, 5, 54);
+        Evidence.owSet(words, 4, Evidence.hdConf(), 410);
+        emon.Testport.assertEq(Retarget.rtRepeatedAmount(lines, words, text, scr, 4, 0, 3), -1, "weak alternative");
+    }
     public static void testCashConfirmsARecordedTotal() {
         emon.Port.Cells lines = emon.Port.newCells();
         emon.Port.Cells words = emon.Port.newCells();

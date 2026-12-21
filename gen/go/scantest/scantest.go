@@ -960,6 +960,41 @@ func TestAThousandsCommaReadAsAPeriodIsPutBackOnAPageThatWritesThemWithCommasAnd
 	port.AssertEq(emonT, port.CellsAt(et, evidence.OwGet(owords, 2, evidence.HdTstart())+4), 46, "the evidence keeps the engine's period")
 }
 
+func TestStretchedBulletNeedsPhysicalAndCashEvidence(emonT *testing.T) {
+	var ol *port.Cells = port.NewCells()
+	var ow *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var comps *port.Cells = port.NewCells()
+	var scr *port.Cells = port.NewCells()
+	var k int32 = 0
+	scan.ScPrep(scr)
+	stWordl(ow, et, 700, 1000, 750, 0, 8226, 56, 44, 48, 48, 48, 0, 0, 0, 0)
+	stWordl(ow, et, 400, 630, 400, 1, 45, 56, 44, 0, 0, 0, 0, 0, 0, 0)
+	stWordl(ow, et, 680, 1000, 400, 1, 79, 48, 48, 0, 0, 0, 0, 0, 0, 0)
+	stWordl(ow, et, 700, 1000, 800, 2, 8226, 56, 44, 48, 48, 48, 0, 0, 0, 0)
+	stWordl(ow, et, 50, 300, 800, 3, 67, 65, 83, 72, 0, 0, 0, 0, 0, 0)
+	evidence.OlNew(ol, 1, 700, 0, 1000, 100, 700, 100, 1000, 100, 0, 0, 0, 1)
+	evidence.OlNew(ol, 1, 400, 150, 1000, 250, 400, 250, 1000, 250, 0, 0, 1, 2)
+	evidence.OlNew(ol, 1, 700, 300, 1000, 400, 700, 400, 1000, 400, 0, 0, 3, 1)
+	evidence.OlNew(ol, 1, 50, 300, 300, 400, 50, 400, 300, 400, 0, 0, 4, 1)
+	for k < 4 {
+		port.CellsSet(scr, scan.ScSelBase()+k, k)
+		k += 1
+	}
+	evidence.CoNew(comps, 1, 400, 190, 424, 206, 0)
+	evidence.CoSet(comps, 0, evidence.CfConf(), 700)
+	port.AssertEq(emonT, scan.ScStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), 0, "two observed matches and small dot")
+	port.CellsSet(et, 18, 66)
+	port.AssertEq(emonT, scan.ScStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), -1, "no cash")
+	port.CellsSet(et, 18, 67)
+	port.CellsSet(et, 13, 55)
+	port.AssertEq(emonT, scan.ScStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), -1, "conflicting payment")
+	port.CellsSet(et, 13, 56)
+	evidence.CoNew(comps, 1, 400, 190, 466, 206, 0)
+	evidence.CoSet(comps, 1, evidence.CfConf(), 700)
+	port.AssertEq(emonT, scan.ScStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), -1, "a horizontal stroke vetoes the dot")
+}
+
 func TestSettlementPointNeedsExactChange(emonT *testing.T) {
 	var olines *port.Cells = port.NewCells()
 	var owords *port.Cells = port.NewCells()

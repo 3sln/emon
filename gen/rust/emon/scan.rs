@@ -2534,11 +2534,122 @@ pub(crate) fn sc_emit_core(olines: &mut crate::port::Cells, owords: &mut crate::
     }
     return made;
 }
+pub(crate) fn sc_small_prefix(comps: &mut crate::port::Cells, page: i32, x: i32, y: i32, h: i32, pitch: i32) -> i32 {
+    // In a stretched typeface a dot also stretches. Measure against character pitch. A longer stroke vetoes the reading even if another view shows a dot.
+    let mut r: i32 = 0;
+    let mut seen: i32 = 0;
+    while r < co_count(comps) {
+        if (co_get(comps, r, cf_page()) == page) && (co_get(comps, r, cf_conf()) >= 500) {
+            let left: i32 = co_get(comps, r, cf_x0());
+            let top: i32 = co_get(comps, r, cf_y0());
+            let width: i32 = co_get(comps, r, cf_x1()) - left;
+            let height: i32 = co_get(comps, r, cf_y1()) - top;
+            let cy: i32 = (top + (height / 2)) - y;
+            if (left >= (x - (pitch / 5))) && (left <= (x + (pitch / 5))) && ((cy * 4) >= h) && ((cy * 4) <= (h * 3)) && ((width * 6) >= pitch) {
+                if ((width * 3) > pitch) || ((height * 3) > h) || (width > (height * 3)) {
+                    return 0;
+                }
+                if (height * 10) >= h {
+                    seen = 1;
+                }
+            }
+        }
+        r += 1;
+    }
+    return seen;
+}
+pub fn sc_stretched_amount(lines: &mut crate::port::Cells, words: &mut crate::port::Cells, text: &mut crate::port::Cells, scr: &mut crate::port::Cells, n: i32, l: i32, comps: &mut crate::port::Cells, page: i32) -> i32 {
+    // A doubled amount between matching bullet-prefixed prices, the second labelled Cash. Only O for zero may differ. Require the physical dot too.
+    if (n < 4) || (n > 200) || (ol_get(lines, l, lh_count()) != 2) || (co_count(comps) == 0) {
+        return -1;
+    }
+    let a: i32 = ol_get(lines, l, lh_first());
+    let b: i32 = a + 1;
+    let s: i32 = ow_get(words, a, hd_tstart());
+    let t: i32 = ow_get(words, b, hd_tstart());
+    let m: i32 = ow_get(words, a, hd_tlen());
+    let z: i32 = ow_get(words, b, hd_tlen());
+    let x: i32 = ol_get(lines, l, lh_x0());
+    let y: i32 = ol_get(lines, l, lh_y0());
+    let h: i32 = ol_get(lines, l, lh_y1()) - y;
+    let edge: i32 = ol_get(lines, l, lh_x1());
+    let width: i32 = edge - x;
+    let mut above: i32 = -1;
+    let mut below: i32 = -1;
+    let mut cash: i32 = -1;
+    let mut i: i32 = 0;
+    let mut errors: i32 = 0;
+    if (s < 0) || (t < 0) || (m < 3) || (m > 5) || (z < 2) || (z > 3) || (h <= 0) || (width <= 0) || (ow_get(words, a, hd_conf()) > 550) || (crate::port::cells_at(text, s) != 45) || ((crate::port::cells_at(text, s + m + -1) != 44) && (crate::port::cells_at(text, s + m + -1) != 46)) {
+        return -1;
+    }
+    while i < n {
+        let q: i32 = crate::port::cells_at(scr, sc_sel_base() + i);
+        let w: i32 = ol_get(lines, q, lh_first());
+        let dy: i32 = ol_get(lines, q, lh_y0()) - y;
+        let right: i32 = ol_get(lines, q, lh_x1());
+        let span: i32 = right - ol_get(lines, q, lh_x0());
+        if (ol_get(lines, q, lh_count()) == 1) && (dy >= (0 - (2 * h))) && (dy <= (2 * h)) {
+            let start: i32 = ow_get(words, w, hd_tstart());
+            let size: i32 = ow_get(words, w, hd_tlen());
+            if (start >= 0) && (dy > 0) && (right < x) && (pf_word_term(text, start, size) == 264) {
+                if cash >= 0 {
+                    return -1;
+                }
+                cash = q;
+            }
+            if (start >= 0) && (size == (m + z)) && (crate::port::cells_at(text, start) == 8226) && (ow_get(words, w, hd_conf()) >= 600) && (right >= (edge - (h / 2))) && (right <= (edge + (h / 2))) && ((span * 5) >= (width * 2)) && ((span * 5) <= (width * 3)) {
+                if (dy + h) <= 0 {
+                    if above >= 0 {
+                        return -1;
+                    }
+                    above = start;
+                } else if dy >= h {
+                    if below >= 0 {
+                        return -1;
+                    }
+                    below = q;
+                }
+            }
+        }
+        i += 1;
+    }
+    if (above < 0) || (below < 0) || (cash < 0) {
+        return -1;
+    }
+    let mid: i32 = ol_get(lines, below, lh_y0()) + (h / 2);
+    let other: i32 = ow_get(words, ol_get(lines, below, lh_first()), hd_tstart());
+    if (mid < ol_get(lines, cash, lh_y0())) || (mid > ol_get(lines, cash, lh_y1())) {
+        return -1;
+    }
+    i = 1;
+    while i < (m + z) {
+        let cp: i32 = crate::port::cells_at(text, above + i);
+        let mut pos: i32 = s + i;
+        if i >= m {
+            pos = t + (i - m);
+        }
+        if (cp != crate::port::cells_at(text, other + i)) || ((i != (m - 1)) && ((cp < 48) || (cp > 57))) {
+            return -1;
+        }
+        if cp != crate::port::cells_at(text, pos) {
+            if (cp != 48) || (crate::port::cells_at(text, pos) != 79) {
+                return -1;
+            }
+            errors += 1;
+        }
+        i += 1;
+    }
+    if (errors == 0) || (errors > 2) || (sc_small_prefix(comps, page, x, y, h, width / (m + z)) == 0) {
+        return -1;
+    }
+    return above;
+}
 pub fn sc_emit_vetted(olines: &mut crate::port::Cells, mut owords: &mut crate::port::Cells, osyms: &mut crate::port::Cells, nsel: i32, page: i32, rotmed: i32, picks: &mut crate::port::Cells, mut scr: &mut crate::port::Cells, mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, mut etext: &mut crate::port::Cells, rules: &mut crate::port::Cells, comps: &mut crate::port::Cells, inks: &mut crate::port::Cells) -> i32 {
     // `sc-emit-core` over the selection of `scr`, as `sc-emit-sel` does it, and with what becomes of the words of the lines (P12.6): the words a body-ink line adds to a
     // first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every
     // word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,
     // dropped or corrected is emitted as it always was. Answers the lines made.
+    let mut stretched: i32 = -1;
     let settlement: i32 = sc_settlement_point(olines, owords, etext, scr, nsel);
     let fb: i32 = sc_fate_base();
     let fm: i32 = sc_fate_max();
@@ -2667,6 +2778,7 @@ pub fn sc_emit_vetted(olines: &mut crate::port::Cells, mut owords: &mut crate::p
                 revised = 1;
             }
             mg = 0;
+            stretched = -1;
             mc = cnt;
             j = sc_line_words(olines, owords, etext, l, xl, scr);
             if j > 0 {
@@ -2687,6 +2799,23 @@ pub fn sc_emit_vetted(olines: &mut crate::port::Cells, mut owords: &mut crate::p
                     }
                 }
                 mc = sc_fates(owords, etext, osyms, rules, comps, inks, page, j, scr, settlement);
+                if (cnt == 2) && (j == 2) && (mc == 2) && (dir == 0) && (crate::port::cells_at(scr, fb) == w0) && (crate::port::cells_at(scr, fb + 1) == (w0 + 1)) && (crate::port::cells_at(scr, fb + fm) == 0) && (crate::port::cells_at(scr, fb + fm + 1) == 0) {
+                    stretched = sc_stretched_amount(olines, owords, etext, scr, nsel, l, comps, page);
+                }
+                if stretched >= 0 {
+                    mc = 1;
+                    sc_flag(owords, w0, oe_corrected());
+                    sc_flag(owords, w0 + 1, oe_corrected());
+                    tl = ow_get(owords, w0, hd_tlen()) + ow_get(owords, w0 + 1, hd_tlen());
+                    crate::port::cells_set(scr, fb + (2 * fm), etx_len(etext));
+                    crate::port::cells_set(scr, fb + (3 * fm), tl);
+                    r = 0;
+                    while r < tl {
+                        ts = crate::port::cells_at(etext, stretched + r);
+                        etx_append_cp(etext, ts);
+                        r += 1;
+                    }
+                }
                 if (j > cnt) || (mc < j) {
                     revised = 1;
                 }
@@ -2748,6 +2877,10 @@ pub fn sc_emit_vetted(olines: &mut crate::port::Cells, mut owords: &mut crate::p
                     }
                 }
                 r = wd_new(words, page, ow_get(owords, wi, hd_x0()), ow_get(owords, wi, hd_y0()), ow_get(owords, wi, hd_x1()), ow_get(owords, wi, hd_y1()), ow_get(owords, wi, hd_bx0()), ow_get(owords, wi, hd_by0()), ow_get(owords, wi, hd_bx1()), ow_get(owords, wi, hd_by1()), rot, dir, ts, tl, lnx, ow_confidence(owords, wi), -1);
+                if stretched >= 0 {
+                    wd_set(words, r, hd_x1(), lx1);
+                    wd_set(words, r, hd_bx1(), bx1);
+                }
                 // P13.23: a clipped reading kept in single-image text is no table cell, field or total (`tb-upright`): its feature row is -2, not -1
                 if (ow_get(owords, wi, owf_flags()) & oe_clip_kept()) != 0 {
                     wd_set(words, r, hd_feat(), -2);

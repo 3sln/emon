@@ -2614,11 +2614,124 @@ func scEmitCore(olines *port.Cells, owords *port.Cells, osyms *port.Cells, l0 in
 	return made
 }
 
+func scSmallPrefix(comps *port.Cells, page int32, x int32, y int32, h int32, pitch int32) int32 {
+	// In a stretched typeface a dot also stretches. Measure against character pitch. A longer stroke vetoes the reading even if another view shows a dot.
+	var r int32 = 0
+	var seen int32 = 0
+	for r < evidence.CoCount(comps) {
+		if (evidence.CoGet(comps, r, evidence.CfPage()) == page) && (evidence.CoGet(comps, r, evidence.CfConf()) >= 500) {
+			var left int32 = evidence.CoGet(comps, r, evidence.CfX0())
+			var top int32 = evidence.CoGet(comps, r, evidence.CfY0())
+			var width int32 = evidence.CoGet(comps, r, evidence.CfX1()) - left
+			var height int32 = evidence.CoGet(comps, r, evidence.CfY1()) - top
+			var cy int32 = (top + (height / 2)) - y
+			if (left >= (x - (pitch / 5))) && (left <= (x + (pitch / 5))) && ((cy * 4) >= h) && ((cy * 4) <= (h * 3)) && ((width * 6) >= pitch) {
+				if ((width * 3) > pitch) || ((height * 3) > h) || (width > (height * 3)) {
+					return 0
+				}
+				if (height * 10) >= h {
+					seen = 1
+				}
+			}
+		}
+		r += 1
+	}
+	return seen
+}
+
+func ScStretchedAmount(lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, l int32, comps *port.Cells, page int32) int32 {
+	// A doubled amount between matching bullet-prefixed prices, the second labelled Cash. Only O for zero may differ. Require the physical dot too.
+	if (n < 4) || (n > 200) || (evidence.OlGet(lines, l, evidence.LhCount()) != 2) || (evidence.CoCount(comps) == 0) {
+		return -1
+	}
+	var a int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+	var b int32 = a + 1
+	var s int32 = evidence.OwGet(words, a, evidence.HdTstart())
+	var t int32 = evidence.OwGet(words, b, evidence.HdTstart())
+	var m int32 = evidence.OwGet(words, a, evidence.HdTlen())
+	var z int32 = evidence.OwGet(words, b, evidence.HdTlen())
+	var x int32 = evidence.OlGet(lines, l, evidence.LhX0())
+	var y int32 = evidence.OlGet(lines, l, evidence.LhY0())
+	var h int32 = evidence.OlGet(lines, l, evidence.LhY1()) - y
+	var edge int32 = evidence.OlGet(lines, l, evidence.LhX1())
+	var width int32 = edge - x
+	var above int32 = -1
+	var below int32 = -1
+	var cash int32 = -1
+	var i int32 = 0
+	var errors int32 = 0
+	if (s < 0) || (t < 0) || (m < 3) || (m > 5) || (z < 2) || (z > 3) || (h <= 0) || (width <= 0) || (evidence.OwGet(words, a, evidence.HdConf()) > 550) || (port.CellsAt(text, s) != 45) || ((port.CellsAt(text, s+m+-1) != 44) && (port.CellsAt(text, s+m+-1) != 46)) {
+		return -1
+	}
+	for i < n {
+		var q int32 = port.CellsAt(scr, ScSelBase()+i)
+		var w int32 = evidence.OlGet(lines, q, evidence.LhFirst())
+		var dy int32 = evidence.OlGet(lines, q, evidence.LhY0()) - y
+		var right int32 = evidence.OlGet(lines, q, evidence.LhX1())
+		var span int32 = right - evidence.OlGet(lines, q, evidence.LhX0())
+		if (evidence.OlGet(lines, q, evidence.LhCount()) == 1) && (dy >= (0 - (2 * h))) && (dy <= (2 * h)) {
+			var start int32 = evidence.OwGet(words, w, evidence.HdTstart())
+			var size int32 = evidence.OwGet(words, w, evidence.HdTlen())
+			if (start >= 0) && (dy > 0) && (right < x) && (profile.PfWordTerm(text, start, size) == 264) {
+				if cash >= 0 {
+					return -1
+				}
+				cash = q
+			}
+			if (start >= 0) && (size == (m + z)) && (port.CellsAt(text, start) == 8226) && (evidence.OwGet(words, w, evidence.HdConf()) >= 600) && (right >= (edge - (h / 2))) && (right <= (edge + (h / 2))) && ((span * 5) >= (width * 2)) && ((span * 5) <= (width * 3)) {
+				if (dy + h) <= 0 {
+					if above >= 0 {
+						return -1
+					}
+					above = start
+				} else if dy >= h {
+					if below >= 0 {
+						return -1
+					}
+					below = q
+				}
+			}
+		}
+		i += 1
+	}
+	if (above < 0) || (below < 0) || (cash < 0) {
+		return -1
+	}
+	var mid int32 = evidence.OlGet(lines, below, evidence.LhY0()) + (h / 2)
+	var other int32 = evidence.OwGet(words, evidence.OlGet(lines, below, evidence.LhFirst()), evidence.HdTstart())
+	if (mid < evidence.OlGet(lines, cash, evidence.LhY0())) || (mid > evidence.OlGet(lines, cash, evidence.LhY1())) {
+		return -1
+	}
+	i = 1
+	for i < (m + z) {
+		var cp int32 = port.CellsAt(text, above+i)
+		var pos int32 = s + i
+		if i >= m {
+			pos = t + (i - m)
+		}
+		if (cp != port.CellsAt(text, other+i)) || ((i != (m - 1)) && ((cp < 48) || (cp > 57))) {
+			return -1
+		}
+		if cp != port.CellsAt(text, pos) {
+			if (cp != 48) || (port.CellsAt(text, pos) != 79) {
+				return -1
+			}
+			errors += 1
+		}
+		i += 1
+	}
+	if (errors == 0) || (errors > 2) || (scSmallPrefix(comps, page, x, y, h, width/(m+z)) == 0) {
+		return -1
+	}
+	return above
+}
+
 func ScEmitVetted(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nsel int32, page int32, rotmed int32, picks *port.Cells, scr *port.Cells, words *port.Cells, lines *port.Cells, etext *port.Cells, rules *port.Cells, comps *port.Cells, inks *port.Cells) int32 {
 	// `sc-emit-core` over the selection of `scr`, as `sc-emit-sel` does it, and with what becomes of the words of the lines (P12.6): the words a body-ink line adds to a
 	// first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every
 	// word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,
 	// dropped or corrected is emitted as it always was. Answers the lines made.
+	var stretched int32 = -1
 	var settlement int32 = ScSettlementPoint(olines, owords, etext, scr, nsel)
 	var fb int32 = ScFateBase()
 	var fm int32 = ScFateMax()
@@ -2747,6 +2860,7 @@ func ScEmitVetted(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nse
 				revised = 1
 			}
 			mg = 0
+			stretched = -1
 			mc = cnt
 			j = ScLineWords(olines, owords, etext, l, xl, scr)
 			if j > 0 {
@@ -2767,6 +2881,23 @@ func ScEmitVetted(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nse
 					}
 				}
 				mc = scFates(owords, etext, osyms, rules, comps, inks, page, j, scr, settlement)
+				if (cnt == 2) && (j == 2) && (mc == 2) && (dir == 0) && (port.CellsAt(scr, fb) == w0) && (port.CellsAt(scr, fb+1) == (w0 + 1)) && (port.CellsAt(scr, fb+fm) == 0) && (port.CellsAt(scr, fb+fm+1) == 0) {
+					stretched = ScStretchedAmount(olines, owords, etext, scr, nsel, l, comps, page)
+				}
+				if stretched >= 0 {
+					mc = 1
+					scFlag(owords, w0, evidence.OeCorrected())
+					scFlag(owords, w0+1, evidence.OeCorrected())
+					tl = evidence.OwGet(owords, w0, evidence.HdTlen()) + evidence.OwGet(owords, w0+1, evidence.HdTlen())
+					port.CellsSet(scr, fb+(2*fm), evidence.EtxLen(etext))
+					port.CellsSet(scr, fb+(3*fm), tl)
+					r = 0
+					for r < tl {
+						ts = port.CellsAt(etext, stretched+r)
+						evidence.EtxAppendCp(etext, ts)
+						r += 1
+					}
+				}
 				if (j > cnt) || (mc < j) {
 					revised = 1
 				}
@@ -2828,6 +2959,10 @@ func ScEmitVetted(olines *port.Cells, owords *port.Cells, osyms *port.Cells, nse
 					}
 				}
 				r = evidence.WdNew(words, page, evidence.OwGet(owords, wi, evidence.HdX0()), evidence.OwGet(owords, wi, evidence.HdY0()), evidence.OwGet(owords, wi, evidence.HdX1()), evidence.OwGet(owords, wi, evidence.HdY1()), evidence.OwGet(owords, wi, evidence.HdBx0()), evidence.OwGet(owords, wi, evidence.HdBy0()), evidence.OwGet(owords, wi, evidence.HdBx1()), evidence.OwGet(owords, wi, evidence.HdBy1()), rot, dir, ts, tl, lnx, evidence.OwConfidence(owords, wi), -1)
+				if stretched >= 0 {
+					evidence.WdSet(words, r, evidence.HdX1(), lx1)
+					evidence.WdSet(words, r, evidence.HdBx1(), bx1)
+				}
 				// P13.23: a clipped reading kept in single-image text is no table cell, field or total (`tb-upright`): its feature row is -2, not -1
 				if (evidence.OwGet(owords, wi, evidence.OwfFlags()) & evidence.OeClipKept()) != 0 {
 					evidence.WdSet(words, r, evidence.HdFeat(), -2)

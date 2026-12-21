@@ -20,6 +20,25 @@ func sitLoad(s *port.Cells, b []byte) int32 {
 	return port.CellsLen(s)
 }
 
+func TestFusedCalendarAndClock(emonT *testing.T) {
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("2024/02/2921:03 sale"))
+	port.AssertEq(emonT, temporal.TmStop(s, 0, 20), 10, "calendar boundary")
+	port.AssertEq(emonT, temporal.TmRead(s, 0, 10, 0), 20240229, "leap day")
+	port.AssertEq(emonT, temporal.TmResume(s, 0, 0, 10, 20), 10, "resume inside OCR token")
+	port.AssertEq(emonT, temporal.TmStop(s, 10, 20), 15, "end of clock")
+	port.AssertEq(emonT, temporal.TmRead(s, 10, 15, 0), -210301, "clock")
+	sitLoad(s, port.TextBlob("2023/02/2921:03"))
+	var end1 int32 = temporal.TmStop(s, 0, 15)
+	port.AssertEq(emonT, temporal.TmRead(s, 0, end1, 0), 0, "non-leap day")
+	sitLoad(s, port.TextBlob("2024-03-0724:00"))
+	var end2 int32 = temporal.TmStop(s, 0, 15)
+	port.AssertEq(emonT, temporal.TmRead(s, 0, end2, 0), 0, "invalid hour")
+	sitLoad(s, port.TextBlob("2024-03-0709:30X"))
+	var end3 int32 = temporal.TmStop(s, 0, 16)
+	port.AssertEq(emonT, temporal.TmRead(s, 0, end3, 0), 0, "identifier suffix")
+}
+
 func TestDateOrderAndClocks(emonT *testing.T) {
 	var s *port.Cells = port.NewCells()
 	sitLoad(s, port.TextBlob("03/04/2026"))

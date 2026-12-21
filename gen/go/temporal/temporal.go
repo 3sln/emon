@@ -641,10 +641,30 @@ func TmFind(s *port.Cells, start int32, from int32, end int32) int32 {
 	return day
 }
 
+func tmJoinedClock(s *port.Cells, i int32, end int32) int32 {
+	// OCR can lose the space in YYYY/MM/DD HH:MM. Require both complete, valid values before creating an internal boundary.
+	if (end - i) < 15 {
+		return 0
+	}
+	var sep int32 = port.CellsAt(s, i+4)
+	var clock int32 = i + 10
+	if ((sep != 47) && (sep != 45) && (sep != 46)) || (port.CellsAt(s, i+7) != sep) || (port.CellsAt(s, i+12) != 58) || (TmValue(s, i, clock, 0) <= 0) {
+		return 0
+	}
+	var stop int32 = TmEnd(s, clock, end)
+	if (stop >= (clock + 5)) && (TmValue(s, clock, stop, 0) < 0) {
+		return 1
+	}
+	return 0
+}
+
 func TmResume(s *port.Cells, start int32, i int32, j int32, end int32) int32 {
 	// Only resume at a dash when the previous token was a validated range endpoint.
 	if j <= i {
 		return TmFind(s, start, i+1, end)
+	}
+	if (j == (i + 10)) && (tmJoinedClock(s, i, end) == 1) {
+		return j
 	}
 	if (j < end) && (tmDash(port.CellsAt(s, j)) == 1) {
 		return j + 1
@@ -653,6 +673,9 @@ func TmResume(s *port.Cells, start int32, i int32, j int32, end int32) int32 {
 }
 
 func TmStop(s *port.Cells, i int32, end int32) int32 {
+	if tmJoinedClock(s, i, end) == 1 {
+		return i + 10
+	}
 	var j int32 = TmEnd(s, i, end)
 	if j > i {
 		return j

@@ -901,6 +901,40 @@ public final class Scantest {
         emon.Testport.assertEq(emon.Port.cellsAt(et, Evidence.wdGet(words, 3, Evidence.hdTstart()) + 5), 44, "and `$(138.866)` is `$(138,866)`");
         emon.Testport.assertEq(emon.Port.cellsAt(et, Evidence.owGet(owords, 2, Evidence.hdTstart()) + 4), 46, "the evidence keeps the engine's period");
     }
+    public static void testStretchedBulletNeedsPhysicalAndCashEvidence() {
+        emon.Port.Cells ol = emon.Port.newCells();
+        emon.Port.Cells ow = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells comps = emon.Port.newCells();
+        emon.Port.Cells scr = emon.Port.newCells();
+        int k = 0;
+        Scan.scPrep(scr);
+        stWordl(ow, et, 700, 1000, 750, 0, 8226, 56, 44, 48, 48, 48, 0, 0, 0, 0);
+        stWordl(ow, et, 400, 630, 400, 1, 45, 56, 44, 0, 0, 0, 0, 0, 0, 0);
+        stWordl(ow, et, 680, 1000, 400, 1, 79, 48, 48, 0, 0, 0, 0, 0, 0, 0);
+        stWordl(ow, et, 700, 1000, 800, 2, 8226, 56, 44, 48, 48, 48, 0, 0, 0, 0);
+        stWordl(ow, et, 50, 300, 800, 3, 67, 65, 83, 72, 0, 0, 0, 0, 0, 0);
+        Evidence.olNew(ol, 1, 700, 0, 1000, 100, 700, 100, 1000, 100, 0, 0, 0, 1);
+        Evidence.olNew(ol, 1, 400, 150, 1000, 250, 400, 250, 1000, 250, 0, 0, 1, 2);
+        Evidence.olNew(ol, 1, 700, 300, 1000, 400, 700, 400, 1000, 400, 0, 0, 3, 1);
+        Evidence.olNew(ol, 1, 50, 300, 300, 400, 50, 400, 300, 400, 0, 0, 4, 1);
+        while (k < 4) {
+            emon.Port.cellsSet(scr, Scan.scSelBase() + k, k);
+            k += 1;
+        }
+        Evidence.coNew(comps, 1, 400, 190, 424, 206, 0);
+        Evidence.coSet(comps, 0, Evidence.cfConf(), 700);
+        emon.Testport.assertEq(Scan.scStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), 0, "two observed matches and small dot");
+        emon.Port.cellsSet(et, 18, 66);
+        emon.Testport.assertEq(Scan.scStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), -1, "no cash");
+        emon.Port.cellsSet(et, 18, 67);
+        emon.Port.cellsSet(et, 13, 55);
+        emon.Testport.assertEq(Scan.scStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), -1, "conflicting payment");
+        emon.Port.cellsSet(et, 13, 56);
+        Evidence.coNew(comps, 1, 400, 190, 466, 206, 0);
+        Evidence.coSet(comps, 1, Evidence.cfConf(), 700);
+        emon.Testport.assertEq(Scan.scStretchedAmount(ol, ow, et, scr, 4, 1, comps, 1), -1, "a horizontal stroke vetoes the dot");
+    }
     public static void testSettlementPointNeedsExactChange() {
         emon.Port.Cells olines = emon.Port.newCells();
         emon.Port.Cells owords = emon.Port.newCells();

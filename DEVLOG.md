@@ -18677,3 +18677,34 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] All 80 locked replays, 88 offline SDK tests, drift and 1,725 laws
   per target passed on Rust, Go, Java and C#.
 - [ ] **Signed off** (maintainer)
+
+### D1104 — Check receipt amounts against printed marks and nearby rows (#58)
+
+- [x] Replayed the three CORD amounts. The middle row is printed twice as
+  wide. Its leading mark is 8 by 4 pixels, versus 5 by 5 and 4 by 5 on
+  the two regular rows. Require a small traced mark relative to the
+  character spacing, matching bullet amounts above and below, a cash
+  label and only O/zero substitutions. A longer stroke vetoes recovery.
+  The document now has all three 7,000 amounts. The middle one retains
+  its bullet, full box and original OCR evidence.
+- [x] On rb-2_purchaseticket_105 the final tax summary now uses a recorded
+  495.00 instead of 485.00. Require two aligned, confident matching
+  amounts and a following zero in that column. The alternate reading
+  must overlap the original, be within 25 confidence points or better,
+  and differ in one digit.
+- [x] Checked the five attached row cases through the Dart evidence
+  example. X51007846290 has a complete original line and a structured
+  term and definition. On rb-1_purchaseticket_1314 ML Kit itself reads
+  TOTALE 82.0 and interpretation finds the total. On sg-014 the two
+  conflicting readings already occur on different lines in run zero.
+  Selecting the correct total there remains open.
+- [x] On rb-1_purchaseticket_1424 OCR joined a date to a time. The
+  temporal annotations and semantic HTML now separate 2017/06/19 and
+  21:03 while preserving the text. Validate both parts and the far
+  boundary before splitting. This does not infer a transaction date
+  from a footer timestamp.
+- [x] Compared with 60a78374 on all 28 frozen ML Kit inputs. Only the
+  two amount cases changed reconstructed JSON. All 80 locked replays,
+  88 offline SDK tests, drift and 1,728 laws per target passed on
+  Rust, Go, Java and C#.
+- [ ] **Signed off** (maintainer)

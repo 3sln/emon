@@ -2524,11 +2524,122 @@ public static class Scan {
         }
         return made;
     }
+    internal static int ScSmallPrefix(emon.Port.Cells comps, int page, int x, int y, int h, int pitch) {
+        // In a stretched typeface a dot also stretches. Measure against character pitch. A longer stroke vetoes the reading even if another view shows a dot.
+        int r = 0;
+        int seen = 0;
+        while (r < Evidence.CoCount(comps)) {
+            if ((Evidence.CoGet(comps, r, Evidence.CfPage()) == page) && (Evidence.CoGet(comps, r, Evidence.CfConf()) >= 500)) {
+                int left = Evidence.CoGet(comps, r, Evidence.CfX0());
+                int top = Evidence.CoGet(comps, r, Evidence.CfY0());
+                int width = Evidence.CoGet(comps, r, Evidence.CfX1()) - left;
+                int height = Evidence.CoGet(comps, r, Evidence.CfY1()) - top;
+                int cy = (top + (height / 2)) - y;
+                if ((left >= (x - (pitch / 5))) && (left <= (x + (pitch / 5))) && ((cy * 4) >= h) && ((cy * 4) <= (h * 3)) && ((width * 6) >= pitch)) {
+                    if (((width * 3) > pitch) || ((height * 3) > h) || (width > (height * 3))) {
+                        return 0;
+                    }
+                    if ((height * 10) >= h) {
+                        seen = 1;
+                    }
+                }
+            }
+            r += 1;
+        }
+        return seen;
+    }
+    public static int ScStretchedAmount(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int l, emon.Port.Cells comps, int page) {
+        // A doubled amount between matching bullet-prefixed prices, the second labelled Cash. Only O for zero may differ. Require the physical dot too.
+        if ((n < 4) || (n > 200) || (Evidence.OlGet(lines, l, Evidence.LhCount()) != 2) || (Evidence.CoCount(comps) == 0)) {
+            return -1;
+        }
+        int a = Evidence.OlGet(lines, l, Evidence.LhFirst());
+        int b = a + 1;
+        int s = Evidence.OwGet(words, a, Evidence.HdTstart());
+        int t = Evidence.OwGet(words, b, Evidence.HdTstart());
+        int m = Evidence.OwGet(words, a, Evidence.HdTlen());
+        int z = Evidence.OwGet(words, b, Evidence.HdTlen());
+        int x = Evidence.OlGet(lines, l, Evidence.LhX0());
+        int y = Evidence.OlGet(lines, l, Evidence.LhY0());
+        int h = Evidence.OlGet(lines, l, Evidence.LhY1()) - y;
+        int edge = Evidence.OlGet(lines, l, Evidence.LhX1());
+        int width = edge - x;
+        int above = -1;
+        int below = -1;
+        int cash = -1;
+        int i = 0;
+        int errors = 0;
+        if ((s < 0) || (t < 0) || (m < 3) || (m > 5) || (z < 2) || (z > 3) || (h <= 0) || (width <= 0) || (Evidence.OwGet(words, a, Evidence.HdConf()) > 550) || (emon.Port.CellsAt(text, s) != 45) || ((emon.Port.CellsAt(text, s + m + -1) != 44) && (emon.Port.CellsAt(text, s + m + -1) != 46))) {
+            return -1;
+        }
+        while (i < n) {
+            int q = emon.Port.CellsAt(scr, ScSelBase() + i);
+            int w = Evidence.OlGet(lines, q, Evidence.LhFirst());
+            int dy = Evidence.OlGet(lines, q, Evidence.LhY0()) - y;
+            int right = Evidence.OlGet(lines, q, Evidence.LhX1());
+            int span = right - Evidence.OlGet(lines, q, Evidence.LhX0());
+            if ((Evidence.OlGet(lines, q, Evidence.LhCount()) == 1) && (dy >= (0 - (2 * h))) && (dy <= (2 * h))) {
+                int start = Evidence.OwGet(words, w, Evidence.HdTstart());
+                int size = Evidence.OwGet(words, w, Evidence.HdTlen());
+                if ((start >= 0) && (dy > 0) && (right < x) && (Profile.PfWordTerm(text, start, size) == 264)) {
+                    if (cash >= 0) {
+                        return -1;
+                    }
+                    cash = q;
+                }
+                if ((start >= 0) && (size == (m + z)) && (emon.Port.CellsAt(text, start) == 8226) && (Evidence.OwGet(words, w, Evidence.HdConf()) >= 600) && (right >= (edge - (h / 2))) && (right <= (edge + (h / 2))) && ((span * 5) >= (width * 2)) && ((span * 5) <= (width * 3))) {
+                    if ((dy + h) <= 0) {
+                        if (above >= 0) {
+                            return -1;
+                        }
+                        above = start;
+                    } else if (dy >= h) {
+                        if (below >= 0) {
+                            return -1;
+                        }
+                        below = q;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if ((above < 0) || (below < 0) || (cash < 0)) {
+            return -1;
+        }
+        int mid = Evidence.OlGet(lines, below, Evidence.LhY0()) + (h / 2);
+        int other = Evidence.OwGet(words, Evidence.OlGet(lines, below, Evidence.LhFirst()), Evidence.HdTstart());
+        if ((mid < Evidence.OlGet(lines, cash, Evidence.LhY0())) || (mid > Evidence.OlGet(lines, cash, Evidence.LhY1()))) {
+            return -1;
+        }
+        i = 1;
+        while (i < (m + z)) {
+            int cp = emon.Port.CellsAt(text, above + i);
+            int pos = s + i;
+            if (i >= m) {
+                pos = t + (i - m);
+            }
+            if ((cp != emon.Port.CellsAt(text, other + i)) || ((i != (m - 1)) && ((cp < 48) || (cp > 57)))) {
+                return -1;
+            }
+            if (cp != emon.Port.CellsAt(text, pos)) {
+                if ((cp != 48) || (emon.Port.CellsAt(text, pos) != 79)) {
+                    return -1;
+                }
+                errors += 1;
+            }
+            i += 1;
+        }
+        if ((errors == 0) || (errors > 2) || (ScSmallPrefix(comps, page, x, y, h, width / (m + z)) == 0)) {
+            return -1;
+        }
+        return above;
+    }
     public static int ScEmitVetted(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells osyms, int nsel, int page, int rotmed, emon.Port.Cells picks, emon.Port.Cells scr, emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells etext, emon.Port.Cells rules, emon.Port.Cells comps, emon.Port.Cells inks) {
         // `sc-emit-core` over the selection of `scr`, as `sc-emit-sel` does it, and with what becomes of the words of the lines (P12.6): the words a body-ink line adds to a
         // first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every
         // word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,
         // dropped or corrected is emitted as it always was. Answers the lines made.
+        int stretched = -1;
         int settlement = ScSettlementPoint(olines, owords, etext, scr, nsel);
         int fb = ScFateBase();
         int fm = ScFateMax();
@@ -2657,6 +2768,7 @@ public static class Scan {
                     revised = 1;
                 }
                 mg = 0;
+                stretched = -1;
                 mc = cnt;
                 j = ScLineWords(olines, owords, etext, l, xl, scr);
                 if (j > 0) {
@@ -2677,6 +2789,23 @@ public static class Scan {
                         }
                     }
                     mc = ScFates(owords, etext, osyms, rules, comps, inks, page, j, scr, settlement);
+                    if ((cnt == 2) && (j == 2) && (mc == 2) && (dir == 0) && (emon.Port.CellsAt(scr, fb) == w0) && (emon.Port.CellsAt(scr, fb + 1) == (w0 + 1)) && (emon.Port.CellsAt(scr, fb + fm) == 0) && (emon.Port.CellsAt(scr, fb + fm + 1) == 0)) {
+                        stretched = ScStretchedAmount(olines, owords, etext, scr, nsel, l, comps, page);
+                    }
+                    if (stretched >= 0) {
+                        mc = 1;
+                        ScFlag(owords, w0, Evidence.OeCorrected());
+                        ScFlag(owords, w0 + 1, Evidence.OeCorrected());
+                        tl = Evidence.OwGet(owords, w0, Evidence.HdTlen()) + Evidence.OwGet(owords, w0 + 1, Evidence.HdTlen());
+                        emon.Port.CellsSet(scr, fb + (2 * fm), Evidence.EtxLen(etext));
+                        emon.Port.CellsSet(scr, fb + (3 * fm), tl);
+                        r = 0;
+                        while (r < tl) {
+                            ts = emon.Port.CellsAt(etext, stretched + r);
+                            Evidence.EtxAppendCp(etext, ts);
+                            r += 1;
+                        }
+                    }
                     if ((j > cnt) || (mc < j)) {
                         revised = 1;
                     }
@@ -2738,6 +2867,10 @@ public static class Scan {
                         }
                     }
                     r = Evidence.WdNew(words, page, Evidence.OwGet(owords, wi, Evidence.HdX0()), Evidence.OwGet(owords, wi, Evidence.HdY0()), Evidence.OwGet(owords, wi, Evidence.HdX1()), Evidence.OwGet(owords, wi, Evidence.HdY1()), Evidence.OwGet(owords, wi, Evidence.HdBx0()), Evidence.OwGet(owords, wi, Evidence.HdBy0()), Evidence.OwGet(owords, wi, Evidence.HdBx1()), Evidence.OwGet(owords, wi, Evidence.HdBy1()), rot, dir, ts, tl, lnx, Evidence.OwConfidence(owords, wi), -1);
+                    if (stretched >= 0) {
+                        Evidence.WdSet(words, r, Evidence.HdX1(), lx1);
+                        Evidence.WdSet(words, r, Evidence.HdBx1(), bx1);
+                    }
                     // P13.23: a clipped reading kept in single-image text is no table cell, field or total (`tb-upright`): its feature row is -2, not -1
                     if ((Evidence.OwGet(owords, wi, Evidence.OwfFlags()) & Evidence.OeClipKept()) != 0) {
                         Evidence.WdSet(words, r, Evidence.HdFeat(), -2);

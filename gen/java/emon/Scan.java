@@ -2524,11 +2524,122 @@ public final class Scan {
         }
         return made;
     }
+    public static int scSmallPrefix(emon.Port.Cells comps, int page, int x, int y, int h, int pitch) {
+        // In a stretched typeface a dot also stretches. Measure against character pitch. A longer stroke vetoes the reading even if another view shows a dot.
+        int r = 0;
+        int seen = 0;
+        while (r < Evidence.coCount(comps)) {
+            if ((Evidence.coGet(comps, r, Evidence.cfPage()) == page) && (Evidence.coGet(comps, r, Evidence.cfConf()) >= 500)) {
+                int left = Evidence.coGet(comps, r, Evidence.cfX0());
+                int top = Evidence.coGet(comps, r, Evidence.cfY0());
+                int width = Evidence.coGet(comps, r, Evidence.cfX1()) - left;
+                int height = Evidence.coGet(comps, r, Evidence.cfY1()) - top;
+                int cy = (top + (height / 2)) - y;
+                if ((left >= (x - (pitch / 5))) && (left <= (x + (pitch / 5))) && ((cy * 4) >= h) && ((cy * 4) <= (h * 3)) && ((width * 6) >= pitch)) {
+                    if (((width * 3) > pitch) || ((height * 3) > h) || (width > (height * 3))) {
+                        return 0;
+                    }
+                    if ((height * 10) >= h) {
+                        seen = 1;
+                    }
+                }
+            }
+            r += 1;
+        }
+        return seen;
+    }
+    public static int scStretchedAmount(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int l, emon.Port.Cells comps, int page) {
+        // A doubled amount between matching bullet-prefixed prices, the second labelled Cash. Only O for zero may differ. Require the physical dot too.
+        if ((n < 4) || (n > 200) || (Evidence.olGet(lines, l, Evidence.lhCount()) != 2) || (Evidence.coCount(comps) == 0)) {
+            return -1;
+        }
+        int a = Evidence.olGet(lines, l, Evidence.lhFirst());
+        int b = a + 1;
+        int s = Evidence.owGet(words, a, Evidence.hdTstart());
+        int t = Evidence.owGet(words, b, Evidence.hdTstart());
+        int m = Evidence.owGet(words, a, Evidence.hdTlen());
+        int z = Evidence.owGet(words, b, Evidence.hdTlen());
+        int x = Evidence.olGet(lines, l, Evidence.lhX0());
+        int y = Evidence.olGet(lines, l, Evidence.lhY0());
+        int h = Evidence.olGet(lines, l, Evidence.lhY1()) - y;
+        int edge = Evidence.olGet(lines, l, Evidence.lhX1());
+        int width = edge - x;
+        int above = -1;
+        int below = -1;
+        int cash = -1;
+        int i = 0;
+        int errors = 0;
+        if ((s < 0) || (t < 0) || (m < 3) || (m > 5) || (z < 2) || (z > 3) || (h <= 0) || (width <= 0) || (Evidence.owGet(words, a, Evidence.hdConf()) > 550) || (emon.Port.cellsAt(text, s) != 45) || ((emon.Port.cellsAt(text, s + m + -1) != 44) && (emon.Port.cellsAt(text, s + m + -1) != 46))) {
+            return -1;
+        }
+        while (i < n) {
+            int q = emon.Port.cellsAt(scr, scSelBase() + i);
+            int w = Evidence.olGet(lines, q, Evidence.lhFirst());
+            int dy = Evidence.olGet(lines, q, Evidence.lhY0()) - y;
+            int right = Evidence.olGet(lines, q, Evidence.lhX1());
+            int span = right - Evidence.olGet(lines, q, Evidence.lhX0());
+            if ((Evidence.olGet(lines, q, Evidence.lhCount()) == 1) && (dy >= (0 - (2 * h))) && (dy <= (2 * h))) {
+                int start = Evidence.owGet(words, w, Evidence.hdTstart());
+                int size = Evidence.owGet(words, w, Evidence.hdTlen());
+                if ((start >= 0) && (dy > 0) && (right < x) && (Profile.pfWordTerm(text, start, size) == 264)) {
+                    if (cash >= 0) {
+                        return -1;
+                    }
+                    cash = q;
+                }
+                if ((start >= 0) && (size == (m + z)) && (emon.Port.cellsAt(text, start) == 8226) && (Evidence.owGet(words, w, Evidence.hdConf()) >= 600) && (right >= (edge - (h / 2))) && (right <= (edge + (h / 2))) && ((span * 5) >= (width * 2)) && ((span * 5) <= (width * 3))) {
+                    if ((dy + h) <= 0) {
+                        if (above >= 0) {
+                            return -1;
+                        }
+                        above = start;
+                    } else if (dy >= h) {
+                        if (below >= 0) {
+                            return -1;
+                        }
+                        below = q;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if ((above < 0) || (below < 0) || (cash < 0)) {
+            return -1;
+        }
+        int mid = Evidence.olGet(lines, below, Evidence.lhY0()) + (h / 2);
+        int other = Evidence.owGet(words, Evidence.olGet(lines, below, Evidence.lhFirst()), Evidence.hdTstart());
+        if ((mid < Evidence.olGet(lines, cash, Evidence.lhY0())) || (mid > Evidence.olGet(lines, cash, Evidence.lhY1()))) {
+            return -1;
+        }
+        i = 1;
+        while (i < (m + z)) {
+            int cp = emon.Port.cellsAt(text, above + i);
+            int pos = s + i;
+            if (i >= m) {
+                pos = t + (i - m);
+            }
+            if ((cp != emon.Port.cellsAt(text, other + i)) || ((i != (m - 1)) && ((cp < 48) || (cp > 57)))) {
+                return -1;
+            }
+            if (cp != emon.Port.cellsAt(text, pos)) {
+                if ((cp != 48) || (emon.Port.cellsAt(text, pos) != 79)) {
+                    return -1;
+                }
+                errors += 1;
+            }
+            i += 1;
+        }
+        if ((errors == 0) || (errors > 2) || (scSmallPrefix(comps, page, x, y, h, width / (m + z)) == 0)) {
+            return -1;
+        }
+        return above;
+    }
     public static int scEmitVetted(emon.Port.Cells olines, emon.Port.Cells owords, emon.Port.Cells osyms, int nsel, int page, int rotmed, emon.Port.Cells picks, emon.Port.Cells scr, emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells etext, emon.Port.Cells rules, emon.Port.Cells comps, emon.Port.Cells inks) {
         // `sc-emit-core` over the selection of `scr`, as `sc-emit-sel` does it, and with what becomes of the words of the lines (P12.6): the words a body-ink line adds to a
         // first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every
         // word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,
         // dropped or corrected is emitted as it always was. Answers the lines made.
+        int stretched = -1;
         int settlement = scSettlementPoint(olines, owords, etext, scr, nsel);
         int fb = scFateBase();
         int fm = scFateMax();
@@ -2657,6 +2768,7 @@ public final class Scan {
                     revised = 1;
                 }
                 mg = 0;
+                stretched = -1;
                 mc = cnt;
                 j = scLineWords(olines, owords, etext, l, xl, scr);
                 if (j > 0) {
@@ -2677,6 +2789,23 @@ public final class Scan {
                         }
                     }
                     mc = scFates(owords, etext, osyms, rules, comps, inks, page, j, scr, settlement);
+                    if ((cnt == 2) && (j == 2) && (mc == 2) && (dir == 0) && (emon.Port.cellsAt(scr, fb) == w0) && (emon.Port.cellsAt(scr, fb + 1) == (w0 + 1)) && (emon.Port.cellsAt(scr, fb + fm) == 0) && (emon.Port.cellsAt(scr, fb + fm + 1) == 0)) {
+                        stretched = scStretchedAmount(olines, owords, etext, scr, nsel, l, comps, page);
+                    }
+                    if (stretched >= 0) {
+                        mc = 1;
+                        scFlag(owords, w0, Evidence.oeCorrected());
+                        scFlag(owords, w0 + 1, Evidence.oeCorrected());
+                        tl = Evidence.owGet(owords, w0, Evidence.hdTlen()) + Evidence.owGet(owords, w0 + 1, Evidence.hdTlen());
+                        emon.Port.cellsSet(scr, fb + (2 * fm), Evidence.etxLen(etext));
+                        emon.Port.cellsSet(scr, fb + (3 * fm), tl);
+                        r = 0;
+                        while (r < tl) {
+                            ts = emon.Port.cellsAt(etext, stretched + r);
+                            Evidence.etxAppendCp(etext, ts);
+                            r += 1;
+                        }
+                    }
                     if ((j > cnt) || (mc < j)) {
                         revised = 1;
                     }
@@ -2738,6 +2867,10 @@ public final class Scan {
                         }
                     }
                     r = Evidence.wdNew(words, page, Evidence.owGet(owords, wi, Evidence.hdX0()), Evidence.owGet(owords, wi, Evidence.hdY0()), Evidence.owGet(owords, wi, Evidence.hdX1()), Evidence.owGet(owords, wi, Evidence.hdY1()), Evidence.owGet(owords, wi, Evidence.hdBx0()), Evidence.owGet(owords, wi, Evidence.hdBy0()), Evidence.owGet(owords, wi, Evidence.hdBx1()), Evidence.owGet(owords, wi, Evidence.hdBy1()), rot, dir, ts, tl, lnx, Evidence.owConfidence(owords, wi), -1);
+                    if (stretched >= 0) {
+                        Evidence.wdSet(words, r, Evidence.hdX1(), lx1);
+                        Evidence.wdSet(words, r, Evidence.hdBx1(), bx1);
+                    }
                     // P13.23: a clipped reading kept in single-image text is no table cell, field or total (`tb-upright`): its feature row is -2, not -1
                     if ((Evidence.owGet(owords, wi, Evidence.owfFlags()) & Evidence.oeClipKept()) != 0) {
                         Evidence.wdSet(words, r, Evidence.hdFeat(), -2);

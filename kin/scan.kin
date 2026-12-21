@@ -1825,13 +1825,74 @@
           (set k (+ k 1))))
     (return made)))
 
+(defn ^I32 sc-small-prefix [^Cells comps ^I32 page ^I32 x ^I32 y ^I32 h ^I32 pitch]
+  (comment "In a stretched typeface a dot also stretches. Measure against character pitch. A longer stroke vetoes the reading even if another view shows a dot.")
+  (let [^:mut ^I32 r 0 ^:mut ^I32 seen 0]
+    (while (< r (co-count comps))
+      (do (if (and (== (co-get comps r (cf-page)) page) (>= (co-get comps r (cf-conf)) 500))
+            (let [^I32 left (co-get comps r (cf-x0)) ^I32 top (co-get comps r (cf-y0))
+                  ^I32 width (- (co-get comps r (cf-x1)) left) ^I32 height (- (co-get comps r (cf-y1)) top)
+                  ^I32 cy (- (+ top (quot height 2)) y)]
+              (if (and (>= left (- x (quot pitch 5))) (<= left (+ x (quot pitch 5)))
+                       (>= (* cy 4) h) (<= (* cy 4) (* h 3)) (>= (* width 6) pitch))
+                (do (if (or (> (* width 3) pitch) (> (* height 3) h) (> width (* height 3))) (return 0))
+                    (if (>= (* height 10) h) (set seen 1))))))
+          (set r (+ r 1))))
+    (return seen)))
+
+(defn ^:pub ^I32 sc-stretched-amount [^Cells lines ^Cells words ^Cells text ^Cells scr ^I32 n ^I32 l ^Cells comps ^I32 page]
+  (comment "A doubled amount between matching bullet-prefixed prices, the second labelled Cash. Only O for zero may differ. Require the physical dot too.")
+  (if (or (< n 4) (> n 200) (!= (ol-get lines l (lh-count)) 2) (== (co-count comps) 0)) (return -1))
+  (let [^I32 a (ol-get lines l (lh-first)) ^I32 b (+ a 1)
+        ^I32 s (ow-get words a (hd-tstart)) ^I32 t (ow-get words b (hd-tstart))
+        ^I32 m (ow-get words a (hd-tlen)) ^I32 z (ow-get words b (hd-tlen))
+        ^I32 x (ol-get lines l (lh-x0)) ^I32 y (ol-get lines l (lh-y0))
+        ^I32 h (- (ol-get lines l (lh-y1)) y) ^I32 edge (ol-get lines l (lh-x1))
+        ^I32 width (- edge x) ^:mut ^I32 above -1 ^:mut ^I32 below -1 ^:mut ^I32 cash -1
+        ^:mut ^I32 i 0 ^:mut ^I32 errors 0]
+    (if (or (< s 0) (< t 0) (< m 3) (> m 5) (< z 2) (> z 3) (<= h 0) (<= width 0)
+            (> (ow-get words a (hd-conf)) 550) (!= (cells-at text s) 45)
+            (and (!= (cells-at text (+ s m -1)) 44) (!= (cells-at text (+ s m -1)) 46))) (return -1))
+    (while (< i n)
+      (let [^I32 q (cells-at scr (+ (sc-sel-base) i)) ^I32 w (ol-get lines q (lh-first))
+            ^I32 dy (- (ol-get lines q (lh-y0)) y) ^I32 right (ol-get lines q (lh-x1))
+            ^I32 span (- right (ol-get lines q (lh-x0)))]
+        (if (and (== (ol-get lines q (lh-count)) 1) (>= dy (- 0 (* 2 h))) (<= dy (* 2 h)))
+          (let [^I32 start (ow-get words w (hd-tstart)) ^I32 size (ow-get words w (hd-tlen))]
+            (if (and (>= start 0) (> dy 0) (< right x) (== (pf-word-term text start size) 264))
+              (do (if (>= cash 0) (return -1)) (set cash q)))
+            (if (and (>= start 0) (== size (+ m z)) (== (cells-at text start) 8226)
+                     (>= (ow-get words w (hd-conf)) 600) (>= right (- edge (quot h 2))) (<= right (+ edge (quot h 2)))
+                     (>= (* span 5) (* width 2)) (<= (* span 5) (* width 3)))
+              (if (<= (+ dy h) 0)
+                (do (if (>= above 0) (return -1)) (set above start))
+                (if (>= dy h) (do (if (>= below 0) (return -1)) (set below q)))))))
+        (set i (+ i 1))))
+    (if (or (< above 0) (< below 0) (< cash 0)) (return -1))
+    (let [^I32 mid (+ (ol-get lines below (lh-y0)) (quot h 2))
+          ^I32 other (ow-get words (ol-get lines below (lh-first)) (hd-tstart))]
+      (if (or (< mid (ol-get lines cash (lh-y0))) (> mid (ol-get lines cash (lh-y1)))) (return -1))
+      (set i 1)
+      (while (< i (+ m z))
+        (let [^I32 cp (cells-at text (+ above i)) ^:mut ^I32 pos (+ s i)]
+          (if (>= i m) (set pos (+ t (- i m))))
+          (if (or (!= cp (cells-at text (+ other i)))
+                  (and (!= i (- m 1)) (or (< cp 48) (> cp 57)))) (return -1))
+          (if (!= cp (cells-at text pos))
+            (do (if (or (!= cp 48) (!= (cells-at text pos) 79)) (return -1))
+                (set errors (+ errors 1))))
+          (set i (+ i 1)))))
+    (if (or (== errors 0) (> errors 2) (== (sc-small-prefix comps page x y h (quot width (+ m z))) 0)) (return -1))
+    (return above)))
+
 (defn ^:pub ^I32 sc-emit-vetted [^Cells olines ^:mut ^Cells owords ^Cells osyms ^I32 nsel ^I32 page ^I32 rotmed ^Cells picks
                                 ^:mut ^Cells scr ^:mut ^Cells words ^:mut ^Cells lines ^:mut ^Cells etext ^Cells rules ^Cells comps ^Cells inks]
   (comment "`sc-emit-core` over the selection of `scr`, as `sc-emit-sel` does it, and with what becomes of the words of the lines (P12.6): the words a body-ink line adds to a")
   (comment "first-pass line (`sc-xtra-base`, `sc-line-words`), the words that are no text kept out and flagged in `owords`, the safe corrections made (`sc-fates`). A line of which every")
   (comment "word is kept out is not a line. The line's box and baseline are widened to the words that were added, and are otherwise the line's own, so that a page where nothing was added,")
   (comment "dropped or corrected is emitted as it always was. Answers the lines made.")
-  (let [^I32 settlement (sc-settlement-point olines owords etext scr nsel)
+  (let [^:mut ^I32 stretched -1
+        ^I32 settlement (sc-settlement-point olines owords etext scr nsel)
         ^I32 fb (sc-fate-base)
         ^I32 fm (sc-fate-max)
         ^:mut ^I32 k 0
@@ -1942,6 +2003,7 @@
                 (if (!= (ol-get olines l (olf-run)) (ol-get olines (cells-at scr (sc-xtra-base)) (olf-run)))
                   (set revised 1))
                 (set mg 0)
+                (set stretched -1)
                 (set mc cnt)
                 (set j (sc-line-words olines owords etext l xl scr))
                 (if (> j 0)
@@ -1958,6 +2020,21 @@
                                       (set r (+ r 1))))
                                 (set p (+ p 2))))))
                       (set mc (sc-fates owords etext osyms rules comps inks page j scr settlement))
+                      (if (and (== cnt 2) (== j 2) (== mc 2) (== dir 0) (== (cells-at scr fb) w0)
+                               (== (cells-at scr (+ fb 1)) (+ w0 1))
+                               (== (cells-at scr (+ fb fm)) 0) (== (cells-at scr (+ fb fm 1)) 0))
+                        (set stretched (sc-stretched-amount olines owords etext scr nsel l comps page)))
+                      (if (>= stretched 0)
+                        (do (set mc 1)
+                            (sc-flag owords w0 (oe-corrected))
+                            (sc-flag owords (+ w0 1) (oe-corrected))
+                            (set tl (+ (ow-get owords w0 (hd-tlen)) (ow-get owords (+ w0 1) (hd-tlen))))
+                            (cells-set scr (+ fb (* 2 fm)) (etx-len etext))
+                            (cells-set scr (+ fb (* 3 fm)) tl)
+                            (set r 0)
+                            (while (< r tl)
+                              (do (set ts (cells-at etext (+ stretched r)))
+                                  (etx-append-cp etext ts) (set r (+ r 1))))))
                       (if (or (> j cnt) (< mc j)) (set revised 1))))
                 (if (and (== mg 1) (> mc 0))
                   (if (> j cnt)
@@ -2010,6 +2087,7 @@
                                      (ow-get owords wi (hd-bx1)) (ow-get owords wi (hd-by1))
                                      rot dir ts tl
                                      lnx (ow-confidence owords wi) -1))
+                      (if (>= stretched 0) (do (wd-set words r (hd-x1) lx1) (wd-set words r (hd-bx1) bx1)))
                       (comment "P13.23: a clipped reading kept in single-image text is no table cell, field or total (`tb-upright`): its feature row is -2, not -1")
                       (if (!= (bit-and (ow-get owords wi (owf-flags)) (oe-clip-kept)) 0) (wd-set words r (hd-feat) -2))
                       (wd-set words r (wf-style) (ow-get owords wi (owf-style)))

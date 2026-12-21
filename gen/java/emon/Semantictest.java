@@ -10,6 +10,24 @@ public final class Semantictest {
         Model.textAppendUtf8(s, b, 0, emon.Port.blobLen(b));
         return emon.Port.cellsLen(s);
     }
+    public static void testFusedCalendarAndClock() {
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("2024/02/2921:03 sale"));
+        emon.Testport.assertEq(Temporal.tmStop(s, 0, 20), 10, "calendar boundary");
+        emon.Testport.assertEq(Temporal.tmRead(s, 0, 10, 0), 20240229, "leap day");
+        emon.Testport.assertEq(Temporal.tmResume(s, 0, 0, 10, 20), 10, "resume inside OCR token");
+        emon.Testport.assertEq(Temporal.tmStop(s, 10, 20), 15, "end of clock");
+        emon.Testport.assertEq(Temporal.tmRead(s, 10, 15, 0), -210301, "clock");
+        sitLoad(s, emon.Testport.textBlob("2023/02/2921:03"));
+        int end1 = Temporal.tmStop(s, 0, 15);
+        emon.Testport.assertEq(Temporal.tmRead(s, 0, end1, 0), 0, "non-leap day");
+        sitLoad(s, emon.Testport.textBlob("2024-03-0724:00"));
+        int end2 = Temporal.tmStop(s, 0, 15);
+        emon.Testport.assertEq(Temporal.tmRead(s, 0, end2, 0), 0, "invalid hour");
+        sitLoad(s, emon.Testport.textBlob("2024-03-0709:30X"));
+        int end3 = Temporal.tmStop(s, 0, 16);
+        emon.Testport.assertEq(Temporal.tmRead(s, 0, end3, 0), 0, "identifier suffix");
+    }
     public static void testDateOrderAndClocks() {
         emon.Port.Cells s = emon.Port.newCells();
         sitLoad(s, emon.Testport.textBlob("03/04/2026"));

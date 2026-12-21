@@ -3678,6 +3678,63 @@ func RtGroupedPrice(words *port.Cells, text *port.Cells, a int32, b int32) int32
 	return 1
 }
 
+func RtRepeatedAmount(lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, l0 int32, l int32) int32 {
+	// A repeated amount followed by zero balance can disambiguate a later summary. Require separate rows, no other price on that edge and an aligned near-tied reread.
+	if (n < 4) || (n > 200) || ((evidence.OlCount(lines) - l0) > 1200) || (evidence.OlGet(lines, l, evidence.LhCount()) != 1) {
+		return -1
+	}
+	var w int32 = evidence.OlGet(lines, l, evidence.LhFirst())
+	var y int32 = evidence.OlGet(lines, l, evidence.LhY0())
+	var edge int32 = evidence.OlGet(lines, l, evidence.LhX1())
+	var h int32 = evidence.OlGet(lines, l, evidence.LhY1()) - y
+	var score int32 = evidence.OwGet(words, w, evidence.HdConf())
+	var k int32 = 0
+	var amount int32 = -1
+	var first int32 = y
+	var last int32 = -1
+	var balance int32 = -1
+	var hits int32 = 0
+	if (h <= 0) || (score < 350) || (score > 600) || (scan.ScPrice(words, text, w) <= 0) {
+		return -1
+	}
+	for k < n {
+		var q int32 = port.CellsAt(scr, scan.ScSelBase()+k)
+		var top int32 = evidence.OlGet(lines, q, evidence.LhY0())
+		if (evidence.OlGet(lines, q, evidence.LhCount()) == 1) && (top < y) && ((y - top) <= (7 * h)) && (rtAbs(edge-evidence.OlGet(lines, q, evidence.LhX1())) <= h) {
+			var a int32 = evidence.OlGet(lines, q, evidence.LhFirst())
+			var v int32 = scan.ScPrice(words, text, a)
+			if v == 0 {
+				if (balance >= 0) || (evidence.OwGet(words, a, evidence.HdConf()) < 600) {
+					return -1
+				}
+				balance = top
+			}
+			if v > 0 {
+				if (evidence.OwGet(words, a, evidence.HdConf()) < 700) || ((amount > 0) && (amount != v)) {
+					return -1
+				}
+				amount = v
+				hits += 1
+				if top < first {
+					first = top
+				}
+				if top > last {
+					last = top
+				}
+			}
+		}
+		k += 1
+	}
+	if (hits != 2) || ((last - first) < (h / 2)) || ((balance - last) < (h / 2)) || ((balance - first) > (3 * h)) || ((y - balance) < h) {
+		return -1
+	}
+	var pick int32 = rtItemReading(lines, words, text, l0, l, amount)
+	if (pick < 0) || (evidence.OwGet(words, evidence.OlGet(lines, pick, evidence.LhFirst()), evidence.HdConf()) < (score - 25)) {
+		return -1
+	}
+	return pick
+}
+
 func RtRecoverReading(runs *port.Cells, lines *port.Cells, words *port.Cells, text *port.Cells, scr *port.Cells, n int32, l0 int32) int32 {
 	// Use only aligned observations from the same engine. A conflicting whole price vetoes the join.
 	if (n > 200) || ((evidence.OlCount(lines) - l0) > 1200) {
@@ -3704,6 +3761,12 @@ func RtRecoverReading(runs *port.Cells, lines *port.Cells, words *port.Cells, te
 					}
 				}
 				j += 1
+			}
+		}
+		if (pick == -1) && (count == 1) && (r >= 0) {
+			pick = RtRepeatedAmount(lines, words, text, scr, n, l0, l)
+			if (pick >= 0) && ((evidence.OlGet(lines, pick, evidence.OlfRun()) < 0) || (evidence.OrGet(runs, r, evidence.OrfEngine()) != evidence.OrGet(runs, evidence.OlGet(lines, pick, evidence.OlfRun()), evidence.OrfEngine()))) {
+				pick = -1
 			}
 		}
 		if pick >= 0 {

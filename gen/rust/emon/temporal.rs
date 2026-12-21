@@ -611,10 +611,29 @@ pub fn tm_find(s: &mut crate::port::Cells, start: i32, from: i32, end: i32) -> i
     }
     return day;
 }
+pub(crate) fn tm_joined_clock(s: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    // OCR can lose the space in YYYY/MM/DD HH:MM. Require both complete, valid values before creating an internal boundary.
+    if (end - i) < 15 {
+        return 0;
+    }
+    let sep: i32 = crate::port::cells_at(s, i + 4);
+    let clock: i32 = i + 10;
+    if ((sep != 47) && (sep != 45) && (sep != 46)) || (crate::port::cells_at(s, i + 7) != sep) || (crate::port::cells_at(s, i + 12) != 58) || (tm_value(s, i, clock, 0) <= 0) {
+        return 0;
+    }
+    let stop: i32 = tm_end(s, clock, end);
+    if (stop >= (clock + 5)) && (tm_value(s, clock, stop, 0) < 0) {
+        return 1;
+    }
+    return 0;
+}
 pub fn tm_resume(s: &mut crate::port::Cells, start: i32, i: i32, j: i32, end: i32) -> i32 {
     // Only resume at a dash when the previous token was a validated range endpoint.
     if j <= i {
         return tm_find(s, start, i + 1, end);
+    }
+    if (j == (i + 10)) && (tm_joined_clock(s, i, end) == 1) {
+        return j;
     }
     if (j < end) && (tm_dash(crate::port::cells_at(s, j)) == 1) {
         return j + 1;
@@ -622,6 +641,9 @@ pub fn tm_resume(s: &mut crate::port::Cells, start: i32, i: i32, j: i32, end: i3
     return tm_find(s, start, j, end);
 }
 pub fn tm_stop(s: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    if tm_joined_clock(s, i, end) == 1 {
+        return i + 10;
+    }
     let j: i32 = tm_end(s, i, end);
     if j > i {
         return j;

@@ -419,13 +419,26 @@
              (> (tm-written s p end 1) 0)) (return p))
     (return day)))
 
+(defn ^I32 tm-joined-clock [^Cells s ^I32 i ^I32 end]
+  (comment "OCR can lose the space in YYYY/MM/DD HH:MM. Require both complete, valid values before creating an internal boundary.")
+  (if (< (- end i) 15) (return 0))
+  (let [^I32 sep (cells-at s (+ i 4)) ^I32 clock (+ i 10)]
+    (if (or (and (!= sep 47) (!= sep 45) (!= sep 46))
+            (!= (cells-at s (+ i 7)) sep) (!= (cells-at s (+ i 12)) 58)
+            (<= (tm-value s i clock 0) 0)) (return 0))
+    (let [^I32 stop (tm-end s clock end)]
+      (if (and (>= stop (+ clock 5)) (< (tm-value s clock stop 0) 0)) (return 1)))
+    (return 0)))
+
 (defn ^:pub ^I32 tm-resume [^Cells s ^I32 start ^I32 i ^I32 j ^I32 end]
   (comment "Only resume at a dash when the previous token was a validated range endpoint.")
   (if (<= j i) (return (tm-find s start (+ i 1) end)))
+  (if (and (== j (+ i 10)) (== (tm-joined-clock s i end) 1)) (return j))
   (if (and (< j end) (== (tm-dash (cells-at s j)) 1)) (return (+ j 1)))
   (return (tm-find s start j end)))
 
 (defn ^:pub ^I32 tm-stop [^Cells s ^I32 i ^I32 end]
+  (if (== (tm-joined-clock s i end) 1) (return (+ i 10)))
   (let [^I32 j (tm-end s i end)]
     (if (> j i) (return j))
     (if (>= (- end i) 9)

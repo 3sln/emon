@@ -1145,6 +1145,61 @@ fn test_receipt_keeps_settlement_label_and_whole_price() {
     crate::testport::assert_eq(crate::port::cells_at(scr, sc_sel_base() + 1), 3, "whole price");
 }
 #[test]
+fn test_repeated_amount_needs_zero_and_reread() {
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    sc_prep(scr);
+    crate::port::cells_push(text, 54);
+    crate::port::cells_push(text, 50);
+    crate::port::cells_push(text, 44);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 54);
+    crate::port::cells_push(text, 50);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 56);
+    crate::port::cells_push(text, 50);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 48);
+    crate::port::cells_push(text, 54);
+    crate::port::cells_push(text, 50);
+    crate::port::cells_push(text, 46);
+    crate::port::cells_push(text, 53);
+    crate::port::cells_push(text, 48);
+    rtt_priced_line(lines, words, 800, 100, 0, 5, 1);
+    rtt_priced_line(lines, words, 800, 200, 5, 5, 1);
+    rtt_priced_line(lines, words, 800, 300, 10, 4, 1);
+    rtt_priced_line(lines, words, 800, 600, 14, 5, 1);
+    rtt_priced_line(lines, words, 800, 600, 19, 5, 1);
+    while i < 4 {
+        crate::port::cells_set(scr, sc_sel_base() + i, i);
+        ol_set(lines, i, olf_run(), 0);
+        i += 1;
+    }
+    ol_set(lines, 4, olf_run(), 1);
+    ow_set(words, 3, hd_conf(), 540);
+    ow_set(words, 4, hd_conf(), 530);
+    crate::testport::assert_eq(rt_repeated_amount(lines, words, text, scr, 4, 0, 3), 4, "near-tied OCR matches both amounts");
+    crate::port::cells_set(text, 13, 49);
+    crate::testport::assert_eq(rt_repeated_amount(lines, words, text, scr, 4, 0, 3), -1, "nonzero balance");
+    crate::port::cells_set(text, 13, 48);
+    crate::port::cells_set(text, 5, 55);
+    crate::testport::assert_eq(rt_repeated_amount(lines, words, text, scr, 4, 0, 3), -1, "conflicting prices");
+    crate::port::cells_set(text, 5, 54);
+    ow_set(words, 4, hd_conf(), 410);
+    crate::testport::assert_eq(rt_repeated_amount(lines, words, text, scr, 4, 0, 3), -1, "weak alternative");
+}
+#[test]
 fn test_cash_confirms_a_recorded_total() {
     let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let words: &mut crate::port::Cells = &mut crate::port::Cells::new();

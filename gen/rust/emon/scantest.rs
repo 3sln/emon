@@ -937,6 +937,41 @@ fn test_a_thousands_comma_read_as_a_period_is_put_back_on_a_page_that_writes_the
     crate::testport::assert_eq(crate::port::cells_at(et, ow_get(owords, 2, hd_tstart()) + 4), 46, "the evidence keeps the engine's period");
 }
 #[test]
+fn test_stretched_bullet_needs_physical_and_cash_evidence() {
+    let ol: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ow: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let comps: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut k: i32 = 0;
+    sc_prep(scr);
+    st_wordl(ow, et, 700, 1000, 750, 0, 8226, 56, 44, 48, 48, 48, 0, 0, 0, 0);
+    st_wordl(ow, et, 400, 630, 400, 1, 45, 56, 44, 0, 0, 0, 0, 0, 0, 0);
+    st_wordl(ow, et, 680, 1000, 400, 1, 79, 48, 48, 0, 0, 0, 0, 0, 0, 0);
+    st_wordl(ow, et, 700, 1000, 800, 2, 8226, 56, 44, 48, 48, 48, 0, 0, 0, 0);
+    st_wordl(ow, et, 50, 300, 800, 3, 67, 65, 83, 72, 0, 0, 0, 0, 0, 0);
+    ol_new(ol, 1, 700, 0, 1000, 100, 700, 100, 1000, 100, 0, 0, 0, 1);
+    ol_new(ol, 1, 400, 150, 1000, 250, 400, 250, 1000, 250, 0, 0, 1, 2);
+    ol_new(ol, 1, 700, 300, 1000, 400, 700, 400, 1000, 400, 0, 0, 3, 1);
+    ol_new(ol, 1, 50, 300, 300, 400, 50, 400, 300, 400, 0, 0, 4, 1);
+    while k < 4 {
+        crate::port::cells_set(scr, sc_sel_base() + k, k);
+        k += 1;
+    }
+    co_new(comps, 1, 400, 190, 424, 206, 0);
+    co_set(comps, 0, cf_conf(), 700);
+    crate::testport::assert_eq(sc_stretched_amount(ol, ow, et, scr, 4, 1, comps, 1), 0, "two observed matches and small dot");
+    crate::port::cells_set(et, 18, 66);
+    crate::testport::assert_eq(sc_stretched_amount(ol, ow, et, scr, 4, 1, comps, 1), -1, "no cash");
+    crate::port::cells_set(et, 18, 67);
+    crate::port::cells_set(et, 13, 55);
+    crate::testport::assert_eq(sc_stretched_amount(ol, ow, et, scr, 4, 1, comps, 1), -1, "conflicting payment");
+    crate::port::cells_set(et, 13, 56);
+    co_new(comps, 1, 400, 190, 466, 206, 0);
+    co_set(comps, 1, cf_conf(), 700);
+    crate::testport::assert_eq(sc_stretched_amount(ol, ow, et, scr, 4, 1, comps, 1), -1, "a horizontal stroke vetoes the dot");
+}
+#[test]
 fn test_settlement_point_needs_exact_change() {
     let olines: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let owords: &mut crate::port::Cells = &mut crate::port::Cells::new();

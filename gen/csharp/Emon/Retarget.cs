@@ -3481,6 +3481,62 @@ public static class Retarget {
         }
         return 1;
     }
+    public static int RtRepeatedAmount(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int l0, int l) {
+        // A repeated amount followed by zero balance can disambiguate a later summary. Require separate rows, no other price on that edge and an aligned near-tied reread.
+        if ((n < 4) || (n > 200) || ((Evidence.OlCount(lines) - l0) > 1200) || (Evidence.OlGet(lines, l, Evidence.LhCount()) != 1)) {
+            return -1;
+        }
+        int w = Evidence.OlGet(lines, l, Evidence.LhFirst());
+        int y = Evidence.OlGet(lines, l, Evidence.LhY0());
+        int edge = Evidence.OlGet(lines, l, Evidence.LhX1());
+        int h = Evidence.OlGet(lines, l, Evidence.LhY1()) - y;
+        int score = Evidence.OwGet(words, w, Evidence.HdConf());
+        int k = 0;
+        int amount = -1;
+        int first = y;
+        int last = -1;
+        int balance = -1;
+        int hits = 0;
+        if ((h <= 0) || (score < 350) || (score > 600) || (Scan.ScPrice(words, text, w) <= 0)) {
+            return -1;
+        }
+        while (k < n) {
+            int q = emon.Port.CellsAt(scr, Scan.ScSelBase() + k);
+            int top = Evidence.OlGet(lines, q, Evidence.LhY0());
+            if ((Evidence.OlGet(lines, q, Evidence.LhCount()) == 1) && (top < y) && ((y - top) <= (7 * h)) && (RtAbs(edge - Evidence.OlGet(lines, q, Evidence.LhX1())) <= h)) {
+                int a = Evidence.OlGet(lines, q, Evidence.LhFirst());
+                int v = Scan.ScPrice(words, text, a);
+                if (v == 0) {
+                    if ((balance >= 0) || (Evidence.OwGet(words, a, Evidence.HdConf()) < 600)) {
+                        return -1;
+                    }
+                    balance = top;
+                }
+                if (v > 0) {
+                    if ((Evidence.OwGet(words, a, Evidence.HdConf()) < 700) || ((amount > 0) && (amount != v))) {
+                        return -1;
+                    }
+                    amount = v;
+                    hits += 1;
+                    if (top < first) {
+                        first = top;
+                    }
+                    if (top > last) {
+                        last = top;
+                    }
+                }
+            }
+            k += 1;
+        }
+        if ((hits != 2) || ((last - first) < (h / 2)) || ((balance - last) < (h / 2)) || ((balance - first) > (3 * h)) || ((y - balance) < h)) {
+            return -1;
+        }
+        int pick = RtItemReading(lines, words, text, l0, l, amount);
+        if ((pick < 0) || (Evidence.OwGet(words, Evidence.OlGet(lines, pick, Evidence.LhFirst()), Evidence.HdConf()) < (score - 25))) {
+            return -1;
+        }
+        return pick;
+    }
     public static int RtRecoverReading(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int l0) {
         // Use only aligned observations from the same engine. A conflicting whole price vetoes the join.
         if ((n > 200) || ((Evidence.OlCount(lines) - l0) > 1200)) {
@@ -3507,6 +3563,12 @@ public static class Retarget {
                         }
                     }
                     j += 1;
+                }
+            }
+            if ((pick == -1) && (count == 1) && (r >= 0)) {
+                pick = RtRepeatedAmount(lines, words, text, scr, n, l0, l);
+                if ((pick >= 0) && ((Evidence.OlGet(lines, pick, Evidence.OlfRun()) < 0) || (Evidence.OrGet(runs, r, Evidence.OrfEngine()) != Evidence.OrGet(runs, Evidence.OlGet(lines, pick, Evidence.OlfRun()), Evidence.OrfEngine())))) {
+                    pick = -1;
                 }
             }
             if (pick >= 0) {

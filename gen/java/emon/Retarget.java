@@ -3481,6 +3481,62 @@ public final class Retarget {
         }
         return 1;
     }
+    public static int rtRepeatedAmount(emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int l0, int l) {
+        // A repeated amount followed by zero balance can disambiguate a later summary. Require separate rows, no other price on that edge and an aligned near-tied reread.
+        if ((n < 4) || (n > 200) || ((Evidence.olCount(lines) - l0) > 1200) || (Evidence.olGet(lines, l, Evidence.lhCount()) != 1)) {
+            return -1;
+        }
+        int w = Evidence.olGet(lines, l, Evidence.lhFirst());
+        int y = Evidence.olGet(lines, l, Evidence.lhY0());
+        int edge = Evidence.olGet(lines, l, Evidence.lhX1());
+        int h = Evidence.olGet(lines, l, Evidence.lhY1()) - y;
+        int score = Evidence.owGet(words, w, Evidence.hdConf());
+        int k = 0;
+        int amount = -1;
+        int first = y;
+        int last = -1;
+        int balance = -1;
+        int hits = 0;
+        if ((h <= 0) || (score < 350) || (score > 600) || (Scan.scPrice(words, text, w) <= 0)) {
+            return -1;
+        }
+        while (k < n) {
+            int q = emon.Port.cellsAt(scr, Scan.scSelBase() + k);
+            int top = Evidence.olGet(lines, q, Evidence.lhY0());
+            if ((Evidence.olGet(lines, q, Evidence.lhCount()) == 1) && (top < y) && ((y - top) <= (7 * h)) && (rtAbs(edge - Evidence.olGet(lines, q, Evidence.lhX1())) <= h)) {
+                int a = Evidence.olGet(lines, q, Evidence.lhFirst());
+                int v = Scan.scPrice(words, text, a);
+                if (v == 0) {
+                    if ((balance >= 0) || (Evidence.owGet(words, a, Evidence.hdConf()) < 600)) {
+                        return -1;
+                    }
+                    balance = top;
+                }
+                if (v > 0) {
+                    if ((Evidence.owGet(words, a, Evidence.hdConf()) < 700) || ((amount > 0) && (amount != v))) {
+                        return -1;
+                    }
+                    amount = v;
+                    hits += 1;
+                    if (top < first) {
+                        first = top;
+                    }
+                    if (top > last) {
+                        last = top;
+                    }
+                }
+            }
+            k += 1;
+        }
+        if ((hits != 2) || ((last - first) < (h / 2)) || ((balance - last) < (h / 2)) || ((balance - first) > (3 * h)) || ((y - balance) < h)) {
+            return -1;
+        }
+        int pick = rtItemReading(lines, words, text, l0, l, amount);
+        if ((pick < 0) || (Evidence.owGet(words, Evidence.olGet(lines, pick, Evidence.lhFirst()), Evidence.hdConf()) < (score - 25))) {
+            return -1;
+        }
+        return pick;
+    }
     public static int rtRecoverReading(emon.Port.Cells runs, emon.Port.Cells lines, emon.Port.Cells words, emon.Port.Cells text, emon.Port.Cells scr, int n, int l0) {
         // Use only aligned observations from the same engine. A conflicting whole price vetoes the join.
         if ((n > 200) || ((Evidence.olCount(lines) - l0) > 1200)) {
@@ -3507,6 +3563,12 @@ public final class Retarget {
                         }
                     }
                     j += 1;
+                }
+            }
+            if ((pick == -1) && (count == 1) && (r >= 0)) {
+                pick = rtRepeatedAmount(lines, words, text, scr, n, l0, l);
+                if ((pick >= 0) && ((Evidence.olGet(lines, pick, Evidence.olfRun()) < 0) || (Evidence.orGet(runs, r, Evidence.orfEngine()) != Evidence.orGet(runs, Evidence.olGet(lines, pick, Evidence.olfRun()), Evidence.orfEngine())))) {
+                    pick = -1;
                 }
             }
             if (pick >= 0) {

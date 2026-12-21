@@ -1141,6 +1141,61 @@ public static class Retargettest {
         emon.Testport.AssertEq(emon.Port.CellsAt(scr, Scan.ScSelBase() + 1), 3, "whole price");
     }
     [Xunit.Fact]
+    public static void TestRepeatedAmountNeedsZeroAndReread() {
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells scr = emon.Port.NewCells();
+        int i = 0;
+        Scan.ScPrep(scr);
+        emon.Port.CellsPush(text, 54);
+        emon.Port.CellsPush(text, 50);
+        emon.Port.CellsPush(text, 44);
+        emon.Port.CellsPush(text, 53);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 54);
+        emon.Port.CellsPush(text, 50);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 53);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 56);
+        emon.Port.CellsPush(text, 50);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 53);
+        emon.Port.CellsPush(text, 48);
+        emon.Port.CellsPush(text, 54);
+        emon.Port.CellsPush(text, 50);
+        emon.Port.CellsPush(text, 46);
+        emon.Port.CellsPush(text, 53);
+        emon.Port.CellsPush(text, 48);
+        RttPricedLine(lines, words, 800, 100, 0, 5, 1);
+        RttPricedLine(lines, words, 800, 200, 5, 5, 1);
+        RttPricedLine(lines, words, 800, 300, 10, 4, 1);
+        RttPricedLine(lines, words, 800, 600, 14, 5, 1);
+        RttPricedLine(lines, words, 800, 600, 19, 5, 1);
+        while (i < 4) {
+            emon.Port.CellsSet(scr, Scan.ScSelBase() + i, i);
+            Evidence.OlSet(lines, i, Evidence.OlfRun(), 0);
+            i += 1;
+        }
+        Evidence.OlSet(lines, 4, Evidence.OlfRun(), 1);
+        Evidence.OwSet(words, 3, Evidence.HdConf(), 540);
+        Evidence.OwSet(words, 4, Evidence.HdConf(), 530);
+        emon.Testport.AssertEq(Retarget.RtRepeatedAmount(lines, words, text, scr, 4, 0, 3), 4, "near-tied OCR matches both amounts");
+        emon.Port.CellsSet(text, 13, 49);
+        emon.Testport.AssertEq(Retarget.RtRepeatedAmount(lines, words, text, scr, 4, 0, 3), -1, "nonzero balance");
+        emon.Port.CellsSet(text, 13, 48);
+        emon.Port.CellsSet(text, 5, 55);
+        emon.Testport.AssertEq(Retarget.RtRepeatedAmount(lines, words, text, scr, 4, 0, 3), -1, "conflicting prices");
+        emon.Port.CellsSet(text, 5, 54);
+        Evidence.OwSet(words, 4, Evidence.HdConf(), 410);
+        emon.Testport.AssertEq(Retarget.RtRepeatedAmount(lines, words, text, scr, 4, 0, 3), -1, "weak alternative");
+    }
+    [Xunit.Fact]
     public static void TestCashConfirmsARecordedTotal() {
         emon.Port.Cells lines = emon.Port.NewCells();
         emon.Port.Cells words = emon.Port.NewCells();
