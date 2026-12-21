@@ -835,8 +835,156 @@ func pfJoinReceiptTotals(words *port.Cells, lines *port.Cells, text *port.Cells,
 	return changed
 }
 
+func PfReceiptCents(wd *port.Cells, et *port.Cells, wl *port.Cells, start int32, end int32, product bool, separator int32) int32 {
+	// A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.
+	var i int32 = start
+	var qty int32 = 0
+	var value int32 = 0
+	var digits int32 = 0
+	var fraction int32 = -1
+	for i < end {
+		var w int32 = port.CellsAt(wl, i)
+		var j int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+		var stop int32 = j + evidence.WdGet(wd, w, evidence.HdTlen())
+		if evidence.WdGet(wd, w, evidence.HdLine()) != evidence.WdGet(wd, port.CellsAt(wl, start), evidence.HdLine()) {
+			return -1
+		}
+		for j < stop {
+			var cp int32 = port.CellsAt(et, j)
+			if (cp >= 48) && (cp <= 57) {
+				if digits >= 9 {
+					return -1
+				}
+				value = (value * 10) + (cp - 48)
+				digits += 1
+				if fraction >= 0 {
+					fraction += 1
+				}
+			} else if (cp == separator) && (digits > 0) && (fraction < 0) {
+				fraction = 0
+			} else if product && (qty == 0) && (value > 0) && (digits <= 3) && (fraction < 0) && ((cp == 88) || (cp == 120) || (cp == 215)) {
+				qty = value
+				value = 0
+				digits = 0
+			} else {
+				return -1
+			}
+			j += 1
+		}
+		i += 1
+	}
+	if (fraction != 2) || (value <= 0) {
+		return -1
+	}
+	if !product {
+		return value
+	}
+	if (qty <= 0) || (value > (999999999 / qty)) {
+		return -1
+	}
+	return qty * value
+}
+
+func pfLineCents(words *port.Cells, lines *port.Cells, text *port.Cells, line int32, product bool, sep int32, refs *port.Cells) int32 {
+	var start int32 = evidence.LnGet(lines, line, evidence.LhFirst())
+	var n int32 = evidence.LnGet(lines, line, evidence.LhCount())
+	var i int32 = 0
+	if (n < 1) || (n > 3) {
+		return -1
+	}
+	port.CellsDrop(refs, 0)
+	for i < n {
+		port.CellsPush(refs, start+i)
+		i += 1
+	}
+	return PfReceiptCents(words, text, refs, 0, n, product, sep)
+}
+
+func pfDetachedProduct(words *port.Cells, lines *port.Cells, text *port.Cells, a int32, from int32, end int32, refs *port.Cells, pairs *port.Cells) int32 {
+	var sep int32 = 44
+	var value int32 = pfLineCents(words, lines, text, a, 1 == 1, sep, refs)
+	var size int32 = pfLineHeight(lines, a)
+	var left int32 = evidence.LnGet(lines, a, evidence.LhX0())
+	var right int32 = evidence.LnGet(lines, a, evidence.LhX1())
+	var y int32 = evidence.LnGet(lines, a, evidence.LhY1())
+	var b int32 = from
+	var label int32 = -1
+	var price int32 = -1
+	if value < 0 {
+		sep = 46
+		value = pfLineCents(words, lines, text, a, 1 == 1, sep, refs)
+	}
+	if value <= 0 {
+		return 0
+	}
+	for b < end {
+		if (b != a) && pfOpenOcrLine(lines, b) {
+			var gap int32 = evidence.LnGet(lines, b, evidence.LhX0()) - right
+			var dy int32 = y - evidence.LnGet(lines, b, evidence.LhY1())
+			var n int32 = evidence.LnGet(lines, b, evidence.LhCount())
+			if (gap >= size) && (gap <= (size * 16)) && (n == 1) && ((2 * pfDistance(y, evidence.LnGet(lines, b, evidence.LhY1()))) <= size) && pfSameRow(lines, a, b) && (value == pfLineCents(words, lines, text, b, 0 == 1, sep, refs)) {
+				if price >= 0 {
+					return 0
+				}
+				price = b
+			}
+			if (n >= 2) && (n <= 10) && ((2 * dy) >= size) && ((2 * dy) <= (3 * size)) && (evidence.LnGet(lines, b, evidence.LhX0()) <= (left - size)) && (evidence.LnGet(lines, b, evidence.LhX1()) >= (left + ((right - left) / 2))) && (evidence.LnGet(lines, b, evidence.LhX1()) <= right) {
+				if label >= 0 {
+					return 0
+				}
+				label = b
+			}
+		}
+		b += 1
+	}
+	if (label >= 0) && (price >= 0) {
+		port.CellsPush(pairs, label)
+		port.CellsPush(pairs, a)
+		port.CellsPush(pairs, price)
+	}
+	return 0
+}
+
+func pfJoinProducts(words *port.Cells, lines *port.Cells, text *port.Cells, pairs *port.Cells, refs *port.Cells, from int32, end int32) int32 {
+	// For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.
+	var a int32 = from
+	var i int32 = 0
+	var changed int32 = 0
+	port.CellsDrop(pairs, 0)
+	for a < end {
+		if ((evidence.LnGet(lines, a, evidence.LfSrc()) & LsReceiptBody()) != 0) && pfOpenOcrLine(lines, a) && (evidence.LnGet(lines, a, evidence.LhCount()) <= 3) {
+			pfDetachedProduct(words, lines, text, a, from, end, refs, pairs)
+		}
+		a += 1
+	}
+	for i < port.CellsLen(pairs) {
+		var label int32 = port.CellsAt(pairs, i)
+		var calc int32 = port.CellsAt(pairs, i+1)
+		var price int32 = port.CellsAt(pairs, i+2)
+		var j int32 = 0
+		var unique bool = 1 == 1
+		for unique && (j < port.CellsLen(pairs)) {
+			if (j < i) || (j >= (i + 3)) {
+				var other int32 = port.CellsAt(pairs, j)
+				if (other == label) || (other == calc) || (other == price) {
+					unique = 0 == 1
+				}
+			}
+			j += 1
+		}
+		if unique {
+			pfMergeField(words, lines, calc, price)
+			pfMergeField(words, lines, label, calc)
+			changed = 1
+		}
+		i += 3
+	}
+	return changed
+}
+
 func PfJoinFinancialFields(words *port.Cells, lines *port.Cells, text *port.Cells, pairs *port.Cells, n int32) int32 {
 	// Restore a sequence of detached OCR summary labels and their explicit currency values. Three aligned rows establish a financial summary before any label is paired; table-owned text stays with its table.
+	var refs *port.Cells = port.NewCells()
 	var from int32 = 0
 	var end int32 = 0
 	var i int32 = 0
@@ -875,6 +1023,9 @@ func PfJoinFinancialFields(words *port.Cells, lines *port.Cells, text *port.Cell
 				changed = 1
 			}
 			i += 4
+		}
+		if pfJoinProducts(words, lines, text, pairs, refs, from, end) == 1 {
+			changed = 1
 		}
 		if pfJoinReceiptTotals(words, lines, text, pairs, from, end) == 1 {
 			changed = 1

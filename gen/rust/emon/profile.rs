@@ -783,8 +783,152 @@ pub(crate) fn pf_join_receipt_totals(mut words: &mut crate::port::Cells, mut lin
     }
     return changed;
 }
+pub fn pf_receipt_cents(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, start: i32, end: i32, product: bool, separator: i32) -> i32 {
+    // A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.
+    let mut i: i32 = start;
+    let mut qty: i32 = 0;
+    let mut value: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut fraction: i32 = -1;
+    while i < end {
+        let w: i32 = crate::port::cells_at(wl, i);
+        let mut j: i32 = wd_get(wd, w, hd_tstart());
+        let stop: i32 = j + wd_get(wd, w, hd_tlen());
+        if wd_get(wd, w, hd_line()) != wd_get(wd, crate::port::cells_at(wl, start), hd_line()) {
+            return -1;
+        }
+        while j < stop {
+            let cp: i32 = crate::port::cells_at(et, j);
+            if (cp >= 48) && (cp <= 57) {
+                if digits >= 9 {
+                    return -1;
+                }
+                value = (value * 10) + (cp - 48);
+                digits += 1;
+                if fraction >= 0 {
+                    fraction += 1;
+                }
+            } else if (cp == separator) && (digits > 0) && (fraction < 0) {
+                fraction = 0;
+            } else if product && (qty == 0) && (value > 0) && (digits <= 3) && (fraction < 0) && ((cp == 88) || (cp == 120) || (cp == 215)) {
+                qty = value;
+                value = 0;
+                digits = 0;
+            } else {
+                return -1;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    if (fraction != 2) || (value <= 0) {
+        return -1;
+    }
+    if !product {
+        return value;
+    }
+    if (qty <= 0) || (value > (999999999 / qty)) {
+        return -1;
+    }
+    return qty * value;
+}
+pub(crate) fn pf_line_cents(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, line: i32, product: bool, sep: i32, mut refs: &mut crate::port::Cells) -> i32 {
+    let start: i32 = ln_get(lines, line, lh_first());
+    let n: i32 = ln_get(lines, line, lh_count());
+    let mut i: i32 = 0;
+    if (n < 1) || (n > 3) {
+        return -1;
+    }
+    crate::port::cells_drop(refs, 0);
+    while i < n {
+        crate::port::cells_push(refs, start + i);
+        i += 1;
+    }
+    return pf_receipt_cents(words, text, refs, 0, n, product, sep);
+}
+pub(crate) fn pf_detached_product(words: &mut crate::port::Cells, lines: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32, from: i32, end: i32, mut refs: &mut crate::port::Cells, mut pairs: &mut crate::port::Cells) -> i32 {
+    let mut sep: i32 = 44;
+    let mut value: i32 = pf_line_cents(words, lines, text, a, 1 == 1, sep, refs);
+    let size: i32 = pf_line_height(lines, a);
+    let left: i32 = ln_get(lines, a, lh_x0());
+    let right: i32 = ln_get(lines, a, lh_x1());
+    let y: i32 = ln_get(lines, a, lh_y1());
+    let mut b: i32 = from;
+    let mut label: i32 = -1;
+    let mut price: i32 = -1;
+    if value < 0 {
+        sep = 46;
+        value = pf_line_cents(words, lines, text, a, 1 == 1, sep, refs);
+    }
+    if value <= 0 {
+        return 0;
+    }
+    while b < end {
+        if (b != a) && pf_open_ocr_line(lines, b) {
+            let gap: i32 = ln_get(lines, b, lh_x0()) - right;
+            let dy: i32 = y - ln_get(lines, b, lh_y1());
+            let n: i32 = ln_get(lines, b, lh_count());
+            if (gap >= size) && (gap <= (size * 16)) && (n == 1) && ((2 * pf_distance(y, ln_get(lines, b, lh_y1()))) <= size) && pf_same_row(lines, a, b) && (value == pf_line_cents(words, lines, text, b, 0 == 1, sep, refs)) {
+                if price >= 0 {
+                    return 0;
+                }
+                price = b;
+            }
+            if (n >= 2) && (n <= 10) && ((2 * dy) >= size) && ((2 * dy) <= (3 * size)) && (ln_get(lines, b, lh_x0()) <= (left - size)) && (ln_get(lines, b, lh_x1()) >= (left + ((right - left) / 2))) && (ln_get(lines, b, lh_x1()) <= right) {
+                if label >= 0 {
+                    return 0;
+                }
+                label = b;
+            }
+        }
+        b += 1;
+    }
+    if (label >= 0) && (price >= 0) {
+        crate::port::cells_push(pairs, label);
+        crate::port::cells_push(pairs, a);
+        crate::port::cells_push(pairs, price);
+    }
+    return 0;
+}
+pub(crate) fn pf_join_products(mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, text: &mut crate::port::Cells, mut pairs: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, from: i32, end: i32) -> i32 {
+    // For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.
+    let mut a: i32 = from;
+    let mut i: i32 = 0;
+    let mut changed: i32 = 0;
+    crate::port::cells_drop(pairs, 0);
+    while a < end {
+        if ((ln_get(lines, a, lf_src()) & ls_receipt_body()) != 0) && pf_open_ocr_line(lines, a) && (ln_get(lines, a, lh_count()) <= 3) {
+            pf_detached_product(words, lines, text, a, from, end, refs, pairs);
+        }
+        a += 1;
+    }
+    while i < crate::port::cells_len(pairs) {
+        let label: i32 = crate::port::cells_at(pairs, i);
+        let calc: i32 = crate::port::cells_at(pairs, i + 1);
+        let price: i32 = crate::port::cells_at(pairs, i + 2);
+        let mut j: i32 = 0;
+        let mut unique: bool = 1 == 1;
+        while unique && (j < crate::port::cells_len(pairs)) {
+            if (j < i) || (j >= (i + 3)) {
+                let other: i32 = crate::port::cells_at(pairs, j);
+                if (other == label) || (other == calc) || (other == price) {
+                    unique = 0 == 1;
+                }
+            }
+            j += 1;
+        }
+        if unique {
+            pf_merge_field(words, lines, calc, price);
+            pf_merge_field(words, lines, label, calc);
+            changed = 1;
+        }
+        i += 3;
+    }
+    return changed;
+}
 pub fn pf_join_financial_fields(mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, text: &mut crate::port::Cells, mut pairs: &mut crate::port::Cells, n: i32) -> i32 {
     // Restore a sequence of detached OCR summary labels and their explicit currency values. Three aligned rows establish a financial summary before any label is paired; table-owned text stays with its table.
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut from: i32 = 0;
     let mut end: i32 = 0;
     let mut i: i32 = 0;
@@ -823,6 +967,9 @@ pub fn pf_join_financial_fields(mut words: &mut crate::port::Cells, mut lines: &
                 changed = 1;
             }
             i += 4;
+        }
+        if pf_join_products(words, lines, text, pairs, refs, from, end) == 1 {
+            changed = 1;
         }
         if pf_join_receipt_totals(words, lines, text, pairs, from, end) == 1 {
             changed = 1;

@@ -149,6 +149,34 @@ public final class Profiletest {
         emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lhCount()), 2, "unique total keeps both words");
         emon.Testport.assertEq(Evidence.lnGet(lines, 2, Evidence.lhCount()), 2, "either lower amount could belong to the label");
     }
+    public static void testDetachedReceiptCalculationNeedsAUniqueUnclaimedPrice() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pairs = emon.Port.newCells();
+        int i = 0;
+        pftLine(words, lines, text, 1, 1800, emon.Testport.textBlob("0,30"));
+        pftLine(words, lines, text, 1, 1000, emon.Testport.textBlob("Recycled paper bags"));
+        pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("3X0, 10"));
+        pftLine(words, lines, text, 1, 1850, emon.Testport.textBlob("0,30"));
+        while (i < 4) {
+            Evidence.lnSet(lines, i, Evidence.lfSrc(), Model.srOcr() | Profile.lsReceiptBody());
+            i += 1;
+        }
+        Evidence.lnSet(lines, 0, Evidence.lhX0(), 9400);
+        Evidence.lnSet(lines, 0, Evidence.lhX1(), 10600);
+        Evidence.lnSet(lines, 3, Evidence.lhX0(), 11000);
+        Evidence.lnSet(lines, 3, Evidence.lhX1(), 12200);
+        Evidence.lnSet(lines, 2, Evidence.lhX0(), 4400);
+        Evidence.lnSet(lines, 2, Evidence.lhX1(), 6500);
+        emon.Testport.assertEq(Profile.pfJoinFinancialFields(words, lines, text, pairs, 4), 0, "two matching prices leave all lines separate");
+        Evidence.lnSet(lines, 0, 15, 1);
+        emon.Testport.assertEq(Profile.pfJoinFinancialFields(words, lines, text, pairs, 3), 0, "a table already owns the price");
+        Evidence.lnSet(lines, 0, 15, 0);
+        emon.Testport.assertEq(Profile.pfJoinFinancialFields(words, lines, text, pairs, 3), 1, "geometry wins over OCR delivery order");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lhCount()), 6, "description, calculation and amount share one paragraph");
+        emon.Testport.assertEq(Evidence.lnGet(lines, 0, Evidence.lfSrc()) & Profile.lsFinancialAbsorbed(), Profile.lsFinancialAbsorbed(), "the amount occurs once");
+    }
     public static void testCompletePayableReceiptLabels() {
         emon.Port.Cells words = emon.Port.newCells();
         emon.Port.Cells lines = emon.Port.newCells();

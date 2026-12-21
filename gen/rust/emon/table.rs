@@ -3260,55 +3260,6 @@ pub(crate) fn tb_gaps_over(rw: &mut crate::port::Cells, ra: i32, rb: i32, pitch:
     }
     return n >= 2;
 }
-pub(crate) fn tb_receipt_cents(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, start: i32, end: i32, product: bool, separator: i32) -> i32 {
-    // A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.
-    let mut i: i32 = start;
-    let mut qty: i32 = 0;
-    let mut value: i32 = 0;
-    let mut digits: i32 = 0;
-    let mut fraction: i32 = -1;
-    while i < end {
-        let w: i32 = crate::port::cells_at(wl, i);
-        let mut j: i32 = wd_get(wd, w, hd_tstart());
-        let stop: i32 = j + wd_get(wd, w, hd_tlen());
-        if wd_get(wd, w, hd_line()) != wd_get(wd, crate::port::cells_at(wl, start), hd_line()) {
-            return -1;
-        }
-        while j < stop {
-            let cp: i32 = crate::port::cells_at(et, j);
-            if (cp >= 48) && (cp <= 57) {
-                if digits >= 9 {
-                    return -1;
-                }
-                value = (value * 10) + (cp - 48);
-                digits += 1;
-                if fraction >= 0 {
-                    fraction += 1;
-                }
-            } else if (cp == separator) && (digits > 0) && (fraction < 0) {
-                fraction = 0;
-            } else if product && (qty == 0) && (value > 0) && (digits <= 3) && (fraction < 0) && ((cp == 88) || (cp == 120) || (cp == 215)) {
-                qty = value;
-                value = 0;
-                digits = 0;
-            } else {
-                return -1;
-            }
-            j += 1;
-        }
-        i += 1;
-    }
-    if (fraction != 2) || (value <= 0) {
-        return -1;
-    }
-    if !product {
-        return value;
-    }
-    if (qty <= 0) || (value > (999999999 / qty)) {
-        return -1;
-    }
-    return qty * value;
-}
 pub(crate) fn tb_receipt_product_above(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, priced: i32) -> bool {
     if priced <= 0 {
         return 0 == 1;
@@ -3341,8 +3292,8 @@ pub(crate) fn tb_receipt_product_above(wd: &mut crate::port::Cells, et: &mut cra
     if (sep != 44) && (sep != 46) {
         return 0 == 1;
     }
-    let total: i32 = tb_receipt_cents(wd, et, wl, last, last + 1, 0 == 1, sep);
-    return (total > 0) && (total == tb_receipt_cents(wd, et, wl, start, last, 1 == 1, sep));
+    let total: i32 = pf_receipt_cents(wd, et, wl, last, last + 1, 0 == 1, sep);
+    return (total > 0) && (total == pf_receipt_cents(wd, et, wl, start, last, 1 == 1, sep));
 }
 pub(crate) fn tb_receipt_unit_lead(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, priced: i32) -> bool {
     if tb_receipt_product_above(wd, et, wl, rw, priced) {

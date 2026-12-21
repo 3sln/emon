@@ -126,6 +126,27 @@
     (assert-eq (ln-get lines 0 (lh-count)) 2 "unique total keeps both words")
     (assert-eq (ln-get lines 2 (lh-count)) 2 "either lower amount could belong to the label")))
 
+(deftest test-detached-receipt-calculation-needs-a-unique-unclaimed-price
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
+        ^Cells pairs (new-cells) ^:mut ^I32 i 0]
+    (pft-line words lines text 1 1800 (text-blob "0,30"))
+    (pft-line words lines text 1 1000 (text-blob "Recycled paper bags"))
+    (pft-line words lines text 1 2000 (text-blob "3X0, 10"))
+    (pft-line words lines text 1 1850 (text-blob "0,30"))
+    (while (< i 4)
+      (do (ln-set lines i (lf-src) (bit-or (sr-ocr) (ls-receipt-body)))
+          (set i (+ i 1))))
+    (ln-set lines 0 (lh-x0) 9400) (ln-set lines 0 (lh-x1) 10600)
+    (ln-set lines 3 (lh-x0) 11000) (ln-set lines 3 (lh-x1) 12200)
+    (ln-set lines 2 (lh-x0) 4400) (ln-set lines 2 (lh-x1) 6500)
+    (assert-eq (pf-join-financial-fields words lines text pairs 4) 0 "two matching prices leave all lines separate")
+    (ln-set lines 0 15 1)
+    (assert-eq (pf-join-financial-fields words lines text pairs 3) 0 "a table already owns the price")
+    (ln-set lines 0 15 0)
+    (assert-eq (pf-join-financial-fields words lines text pairs 3) 1 "geometry wins over OCR delivery order")
+    (assert-eq (ln-get lines 1 (lh-count)) 6 "description, calculation and amount share one paragraph")
+    (assert-eq (bit-and (ln-get lines 0 (lf-src)) (ls-financial-absorbed)) (ls-financial-absorbed) "the amount occurs once")))
+
 (deftest test-complete-payable-receipt-labels
   (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
         ^:mut ^I32 i 0]

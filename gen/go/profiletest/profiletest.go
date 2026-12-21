@@ -164,6 +164,35 @@ func TestReceiptTotalRequiresOneOverlappingValue(emonT *testing.T) {
 	port.AssertEq(emonT, evidence.LnGet(lines, 2, evidence.LhCount()), 2, "either lower amount could belong to the label")
 }
 
+func TestDetachedReceiptCalculationNeedsAUniqueUnclaimedPrice(emonT *testing.T) {
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var pairs *port.Cells = port.NewCells()
+	var i int32 = 0
+	pftLine(words, lines, text, 1, 1800, port.TextBlob("0,30"))
+	pftLine(words, lines, text, 1, 1000, port.TextBlob("Recycled paper bags"))
+	pftLine(words, lines, text, 1, 2000, port.TextBlob("3X0, 10"))
+	pftLine(words, lines, text, 1, 1850, port.TextBlob("0,30"))
+	for i < 4 {
+		evidence.LnSet(lines, i, evidence.LfSrc(), model.SrOcr()|profile.LsReceiptBody())
+		i += 1
+	}
+	evidence.LnSet(lines, 0, evidence.LhX0(), 9400)
+	evidence.LnSet(lines, 0, evidence.LhX1(), 10600)
+	evidence.LnSet(lines, 3, evidence.LhX0(), 11000)
+	evidence.LnSet(lines, 3, evidence.LhX1(), 12200)
+	evidence.LnSet(lines, 2, evidence.LhX0(), 4400)
+	evidence.LnSet(lines, 2, evidence.LhX1(), 6500)
+	port.AssertEq(emonT, profile.PfJoinFinancialFields(words, lines, text, pairs, 4), 0, "two matching prices leave all lines separate")
+	evidence.LnSet(lines, 0, 15, 1)
+	port.AssertEq(emonT, profile.PfJoinFinancialFields(words, lines, text, pairs, 3), 0, "a table already owns the price")
+	evidence.LnSet(lines, 0, 15, 0)
+	port.AssertEq(emonT, profile.PfJoinFinancialFields(words, lines, text, pairs, 3), 1, "geometry wins over OCR delivery order")
+	port.AssertEq(emonT, evidence.LnGet(lines, 1, evidence.LhCount()), 6, "description, calculation and amount share one paragraph")
+	port.AssertEq(emonT, evidence.LnGet(lines, 0, evidence.LfSrc())&profile.LsFinancialAbsorbed(), profile.LsFinancialAbsorbed(), "the amount occurs once")
+}
+
 func TestCompletePayableReceiptLabels(emonT *testing.T) {
 	var words *port.Cells = port.NewCells()
 	var lines *port.Cells = port.NewCells()

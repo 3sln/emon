@@ -1057,16 +1057,16 @@
           "source": "https://github.com/user-attachments/assets/b8ad1ad0-8f9b-4b3e-8938-fdd678ff8ef4"
         }
       ],
-      "regression": "Gross total, savings and payable amount each retain their own aligned value. Keep the 3X0,10 calculation and 0,30 with the bag description.",
+      "regression": "Gross total, savings and payable amount each retain their own aligned value. Keep the 3X0,10 calculation and 0,30 with the bag description. Keep the detached quantity calculations with their product descriptions and prices.",
       "flags": [
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "081876d3b2c9863e61ec432ac15e7fb15fe95282af6a732dcdd09b806068c023",
+      "model_sha256": "6b8fa34394ae2446b631f2564a8cc60aa82f639a225ed227c6c44d8468dc2c95",
       "sha256": {
         "inputs/portuguese-004.jpg": "0407c16045eaca6c016d793a34e8ccbe88bd72849155c499ab0d09dcde35c09a",
-        "model.html": "aa27343525f5cabf42fafafb3914b11708e01eac9b85c66d41cbaaf8b98793f4",
-        "model.json": "081876d3b2c9863e61ec432ac15e7fb15fe95282af6a732dcdd09b806068c023",
+        "model.html": "ff4bfeb662089887c45172d975f536f3aa829307b3ffec8475a97fff8f99736d",
+        "model.json": "6b8fa34394ae2446b631f2564a8cc60aa82f639a225ed227c6c44d8468dc2c95",
         "transcript/bitmap-0001.png": "59a8b36bc9e7251421e4830b4e846d96f2b8096ba149a515d09c8642405ba71f",
         "transcript/transcript.edn": "ccad56fd60d9bd1d4d22f386aec3e53a5aa1f1852e204941a39e3dce59d1b08b"
       }
@@ -1085,17 +1085,17 @@
           "source": "https://github.com/user-attachments/assets/d30931dd-cf9d-4484-9f93-27c4d05f6f5e"
         }
       ],
-      "regression": "Gross total, savings and payable amount each retain their own aligned value.",
+      "regression": "Gross total, savings and payable amount each retain their own aligned value. Keep the detached quantity calculations with their product descriptions and prices.",
       "flags": [
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "528feb6fd7fbb2e581f19f68c701dae116aae361d8a95dfdfc3cf41339e16322",
+      "model_sha256": "af089d99559c92c88c7f5b0dd113481a310b70d0838dbd58b48fe5823c2e5a06",
       "sha256": {
         "inputs/portuguese-004-split-2-p1.png": "d959cfb29ed345334f3c6a3a6ba9eb511710c8a30fd51f1de3a64b2e69ad6875",
         "inputs/portuguese-004-split-2-p2.png": "4bf9e101d4eb790d74d1522398bb94d46050beb1082194f56ee9ac302b594230",
-        "model.html": "aea216a9b8440e71c2a549e3c3ca5e6bc2531d1fe074855bfec34c69b958ca89",
-        "model.json": "a744fadd73b85c1ae2aa4d219769d9211a6ffa27437f2e46164ef2bd52b0b228",
+        "model.html": "30b68cb13413ba427643388fdfd92a575ee82e93c07b2b8c347e3d4d3c7567cf",
+        "model.json": "af089d99559c92c88c7f5b0dd113481a310b70d0838dbd58b48fe5823c2e5a06",
         "transcript/bitmap-0002.png": "9a3660454f1863743110d4ddab9d0a449d4a8078c3b3b7a84c5967d2b5c81e0b",
         "transcript/bitmap-0015.png": "b664fbe61742c1d027ec1f1c7cc862de1b20d88ca5238f475a0878d5be42dc9d",
         "transcript/transcript.edn": "9ed7d39e658c1fbbcb5ebfec8f48d46810159770f3239684f9eab963243f4c63"

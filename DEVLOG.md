@@ -18315,3 +18315,24 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   disagreement. Drift and all 80 issue fixtures passed. Published
   the reviewed 37-single JSON and HTML to the issue replay corpus.
 - [ ] **Signed off** (maintainer)
+
+### D1088 — Reassemble receipt calculations outside tables
+
+- [x] The two-image #37 replay delivered amounts after a column of
+  descriptions. Baseline grouping left the items outside the table.
+  Reuse the D1087 integer calculation in the paragraph pass. Match
+  open OCR lines by geometry on the same receipt page. Require one
+  description above the indented calculation and one matching price
+  on its right. Reject competing matches before consuming any lines.
+- [x] In 37-split the cheese and bag each form one paragraph with
+  their own calculation and amount. In 37-single the cheese is also
+  reunited and the bag stays in its table. The split OCR spelling
+  3X0, 10 is preserved. Neither replay establishes a complete table
+  for the whole basket. These are two scans of the same receipt.
+- [x] Compared 53 ML Kit replays against their prior JSON and HTML
+  pins and 28 PP-OCR replays against a5bba6c2. Only the two #37
+  outputs changed. All 1,704 laws passed on four targets including
+  ambiguous amounts, table ownership and out-of-order lines.
+- [x] Drift and all 80 issue fixtures passed. Published the reviewed
+  #37 JSON and HTML with the original inputs and transcripts unchanged.
+- [ ] **Signed off** (maintainer)

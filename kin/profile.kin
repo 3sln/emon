@@ -1,10 +1,10 @@
 ;; Receipt classification uses the fused text, regardless of how the pages were read.
 ;; The raster receipt trigger is a processing hint and never serves as proof of a purchase.
 (ns emon.profile
-  (:require [emon.lang :refer [I32 I64 Cells Bool i64]]
+  (:require [emon.lang :refer [I32 I64 Cells Bool i64 new-cells]]
             [emon.port :refer [cells-at cells-set cells-len cells-push cells-drop]]
             [emon.model :refer [sr-ocr]]
-            [emon.evidence :refer [ln-count ln-get ln-set wd-count wd-get hd-page hd-tstart hd-tlen hd-x0 hd-x1 hd-y0 hd-y1
+            [emon.evidence :refer [ln-count ln-get ln-set wd-count wd-get hd-line hd-page hd-tstart hd-tlen hd-x0 hd-x1 hd-y0 hd-y1
                                    lh-first lh-count lh-x0 lh-x1 lh-y0 lh-y1 lh-bx1 lh-by1 lh-dir lf-src]]
             [emon.ofmt :refer [fmt-digit ofmt-valid]]
             [emon.trace :refer [tr-sort-keys]]
@@ -611,9 +611,93 @@
           (set i (+ i 2))))
     (return changed)))
 
+(defn ^:pub ^I32 pf-receipt-cents [^Cells wd ^Cells et ^Cells wl ^I32 start ^I32 end ^Bool product ^I32 separator]
+  (comment "A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.")
+  (let [^:mut ^I32 i start ^:mut ^I32 qty 0 ^:mut ^I32 value 0 ^:mut ^I32 digits 0 ^:mut ^I32 fraction -1]
+    (while (< i end)
+      (do (let [^I32 w (cells-at wl i) ^:mut ^I32 j (wd-get wd w (hd-tstart))
+                ^I32 stop (+ j (wd-get wd w (hd-tlen)))]
+            (if (!= (wd-get wd w (hd-line)) (wd-get wd (cells-at wl start) (hd-line))) (return -1))
+            (while (< j stop)
+              (do (let [^I32 cp (cells-at et j)]
+                    (if (and (>= cp 48) (<= cp 57))
+                      (do (if (>= digits 9) (return -1))
+                          (set value (+ (* value 10) (- cp 48))) (set digits (+ digits 1))
+                          (if (>= fraction 0) (set fraction (+ fraction 1))))
+                      (if (and (== cp separator) (> digits 0) (< fraction 0))
+                        (set fraction 0)
+                        (if (and product (== qty 0) (> value 0) (<= digits 3) (< fraction 0)
+                                 (or (== cp 88) (== cp 120) (== cp 215)))
+                          (do (set qty value) (set value 0) (set digits 0))
+                          (return -1)))))
+                  (set j (+ j 1)))))
+          (set i (+ i 1))))
+    (if (or (!= fraction 2) (<= value 0)) (return -1))
+    (if (not product) (return value))
+    (if (or (<= qty 0) (> value (quot 999999999 qty))) (return -1))
+    (return (* qty value))))
+
+(defn ^I32 pf-line-cents [^Cells words ^Cells lines ^Cells text ^I32 line ^Bool product ^I32 sep ^:mut ^Cells refs]
+  (let [^I32 start (ln-get lines line (lh-first)) ^I32 n (ln-get lines line (lh-count)) ^:mut ^I32 i 0]
+    (if (or (< n 1) (> n 3)) (return -1))
+    (cells-drop refs 0)
+    (while (< i n) (do (cells-push refs (+ start i)) (set i (+ i 1))))
+    (return (pf-receipt-cents words text refs 0 n product sep))))
+
+(defn ^I32 pf-detached-product [^Cells words ^Cells lines ^Cells text ^I32 a ^I32 from ^I32 end
+                               ^:mut ^Cells refs ^:mut ^Cells pairs]
+  (let [^:mut ^I32 sep 44 ^:mut ^I32 value (pf-line-cents words lines text a (== 1 1) sep refs)
+        ^I32 size (pf-line-height lines a) ^I32 left (ln-get lines a (lh-x0)) ^I32 right (ln-get lines a (lh-x1))
+        ^I32 y (ln-get lines a (lh-y1)) ^:mut ^I32 b from ^:mut ^I32 label -1 ^:mut ^I32 price -1]
+    (if (< value 0)
+      (do (set sep 46) (set value (pf-line-cents words lines text a (== 1 1) sep refs))))
+    (if (<= value 0) (return 0))
+    (while (< b end)
+      (do (if (and (!= b a) (pf-open-ocr-line lines b))
+            (let [^I32 gap (- (ln-get lines b (lh-x0)) right)
+                  ^I32 dy (- y (ln-get lines b (lh-y1))) ^I32 n (ln-get lines b (lh-count))]
+              (if (and (>= gap size) (<= gap (* size 16)) (== n 1)
+                       (<= (* 2 (pf-distance y (ln-get lines b (lh-y1)))) size)
+                       (pf-same-row lines a b)
+                       (== value (pf-line-cents words lines text b (== 0 1) sep refs)))
+                (do (if (>= price 0) (return 0)) (set price b)))
+              (if (and (>= n 2) (<= n 10) (>= (* 2 dy) size) (<= (* 2 dy) (* 3 size))
+                       (<= (ln-get lines b (lh-x0)) (- left size))
+                       (>= (ln-get lines b (lh-x1)) (+ left (quot (- right left) 2)))
+                       (<= (ln-get lines b (lh-x1)) right))
+                (do (if (>= label 0) (return 0)) (set label b)))))
+          (set b (+ b 1))))
+    (if (and (>= label 0) (>= price 0))
+      (do (cells-push pairs label) (cells-push pairs a) (cells-push pairs price)))
+    (return 0)))
+
+(defn ^I32 pf-join-products [^:mut ^Cells words ^:mut ^Cells lines ^Cells text ^:mut ^Cells pairs ^:mut ^Cells refs ^I32 from ^I32 end]
+  (comment "For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.")
+  (let [^:mut ^I32 a from ^:mut ^I32 i 0 ^:mut ^I32 changed 0]
+    (cells-drop pairs 0)
+    (while (< a end)
+      (do (if (and (!= (bit-and (ln-get lines a (lf-src)) (ls-receipt-body)) 0)
+                   (pf-open-ocr-line lines a) (<= (ln-get lines a (lh-count)) 3))
+            (pf-detached-product words lines text a from end refs pairs))
+          (set a (+ a 1))))
+    (while (< i (cells-len pairs))
+      (do (let [^I32 label (cells-at pairs i) ^I32 calc (cells-at pairs (+ i 1))
+                ^I32 price (cells-at pairs (+ i 2)) ^:mut ^I32 j 0 ^:mut ^Bool unique (== 1 1)]
+            (while (and unique (< j (cells-len pairs)))
+              (do (if (or (< j i) (>= j (+ i 3)))
+                    (let [^I32 other (cells-at pairs j)]
+                      (if (or (== other label) (== other calc) (== other price)) (set unique (== 0 1)))))
+                  (set j (+ j 1))))
+            (if unique
+              (do (pf-merge-field words lines calc price)
+                  (pf-merge-field words lines label calc)
+                  (set changed 1))))
+          (set i (+ i 3))))
+    (return changed)))
+
 (defn ^:pub ^I32 pf-join-financial-fields [^:mut ^Cells words ^:mut ^Cells lines ^Cells text ^:mut ^Cells pairs ^I32 n]
   (comment "Restore a sequence of detached OCR summary labels and their explicit currency values. Three aligned rows establish a financial summary before any label is paired; table-owned text stays with its table.")
-  (let [^:mut ^I32 from 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 changed 0]
+  (let [^Cells refs (new-cells) ^:mut ^I32 from 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 changed 0]
     (while (< from n)
       (do (set end (+ from 1))
           (while (and (< end n) (== (ln-get lines from (hd-page)) (ln-get lines end (hd-page)))) (set end (+ end 1)))
@@ -635,6 +719,7 @@
                   (if (and (== (cells-at pairs (+ i 3)) 1) (pf-open-ocr-line lines value))
                     (do (pf-merge-field words lines (cells-at pairs i) value) (set changed 1))))
                 (set i (+ i 4))))
+          (if (== (pf-join-products words lines text pairs refs from end) 1) (set changed 1))
           (if (== (pf-join-receipt-totals words lines text pairs from end) 1) (set changed 1))
           (set from end)))
     (return changed)))

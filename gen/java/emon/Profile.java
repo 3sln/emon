@@ -782,8 +782,152 @@ public final class Profile {
         }
         return changed;
     }
+    public static int pfReceiptCents(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int start, int end, boolean product, int separator) {
+        // A positive decimal or count x decimal across up to three OCR words. Bound before multiplying and reject ambiguous grouping.
+        int i = start;
+        int qty = 0;
+        int value = 0;
+        int digits = 0;
+        int fraction = -1;
+        while (i < end) {
+            int w = emon.Port.cellsAt(wl, i);
+            int j = Evidence.wdGet(wd, w, Evidence.hdTstart());
+            int stop = j + Evidence.wdGet(wd, w, Evidence.hdTlen());
+            if (Evidence.wdGet(wd, w, Evidence.hdLine()) != Evidence.wdGet(wd, emon.Port.cellsAt(wl, start), Evidence.hdLine())) {
+                return -1;
+            }
+            while (j < stop) {
+                int cp = emon.Port.cellsAt(et, j);
+                if ((cp >= 48) && (cp <= 57)) {
+                    if (digits >= 9) {
+                        return -1;
+                    }
+                    value = (value * 10) + (cp - 48);
+                    digits += 1;
+                    if (fraction >= 0) {
+                        fraction += 1;
+                    }
+                } else if ((cp == separator) && (digits > 0) && (fraction < 0)) {
+                    fraction = 0;
+                } else if (product && (qty == 0) && (value > 0) && (digits <= 3) && (fraction < 0) && ((cp == 88) || (cp == 120) || (cp == 215))) {
+                    qty = value;
+                    value = 0;
+                    digits = 0;
+                } else {
+                    return -1;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        if ((fraction != 2) || (value <= 0)) {
+            return -1;
+        }
+        if (!product) {
+            return value;
+        }
+        if ((qty <= 0) || (value > (999999999 / qty))) {
+            return -1;
+        }
+        return qty * value;
+    }
+    public static int pfLineCents(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int line, boolean product, int sep, emon.Port.Cells refs) {
+        int start = Evidence.lnGet(lines, line, Evidence.lhFirst());
+        int n = Evidence.lnGet(lines, line, Evidence.lhCount());
+        int i = 0;
+        if ((n < 1) || (n > 3)) {
+            return -1;
+        }
+        emon.Port.cellsDrop(refs, 0);
+        while (i < n) {
+            emon.Port.cellsPush(refs, start + i);
+            i += 1;
+        }
+        return pfReceiptCents(words, text, refs, 0, n, product, sep);
+    }
+    public static int pfDetachedProduct(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, int a, int from, int end, emon.Port.Cells refs, emon.Port.Cells pairs) {
+        int sep = 44;
+        int value = pfLineCents(words, lines, text, a, 1 == 1, sep, refs);
+        int size = pfLineHeight(lines, a);
+        int left = Evidence.lnGet(lines, a, Evidence.lhX0());
+        int right = Evidence.lnGet(lines, a, Evidence.lhX1());
+        int y = Evidence.lnGet(lines, a, Evidence.lhY1());
+        int b = from;
+        int label = -1;
+        int price = -1;
+        if (value < 0) {
+            sep = 46;
+            value = pfLineCents(words, lines, text, a, 1 == 1, sep, refs);
+        }
+        if (value <= 0) {
+            return 0;
+        }
+        while (b < end) {
+            if ((b != a) && pfOpenOcrLine(lines, b)) {
+                int gap = Evidence.lnGet(lines, b, Evidence.lhX0()) - right;
+                int dy = y - Evidence.lnGet(lines, b, Evidence.lhY1());
+                int n = Evidence.lnGet(lines, b, Evidence.lhCount());
+                if ((gap >= size) && (gap <= (size * 16)) && (n == 1) && ((2 * pfDistance(y, Evidence.lnGet(lines, b, Evidence.lhY1()))) <= size) && pfSameRow(lines, a, b) && (value == pfLineCents(words, lines, text, b, 0 == 1, sep, refs))) {
+                    if (price >= 0) {
+                        return 0;
+                    }
+                    price = b;
+                }
+                if ((n >= 2) && (n <= 10) && ((2 * dy) >= size) && ((2 * dy) <= (3 * size)) && (Evidence.lnGet(lines, b, Evidence.lhX0()) <= (left - size)) && (Evidence.lnGet(lines, b, Evidence.lhX1()) >= (left + ((right - left) / 2))) && (Evidence.lnGet(lines, b, Evidence.lhX1()) <= right)) {
+                    if (label >= 0) {
+                        return 0;
+                    }
+                    label = b;
+                }
+            }
+            b += 1;
+        }
+        if ((label >= 0) && (price >= 0)) {
+            emon.Port.cellsPush(pairs, label);
+            emon.Port.cellsPush(pairs, a);
+            emon.Port.cellsPush(pairs, price);
+        }
+        return 0;
+    }
+    public static int pfJoinProducts(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, emon.Port.Cells pairs, emon.Port.Cells refs, int from, int end) {
+        // For unclaimed receipt lines only, pair an indented calculation with its description and exact extension. Reject shared evidence before merging.
+        int a = from;
+        int i = 0;
+        int changed = 0;
+        emon.Port.cellsDrop(pairs, 0);
+        while (a < end) {
+            if (((Evidence.lnGet(lines, a, Evidence.lfSrc()) & lsReceiptBody()) != 0) && pfOpenOcrLine(lines, a) && (Evidence.lnGet(lines, a, Evidence.lhCount()) <= 3)) {
+                pfDetachedProduct(words, lines, text, a, from, end, refs, pairs);
+            }
+            a += 1;
+        }
+        while (i < emon.Port.cellsLen(pairs)) {
+            int label = emon.Port.cellsAt(pairs, i);
+            int calc = emon.Port.cellsAt(pairs, i + 1);
+            int price = emon.Port.cellsAt(pairs, i + 2);
+            int j = 0;
+            boolean unique = 1 == 1;
+            while (unique && (j < emon.Port.cellsLen(pairs))) {
+                if ((j < i) || (j >= (i + 3))) {
+                    int other = emon.Port.cellsAt(pairs, j);
+                    if ((other == label) || (other == calc) || (other == price)) {
+                        unique = 0 == 1;
+                    }
+                }
+                j += 1;
+            }
+            if (unique) {
+                pfMergeField(words, lines, calc, price);
+                pfMergeField(words, lines, label, calc);
+                changed = 1;
+            }
+            i += 3;
+        }
+        return changed;
+    }
     public static int pfJoinFinancialFields(emon.Port.Cells words, emon.Port.Cells lines, emon.Port.Cells text, emon.Port.Cells pairs, int n) {
         // Restore a sequence of detached OCR summary labels and their explicit currency values. Three aligned rows establish a financial summary before any label is paired; table-owned text stays with its table.
+        emon.Port.Cells refs = emon.Port.newCells();
         int from = 0;
         int end = 0;
         int i = 0;
@@ -822,6 +966,9 @@ public final class Profile {
                     changed = 1;
                 }
                 i += 4;
+            }
+            if (pfJoinProducts(words, lines, text, pairs, refs, from, end) == 1) {
+                changed = 1;
             }
             if (pfJoinReceiptTotals(words, lines, text, pairs, from, end) == 1) {
                 changed = 1;

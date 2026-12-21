@@ -158,6 +158,35 @@ public static class Profiletest {
         emon.Testport.AssertEq(Evidence.LnGet(lines, 2, Evidence.LhCount()), 2, "either lower amount could belong to the label");
     }
     [Xunit.Fact]
+    public static void TestDetachedReceiptCalculationNeedsAUniqueUnclaimedPrice() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pairs = emon.Port.NewCells();
+        int i = 0;
+        PftLine(words, lines, text, 1, 1800, emon.Testport.TextBlob("0,30"));
+        PftLine(words, lines, text, 1, 1000, emon.Testport.TextBlob("Recycled paper bags"));
+        PftLine(words, lines, text, 1, 2000, emon.Testport.TextBlob("3X0, 10"));
+        PftLine(words, lines, text, 1, 1850, emon.Testport.TextBlob("0,30"));
+        while (i < 4) {
+            Evidence.LnSet(lines, i, Evidence.LfSrc(), Model.SrOcr() | Profile.LsReceiptBody());
+            i += 1;
+        }
+        Evidence.LnSet(lines, 0, Evidence.LhX0(), 9400);
+        Evidence.LnSet(lines, 0, Evidence.LhX1(), 10600);
+        Evidence.LnSet(lines, 3, Evidence.LhX0(), 11000);
+        Evidence.LnSet(lines, 3, Evidence.LhX1(), 12200);
+        Evidence.LnSet(lines, 2, Evidence.LhX0(), 4400);
+        Evidence.LnSet(lines, 2, Evidence.LhX1(), 6500);
+        emon.Testport.AssertEq(Profile.PfJoinFinancialFields(words, lines, text, pairs, 4), 0, "two matching prices leave all lines separate");
+        Evidence.LnSet(lines, 0, 15, 1);
+        emon.Testport.AssertEq(Profile.PfJoinFinancialFields(words, lines, text, pairs, 3), 0, "a table already owns the price");
+        Evidence.LnSet(lines, 0, 15, 0);
+        emon.Testport.AssertEq(Profile.PfJoinFinancialFields(words, lines, text, pairs, 3), 1, "geometry wins over OCR delivery order");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 1, Evidence.LhCount()), 6, "description, calculation and amount share one paragraph");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, 0, Evidence.LfSrc()) & Profile.LsFinancialAbsorbed(), Profile.LsFinancialAbsorbed(), "the amount occurs once");
+    }
+    [Xunit.Fact]
     public static void TestCompletePayableReceiptLabels() {
         emon.Port.Cells words = emon.Port.NewCells();
         emon.Port.Cells lines = emon.Port.NewCells();

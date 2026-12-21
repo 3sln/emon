@@ -158,6 +158,35 @@ fn test_receipt_total_requires_one_overlapping_value() {
     crate::testport::assert_eq(ln_get(lines, 2, lh_count()), 2, "either lower amount could belong to the label");
 }
 #[test]
+fn test_detached_receipt_calculation_needs_a_unique_unclaimed_price() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pairs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    pft_line(words, lines, text, 1, 1800, &crate::testport::text_blob("0,30")[..]);
+    pft_line(words, lines, text, 1, 1000, &crate::testport::text_blob("Recycled paper bags")[..]);
+    pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("3X0, 10")[..]);
+    pft_line(words, lines, text, 1, 1850, &crate::testport::text_blob("0,30")[..]);
+    while i < 4 {
+        ln_set(lines, i, lf_src(), sr_ocr() | ls_receipt_body());
+        i += 1;
+    }
+    ln_set(lines, 0, lh_x0(), 9400);
+    ln_set(lines, 0, lh_x1(), 10600);
+    ln_set(lines, 3, lh_x0(), 11000);
+    ln_set(lines, 3, lh_x1(), 12200);
+    ln_set(lines, 2, lh_x0(), 4400);
+    ln_set(lines, 2, lh_x1(), 6500);
+    crate::testport::assert_eq(pf_join_financial_fields(words, lines, text, pairs, 4), 0, "two matching prices leave all lines separate");
+    ln_set(lines, 0, 15, 1);
+    crate::testport::assert_eq(pf_join_financial_fields(words, lines, text, pairs, 3), 0, "a table already owns the price");
+    ln_set(lines, 0, 15, 0);
+    crate::testport::assert_eq(pf_join_financial_fields(words, lines, text, pairs, 3), 1, "geometry wins over OCR delivery order");
+    crate::testport::assert_eq(ln_get(lines, 1, lh_count()), 6, "description, calculation and amount share one paragraph");
+    crate::testport::assert_eq(ln_get(lines, 0, lf_src()) & ls_financial_absorbed(), ls_financial_absorbed(), "the amount occurs once");
+}
+#[test]
 fn test_complete_payable_receipt_labels() {
     let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
