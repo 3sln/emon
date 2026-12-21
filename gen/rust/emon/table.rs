@@ -1775,10 +1775,15 @@ pub(crate) fn tb_emit_caption(tb: &mut crate::port::Cells, k: i32, wd: &mut crat
     node_set_conf(nodes, capn, 600);
     node_add_src(nodes, capn, sr_text());
     node_add_src(nodes, capn, sr_infer());
-    tb_put_word(text, wd, et, w0);
-    text_append_cp(text, 32);
-    tb_put_word(text, wd, et, w0 + 1);
-    node_set_attr_text(nodes, attrs, capn, fk_label(), s, crate::port::cells_len(text) - s);
+    // Summary titles have no numbered label. Emit the whole title as visible caption text.
+    if tb_line_label(wd, et, ln, l0) {
+        tb_put_word(text, wd, et, w0);
+        text_append_cp(text, 32);
+        tb_put_word(text, wd, et, w0 + 1);
+        node_set_attr_text(nodes, attrs, capn, fk_label(), s, crate::port::cells_len(text) - s);
+    } else {
+        gi = 2;
+    }
     crate::port::cells_drop(raw, 0);
     while q < qn {
         let l: i32 = crate::port::cells_at(tq, qf + q);
@@ -5096,6 +5101,21 @@ pub fn tb_caption(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port:
     let mut best: i32 = -1;
     let mut bestd: i32 = 2000000000;
     let mut above: i32 = 0;
+    if crate::port::cells_at(tb, b + 14) <= -2 {
+        let first: i32 = -2 - crate::port::cells_at(tb, b + 14);
+        let mut title: i32 = l0;
+        while (title < l1) && (ln_get(ln, title, lh_first()) != first) {
+            title += 1;
+        }
+        crate::port::cells_set(tb, b + 14, 0);
+        if (title < l1) && (ln_get(ln, title, 15) == 0) && (ln_get(ln, title, lh_y1()) <= ty0) && (ln_get(ln, title, lh_x0()) >= (tx0 - POS_TOL)) && (ln_get(ln, title, lh_x1()) <= (tx1 + POS_TOL)) {
+            crate::port::cells_set(tb, b + 14, crate::port::cells_len(tq));
+            crate::port::cells_push(tq, title);
+            crate::port::cells_set(tb, b + 15, 1);
+            ln_set(ln, title, 15, TB_HELD + k);
+            return 1;
+        }
+    }
     while l < l1 {
         if ln_get(ln, l, 15) == 0 {
             if tb_line_label(wd, et, ln, l) {
@@ -5680,7 +5700,7 @@ pub(crate) fn tb_partial_end(rw: &mut crate::port::Cells, rm: &mut crate::port::
     }
     return nr;
 }
-pub(crate) fn tb_short_summary(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, ra: i32, nr: i32) -> bool {
+pub(crate) fn tb_short_summary(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, ra: i32, nr: i32, minimum: i32) -> bool {
     // One row of results under short column labels can be a complete ruled table.
     // Require several distinct lanes and formatted numbers, not just a list of years.
     if (nr - ra) != 2 {
@@ -5706,7 +5726,7 @@ pub(crate) fn tb_short_summary(wd: &mut crate::port::Cells, et: &mut crate::port
         }
         i += 1;
     }
-    return count >= 3;
+    return count >= minimum;
 }
 pub(crate) fn tb_partial_build(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, page: i32, ex0: i32, ex1: i32, ya: i32, yb: i32, align: i32, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
     // One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
@@ -5725,7 +5745,7 @@ pub(crate) fn tb_partial_build(wd: &mut crate::port::Cells, et: &mut crate::port
         crate::port::cells_drop(sg, crate::port::cells_at(rw, (nr * RWS) + 8) * SGS);
         crate::port::cells_drop(rw, nr * RWS);
     }
-    if ((nr - ra) >= 3) || tb_short_summary(wd, et, wl, rw, ra, nr) {
+    if ((nr - ra) >= 3) || tb_short_summary(wd, et, wl, rw, ra, nr, 3) {
         let t: i32 = tb_text_grid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, PF_PARTIAL, 850, 0, ex0, ya, ex1, bottom);
         if t >= 0 {
             let sc: i32 = tb_score(tb, t, wd, et, tc, tw);
@@ -5920,6 +5940,67 @@ pub(crate) fn tb_tail_end(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
     }
     return res;
 }
+pub(crate) fn tb_paired_summaries(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, page: i32, left: i32, right: i32, split: i32, top: i32, rule: i32, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
+    // A short right-aligned rule following a wider grid can belong to a pair of independent summaries. Prove both before breaking the chain.
+    let nt: i32 = tb_rows_of(tb, TBS);
+    let c0: i32 = tb_rows_of(tc, TCS);
+    let wl0: i32 = crate::port::cells_len(tw);
+    let xl0: i32 = crate::port::cells_len(tx);
+    let mut n: i32 = tb_rows(wd, et, w0, w1, left - POS_TOL, top, split - POS_TOL, rule, wl, rw, sg);
+    let mut a: i32 = 0;
+    let mut k: i32 = 0;
+    let mut r: i32 = 0;
+    let mut pitch: i32 = 0;
+    let mut count: i32 = 0;
+    if (n == 3) && (crate::port::cells_at(rw, 9) == 1) {
+        a = 1;
+    }
+    if ((n - a) != 2) || (crate::port::cells_at(rw, (a * RWS) + 9) != crate::port::cells_at(rw, ((n - 1) * RWS) + 9)) || !tb_short_summary(wd, et, wl, rw, a, n, 2) {
+        return 0;
+    }
+    // A rate and its percent sign can be separate words. Each value lane must begin with digits.
+    while r < crate::port::cells_at(rw, ((n - 1) * RWS) + 9) {
+        let chunk: i32 = crate::port::cells_at(rw, ((n - 1) * RWS) + 8) + r;
+        if !tb_word_digit(wd, et, crate::port::cells_at(wl, crate::port::cells_at(sg, (chunk * SGS) + 3))) {
+            return 0;
+        }
+        r += 1;
+    }
+    r = 0;
+    while r < n {
+        if crate::port::cells_at(rw, (r * RWS) + 5) >= (split - crate::port::cells_at(rw, (r * RWS) + 3)) {
+            return 0;
+        }
+        r += 1;
+    }
+    k = tb_text_grid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, a, n, PF_PARTIAL, 850, 3, left, crate::port::cells_at(rw, (a * RWS) + 6), crate::port::cells_at(rw, (a * RWS) + 5), crate::port::cells_at(rw, ((n - 1) * RWS) + 7));
+    if k < 0 {
+        return 0;
+    }
+    crate::port::cells_set(tb, (k * TBS) + 22, 1);
+    // Save the optional title's first word in qfirst as -2-word until selection. Only the winning table can claim it.
+    if (a == 1) && (wd_get(wd, crate::port::cells_at(wl, 0), hd_line()) >= 0) && (wd_get(wd, crate::port::cells_at(wl, 0), hd_line()) == wd_get(wd, crate::port::cells_at(wl, crate::port::cells_at(rw, 1) - 1), hd_line())) && ((crate::port::cells_at(rw, RWS + 6) - crate::port::cells_at(rw, 7)) <= (2 * crate::port::cells_at(rw, 3))) {
+        crate::port::cells_set(tb, (k * TBS) + 14, -2 - crate::port::cells_at(wl, 0));
+    }
+    n = tb_rows(wd, et, w0, w1, split - POS_TOL, top, right + POS_TOL, rule, wl, rw, sg);
+    if (n >= 2) && (n <= 8) && (crate::port::cells_at(tb, (k * TBS) + 8) >= 3) {
+        count = n;
+        pitch = (crate::port::cells_at(rw, ((n - 1) * RWS) + 2) - crate::port::cells_at(rw, 2)) / (n - 1);
+        n = tb_rows(wd, et, w0, w1, split - POS_TOL, top, right + POS_TOL, rule + (2 * pitch), wl, rw, sg);
+        r = 0;
+        while (r < n) && (crate::port::cells_at(rw, (r * RWS) + 9) == 2) && (tb_abs(crate::port::cells_at(rw, (r * RWS) + 4) - split) <= POS_TOL) && (tb_abs(crate::port::cells_at(rw, (r * RWS) + 5) - right) <= POS_TOL) {
+            r += 1;
+        }
+        if r > count {
+            k = tb_text_grid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, 0, r, PF_PARTIAL, 850, 0, split, crate::port::cells_at(rw, 6), right, crate::port::cells_at(rw, ((r - 1) * RWS) + 7));
+            if (k >= 0) && (crate::port::cells_at(tb, (k * TBS) + 8) == 2) && (crate::port::cells_at(tb, (k * TBS) + 7) == r) {
+                return 1;
+            }
+        }
+    }
+    tb_reject(tb, tc, tw, tx, nt, c0, wl0, xl0);
+    return 0;
+}
 pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, page: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, mut used: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
     // Chains of horizontal rules of one extent (booktabs: top, mid, bottom) are partial candidates: the
     // words between the first and the last rule, columns from the channels of their text. D559: a chain ends where a gap holds what is not
@@ -5930,6 +6011,7 @@ pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::p
     let mut j: i32 = 0;
     let mut pgap: i32 = 0;
     let mut ytail: i32 = 0;
+    let mut before: i32 = 0;
     let mut cnt: i32 = 0;
     let mut ex0: i32 = 0;
     let mut ex1: i32 = 0;
@@ -5947,6 +6029,7 @@ pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::p
     while i < nh {
         if (crate::port::cells_at(used, i) == 0) && ((crate::port::cells_at(rm, (i * RLS) + 3) - crate::port::cells_at(rm, (i * RLS) + 2)) >= 3000) {
             cnt = 1;
+            before = crate::port::cells_len(tb);
             pgap = 0;
             ex0 = crate::port::cells_at(rm, (i * RLS) + 2);
             ex1 = crate::port::cells_at(rm, (i * RLS) + 3);
@@ -5961,7 +6044,7 @@ pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::p
                     let ov: i32 = tb_min(ex1, a1) - tb_max(ex0, a0);
                     let lj: i32 = a1 - a0;
                     if (lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3))) {
-                        if (cnt >= 2) && ((tb_box_break(rm, ex0, ex1, crate::port::cells_at(rm, (i * RLS) + 1), last, crate::port::cells_at(rm, (j * RLS) + 1)) == 1) || (((2 * (crate::port::cells_at(rm, (j * RLS) + 1) - last)) > (3 * pgap)) && (tb_gap_foreign(wd, et, w0, w1, ex0, ex1, crate::port::cells_at(rm, (i * RLS) + 1), last, crate::port::cells_at(rm, (j * RLS) + 1), wl, rw, sg) == 1))) {
+                        if (cnt >= 2) && (((cnt >= 3) && (pgap > 0) && ((2 * lj) < (ex1 - ex0)) && (tb_abs(ex1 - a1) <= POS_TOL) && ((crate::port::cells_at(rm, (j * RLS) + 1) - last) > (2 * pgap)) && (tb_paired_summaries(wd, et, w0, w1, page, ex0, ex1, a0, last, crate::port::cells_at(rm, (j * RLS) + 1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx) == 1)) || (tb_box_break(rm, ex0, ex1, crate::port::cells_at(rm, (i * RLS) + 1), last, crate::port::cells_at(rm, (j * RLS) + 1)) == 1) || (((2 * (crate::port::cells_at(rm, (j * RLS) + 1) - last)) > (3 * pgap)) && (tb_gap_foreign(wd, et, w0, w1, ex0, ex1, crate::port::cells_at(rm, (i * RLS) + 1), last, crate::port::cells_at(rm, (j * RLS) + 1), wl, rw, sg) == 1))) {
                             j = nh;
                         } else {
                             pgap = crate::port::cells_at(rm, (j * RLS) + 1) - last;
@@ -5981,7 +6064,11 @@ pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::p
                 j += 1;
             }
             if cnt >= 2 {
-                ytail = tb_tail_end(wd, et, w0, w1, ex0, ex1, crate::port::cells_at(rm, (i * RLS) + 1), last, wl, rw, sg);
+                // A proven summary below the last rule owns its first line too.
+                ytail = last;
+                if before == crate::port::cells_len(tb) {
+                    ytail = tb_tail_end(wd, et, w0, w1, ex0, ex1, crate::port::cells_at(rm, (i * RLS) + 1), last, wl, rw, sg);
+                }
                 tb_partial_try(wd, et, w0, w1, page, ex0, ex1, crate::port::cells_at(rm, (i * RLS) + 1), ytail, crate::port::cells_at(rm, (i * RLS) + 1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
                 if cnt >= 3 {
                     m = nh;

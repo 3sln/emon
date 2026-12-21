@@ -18964,3 +18964,24 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [ ] Vision 02, 16 and 93 remain open from D1114. On 93 the price
   falls between a bundle and the first indented component.
 - [ ] **Signed off** (maintainer)
+
+### D1116 — Keep adjacent invoice summaries separate (#59)
+
+- [x] Reproduced the nine-column item table and detached VAT rows
+  on the two pinned Lintvoice French specimens. On a shorter,
+  right-aligned rule after a wide grid, require both a compact
+  numeric summary with shared column gaps and a separate aligned
+  label/value grid continuing below the rule. Roll back candidates
+  if either fails. Claim the title from its first word after table
+  selection, preserving unnumbered caption text.
+- [x] Added both CC0 originals and an OCR-disabled JS regression to
+  `bb wasm`. Both now retain the five item columns, two products,
+  three VAT columns and five totals rows in the Model. HTML keeps
+  the VAT title as a caption and grouped amounts intact. Separately
+  verified resolvePdf retained EUR 1230.00 and 1231.00 respectively.
+- [x] All 1,742 laws per target, drift and 136 issue replays passed.
+  Compared with 41649df8, byte-identical JSON for 110 synthetic
+  PDFs, 67 ICDAR 2013 PDFs and 27 statements (two fictional Arq,
+  five benchmark, 20 smallest Agami). These two invoice examples
+  share a template. Other summary layouts remain unmeasured.
+- [ ] **Signed off** (maintainer)

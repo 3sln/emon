@@ -1767,10 +1767,15 @@ public static class Table {
         Model.NodeSetConf(nodes, capn, 600);
         Model.NodeAddSrc(nodes, capn, Model.SrText());
         Model.NodeAddSrc(nodes, capn, Model.SrInfer());
-        TbPutWord(text, wd, et, w0);
-        Model.TextAppendCp(text, 32);
-        TbPutWord(text, wd, et, w0 + 1);
-        Model.NodeSetAttrText(nodes, attrs, capn, Model.FkLabel(), s, emon.Port.CellsLen(text) - s);
+        // Summary titles have no numbered label. Emit the whole title as visible caption text.
+        if (TbLineLabel(wd, et, ln, l0)) {
+            TbPutWord(text, wd, et, w0);
+            Model.TextAppendCp(text, 32);
+            TbPutWord(text, wd, et, w0 + 1);
+            Model.NodeSetAttrText(nodes, attrs, capn, Model.FkLabel(), s, emon.Port.CellsLen(text) - s);
+        } else {
+            gi = 2;
+        }
         emon.Port.CellsDrop(raw, 0);
         while (q < qn) {
             int l = emon.Port.CellsAt(tq, qf + q);
@@ -5088,6 +5093,21 @@ public static class Table {
         int best = -1;
         int bestd = 2000000000;
         int above = 0;
+        if (emon.Port.CellsAt(tb, b + 14) <= -2) {
+            int first = -2 - emon.Port.CellsAt(tb, b + 14);
+            int title = l0;
+            while ((title < l1) && (Evidence.LnGet(ln, title, Evidence.LhFirst()) != first)) {
+                title += 1;
+            }
+            emon.Port.CellsSet(tb, b + 14, 0);
+            if ((title < l1) && (Evidence.LnGet(ln, title, 15) == 0) && (Evidence.LnGet(ln, title, Evidence.LhY1()) <= ty0) && (Evidence.LnGet(ln, title, Evidence.LhX0()) >= (tx0 - PosTol)) && (Evidence.LnGet(ln, title, Evidence.LhX1()) <= (tx1 + PosTol))) {
+                emon.Port.CellsSet(tb, b + 14, emon.Port.CellsLen(tq));
+                emon.Port.CellsPush(tq, title);
+                emon.Port.CellsSet(tb, b + 15, 1);
+                Evidence.LnSet(ln, title, 15, TbHeld + k);
+                return 1;
+            }
+        }
         while (l < l1) {
             if (Evidence.LnGet(ln, l, 15) == 0) {
                 if (TbLineLabel(wd, et, ln, l)) {
@@ -5672,7 +5692,7 @@ public static class Table {
         }
         return nr;
     }
-    internal static bool TbShortSummary(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int ra, int nr) {
+    internal static bool TbShortSummary(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int ra, int nr, int minimum) {
         // One row of results under short column labels can be a complete ruled table.
         // Require several distinct lanes and formatted numbers, not just a list of years.
         if ((nr - ra) != 2) {
@@ -5698,7 +5718,7 @@ public static class Table {
             }
             i += 1;
         }
-        return count >= 3;
+        return count >= minimum;
     }
     internal static int TbPartialBuild(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int page, int ex0, int ex1, int ya, int yb, int align, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         // One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
@@ -5717,7 +5737,7 @@ public static class Table {
             emon.Port.CellsDrop(sg, emon.Port.CellsAt(rw, (nr * Rws) + 8) * Sgs);
             emon.Port.CellsDrop(rw, nr * Rws);
         }
-        if (((nr - ra) >= 3) || TbShortSummary(wd, et, wl, rw, ra, nr)) {
+        if (((nr - ra) >= 3) || TbShortSummary(wd, et, wl, rw, ra, nr, 3)) {
             int t = TbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, PfPartial, 850, 0, ex0, ya, ex1, bottom);
             if (t >= 0) {
                 int sc = TbScore(tb, t, wd, et, tc, tw);
@@ -5912,6 +5932,67 @@ public static class Table {
         }
         return res;
     }
+    internal static int TbPairedSummaries(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int page, int left, int right, int split, int top, int rule, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
+        // A short right-aligned rule following a wider grid can belong to a pair of independent summaries. Prove both before breaking the chain.
+        int nt = TbRowsOf(tb, Tagtable.Tbs);
+        int c0 = TbRowsOf(tc, Tcs);
+        int wl0 = emon.Port.CellsLen(tw);
+        int xl0 = emon.Port.CellsLen(tx);
+        int n = TbRows(wd, et, w0, w1, left - PosTol, top, split - PosTol, rule, wl, rw, sg);
+        int a = 0;
+        int k = 0;
+        int r = 0;
+        int pitch = 0;
+        int count = 0;
+        if ((n == 3) && (emon.Port.CellsAt(rw, 9) == 1)) {
+            a = 1;
+        }
+        if (((n - a) != 2) || (emon.Port.CellsAt(rw, (a * Rws) + 9) != emon.Port.CellsAt(rw, ((n - 1) * Rws) + 9)) || !TbShortSummary(wd, et, wl, rw, a, n, 2)) {
+            return 0;
+        }
+        // A rate and its percent sign can be separate words. Each value lane must begin with digits.
+        while (r < emon.Port.CellsAt(rw, ((n - 1) * Rws) + 9)) {
+            int chunk = emon.Port.CellsAt(rw, ((n - 1) * Rws) + 8) + r;
+            if (!TbWordDigit(wd, et, emon.Port.CellsAt(wl, emon.Port.CellsAt(sg, (chunk * Sgs) + 3)))) {
+                return 0;
+            }
+            r += 1;
+        }
+        r = 0;
+        while (r < n) {
+            if (emon.Port.CellsAt(rw, (r * Rws) + 5) >= (split - emon.Port.CellsAt(rw, (r * Rws) + 3))) {
+                return 0;
+            }
+            r += 1;
+        }
+        k = TbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, a, n, PfPartial, 850, 3, left, emon.Port.CellsAt(rw, (a * Rws) + 6), emon.Port.CellsAt(rw, (a * Rws) + 5), emon.Port.CellsAt(rw, ((n - 1) * Rws) + 7));
+        if (k < 0) {
+            return 0;
+        }
+        emon.Port.CellsSet(tb, (k * Tagtable.Tbs) + 22, 1);
+        // Save the optional title's first word in qfirst as -2-word until selection. Only the winning table can claim it.
+        if ((a == 1) && (Evidence.WdGet(wd, emon.Port.CellsAt(wl, 0), Evidence.HdLine()) >= 0) && (Evidence.WdGet(wd, emon.Port.CellsAt(wl, 0), Evidence.HdLine()) == Evidence.WdGet(wd, emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, 1) - 1), Evidence.HdLine())) && ((emon.Port.CellsAt(rw, Rws + 6) - emon.Port.CellsAt(rw, 7)) <= (2 * emon.Port.CellsAt(rw, 3)))) {
+            emon.Port.CellsSet(tb, (k * Tagtable.Tbs) + 14, -2 - emon.Port.CellsAt(wl, 0));
+        }
+        n = TbRows(wd, et, w0, w1, split - PosTol, top, right + PosTol, rule, wl, rw, sg);
+        if ((n >= 2) && (n <= 8) && (emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 8) >= 3)) {
+            count = n;
+            pitch = (emon.Port.CellsAt(rw, ((n - 1) * Rws) + 2) - emon.Port.CellsAt(rw, 2)) / (n - 1);
+            n = TbRows(wd, et, w0, w1, split - PosTol, top, right + PosTol, rule + (2 * pitch), wl, rw, sg);
+            r = 0;
+            while ((r < n) && (emon.Port.CellsAt(rw, (r * Rws) + 9) == 2) && (TbAbs(emon.Port.CellsAt(rw, (r * Rws) + 4) - split) <= PosTol) && (TbAbs(emon.Port.CellsAt(rw, (r * Rws) + 5) - right) <= PosTol)) {
+                r += 1;
+            }
+            if (r > count) {
+                k = TbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, 0, r, PfPartial, 850, 0, split, emon.Port.CellsAt(rw, 6), right, emon.Port.CellsAt(rw, ((r - 1) * Rws) + 7));
+                if ((k >= 0) && (emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 8) == 2) && (emon.Port.CellsAt(tb, (k * Tagtable.Tbs) + 7) == r)) {
+                    return 1;
+                }
+            }
+        }
+        TbReject(tb, tc, tw, tx, nt, c0, wl0, xl0);
+        return 0;
+    }
     internal static int TbPartialPage(emon.Port.Cells rm, emon.Port.Cells kc, int page, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells used, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         // Chains of horizontal rules of one extent (booktabs: top, mid, bottom) are partial candidates: the
         // words between the first and the last rule, columns from the channels of their text. D559: a chain ends where a gap holds what is not
@@ -5922,6 +6003,7 @@ public static class Table {
         int j = 0;
         int pgap = 0;
         int ytail = 0;
+        int before = 0;
         int cnt = 0;
         int ex0 = 0;
         int ex1 = 0;
@@ -5939,6 +6021,7 @@ public static class Table {
         while (i < nh) {
             if ((emon.Port.CellsAt(used, i) == 0) && ((emon.Port.CellsAt(rm, (i * Rls) + 3) - emon.Port.CellsAt(rm, (i * Rls) + 2)) >= 3000)) {
                 cnt = 1;
+                before = emon.Port.CellsLen(tb);
                 pgap = 0;
                 ex0 = emon.Port.CellsAt(rm, (i * Rls) + 2);
                 ex1 = emon.Port.CellsAt(rm, (i * Rls) + 3);
@@ -5953,7 +6036,7 @@ public static class Table {
                         int ov = TbMin(ex1, a1) - TbMax(ex0, a0);
                         int lj = a1 - a0;
                         if ((lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3)))) {
-                            if ((cnt >= 2) && ((TbBoxBreak(rm, ex0, ex1, emon.Port.CellsAt(rm, (i * Rls) + 1), last, emon.Port.CellsAt(rm, (j * Rls) + 1)) == 1) || (((2 * (emon.Port.CellsAt(rm, (j * Rls) + 1) - last)) > (3 * pgap)) && (TbGapForeign(wd, et, w0, w1, ex0, ex1, emon.Port.CellsAt(rm, (i * Rls) + 1), last, emon.Port.CellsAt(rm, (j * Rls) + 1), wl, rw, sg) == 1)))) {
+                            if ((cnt >= 2) && (((cnt >= 3) && (pgap > 0) && ((2 * lj) < (ex1 - ex0)) && (TbAbs(ex1 - a1) <= PosTol) && ((emon.Port.CellsAt(rm, (j * Rls) + 1) - last) > (2 * pgap)) && (TbPairedSummaries(wd, et, w0, w1, page, ex0, ex1, a0, last, emon.Port.CellsAt(rm, (j * Rls) + 1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx) == 1)) || (TbBoxBreak(rm, ex0, ex1, emon.Port.CellsAt(rm, (i * Rls) + 1), last, emon.Port.CellsAt(rm, (j * Rls) + 1)) == 1) || (((2 * (emon.Port.CellsAt(rm, (j * Rls) + 1) - last)) > (3 * pgap)) && (TbGapForeign(wd, et, w0, w1, ex0, ex1, emon.Port.CellsAt(rm, (i * Rls) + 1), last, emon.Port.CellsAt(rm, (j * Rls) + 1), wl, rw, sg) == 1)))) {
                                 j = nh;
                             } else {
                                 pgap = emon.Port.CellsAt(rm, (j * Rls) + 1) - last;
@@ -5973,7 +6056,11 @@ public static class Table {
                     j += 1;
                 }
                 if (cnt >= 2) {
-                    ytail = TbTailEnd(wd, et, w0, w1, ex0, ex1, emon.Port.CellsAt(rm, (i * Rls) + 1), last, wl, rw, sg);
+                    // A proven summary below the last rule owns its first line too.
+                    ytail = last;
+                    if (before == emon.Port.CellsLen(tb)) {
+                        ytail = TbTailEnd(wd, et, w0, w1, ex0, ex1, emon.Port.CellsAt(rm, (i * Rls) + 1), last, wl, rw, sg);
+                    }
                     TbPartialTry(wd, et, w0, w1, page, ex0, ex1, emon.Port.CellsAt(rm, (i * Rls) + 1), ytail, emon.Port.CellsAt(rm, (i * Rls) + 1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
                     if (cnt >= 3) {
                         m = nh;

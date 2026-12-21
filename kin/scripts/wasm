@@ -16,4 +16,5 @@ wasm=$(kin/scripts/emon-wasm-run --check) || rc=$?
 [ "$rc" -eq 0 ] || exit "$rc"
 kin/scripts/emon-rs-build > /dev/null
 node --experimental-wasm-exnref test/driver/wasm/engines.mjs --wasm "$wasm"
+node --experimental-wasm-exnref test/driver/wasm/invoice.mjs "$wasm"
 exec node test/driver/wasm/check.mjs --wasm "$wasm"

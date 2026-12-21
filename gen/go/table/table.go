@@ -1894,10 +1894,15 @@ func tbEmitCaption(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, ln *
 	model.NodeSetConf(nodes, capn, 600)
 	model.NodeAddSrc(nodes, capn, model.SrText())
 	model.NodeAddSrc(nodes, capn, model.SrInfer())
-	tbPutWord(text, wd, et, w0)
-	model.TextAppendCp(text, 32)
-	tbPutWord(text, wd, et, w0+1)
-	model.NodeSetAttrText(nodes, attrs, capn, model.FkLabel(), s, port.CellsLen(text)-s)
+	// Summary titles have no numbered label. Emit the whole title as visible caption text.
+	if tbLineLabel(wd, et, ln, l0) {
+		tbPutWord(text, wd, et, w0)
+		model.TextAppendCp(text, 32)
+		tbPutWord(text, wd, et, w0+1)
+		model.NodeSetAttrText(nodes, attrs, capn, model.FkLabel(), s, port.CellsLen(text)-s)
+	} else {
+		gi = 2
+	}
 	port.CellsDrop(raw, 0)
 	for q < qn {
 		var l int32 = port.CellsAt(tq, qf+q)
@@ -5325,6 +5330,21 @@ func TbCaption(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, ln *port
 	var best int32 = -1
 	var bestd int32 = 2000000000
 	var above int32 = 0
+	if port.CellsAt(tb, b+14) <= -2 {
+		var first int32 = -2 - port.CellsAt(tb, b+14)
+		var title int32 = l0
+		for (title < l1) && (evidence.LnGet(ln, title, evidence.LhFirst()) != first) {
+			title += 1
+		}
+		port.CellsSet(tb, b+14, 0)
+		if (title < l1) && (evidence.LnGet(ln, title, 15) == 0) && (evidence.LnGet(ln, title, evidence.LhY1()) <= ty0) && (evidence.LnGet(ln, title, evidence.LhX0()) >= (tx0 - posTol)) && (evidence.LnGet(ln, title, evidence.LhX1()) <= (tx1 + posTol)) {
+			port.CellsSet(tb, b+14, port.CellsLen(tq))
+			port.CellsPush(tq, title)
+			port.CellsSet(tb, b+15, 1)
+			evidence.LnSet(ln, title, 15, tbHeld+k)
+			return 1
+		}
+	}
 	for l < l1 {
 		if evidence.LnGet(ln, l, 15) == 0 {
 			if tbLineLabel(wd, et, ln, l) {
@@ -5924,7 +5944,7 @@ func tbPartialEnd(rw *port.Cells, rm *port.Cells, nr int32, ra int32, ex0 int32,
 	return nr
 }
 
-func tbShortSummary(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, ra int32, nr int32) bool {
+func tbShortSummary(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, ra int32, nr int32, minimum int32) bool {
 	// One row of results under short column labels can be a complete ruled table.
 	// Require several distinct lanes and formatted numbers, not just a list of years.
 	if (nr - ra) != 2 {
@@ -5950,7 +5970,7 @@ func tbShortSummary(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cel
 		}
 		i += 1
 	}
-	return count >= 3
+	return count >= minimum
 }
 
 func tbPartialBuild(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32, ex0 int32, ex1 int32, ya int32, yb int32, align int32, rm *port.Cells, kc *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
@@ -5970,7 +5990,7 @@ func tbPartialBuild(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int
 		port.CellsDrop(sg, port.CellsAt(rw, (nr*rws)+8)*sgs)
 		port.CellsDrop(rw, nr*rws)
 	}
-	if ((nr - ra) >= 3) || tbShortSummary(wd, et, wl, rw, ra, nr) {
+	if ((nr - ra) >= 3) || tbShortSummary(wd, et, wl, rw, ra, nr, 3) {
 		var t int32 = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, ra, nr, pfPartial, 850, 0, ex0, ya, ex1, bottom)
 		if t >= 0 {
 			var sc int32 = tbScore(tb, t, wd, et, tc, tw)
@@ -6171,6 +6191,68 @@ func tbTailEnd(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, ex0 int32, ex
 	return res
 }
 
+func tbPairedSummaries(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32, left int32, right int32, split int32, top int32, rule int32, rm *port.Cells, kc *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
+	// A short right-aligned rule following a wider grid can belong to a pair of independent summaries. Prove both before breaking the chain.
+	var nt int32 = tbRowsOf(tb, tagtable.Tbs)
+	var c0 int32 = tbRowsOf(tc, tcs)
+	var wl0 int32 = port.CellsLen(tw)
+	var xl0 int32 = port.CellsLen(tx)
+	var n int32 = tbRows(wd, et, w0, w1, left-posTol, top, split-posTol, rule, wl, rw, sg)
+	var a int32 = 0
+	var k int32 = 0
+	var r int32 = 0
+	var pitch int32 = 0
+	var count int32 = 0
+	if (n == 3) && (port.CellsAt(rw, 9) == 1) {
+		a = 1
+	}
+	if ((n - a) != 2) || (port.CellsAt(rw, (a*rws)+9) != port.CellsAt(rw, ((n-1)*rws)+9)) || !tbShortSummary(wd, et, wl, rw, a, n, 2) {
+		return 0
+	}
+	// A rate and its percent sign can be separate words. Each value lane must begin with digits.
+	for r < port.CellsAt(rw, ((n-1)*rws)+9) {
+		var chunk int32 = port.CellsAt(rw, ((n-1)*rws)+8) + r
+		if !tbWordDigit(wd, et, port.CellsAt(wl, port.CellsAt(sg, (chunk*sgs)+3))) {
+			return 0
+		}
+		r += 1
+	}
+	r = 0
+	for r < n {
+		if port.CellsAt(rw, (r*rws)+5) >= (split - port.CellsAt(rw, (r*rws)+3)) {
+			return 0
+		}
+		r += 1
+	}
+	k = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, a, n, pfPartial, 850, 3, left, port.CellsAt(rw, (a*rws)+6), port.CellsAt(rw, (a*rws)+5), port.CellsAt(rw, ((n-1)*rws)+7))
+	if k < 0 {
+		return 0
+	}
+	port.CellsSet(tb, (k*tagtable.Tbs)+22, 1)
+	// Save the optional title's first word in qfirst as -2-word until selection. Only the winning table can claim it.
+	if (a == 1) && (evidence.WdGet(wd, port.CellsAt(wl, 0), evidence.HdLine()) >= 0) && (evidence.WdGet(wd, port.CellsAt(wl, 0), evidence.HdLine()) == evidence.WdGet(wd, port.CellsAt(wl, port.CellsAt(rw, 1)-1), evidence.HdLine())) && ((port.CellsAt(rw, rws+6) - port.CellsAt(rw, 7)) <= (2 * port.CellsAt(rw, 3))) {
+		port.CellsSet(tb, (k*tagtable.Tbs)+14, -2-port.CellsAt(wl, 0))
+	}
+	n = tbRows(wd, et, w0, w1, split-posTol, top, right+posTol, rule, wl, rw, sg)
+	if (n >= 2) && (n <= 8) && (port.CellsAt(tb, (k*tagtable.Tbs)+8) >= 3) {
+		count = n
+		pitch = (port.CellsAt(rw, ((n-1)*rws)+2) - port.CellsAt(rw, 2)) / (n - 1)
+		n = tbRows(wd, et, w0, w1, split-posTol, top, right+posTol, rule+(2*pitch), wl, rw, sg)
+		r = 0
+		for (r < n) && (port.CellsAt(rw, (r*rws)+9) == 2) && (tbAbs(port.CellsAt(rw, (r*rws)+4)-split) <= posTol) && (tbAbs(port.CellsAt(rw, (r*rws)+5)-right) <= posTol) {
+			r += 1
+		}
+		if r > count {
+			k = tbTextGrid(wd, et, wl, rw, sg, rm, kc, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx, page, 0, r, pfPartial, 850, 0, split, port.CellsAt(rw, 6), right, port.CellsAt(rw, ((r-1)*rws)+7))
+			if (k >= 0) && (port.CellsAt(tb, (k*tagtable.Tbs)+8) == 2) && (port.CellsAt(tb, (k*tagtable.Tbs)+7) == r) {
+				return 1
+			}
+		}
+	}
+	tbReject(tb, tc, tw, tx, nt, c0, wl0, xl0)
+	return 0
+}
+
 func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, used *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
 	// Chains of horizontal rules of one extent (booktabs: top, mid, bottom) are partial candidates: the
 	// words between the first and the last rule, columns from the channels of their text. D559: a chain ends where a gap holds what is not
@@ -6181,6 +6263,7 @@ func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, e
 	var j int32 = 0
 	var pgap int32 = 0
 	var ytail int32 = 0
+	var before int32 = 0
 	var cnt int32 = 0
 	var ex0 int32 = 0
 	var ex1 int32 = 0
@@ -6198,6 +6281,7 @@ func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, e
 	for i < nh {
 		if (port.CellsAt(used, i) == 0) && ((port.CellsAt(rm, (i*rls)+3) - port.CellsAt(rm, (i*rls)+2)) >= 3000) {
 			cnt = 1
+			before = port.CellsLen(tb)
 			pgap = 0
 			ex0 = port.CellsAt(rm, (i*rls)+2)
 			ex1 = port.CellsAt(rm, (i*rls)+3)
@@ -6212,7 +6296,7 @@ func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, e
 					var ov int32 = tbMin(ex1, a1) - tbMax(ex0, a0)
 					var lj int32 = a1 - a0
 					if (lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3))) {
-						if (cnt >= 2) && ((tbBoxBreak(rm, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1)) == 1) || (((2 * (port.CellsAt(rm, (j*rls)+1) - last)) > (3 * pgap)) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1), wl, rw, sg) == 1))) {
+						if (cnt >= 2) && (((cnt >= 3) && (pgap > 0) && ((2 * lj) < (ex1 - ex0)) && (tbAbs(ex1-a1) <= posTol) && ((port.CellsAt(rm, (j*rls)+1) - last) > (2 * pgap)) && (tbPairedSummaries(wd, et, w0, w1, page, ex0, ex1, a0, last, port.CellsAt(rm, (j*rls)+1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx) == 1)) || (tbBoxBreak(rm, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1)) == 1) || (((2 * (port.CellsAt(rm, (j*rls)+1) - last)) > (3 * pgap)) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1), wl, rw, sg) == 1))) {
 							j = nh
 						} else {
 							pgap = port.CellsAt(rm, (j*rls)+1) - last
@@ -6232,7 +6316,11 @@ func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, e
 				j += 1
 			}
 			if cnt >= 2 {
-				ytail = tbTailEnd(wd, et, w0, w1, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, wl, rw, sg)
+				// A proven summary below the last rule owns its first line too.
+				ytail = last
+				if before == port.CellsLen(tb) {
+					ytail = tbTailEnd(wd, et, w0, w1, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, wl, rw, sg)
+				}
 				tbPartialTry(wd, et, w0, w1, page, ex0, ex1, port.CellsAt(rm, (i*rls)+1), ytail, port.CellsAt(rm, (i*rls)+1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx)
 				if cnt >= 3 {
 					m = nh

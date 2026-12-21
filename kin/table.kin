@@ -76,6 +76,7 @@
 (declarefn tb-word-same)
 (declarefn tb-crossed)
 (declarefn tb-number-word)
+(declarefn tb-line-label)
 
 ;; strides
 ;; Cell 15 of a line the tables hold is TB_HELD + the table's index (D178; D186): a bit of its own, so that the initials' codes
@@ -1498,10 +1499,13 @@
       (node-set-conf nodes capn 600)
       (node-add-src nodes capn (sr-text))
       (node-add-src nodes capn (sr-infer))
-      (tb-put-word text wd et w0)
-      (text-append-cp text 32)
-      (tb-put-word text wd et (+ w0 1))
-      (node-set-attr-text nodes attrs capn (fk-label) s (- (cells-len text) s))
+      (comment "Summary titles have no numbered label. Emit the whole title as visible caption text.")
+      (if (tb-line-label wd et ln l0)
+        (do (tb-put-word text wd et w0)
+            (text-append-cp text 32)
+            (tb-put-word text wd et (+ w0 1))
+            (node-set-attr-text nodes attrs capn (fk-label) s (- (cells-len text) s)))
+        (set gi 2))
       (cells-drop raw 0)
       (while (< q qn)
         (do (let [^I32 l (cells-at tq (+ qf q))
@@ -4066,6 +4070,15 @@
         ^:mut ^I32 best -1
         ^:mut ^I32 bestd 2000000000
         ^:mut ^I32 above 0]
+    (if (<= (cells-at tb (+ b 14)) -2)
+      (let [^I32 first (- -2 (cells-at tb (+ b 14))) ^:mut ^I32 title l0]
+        (while (and (< title l1) (!= (ln-get ln title (lh-first)) first)) (set title (+ title 1)))
+        (cells-set tb (+ b 14) 0)
+        (if (and (< title l1) (== (ln-get ln title 15) 0) (<= (ln-get ln title (lh-y1)) ty0)
+                 (>= (ln-get ln title (lh-x0)) (- tx0 POS_TOL)) (<= (ln-get ln title (lh-x1)) (+ tx1 POS_TOL)))
+          (do (cells-set tb (+ b 14) (cells-len tq)) (cells-push tq title)
+              (cells-set tb (+ b 15) 1) (ln-set ln title 15 (+ TB_HELD k))
+              (return 1)))))
     (while (< l l1)
       (do (if (== (ln-get ln l 15) 0)
             (if (tb-line-label wd et ln l)
@@ -4485,7 +4498,7 @@
             (set i (+ i RLS)))))
     (return nr)))
 
-(defn ^Bool tb-short-summary [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 ra ^I32 nr]
+(defn ^Bool tb-short-summary [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 ra ^I32 nr ^I32 minimum]
   (comment "One row of results under short column labels can be a complete ruled table.")
   (comment "Require several distinct lanes and formatted numbers, not just a list of years.")
   (if (!= (- nr ra) 2) (return (== 0 1)))
@@ -4502,7 +4515,7 @@
       (do (if (== (tb-number-word wd et (cells-at wl (+ (cells-at rw body) i))) 1)
             (set count (+ count 1)))
           (set i (+ i 1))))
-    (return (>= count 3))))
+    (return (>= count minimum))))
 
 (defn ^I32 tb-partial-build [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 page ^I32 ex0 ^I32 ex1 ^I32 ya ^I32 yb ^I32 align ^Cells rm ^:mut ^Cells kc
                              ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
@@ -4525,7 +4538,7 @@
       (do (set bottom (cells-at rw (+ (* (- nr 1) RWS) 7)))
           (cells-drop sg (* (cells-at rw (+ (* nr RWS) 8)) SGS))
           (cells-drop rw (* nr RWS))))
-    (if (or (>= (- nr ra) 3) (tb-short-summary wd et wl rw ra nr))
+    (if (or (>= (- nr ra) 3) (tb-short-summary wd et wl rw ra nr 3))
       (do (let [^I32 t (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
                                      page ra nr PF_PARTIAL 850 0 ex0 ya ex1 bottom)]
             (if (>= t 0)
@@ -4681,6 +4694,54 @@
           (set r (+ r 1))))
     (return res)))
 
+(defn ^I32 tb-paired-summaries [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 page ^I32 left ^I32 right ^I32 split ^I32 top ^I32 rule
+                                ^Cells rm ^:mut ^Cells kc ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
+                                ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
+                                ^:mut ^Cells gm ^:mut ^Cells gs ^:mut ^Cells ry ^:mut ^Cells pr ^:mut ^Cells so
+                                ^:mut ^Cells tb ^:mut ^Cells tc ^:mut ^Cells tw ^:mut ^Cells tx]
+  (comment "A short right-aligned rule following a wider grid can belong to a pair of independent summaries. Prove both before breaking the chain.")
+  (let [^I32 nt (tb-rows-of tb TBS) ^I32 c0 (tb-rows-of tc TCS) ^I32 wl0 (cells-len tw) ^I32 xl0 (cells-len tx)
+        ^:mut ^I32 n (tb-rows wd et w0 w1 (- left POS_TOL) top (- split POS_TOL) rule wl rw sg)
+        ^:mut ^I32 a 0 ^:mut ^I32 k 0 ^:mut ^I32 r 0 ^:mut ^I32 pitch 0 ^:mut ^I32 count 0]
+    (if (and (== n 3) (== (cells-at rw 9) 1)) (set a 1))
+    (if (or (!= (- n a) 2) (!= (cells-at rw (+ (* a RWS) 9)) (cells-at rw (+ (* (- n 1) RWS) 9)))
+            (not (tb-short-summary wd et wl rw a n 2))) (return 0))
+    (comment "A rate and its percent sign can be separate words. Each value lane must begin with digits.")
+    (while (< r (cells-at rw (+ (* (- n 1) RWS) 9)))
+      (let [^I32 chunk (+ (cells-at rw (+ (* (- n 1) RWS) 8)) r)]
+        (if (not (tb-word-digit wd et (cells-at wl (cells-at sg (+ (* chunk SGS) 3))))) (return 0))
+        (set r (+ r 1))))
+    (set r 0)
+    (while (< r n)
+      (do (if (>= (cells-at rw (+ (* r RWS) 5)) (- split (cells-at rw (+ (* r RWS) 3)))) (return 0))
+          (set r (+ r 1))))
+    (set k (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
+                         page a n PF_PARTIAL 850 3 left (cells-at rw (+ (* a RWS) 6)) (cells-at rw (+ (* a RWS) 5)) (cells-at rw (+ (* (- n 1) RWS) 7))))
+    (if (< k 0) (return 0))
+    (cells-set tb (+ (* k TBS) 22) 1)
+    (comment "Save the optional title's first word in qfirst as -2-word until selection. Only the winning table can claim it.")
+    (if (and (== a 1) (>= (wd-get wd (cells-at wl 0) (hd-line)) 0)
+             (== (wd-get wd (cells-at wl 0) (hd-line)) (wd-get wd (cells-at wl (- (cells-at rw 1) 1)) (hd-line)))
+             (<= (- (cells-at rw (+ RWS 6)) (cells-at rw 7)) (* 2 (cells-at rw 3))))
+      (cells-set tb (+ (* k TBS) 14) (- -2 (cells-at wl 0))))
+    (set n (tb-rows wd et w0 w1 (- split POS_TOL) top (+ right POS_TOL) rule wl rw sg))
+    (if (and (>= n 2) (<= n 8) (>= (cells-at tb (+ (* k TBS) 8)) 3))
+      (do (set count n)
+          (set pitch (quot (- (cells-at rw (+ (* (- n 1) RWS) 2)) (cells-at rw 2)) (- n 1)))
+          (set n (tb-rows wd et w0 w1 (- split POS_TOL) top (+ right POS_TOL) (+ rule (* 2 pitch)) wl rw sg))
+          (set r 0)
+          (while (and (< r n) (== (cells-at rw (+ (* r RWS) 9)) 2)
+                      (<= (tb-abs (- (cells-at rw (+ (* r RWS) 4)) split)) POS_TOL)
+                      (<= (tb-abs (- (cells-at rw (+ (* r RWS) 5)) right)) POS_TOL))
+            (set r (+ r 1)))
+          (if (> r count)
+            (do (set k (tb-text-grid wd et wl rw sg rm kc ch st en rmap gm gs ry pr so tb tc tw tx
+                                     page 0 r PF_PARTIAL 850 0 split (cells-at rw 6) right (cells-at rw (+ (* (- r 1) RWS) 7))))
+                (if (and (>= k 0) (== (cells-at tb (+ (* k TBS) 8)) 2)
+                         (== (cells-at tb (+ (* k TBS) 7)) r)) (return 1))))))
+    (tb-reject tb tc tw tx nt c0 wl0 xl0)
+    (return 0)))
+
 (defn ^I32 tb-partial-page [^Cells rm ^:mut ^Cells kc ^I32 page ^Cells wd ^Cells et ^I32 w0 ^I32 w1
                             ^:mut ^Cells used ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                             ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
@@ -4694,7 +4755,7 @@
         ^:mut ^I32 i 0
         ^:mut ^I32 j 0
         ^:mut ^I32 pgap 0
-        ^:mut ^I32 ytail 0
+        ^:mut ^I32 ytail 0 ^:mut ^I32 before 0
         ^:mut ^I32 cnt 0
         ^:mut ^I32 ex0 0
         ^:mut ^I32 ex1 0
@@ -4710,6 +4771,7 @@
     (while (< i nh)
       (do (if (and (== (cells-at used i) 0) (>= (- (cells-at rm (+ (* i RLS) 3)) (cells-at rm (+ (* i RLS) 2))) 3000))
             (do (set cnt 1)
+                (set before (cells-len tb))
                 (set pgap 0)
                 (set ex0 (cells-at rm (+ (* i RLS) 2)))
                 (set ex1 (cells-at rm (+ (* i RLS) 3)))
@@ -4725,7 +4787,12 @@
                                   ^I32 lj (- a1 a0)]
                               (if (and (>= lj 2000) (and (>= (* ov 10) (* lj 6)) (>= (* ov 10) (* (- ex1 ex0) 3))))
                                 (if (and (>= cnt 2)
-                                         (or (== (tb-box-break rm ex0 ex1 (cells-at rm (+ (* i RLS) 1)) last (cells-at rm (+ (* j RLS) 1))) 1)
+                                         (or (and (>= cnt 3) (> pgap 0) (< (* 2 lj) (- ex1 ex0))
+                                                  (<= (tb-abs (- ex1 a1)) POS_TOL)
+                                                  (> (- (cells-at rm (+ (* j RLS) 1)) last) (* 2 pgap))
+                                                  (== (tb-paired-summaries wd et w0 w1 page ex0 ex1 a0 last (cells-at rm (+ (* j RLS) 1))
+                                                                           rm kc wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx) 1))
+                                             (== (tb-box-break rm ex0 ex1 (cells-at rm (+ (* i RLS) 1)) last (cells-at rm (+ (* j RLS) 1))) 1)
                                              (and (> (* 2 (- (cells-at rm (+ (* j RLS) 1)) last)) (* 3 pgap))
                                               (== (tb-gap-foreign wd et w0 w1 ex0 ex1 (cells-at rm (+ (* i RLS) 1)) last (cells-at rm (+ (* j RLS) 1)) wl rw sg) 1))))
                                   (set j nh)
@@ -4738,7 +4805,10 @@
                                       (cells-push used (cells-at rm (+ (* j RLS) 1)))))))))
                       (set j (+ j 1))))
                 (if (>= cnt 2)
-                  (do (set ytail (tb-tail-end wd et w0 w1 ex0 ex1 (cells-at rm (+ (* i RLS) 1)) last wl rw sg))
+                  (do (comment "A proven summary below the last rule owns its first line too.")
+                      (set ytail last)
+                      (if (== before (cells-len tb))
+                        (set ytail (tb-tail-end wd et w0 w1 ex0 ex1 (cells-at rm (+ (* i RLS) 1)) last wl rw sg)))
                       (tb-partial-try wd et w0 w1 page ex0 ex1 (cells-at rm (+ (* i RLS) 1)) ytail (cells-at rm (+ (* i RLS) 1)) rm kc wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx)
                       (if (>= cnt 3)
                         (do (set m nh)
