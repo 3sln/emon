@@ -382,6 +382,25 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 8), 1200, "printed total");
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 17), 5, "detached bullet is outside the price");
     }
+    public static void testBulkQuantityNeedsColumnAndCount() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("12024001121"));
+        sitBasketWord(w, 200, 100, 0, 0, 3);
+        sitBasketWord(w, 800, 100, 0, 3, 4);
+        sitBasketWord(w, 209, 250, 1, 7, 1);
+        sitBasketWord(w, 800, 480, 2, 8, 3);
+        emon.Testport.assertEq(Semantic.siBulkCount(w, s, rows, 0, 1), 0, "no footer");
+        sitTip(rows, 3, 3, 12100);
+        emon.Port.cellsSet(rows, 0, 8);
+        emon.Testport.assertEq(Semantic.siBulkCount(w, s, rows, 0, 1), 1, "printed count reconciles");
+        emon.Port.cellsSet(s, 10, 50);
+        emon.Testport.assertEq(Semantic.siBulkCount(w, s, rows, 0, 1), 0, "wrong count");
+        emon.Port.cellsSet(s, 10, 49);
+        emon.Port.cellsSet(w, 41, 740);
+        emon.Testport.assertEq(Semantic.siBulkCount(w, s, rows, 0, 1), 0, "different column");
+    }
     public static void testMarkedTaxNeedsBalancedTotal() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

@@ -398,6 +398,26 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 17), 5, "detached bullet is outside the price");
     }
     [Xunit.Fact]
+    public static void TestBulkQuantityNeedsColumnAndCount() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("12024001121"));
+        SitBasketWord(w, 200, 100, 0, 0, 3);
+        SitBasketWord(w, 800, 100, 0, 3, 4);
+        SitBasketWord(w, 209, 250, 1, 7, 1);
+        SitBasketWord(w, 800, 480, 2, 8, 3);
+        emon.Testport.AssertEq(Semantic.SiBulkCount(w, s, rows, 0, 1), 0, "no footer");
+        SitTip(rows, 3, 3, 12100);
+        emon.Port.CellsSet(rows, 0, 8);
+        emon.Testport.AssertEq(Semantic.SiBulkCount(w, s, rows, 0, 1), 1, "printed count reconciles");
+        emon.Port.CellsSet(s, 10, 50);
+        emon.Testport.AssertEq(Semantic.SiBulkCount(w, s, rows, 0, 1), 0, "wrong count");
+        emon.Port.CellsSet(s, 10, 49);
+        emon.Port.CellsSet(w, 41, 740);
+        emon.Testport.AssertEq(Semantic.SiBulkCount(w, s, rows, 0, 1), 0, "different column");
+    }
+    [Xunit.Fact]
     public static void TestMarkedTaxNeedsBalancedTotal() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

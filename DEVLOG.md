@@ -18894,3 +18894,17 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   five SROIE outputs differed with unchanged reference scores.
   All 1,737 laws per target, SDK tests, drift and issue replays passed.
 - [ ] **Signed off** (maintainer)
+
+### D1113 — Distinguish bulk quantities from unit prices
+
+- [x] A controlled PP-OCR replay of ROTI UNYIL recovered the row
+  with 99 units but dropped it at 100. Use the printed item count
+  and the right edge of the quantity column as independent checks
+  for a three-digit quantity. The original 170 and 1 add up to 171.
+  Substituting 100 or 150 with the same footer failed as intended.
+- [x] That receipt went from seven to ten matching fields, including
+  both purchase groups. PP-OCR validation rose to 28/98 clean. The
+  other CORD outputs and all 1,322 additional SROIE and Nordic
+  observations matched 4c5ffe29. No test split gain. All 1,738 laws
+  passed per target, plus 88 SDK tests, 136 replays and drift.
+- [ ] **Signed off** (maintainer)

@@ -410,6 +410,26 @@ func TestPaymentsBehindPriceMarkers(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(rows, 17), 5, "detached bullet is outside the price")
 }
 
+func TestBulkQuantityNeedsColumnAndCount(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("12024001121"))
+	sitBasketWord(w, 200, 100, 0, 0, 3)
+	sitBasketWord(w, 800, 100, 0, 3, 4)
+	sitBasketWord(w, 209, 250, 1, 7, 1)
+	sitBasketWord(w, 800, 480, 2, 8, 3)
+	port.AssertEq(emonT, semantic.SiBulkCount(w, s, rows, 0, 1), 0, "no footer")
+	sitTip(rows, 3, 3, 12100)
+	port.CellsSet(rows, 0, 8)
+	port.AssertEq(emonT, semantic.SiBulkCount(w, s, rows, 0, 1), 1, "printed count reconciles")
+	port.CellsSet(s, 10, 50)
+	port.AssertEq(emonT, semantic.SiBulkCount(w, s, rows, 0, 1), 0, "wrong count")
+	port.CellsSet(s, 10, 49)
+	port.CellsSet(w, 41, 740)
+	port.AssertEq(emonT, semantic.SiBulkCount(w, s, rows, 0, 1), 0, "different column")
+}
+
 func TestMarkedTaxNeedsBalancedTotal(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

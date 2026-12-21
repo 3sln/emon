@@ -3626,7 +3626,61 @@ public static class Semantic {
         }
         return stop + witness;
     }
-    internal static int SiItem(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int price, int stop, emon.Port.Cells items, emon.Port.Cells raw) {
+    public static int SiBulkCount(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int word, int price) {
+        // A three-digit amount can be a quantity. Demand a second right-aligned count and a matching printed unit total.
+        int value = SiDigits(w, s, word, 3);
+        int h = Reading.RdGet(w, word, Evidence.HdY1()) - Reading.RdGet(w, word, Evidence.HdY0());
+        int i = 0;
+        int footer = -1;
+        int total = 0;
+        int sum = 0;
+        int n = 0;
+        int dx = 0;
+        int prev = -1;
+        if ((value < 100) || (emon.Port.CellsLen(rows) > 704) || (Physical.RdAlign(w, word, price) == 0) || (Reading.RdGet(w, word, Evidence.HdX1()) >= Reading.RdGet(w, price, Evidence.HdX0()))) {
+            return 0;
+        }
+        while (i < emon.Port.CellsLen(rows)) {
+            if (emon.Port.CellsAt(rows, i) == SiCount()) {
+                int f = emon.Port.CellsAt(rows, i + 6);
+                if ((Reading.RdGet(w, f, Evidence.HdPage()) == Reading.RdGet(w, word, Evidence.HdPage())) && (Reading.RdGet(w, f, Evidence.HdY0()) > Reading.RdGet(w, word, Evidence.HdY1()))) {
+                    n = SiDigits(w, s, f, 4);
+                    if ((n <= value) || ((footer >= 0) && (total != n))) {
+                        return 0;
+                    }
+                    footer = f;
+                    total = n;
+                }
+            }
+            i += 11;
+        }
+        if (footer < 0) {
+            return 0;
+        }
+        i = word - 64;
+        if (i < 0) {
+            i = 0;
+        }
+        while ((i < Reading.RdCount(w)) && (i <= (word + 64))) {
+            dx = Reading.RdGet(w, i, Evidence.HdX1()) - Reading.RdGet(w, word, Evidence.HdX1());
+            if ((Reading.RdGet(w, i, 16) == Reading.RdGet(w, word, 16)) && (Reading.RdGet(w, i, Evidence.HdPage()) == Reading.RdGet(w, word, Evidence.HdPage())) && ((dx * 3) <= h) && ((dx * 3) >= (0 - h)) && (Reading.RdGet(w, i, Evidence.HdY1()) < Reading.RdGet(w, footer, Evidence.HdY0()))) {
+                n = SiDigits(w, s, i, 3);
+                if (n > 0) {
+                    if ((prev >= 0) && (Physical.RdAlign(w, i, prev) == 1)) {
+                        return 0;
+                    }
+                    sum += n;
+                    prev = i;
+                }
+            }
+            i += 1;
+        }
+        if (sum == total) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int SiItem(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int first, int end, int price, int stop, emon.Port.Cells items, emon.Port.Cells raw) {
         // Work back from the rightmost amount. A quantity can precede the name or follow it.
         int i = price - 56;
         int a = -1;
@@ -3690,7 +3744,7 @@ public static class Semantic {
                     if (kind == 1) {
                         SiLabel(w, s, i, last, 0, raw);
                         amount = SiNumber(raw, SiTotal());
-                        if ((amount >= 100) && (amount <= 9900) && ((amount % 100) == 0) && (emon.Port.CellsLen(raw) <= 2)) {
+                        if (((amount >= 100) && (amount <= 9900) && ((amount % 100) == 0) && (emon.Port.CellsLen(raw) <= 2)) || ((emon.Port.CellsLen(raw) == 3) && (a >= 0) && (qty < 0) && (unit < 0) && (SiBulkCount(w, s, rows, i, price) == 1))) {
                             if ((qty < 0) || (SiRowDistance(w, i, price) <= SiRowDistance(w, qty, price))) {
                                 qty = i;
                             }
@@ -5479,7 +5533,7 @@ public static class Semantic {
                             // An isolated 000 is usually the tail of a split thousands group. A free item can have a single zero or a decimal price.
                             if (((amount > 0) && (emon.Port.CellsLen(raw) >= 3) && (emon.Port.CellsLen(raw) <= 12)) || ((amount == 0) && ((emon.Port.CellsLen(raw) == 1) || ((emon.Port.CellsLen(raw) == 4) && ((emon.Port.CellsAt(raw, 1) == 46) || (emon.Port.CellsAt(raw, 1) == 44)))))) {
                                 pos = emon.Port.CellsLen(items);
-                                if (SiItem(w, s, first, end, i, stop, items, raw) == 1) {
+                                if (SiItem(w, s, rows, first, end, i, stop, items, raw) == 1) {
                                     role = SiPart(w, s, emon.Port.CellsAt(items, pos), keys, idx, q, work, hits);
                                     printed = SiItemSubtotalLabel(w, s, items, pos, keys, idx, q, work, hits, raw);
                                     if ((printed == 1) && (genre != 2) && (doc >= 0) && (hasSubtotal == 0)) {
@@ -10465,7 +10519,7 @@ public static class Semantic {
         i = 0;
         while ((i + 2) < Reading.RdCount(w)) {
             k = i + 2;
-            if ((Reading.RdGet(w, i, 16) != Reading.RdGet(w, tail, 16)) && (SiSame(w, tail, k) == 1) && (SiSplitValue(w, s, i, k) == left) && (Physical.RdAlign(w, i, i + 1) == 0) && (Physical.RdAlign(w, i + 1, emon.Port.CellsAt(items, n - 8)) == 1) && (SiItem(w, s, start, p, tail, p, items, raw) == 1)) {
+            if ((Reading.RdGet(w, i, 16) != Reading.RdGet(w, tail, 16)) && (SiSame(w, tail, k) == 1) && (SiSplitValue(w, s, i, k) == left) && (Physical.RdAlign(w, i, i + 1) == 0) && (Physical.RdAlign(w, i + 1, emon.Port.CellsAt(items, n - 8)) == 1) && (SiItem(w, s, rows, start, p, tail, p, items, raw) == 1)) {
                 if ((emon.Port.CellsAt(items, n + 3) >= 0) && (Physical.RdAlign(w, emon.Port.CellsAt(items, n), tail) == 1) && (Physical.RdAlign(w, emon.Port.CellsAt(items, n + 3), tail) == 1)) {
                     emon.Port.CellsSet(items, n + 2, i);
                     emon.Port.CellsSet(items, n + 8, i + 1);

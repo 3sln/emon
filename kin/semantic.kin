@@ -1422,7 +1422,37 @@
           (set j (+ j 1))))
     (return (+ stop witness))))
 
-(defn ^I32 si-item [^Cells w ^Cells s ^I32 first ^I32 end ^I32 price ^I32 stop ^:mut ^Cells items ^:mut ^Cells raw]
+(defn ^:pub ^I32 si-bulk-count [^Cells w ^Cells s ^Cells rows ^I32 word ^I32 price]
+  (comment "A three-digit amount can be a quantity. Demand a second right-aligned count and a matching printed unit total.")
+  (let [^I32 value (si-digits w s word 3) ^I32 h (- (rd-get w word (hd-y1)) (rd-get w word (hd-y0)))
+        ^:mut ^I32 i 0 ^:mut ^I32 footer -1 ^:mut ^I32 total 0 ^:mut ^I32 sum 0 ^:mut ^I32 n 0
+        ^:mut ^I32 dx 0 ^:mut ^I32 prev -1]
+    (if (or (< value 100) (> (cells-len rows) 704) (== (rd-align w word price) 0)
+            (>= (rd-get w word (hd-x1)) (rd-get w price (hd-x0)))) (return 0))
+    (while (< i (cells-len rows))
+      (do (if (== (cells-at rows i) (si-count))
+            (let [^I32 f (cells-at rows (+ i 6))]
+              (if (and (== (rd-get w f (hd-page)) (rd-get w word (hd-page)))
+                       (> (rd-get w f (hd-y0)) (rd-get w word (hd-y1))))
+                (do (set n (si-digits w s f 4))
+                    (if (or (<= n value) (and (>= footer 0) (!= total n))) (return 0))
+                    (set footer f) (set total n)))))
+          (set i (+ i 11))))
+    (if (< footer 0) (return 0))
+    (set i (- word 64)) (if (< i 0) (set i 0))
+    (while (and (< i (rd-count w)) (<= i (+ word 64)))
+      (do (set dx (- (rd-get w i (hd-x1)) (rd-get w word (hd-x1))))
+          (if (and (== (rd-get w i 16) (rd-get w word 16)) (== (rd-get w i (hd-page)) (rd-get w word (hd-page)))
+                   (<= (* dx 3) h) (>= (* dx 3) (- 0 h)) (< (rd-get w i (hd-y1)) (rd-get w footer (hd-y0))))
+            (do (set n (si-digits w s i 3))
+                (if (> n 0)
+                  (do (if (and (>= prev 0) (== (rd-align w i prev) 1)) (return 0))
+                      (set sum (+ sum n)) (set prev i)))))
+          (set i (+ i 1))))
+    (if (== sum total) (return 1)))
+  (return 0))
+
+(defn ^I32 si-item [^Cells w ^Cells s ^Cells rows ^I32 first ^I32 end ^I32 price ^I32 stop ^:mut ^Cells items ^:mut ^Cells raw]
   (comment "Work back from the rightmost amount. A quantity can precede the name or follow it.")
   (let [^:mut ^I32 i (- price 56) ^:mut ^I32 a -1 ^:mut ^I32 b 0 ^:mut ^I32 qty -1 ^:mut ^I32 unit -1
         ^:mut ^I32 x (rd-get w price (hd-x0)) ^:mut ^I32 amount 0 ^:mut ^I32 kind 0 ^:mut ^I32 letters 0
@@ -1451,7 +1481,9 @@
                       (if (== kind 4) (set unit i))
                       (if (== kind 1)
                         (do (si-label w s i last 0 raw) (set amount (si-number raw (si-total)))
-                            (if (and (>= amount 100) (<= amount 9900) (== (rem amount 100) 0) (<= (cells-len raw) 2))
+                            (if (or (and (>= amount 100) (<= amount 9900) (== (rem amount 100) 0) (<= (cells-len raw) 2))
+                                    (and (== (cells-len raw) 3) (>= a 0) (< qty 0) (< unit 0)
+                                         (== (si-bulk-count w s rows i price) 1)))
                               (if (or (< qty 0) (<= (si-row-distance w i price) (si-row-distance w qty price))) (set qty i))
                               (if (and (< a 0) (>= (cells-len raw) 5)
                                        (or (< qty 0) (== (si-sku w s i) 1))) (set code i)
@@ -2562,7 +2594,7 @@
                                                                  (and (== (cells-len raw) 4)
                                                                       (or (== (cells-at raw 1) 46) (== (cells-at raw 1) 44))))))
                                     (do (set pos (cells-len items))
-                                        (if (== (si-item w s first end i stop items raw) 1)
+                                        (if (== (si-item w s rows first end i stop items raw) 1)
                                           (do (set role (si-part w s (cells-at items pos) keys idx q work hits))
                                               (set printed (si-item-subtotal-label w s items pos keys idx q work hits raw))
                                               (if (and (== printed 1) (!= genre 2) (>= doc 0) (== has-subtotal 0))
@@ -5546,7 +5578,7 @@
           (if (and (!= (rd-get w i 16) (rd-get w tail 16)) (== (si-same w tail k) 1)
                    (== (si-split-value w s i k) left)
                    (== (rd-align w i (+ i 1)) 0) (== (rd-align w (+ i 1) (cells-at items (- n 8))) 1)
-                   (== (si-item w s start p tail p items raw) 1))
+                   (== (si-item w s rows start p tail p items raw) 1))
             (do (if (and (>= (cells-at items (+ n 3)) 0) (== (rd-align w (cells-at items n) tail) 1)
                          (== (rd-align w (cells-at items (+ n 3)) tail) 1))
                   (do (cells-set items (+ n 2) i) (cells-set items (+ n 8) (+ i 1))

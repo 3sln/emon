@@ -3703,7 +3703,62 @@ func SiPurchaseEnd(w *port.Cells, s *port.Cells, i int32, end int32) int32 {
 	return stop + witness
 }
 
-func siItem(w *port.Cells, s *port.Cells, first int32, end int32, price int32, stop int32, items *port.Cells, raw *port.Cells) int32 {
+func SiBulkCount(w *port.Cells, s *port.Cells, rows *port.Cells, word int32, price int32) int32 {
+	// A three-digit amount can be a quantity. Demand a second right-aligned count and a matching printed unit total.
+	var value int32 = siDigits(w, s, word, 3)
+	var h int32 = reading.RdGet(w, word, evidence.HdY1()) - reading.RdGet(w, word, evidence.HdY0())
+	var i int32 = 0
+	var footer int32 = -1
+	var total int32 = 0
+	var sum int32 = 0
+	var n int32 = 0
+	var dx int32 = 0
+	var prev int32 = -1
+	if (value < 100) || (port.CellsLen(rows) > 704) || (physical.RdAlign(w, word, price) == 0) || (reading.RdGet(w, word, evidence.HdX1()) >= reading.RdGet(w, price, evidence.HdX0())) {
+		return 0
+	}
+	for i < port.CellsLen(rows) {
+		if port.CellsAt(rows, i) == SiCount() {
+			var f int32 = port.CellsAt(rows, i+6)
+			if (reading.RdGet(w, f, evidence.HdPage()) == reading.RdGet(w, word, evidence.HdPage())) && (reading.RdGet(w, f, evidence.HdY0()) > reading.RdGet(w, word, evidence.HdY1())) {
+				n = siDigits(w, s, f, 4)
+				if (n <= value) || ((footer >= 0) && (total != n)) {
+					return 0
+				}
+				footer = f
+				total = n
+			}
+		}
+		i += 11
+	}
+	if footer < 0 {
+		return 0
+	}
+	i = word - 64
+	if i < 0 {
+		i = 0
+	}
+	for (i < reading.RdCount(w)) && (i <= (word + 64)) {
+		dx = reading.RdGet(w, i, evidence.HdX1()) - reading.RdGet(w, word, evidence.HdX1())
+		if (reading.RdGet(w, i, 16) == reading.RdGet(w, word, 16)) && (reading.RdGet(w, i, evidence.HdPage()) == reading.RdGet(w, word, evidence.HdPage())) && ((dx * 3) <= h) && ((dx * 3) >= (0 - h)) && (reading.RdGet(w, i, evidence.HdY1()) < reading.RdGet(w, footer, evidence.HdY0())) {
+			n = siDigits(w, s, i, 3)
+			if n > 0 {
+				if (prev >= 0) && (physical.RdAlign(w, i, prev) == 1) {
+					return 0
+				}
+				sum += n
+				prev = i
+			}
+		}
+		i += 1
+	}
+	if sum == total {
+		return 1
+	}
+	return 0
+}
+
+func siItem(w *port.Cells, s *port.Cells, rows *port.Cells, first int32, end int32, price int32, stop int32, items *port.Cells, raw *port.Cells) int32 {
 	// Work back from the rightmost amount. A quantity can precede the name or follow it.
 	var i int32 = price - 56
 	var a int32 = -1
@@ -3767,7 +3822,7 @@ func siItem(w *port.Cells, s *port.Cells, first int32, end int32, price int32, s
 				if kind == 1 {
 					siLabel(w, s, i, last, 0, raw)
 					amount = siNumber(raw, SiTotal())
-					if (amount >= 100) && (amount <= 9900) && ((amount % 100) == 0) && (port.CellsLen(raw) <= 2) {
+					if ((amount >= 100) && (amount <= 9900) && ((amount % 100) == 0) && (port.CellsLen(raw) <= 2)) || ((port.CellsLen(raw) == 3) && (a >= 0) && (qty < 0) && (unit < 0) && (SiBulkCount(w, s, rows, i, price) == 1)) {
 						if (qty < 0) || (siRowDistance(w, i, price) <= siRowDistance(w, qty, price)) {
 							qty = i
 						}
@@ -5595,7 +5650,7 @@ func siReceipt(skip *port.Cells, w *port.Cells, s *port.Cells, keys *port.Cells,
 						// An isolated 000 is usually the tail of a split thousands group. A free item can have a single zero or a decimal price.
 						if ((amount > 0) && (port.CellsLen(raw) >= 3) && (port.CellsLen(raw) <= 12)) || ((amount == 0) && ((port.CellsLen(raw) == 1) || ((port.CellsLen(raw) == 4) && ((port.CellsAt(raw, 1) == 46) || (port.CellsAt(raw, 1) == 44))))) {
 							pos = port.CellsLen(items)
-							if siItem(w, s, first, end, i, stop, items, raw) == 1 {
+							if siItem(w, s, rows, first, end, i, stop, items, raw) == 1 {
 								role = siPart(w, s, port.CellsAt(items, pos), keys, idx, q, work, hits)
 								printed = siItemSubtotalLabel(w, s, items, pos, keys, idx, q, work, hits, raw)
 								if (printed == 1) && (genre != 2) && (doc >= 0) && (hasSubtotal == 0) {
@@ -10692,7 +10747,7 @@ func siLastSplit(w *port.Cells, s *port.Cells, rows *port.Cells, sub int32, item
 	i = 0
 	for (i + 2) < reading.RdCount(w) {
 		k = i + 2
-		if (reading.RdGet(w, i, 16) != reading.RdGet(w, tail, 16)) && (siSame(w, tail, k) == 1) && (SiSplitValue(w, s, i, k) == left) && (physical.RdAlign(w, i, i+1) == 0) && (physical.RdAlign(w, i+1, port.CellsAt(items, n-8)) == 1) && (siItem(w, s, start, p, tail, p, items, raw) == 1) {
+		if (reading.RdGet(w, i, 16) != reading.RdGet(w, tail, 16)) && (siSame(w, tail, k) == 1) && (SiSplitValue(w, s, i, k) == left) && (physical.RdAlign(w, i, i+1) == 0) && (physical.RdAlign(w, i+1, port.CellsAt(items, n-8)) == 1) && (siItem(w, s, rows, start, p, tail, p, items, raw) == 1) {
 			if (port.CellsAt(items, n+3) >= 0) && (physical.RdAlign(w, port.CellsAt(items, n), tail) == 1) && (physical.RdAlign(w, port.CellsAt(items, n+3), tail) == 1) {
 				port.CellsSet(items, n+2, i)
 				port.CellsSet(items, n+8, i+1)

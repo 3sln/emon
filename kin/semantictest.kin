@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -296,6 +296,21 @@
     (assert-eq (si-marked-tender w s keys idx rows raw q work hits) 1 "cash minus change")
     (assert-eq (cells-at rows 8) 1200 "printed total")
     (assert-eq (cells-at rows 17) 5 "detached bullet is outside the price")))
+
+(deftest test-bulk-quantity-needs-column-and-count
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells)]
+    (sit-load s (text-blob "12024001121"))
+    (sit-basket-word w 200 100 0 0 3)
+    (sit-basket-word w 800 100 0 3 4)
+    (sit-basket-word w 209 250 1 7 1)
+    (sit-basket-word w 800 480 2 8 3)
+    (assert-eq (si-bulk-count w s rows 0 1) 0 "no footer")
+    (sit-tip rows 3 3 12100) (cells-set rows 0 8)
+    (assert-eq (si-bulk-count w s rows 0 1) 1 "printed count reconciles")
+    (cells-set s 10 50)
+    (assert-eq (si-bulk-count w s rows 0 1) 0 "wrong count")
+    (cells-set s 10 49) (cells-set w 41 740)
+    (assert-eq (si-bulk-count w s rows 0 1) 0 "different column")))
 
 (deftest test-marked-tax-needs-balanced-total
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells raw (new-cells)

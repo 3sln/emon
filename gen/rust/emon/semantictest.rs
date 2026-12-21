@@ -401,6 +401,26 @@ fn test_payments_behind_price_markers() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 17), 5, "detached bullet is outside the price");
 }
 #[test]
+fn test_bulk_quantity_needs_column_and_count() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("12024001121")[..]);
+    sit_basket_word(w, 200, 100, 0, 0, 3);
+    sit_basket_word(w, 800, 100, 0, 3, 4);
+    sit_basket_word(w, 209, 250, 1, 7, 1);
+    sit_basket_word(w, 800, 480, 2, 8, 3);
+    crate::testport::assert_eq(si_bulk_count(w, s, rows, 0, 1), 0, "no footer");
+    sit_tip(rows, 3, 3, 12100);
+    crate::port::cells_set(rows, 0, 8);
+    crate::testport::assert_eq(si_bulk_count(w, s, rows, 0, 1), 1, "printed count reconciles");
+    crate::port::cells_set(s, 10, 50);
+    crate::testport::assert_eq(si_bulk_count(w, s, rows, 0, 1), 0, "wrong count");
+    crate::port::cells_set(s, 10, 49);
+    crate::port::cells_set(w, 41, 740);
+    crate::testport::assert_eq(si_bulk_count(w, s, rows, 0, 1), 0, "different column");
+}
+#[test]
 fn test_marked_tax_needs_balanced_total() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
