@@ -19013,3 +19013,16 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   CRARSTICK, one lower-confidence reading says CRABSTICK. The total
   on 16 and subtotal on 02 also remain unresolved.
 - [ ] **Signed off** (maintainer)
+
+### D1118 — Keep the Pages demo within its first-load budget
+
+- [x] Pages failed on cb907f57 at 6.65 MiB. The Cargo profile
+  override still emitted a 267,822-byte function name section.
+  Request linker stripping only for the demo build. Registry builds,
+  notices, dictionary and the 6.50 MiB limit stay unchanged.
+- [x] With D1117 the local first group shrank from 6,973,126 to
+  6,705,054 bytes (6.39 MiB). The whole site measured 28.96 MiB.
+  `bb deck --check --smoke` passed including the 56/56 financial
+  crawl, invoice conversion, gallery and redirects. The stripped
+  module passed the two #59 fixtures and retained both printed dues.
+- [ ] **Signed off** (maintainer)

@@ -118,6 +118,8 @@ rm -f "$crate/Cargo.toml.new"
 flags="-Ctarget-feature=+exception-handling -Cpanic=unwind -Clink-arg=-zstack-size=16777216"
 [ "${EMON_WASM_INTERPRET:-}" != 1 ] || flags="$flags --cfg emon_interpret"
 [ "${EMON_WASM_PPOCR:-}" != 1 ] || flags="$flags --cfg ppocr_web"
+# The Pages demo omits the Wasm name section. Keep names for ordinary SDK builds.
+[ "${EMON_WASM_STRIP:-}" != 1 ] || flags="$flags -Clink-arg=--strip-all"
 [ "${EMON_WASM_WARN:-}" = 1 ] || flags="$flags -A warnings"
 bb tools/version.clj --stamp-copy host/rust/Cargo.lock "$crate/Cargo.lock"
 
