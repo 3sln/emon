@@ -599,3 +599,153 @@ func TestGridInferenceNeedsRunningBalances(emonT *testing.T) {
 	model.NodeSetText(m.Nodes, 35, 0, 4)
 	port.AssertEq(emonT, semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, 0, schema), 0, "weak evidence alone cannot classify")
 }
+
+func rctFeedback(m *enctx.Arenas, refs *port.Cells, mode int32) int32 {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var groups *port.Cells = port.NewCells()
+	var links *port.Cells = port.NewCells()
+	var tape *port.Cells = port.NewCells()
+	var size int32 = 9
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.PageNew(m.Pages, 1, 200, 200, 0, 1)
+	model.TextAppendUtf8(s, port.TextBlob("Ward: ICU"), 0, 9)
+	model.TextAppendUtf8(m.Text, port.TextBlob("Ward: ICU."), 0, 10)
+	port.CellsDrop(refs, 0)
+	if mode < -2 {
+		port.CellsSet(s, 8, 59)
+		port.CellsSet(m.Text, 8, 59)
+	} else if mode < -1 {
+		port.CellsSet(s, 0, 40)
+		port.CellsSet(m.Text, 0, 40)
+	} else if mode < 0 {
+		port.CellsSet(s, 8, 117)
+		port.CellsSet(m.Text, 8, 117)
+	}
+	if 0 < mode {
+		size = 10
+	}
+	if mode < 2 {
+		rctWord(w, 19, 10, 10, 25, 20, 0, 5)
+		rctWord(w, 19, 28, 10, 40, 20, 6, 3)
+		rctLeaf(m, model.NkParagraph(), 0, 0, size, 10, 10, 20)
+		port.CellsPush(refs, 1)
+		port.CellsPush(refs, 1)
+	} else {
+		rctWord(w, 19, 10, 10, 40, 20, 0, 4)
+		rctWord(w, 19, 70, 10, 100, 20, 6, 3)
+		rctLeaf(m, model.NkParagraph(), 0, 6, 3, 70, 10, 20)
+		rctLeaf(m, model.NkParagraph(), 0, 0, 4, 10, 10, 20)
+		port.CellsPush(refs, 2)
+		port.CellsPush(refs, 1)
+	}
+	port.CellsPush(links, 0)
+	port.CellsPush(links, 1)
+	port.CellsPush(links, 1)
+	port.CellsPush(links, 2)
+	if 2 < mode {
+		port.CellsGrow(rows, 11, 0)
+		port.CellsGrow(groups, 5, 0)
+		port.CellsSet(rows, 0, 77)
+		port.CellsSet(rows, 5, 1)
+		port.CellsSet(rows, 6, 1)
+		port.CellsSet(rows, 10, 2)
+	}
+	if 3 < mode {
+		port.CellsGrow(tape, 15, 0)
+		port.CellsSet(tape, 0, 15)
+		port.CellsSet(tape, 3, 9)
+		port.CellsSet(tape, 9, 15)
+		port.CellsSet(tape, 12, 1)
+		port.CellsSet(tape, 13, 2)
+	}
+	return semantic.SiFeedback(w, s, port.NewCells(), links, rows, groups, tape, refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+}
+
+func TestStructuralFieldFeedback(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var refs *port.Cells = port.NewCells()
+	port.AssertEq(emonT, rctFeedback(m, refs, -3), 0, "code terminator")
+	port.AssertEq(emonT, rctFeedback(m, refs, -2), 0, "parenthetical citation")
+	port.AssertEq(emonT, rctFeedback(m, refs, -1), 0, "colon alone cannot split prose")
+	port.AssertEq(emonT, rctFeedback(m, refs, 1), 0, "extra prose survives")
+	port.AssertEq(emonT, rctFeedback(m, refs, 2), 0, "alignment alone is insufficient")
+	port.AssertEq(emonT, rctFeedback(m, refs, 4), 0, "table evidence owns the value")
+	port.AssertEq(emonT, rctFeedback(m, refs, 3), 1, "custom field orders its own spans")
+	port.AssertEq(emonT, model.NodeKind(m.Nodes, 1), model.NkDeflist(), "one field group")
+	port.AssertEq(emonT, port.CellsAt(refs, 0), 2, "label rebound")
+	port.AssertEq(emonT, port.CellsAt(refs, 1), 3, "value rebound")
+	port.AssertEq(emonT, rctFeedback(m, refs, 0), 1, "unkeyed colon form")
+	port.AssertEq(emonT, model.NodeKind(m.Nodes, 2), model.NkTerm(), "label")
+	port.AssertEq(emonT, model.NodeKind(m.Nodes, 3), model.NkDefinition(), "value")
+	port.AssertEq(emonT, model.NodeTextStart(m.Nodes, 3), 6, "original text slice")
+}
+
+func TestGroupedRowsPreserveArithmeticNeighbors(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var refs *port.Cells = port.NewCells()
+	var tape *port.Cells = port.NewCells()
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var i int32 = 0
+	var r int32 = 0
+	var j int32 = 0
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.PageNew(m.Pages, 1, 200, 200, 0, 1)
+	model.TextAppendUtf8(m.Text, port.TextBlob("Abcdwhitespace"), 0, 14)
+	model.TextAppendUtf8(s, port.TextBlob("Abcd"), 0, 4)
+	model.NodeNew(m.Nodes, model.NkTable(), 0)
+	model.NodeSetAttrInt(m.Nodes, m.Attrs, 1, model.FkColumns(), 2)
+	model.NodeSetAttrText(m.Nodes, m.Attrs, 1, model.FkProfile(), 4, 10)
+	model.NodeNew(m.Nodes, model.NkRowgroup(), 1)
+	model.NodeSetSub(m.Nodes, 2, model.RlBody())
+	port.CellsGrow(tape, 33, 0)
+	port.CellsSet(tape, 0, 33)
+	port.CellsSet(tape, 3, 9)
+	for i < 4 {
+		r = model.NodeNew(m.Nodes, model.NkRow(), 2)
+		j = 10 + (i * 20)
+		rctWord(w, 19, 10, j, 40, j+10, i, 1)
+		port.CellsPush(refs, rctLeaf(m, model.NkCell(), r, i, 1, 10, j, j+10))
+		model.NodeNew(m.Nodes, model.NkCell(), r)
+		j = 9 + (6 * i)
+		port.CellsSet(tape, j, j+6)
+		if 0 < i {
+			if i < 3 {
+				port.CellsSet(tape, j+1, 1)
+			}
+		}
+		port.CellsSet(tape, j+3, i)
+		port.CellsSet(tape, j+4, i+1)
+		i += 1
+	}
+	port.AssertEq(emonT, semantic.SiFeedback(w, s, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), tape, refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 1, "one group break")
+	port.AssertEq(emonT, model.NodeKind(m.Nodes, 12), model.NkRowgroup(), "both children in first group")
+	port.AssertEq(emonT, semantic.SiGridNext(m.Nodes, 9), 13, "continue arithmetic")
+	port.AssertEq(emonT, port.CellsAt(refs, 3), 14, "next row ownership")
+	port.AssertEq(emonT, semantic.SiGridNext(m.Nodes, 13), -1, "stop at end")
+}
+
+func TestDenseBindingRevisitsWordsAndCrossingRegions(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var refs *port.Cells = port.NewCells()
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var i int32 = 0
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.PageNew(m.Pages, 1, 200, 1600, 0, 1)
+	model.TextAppendUtf8(m.Text, port.TextBlob("ABC"), 0, 3)
+	model.TextAppendUtf8(s, port.TextBlob("ABC"), 0, 3)
+	rctLeaf(m, model.NkParagraph(), 0, 0, 3, 10, 50, 90)
+	rctLeaf(m, model.NkParagraph(), 0, 2, 1, 10, 50, 140)
+	for i < 4097 {
+		rctWord(w, 19, 10, 55, 40, 65, (i+1)%3, 1)
+		i += 1
+	}
+	port.AssertEq(emonT, semantic.SiBind(w, s, m.Nodes, m.Regions, m.Text, m.Pages, refs), 0, "bounded lookup")
+	port.AssertEq(emonT, port.CellsAt(refs, 0), 1, "single region")
+	port.AssertEq(emonT, port.CellsAt(refs, 1), -1, "overlap across band boundary")
+	port.AssertEq(emonT, port.CellsAt(refs, 2), 1, "wrap to earlier text")
+	port.AssertEq(emonT, port.CellsAt(refs, 4095), 1, "no stale cursor")
+}

@@ -16,10 +16,10 @@
                                 node-region-count node-first-child node-child-count node-next node-prev node-parent node-sub
                                 node-attr-int-or node-attr-head node-engine node-conf node-src node-flags node-new node-set-engine
                                 node-set-src node-set-flags node-set-conf node-set-text node-set-align node-add-region
-                                node-set-attr-node node-set-attr-int nk-table nk-rowgroup nk-row nk-cell nk-paragraph nk-heading nk-caption nk-term nk-definition nk-field nk-furniture nk-item
-                                node-set-sub node-aux rl-body sr-infer
+                                node-set-attr-node node-set-attr-int nk-document nk-section nk-deflist fk-rowspan node-extend-region nk-table nk-rowgroup nk-row nk-cell nk-paragraph nk-heading nk-caption nk-term nk-definition nk-field nk-furniture nk-item
+                                node-set-sub node-aux node-set-aux rl-body sr-infer
                                 region-page region-next region-x0 region-y0 region-x1 region-y1 attr-value attr-len attr-key attr-vkind attr-next
-                                fk-text-breaks fk-text-break-run fk-target fk-align fk-columns fk-colspan av-node al-start al-end model-check page-count]]
+                                fk-text-breaks fk-text-break-run fk-target fk-align fk-columns fk-colspan av-node al-start al-end model-check page-count page-h]]
             [emon.evidence :refer [hd-page hd-line hd-x0 hd-x1 hd-y0 hd-y1 hd-tstart hd-tlen hd-conf]]
             [kin.lang :refer [defn defdata return let set if while do comment + - * quot rem < > <= >= == != or and bit-or bit-and]]))
 
@@ -4103,16 +4103,29 @@
   :accessors {^I32 si-grid-length [^I32 ignored]
               ^I32 si-grid-char [^I32 ignored ^I32 i]})
 
+;; Reserve bin zero for regions spanning bands. A word probes both
+;; lists so overlap ambiguity survives the spatial prefilter.
+(defn ^I32 si-band [^Cells pages ^I32 p ^I32 y]
+  (let [^I32 h (page-h pages (- p 1)) ^:mut ^I32 b 0]
+    (if (or (<= h 0) (<= y 0)) (return 1))
+    (set b (quot y (+ 1 (quot h 16))))
+    (if (> b 15) (return 16))
+    (return (+ b 1))))
+
 ;; The document pass is optional. Bind reading words to text-bearing blocks by
 ;; page, centre and exact printed text. Never choose between overlapping blocks.
 ;; Index by page so the work budget covers long, sparse documents too.
-(defn ^I32 si-bind [^Cells w ^Cells s ^Cells nodes ^Cells regions ^Cells text ^I32 np ^:mut ^Cells refs]
-  (let [^Cells heads (new-cells) ^Cells links0 (new-cells)
+(defn ^:pub ^I32 si-bind [^Cells w ^Cells s ^Cells nodes ^Cells regions ^Cells text ^Cells pages ^:mut ^Cells refs]
+  (let [^Cells heads (new-cells) ^Cells links0 (new-cells) ^Cells cursor (new-cells)
+        ^I32 np (page-count pages) ^:mut ^I32 stride 1 ^:mut ^I32 extra -1 ^:mut ^I32 bin 0
+        ^:mut ^I32 start 0 ^:mut ^I32 pivot 0
         ^:mut ^I32 n 0 ^:mut ^I32 r 0 ^:mut ^I32 p 0 ^:mut ^I32 i 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0
         ^:mut ^I32 at 0 ^:mut ^I32 stop 0 ^:mut ^I32 a 0 ^:mut ^I32 len0 0 ^:mut ^I32 j 0
         ^:mut ^I32 owner 0 ^:mut ^I32 budget 8000000 ^:mut ^I32 best -1 ^:mut ^I32 k 0]
     (cells-drop refs 0) (cells-grow refs (rd-count w) -1)
-    (cells-grow heads (+ np 1) -1)
+    (if (and (> (rd-count w) 4096) (<= np 4096) (<= (node-count nodes) 100000))
+      (do (set stride 17) (cells-grow cursor (node-count nodes) 0)))
+    (cells-grow heads (* stride (+ np 1)) -1)
     (while (< n (node-count nodes))
       (do (set owner n)
           ;; A paragraph's plain text can be derived from styled inline runs.
@@ -4128,30 +4141,48 @@
                   (do (if (> (cells-len links0) 1000000) (return 1))
                       (set p (region-page regions r))
                       (if (and (> p 0) (<= p np))
-                        (do (cells-push links0 n) (cells-push links0 r) (cells-push links0 owner) (cells-push links0 (cells-at heads p))
+                        (do (if (> stride 1)
+                              (do (set bin (si-band pages p (region-y0 regions r)))
+                                  (if (!= bin (si-band pages p (region-y1 regions r))) (set bin 0))
+                                  (set p (+ (* stride p) bin))))
+                            (cells-push links0 n) (cells-push links0 r) (cells-push links0 owner) (cells-push links0 (cells-at heads p))
                             (cells-set heads p (- (cells-len links0) 4))))
                       (set r (region-next regions r))))))
           (set n (+ n 1))))
     (while (< i (rd-count w))
       (do (set p (rd-get w i (hd-page))) (set k -1)
-          (if (and (> p 0) (<= p np)) (set k (cells-at heads p)))
           (set x (+ (quot (rd-get w i (hd-x0)) 2) (quot (rd-get w i (hd-x1)) 2)))
           (set y (+ (quot (rd-get w i (hd-y0)) 2) (quot (rd-get w i (hd-y1)) 2)))
+          (set extra -1)
+          (if (and (> p 0) (<= p np))
+            (do (set k (cells-at heads (* p stride)))
+                (if (> stride 1) (set extra (cells-at heads (+ (* p stride) (si-band pages p y)))))))
           (set a (rd-get w i (hd-tstart))) (set len0 (rd-get w i (hd-tlen))) (set best -1)
-          (while (and (>= k 0) (> len0 0) (>= best -1))
-            (do (set budget (- budget 1)) (if (<= budget 0) (return 1))
+          (while (and (or (>= k 0) (>= extra 0)) (> len0 0) (>= best -1))
+            (do (if (< k 0) (do (set k extra) (set extra -1)))
+                (set budget (- budget 1)) (if (<= budget 0) (return 1))
                 (set n (cells-at links0 k)) (set r (cells-at links0 (+ k 1))) (set owner (cells-at links0 (+ k 2))) (set k (cells-at links0 (+ k 3)))
                 (if (and (>= x (region-x0 regions r)) (< x (region-x1 regions r))
                          (>= y (region-y0 regions r)) (< y (region-y1 regions r)))
-                  (do (set at (node-text-start nodes n)) (set stop (- (+ at (node-text-len nodes n)) len0))
+                  (do (set start (node-text-start nodes n)) (set stop (- (+ start (node-text-len nodes n)) len0))
+                      ;; Continue at the last match on long paragraphs.
+                      ;; Wrap once so RTL and out-of-order words still bind.
+                      (set at start)
+                      (if (> stride 1)
+                        (do (set pivot (cells-at cursor n))
+                            (if (and (> pivot start) (<= pivot stop)) (set at pivot))))
+                      (set pivot at)
                       (while (<= at stop)
                         (do (set j 0)
                             (while (and (< j len0) (== (cells-at s (+ a j)) (cells-at text (+ at j)))) (set j (+ j 1)))
                             (set budget (- budget (+ j 1))) (if (<= budget 0) (return 1))
                             (if (== j len0)
                               (do (if (and (>= best 0) (!= best owner)) (set best -2) (set best owner))
-                                  (set at stop)))
-                            (set at (+ at 1))))))))
+                                  (if (> stride 1) (cells-set cursor n (+ at len0)))
+                                  (set pivot start) (set at stop)))
+                            (set at (+ at 1))
+                            (if (and (> at stop) (> pivot start))
+                              (do (set stop (- pivot 1)) (set pivot start) (set at start)))))))))
           (if (>= best 0) (cells-set refs i best))
           (set i (+ i 1))))
     (return 0)))
@@ -6409,6 +6440,336 @@
           (set i (+ i 11))))
     (return 0)))
 
+;; Project evidence, never guesses about the document genre. A field plan is
+;; [term owner, value owner, term length, value offset, horizontal cut].
+;; A negative slot protects a table span from a competing field hypothesis.
+(defn ^I32 si-span-node [^Cells refs ^I32 a ^I32 b]
+  (let [^:mut ^I32 n 0 ^:mut ^I32 i a]
+    (if (or (< a 0) (<= b a) (> b (cells-len refs)) (> (- b a) 128)) (return -1))
+    (set n (cells-at refs a))
+    (while (< i b)
+      (do (if (!= (cells-at refs i) n) (return -1)) (set i (+ i 1))))
+    (return n)))
+
+(defn ^I32 si-plain-block [^Cells nodes ^Cells attrs ^I32 n]
+  (let [^:mut ^I32 a 0 ^:mut ^I32 p 0]
+    (if (or (<= n 0) (!= (node-kind nodes n) (nk-paragraph)) (>= (node-first-child nodes n) 0)
+            (!= (node-region-count nodes n) 1)) (return 0))
+    (set p (node-parent nodes n)) (set p (node-kind nodes p))
+    (if (and (!= p (nk-document)) (!= p (nk-section))) (return 0))
+    (set a (node-attr-head nodes n))
+    (while (>= a 0)
+      (do (if (!= (attr-key attrs a) (fk-align)) (return 0)) (set a (attr-next attrs a))))
+    (return 1)))
+
+(defn ^I32 si-exact-run [^Cells text ^I32 start ^I32 len0 ^Cells raw]
+  (let [^:mut ^I32 j 0]
+    (if (or (<= len0 0) (!= (cells-len raw) len0)) (return 0))
+    (while (< j len0)
+      (do (if (!= (cells-at text (+ start j)) (cells-at raw j)) (return 0))
+          (set j (+ j 1))))
+    (return 1)))
+
+;; A bare colon is common in prose and citations. For an unknown key,
+;; require a compact scalar (a code, short acronym, or numeric value).
+(defn ^I32 si-form-scalar [^Cells raw]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 c 0 ^:mut ^I32 digits 0 ^:mut ^I32 caps 0 ^I32 n (cells-len raw)]
+    (if (or (<= n 0) (> n 40)) (return 0))
+    (while (< i n)
+      (do (set c (cells-at raw i))
+          (if (and (>= c 48) (<= c 57)) (set digits (+ digits 1)))
+          (if (and (>= c 65) (<= c 90)) (set caps (+ caps 1)))
+          (set i (+ i 1))))
+    (if (or (and (> digits 0) (>= (* 4 digits) n)) (and (== caps n) (>= n 2) (<= n 12))) (return 1))
+    (return 0)))
+
+;; Reject citation fragments and compound keys before an untyped link
+;; can turn them into definitions. Semicolons also delimit code samples.
+(defn ^I32 si-form-key [^Cells raw ^I32 typed]
+  (let [^I32 last (- (cells-len raw) 1) ^:mut ^I32 i 0 ^:mut ^I32 c 0]
+    (while (<= i last)
+      (do (set c (cells-at raw i))
+          (if (== c 59) (return 0))
+          (if (and (== typed 0)
+                   (or (== c 40) (== c 41) (== c 44) (== c 65533)
+                       (and (< i last) (or (== c 58) (== c 65306)))
+                       (and (< (+ i 1) last) (== c 46)))) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 si-field-plan [^Cells w ^Cells s ^Cells refs ^Cells nodes ^Cells attrs ^Cells regions ^Cells text
+                         ^I32 a ^I32 b ^I32 v ^I32 e ^I32 typed
+                         ^:mut ^Cells slots ^:mut ^Cells plans ^:mut ^Cells raw]
+  (let [^I32 l (si-span-node refs a b) ^I32 r (si-span-node refs v e)
+        ^:mut ^I32 n 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 cut 0
+        ^:mut ^I32 size 0 ^:mut ^I32 start 0 ^:mut ^I32 len0 0 ^:mut ^I32 offset 0]
+    (if (or (<= l 0) (<= r 0) (!= (cells-at slots l) 0) (!= (cells-at slots r) 0)
+            (== (si-plain-block nodes attrs l) 0) (== (si-plain-block nodes attrs r) 0)
+            (and (== typed 0) (or (== (rd-colon w s (- b 1)) 0) (> (- b a) 4) (> (- e v) 3)
+                                 (== (si-letters w s a) 0)))
+            (and (< a e) (< v b))) (return 0))
+    (set n l) (if (< r l) (set n r))
+    (set x (node-region-head nodes l)) (set y (node-region-head nodes r))
+    (if (or (!= (region-page regions x) (region-page regions y))
+            (<= (region-y1 regions x) (region-y0 regions y))
+            (<= (region-y1 regions y) (region-y0 regions x))) (return 0))
+    (set size (si-label w s a b 1 raw))
+    (if (or (<= size 0) (> size 80) (== (si-form-key raw typed) 0)) (return 0))
+    (set start (node-text-start nodes l)) (set len0 (node-text-len nodes l))
+    (if (== l r)
+      (do (if (or (<= len0 (+ size 1)) (!= (cells-at text (+ start size)) 32)
+                  (== (rd-align w a v) 0) (> (rd-get w (- b 1) (hd-x1)) (rd-get w v (hd-x0)))) (return 0))
+          (set offset (+ size 1)) (set len0 size)
+          (set cut (rd-get w v (hd-x0)))
+          (if (or (<= cut (region-x0 regions x)) (>= cut (region-x1 regions x))) (return 0)))
+      (do (if (or (!= (node-next nodes n) (+ n 1)) (and (!= l (+ n 1)) (!= r (+ n 1)))
+                  (and (> (region-x1 regions x) (region-x0 regions y))
+                       (> (region-x1 regions y) (region-x0 regions x)))) (return 0))))
+    (if (== (si-exact-run text start len0 raw) 0) (return 0))
+    (si-label w s v e 1 raw)
+    (if (or (== (cells-len raw) 0) (== (cells-at raw (- (cells-len raw) 1)) 59)
+            (and (== typed 0) (== (si-form-scalar raw) 0))) (return 0))
+    (if (== (si-exact-run text (+ (node-text-start nodes r) offset) (- (node-text-len nodes r) offset) raw) 0)
+      (return 0))
+    (cells-set slots n (+ (cells-len plans) 1))
+    (if (!= l r) (cells-set slots (+ n 1) -1))
+    (cells-push plans l) (cells-push plans r) (cells-push plans size)
+    (cells-push plans offset) (cells-push plans cut)
+    (return 1)))
+
+(defn ^I32 si-definition-leaf [^Cells on ^Cells orr ^I32 c ^I32 parent ^I32 kind ^I32 offset ^I32 size ^I32 cut
+                              ^:mut ^Cells nodes ^:mut ^Cells regions ^:mut ^Cells nm]
+  (let [^I32 n (node-new nodes kind parent) ^I32 r (node-region-head on c)
+        ^:mut ^I32 x (region-x0 orr r) ^:mut ^I32 end (region-x1 orr r)]
+    (if (< n 0) (return -1))
+    (if (!= cut 0) (if (== kind (nk-term)) (set end cut) (set x cut)))
+    (node-set-text nodes n (+ (node-text-start on c) offset) size)
+    (node-set-src nodes n (node-src on c)) (node-set-engine nodes n (node-engine on c))
+    (node-set-flags nodes n (node-flags on c)) (node-set-conf nodes n (node-conf on c))
+    (node-add-region nodes regions n (region-page orr r) x (region-y0 orr r) end (region-y1 orr r))
+    (node-extend-region nodes regions parent (region-page orr r) x (region-y0 orr r) end (region-y1 orr r))
+    (if (< (cells-at nm c) 0) (cells-set nm c n))
+    (return n)))
+
+;; Use the final descriptor tape, including modifiers and continuations.
+;; Never consume a product, transaction or other table member as a scalar.
+(defn ^I32 si-table-slots [^Cells tape ^Cells refs ^Cells nodes ^:mut ^Cells slots ^:mut ^Cells owners]
+  (let [^:mut ^I32 t0 0 ^:mut ^I32 row 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 end 0
+        ^:mut ^I32 i 0 ^:mut ^I32 n 0 ^:mut ^I32 anchor -1 ^:mut ^I32 member -1]
+    (while (< t0 (cells-len tape))
+      (do (set row (cells-at tape (+ t0 3))) (set anchor -1)
+          (while (< row (cells-at tape t0))
+            (do (set j (+ row 2)) (set member -1)
+                (while (< j (cells-at tape row))
+                  (do (set end (+ j 4)) (if (== (cells-at tape (+ j 3)) -2) (set end (+ j 6)))
+                      (set k (+ j 1))
+                      (while (< (+ k 1) end)
+                        (do (set i (cells-at tape k))
+                            (while (and (>= i 0) (< i (cells-at tape (+ k 1))) (< i (cells-len refs)))
+                              (do (set n (cells-at refs i))
+                                  (if (> n 0)
+                                    (do (cells-set slots n -1)
+                                        (if (== (node-kind nodes n) (nk-cell))
+                                          (do (set n (node-parent nodes n))
+                                              (if (== member -1) (set member n)
+                                                (if (!= member n) (set member -2)))))))
+                                  (set i (+ i 1))))
+                            (if (== k (+ j 1)) (set k (+ j 4)) (set k end))))
+                      (set j end)))
+                (if (!= (cells-at tape (+ row 1)) 1) (set anchor member))
+                (if (and (> member 0) (> anchor 0) (== (node-parent nodes member) (node-parent nodes anchor)))
+                  (do (set k (cells-at owners member))
+                      (if (or (== k 0) (== k anchor)) (cells-set owners member anchor) (cells-set owners member -1))))
+                (set row (cells-at tape row))))
+          (set t0 (cells-at tape t0))))
+    (return 0)))
+
+;; Only a row with both a movement and a balance can anchor an inferred
+;; continuation. Return its balance region, never a description's tall box.
+(defn ^I32 si-balance-box [^Cells nodes ^Cells attrs ^Cells text ^Cells schema ^I32 width ^I32 row]
+  (let [^:mut ^I32 c 0 ^:mut ^I32 i 0 ^:mut ^I32 r -1 ^:mut ^I32 movements 0]
+    (if (or (< row 0) (== (si-grid-row nodes attrs row width) 0)) (return -1))
+    (set c (node-first-child nodes row))
+    (while (>= c 0)
+      (do (if (and (or (== i (cells-at schema 0)) (== i (cells-at schema 1)) (== i (cells-at schema 2)))
+                   (!= (si-grid-money nodes text c) (si-grid-missing)))
+            (if (== i (cells-at schema 0))
+              (do (if (== (node-region-count nodes c) 1) (set r (node-region-head nodes c))))
+              (set movements (+ movements 1))))
+          (set c (node-next nodes c)) (set i (+ i 1))))
+    (if (!= movements 1) (return -1))
+    (return r)))
+
+(defn ^I32 si-note-owner [^Cells nodes ^Cells attrs ^Cells regions ^Cells text ^Cells schema ^I32 width ^I32 row]
+  (let [^I32 a (node-prev nodes row) ^I32 b (node-next nodes row)
+        ^I32 before (si-balance-box nodes attrs text schema width a)
+        ^I32 after (si-balance-box nodes attrs text schema width b)
+        ^:mut ^I32 c (node-first-child nodes row) ^:mut ^I32 r 0 ^:mut ^I32 page 0
+        ^:mut ^I32 h 0 ^:mut ^I32 up 0 ^:mut ^I32 down 0]
+    (while (and (>= c 0) (== (node-text-len nodes c) 0)) (set c (node-next nodes c)))
+    (if (or (< c 0) (!= (node-region-count nodes c) 1)) (return -1))
+    (set r (node-region-head nodes c)) (set page (region-page regions r))
+    (set h (- (region-y1 regions r) (region-y0 regions r)))
+    (if (<= h 0) (return -1))
+    (set up h) (set down h)
+    (if (and (>= before 0) (== page (region-page regions before)))
+      (set up (- (region-y0 regions r) (region-y1 regions before))))
+    (if (and (>= after 0) (== page (region-page regions after)))
+      (set down (- (region-y0 regions after) (region-y1 regions r))))
+    ;; A small gap by itself is insufficient. Require touch or overlap
+    ;; and a lead over the alternative of at least one third of a line.
+    (if (and (<= up 0) (> up (- 0 h)) (> (- down up) (quot h 3))) (return a))
+    (if (and (<= down 0) (> down (- 0 h)) (> (- up down) (quot h 3))) (return b))
+    (return -1)))
+
+;; Partition a body into logical row groups without deleting, reordering
+;; or flattening a printed line. Never cut a spanning cell or a header.
+(defn ^I32 si-body-plan [^Cells nodes ^Cells attrs ^Cells regions ^Cells text ^I32 g ^I32 scope
+                        ^:mut ^Cells owners ^:mut ^Cells slots ^:mut ^Cells schema]
+  (let [^I32 table (node-parent nodes g) ^I32 width (node-attr-int-or nodes attrs table (fk-columns) 0)
+        ^:mut ^I32 n (node-first-child nodes g) ^:mut ^I32 c 0 ^:mut ^I32 k 0 ^:mut ^I32 ledger -1
+        ^:mut ^I32 count 0 ^:mut ^I32 start -1 ^:mut ^I32 linked 0]
+    (if (or (!= (node-sub nodes g) (rl-body)) (>= (node-attr-head nodes g) 0)
+            (> (node-region-count nodes g) 0) (< width 2) (> width 24)) (return 0))
+    (while (>= n 0)
+      (do (set c (node-first-child nodes n))
+          (while (>= c 0)
+            (do (if (> (node-attr-int-or nodes attrs c (fk-rowspan) 1) 1) (return 0))
+                (set c (node-next nodes c))))
+          (set k (cells-at owners n))
+          (if (and (== k 0) (>= scope 0) (== (si-grid-note nodes text n) 1))
+            (do (if (< ledger 0) (set ledger (si-grid-ledger nodes attrs text table scope schema)))
+                (if (== ledger 1)
+                  (do (set k (si-note-owner nodes attrs regions text schema width n))
+                      (if (and (> k 0) (>= (cells-at owners k) 0))
+                        (do (cells-set owners n k) (cells-set owners k k))
+                        ;; An unmatched note must not acquire an accidental
+                        ;; owner from the unsplit remainder of the body.
+                        (cells-set owners n -2))))))
+          (set k (cells-at owners n))
+          (if (and (> k 0) (!= k n)) (set linked 1))
+          (set n (node-next nodes n))))
+    (if (== linked 0) (return 0))
+    ;; Only partition around contiguous runs containing their own anchor.
+    ;; Keep all modifiers of the same parent together, even beyond the first.
+    (set n (node-first-child nodes g))
+    (while (>= n 0)
+      (do (set start n) (set k (cells-at owners n)) (set c 0)
+          (while (and (>= n 0) (== (cells-at owners n) k))
+            (do (if (== n k) (set c 1)) (set n (node-next nodes n))))
+          (if (or (== k -2) (and (== c 1) (!= (node-next nodes start) n)))
+            (do (if (>= (node-prev nodes start) 0)
+                  (do (cells-set slots start -2) (set count (+ count 1))))
+                (if (>= n 0) (do (cells-set slots n -2) (set count (+ count 1))))))))
+    (return count)))
+
+;; A layout split is transparent to arithmetic that needs neighboring
+;; rows. Existing independent bodies and headers remain boundaries.
+(defn ^:pub ^I32 si-body-continuation [^Cells nodes ^I32 group]
+  (let [^I32 p (node-prev nodes group)]
+    (if (and (>= p 0) (== (node-kind nodes group) (nk-rowgroup)) (== (node-sub nodes group) (rl-body))
+             (== (node-aux nodes group) 1) (== (node-kind nodes p) (nk-rowgroup))
+             (== (node-sub nodes p) (rl-body))) (return 1))
+    (return 0)))
+
+(defn ^:pub ^I32 si-grid-next [^Cells nodes ^I32 row]
+  (let [^:mut ^I32 n (node-next nodes row)]
+    (if (>= n 0) (return n))
+    (set n (node-parent nodes row)) (set n (node-next nodes n))
+    (if (and (>= n 0) (== (si-body-continuation nodes n) 1)) (return (node-first-child nodes n)))
+    (return -1)))
+
+;; One application point for selected scalar, arbitrary form and table
+;; hypotheses. New references are committed only if no old word loses its
+;; owner. The original arenas stay live until the replacement validates.
+(defn ^:pub ^I32 si-feedback [^Cells w ^Cells s ^Cells keys ^Cells links ^Cells rows ^Cells groups ^Cells tape
+                           ^:mut ^Cells refs ^:mut ^Cells raw ^:mut ^Cells on ^:mut ^Cells oa ^:mut ^Cells orr
+                           ^Cells text ^Cells pages ^Cells ledger ^Cells layout]
+  (let [^I32 nn (node-count on) ^I32 scope (si-grid-scope keys rows)
+        ^Cells slots (new-cells) ^Cells plans (new-cells) ^Cells owners (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
+        ^Cells nm (new-cells) ^Cells bound (new-cells) ^Cells schema (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 n 0 ^:mut ^I32 k 0 ^:mut ^I32 changed 0 ^:mut ^I32 p 0
+        ^:mut ^I32 split -1 ^:mut ^I32 body -1
+        ^:mut ^I32 c 0 ^:mut ^I32 dl -1 ^:mut ^I32 r 0 ^:mut ^I32 last -1 ^:mut ^I32 h 0
+        ^:mut ^I32 l 0 ^:mut ^I32 v 0 ^:mut ^I32 offset 0 ^:mut ^I32 size 0 ^:mut ^I32 cut 0]
+    (if (or (< nn 2) (> nn 100000) (and (== (cells-len rows) 0) (== (cells-len links) 0)
+           (== (cells-len tape) 0) (< scope 0))) (return 0))
+    (cells-grow slots nn 0) (cells-grow owners nn 0)
+    (si-table-slots tape refs on slots owners)
+    (while (< i (cells-len rows))
+      (do (if (and (== (cells-at groups (* 5 (quot i 11))) i) (!= (cells-at rows (+ i 2)) 1))
+            (set changed (+ changed (si-field-plan w s refs on oa orr text
+              (cells-at rows (+ i 4)) (cells-at rows (+ i 5)) (cells-at rows (+ i 6)) (cells-at rows (+ i 10))
+              1 slots plans raw))))
+          (set i (+ i 11))))
+    ;; A raw link cannot revive a rejected reading or steal an unlabelled
+    ;; name, address, identifier or other selected value.
+    (set i 0)
+    (while (and (> (cells-len links) 0) (< i (cells-len rows)))
+      (do (set l (si-span-node refs (cells-at rows (+ i 4)) (cells-at rows (+ i 5))))
+          (set v (si-span-node refs (cells-at rows (+ i 6)) (cells-at rows (+ i 10))))
+          (if (and (> l 0) (== (cells-at slots l) 0)) (cells-set slots l -1))
+          (if (and (> v 0) (== (cells-at slots v) 0)) (cells-set slots v -1))
+          (set i (+ i 11))))
+    (set i 0)
+    (while (< i (cells-len links))
+      (do (set changed (+ changed (si-field-plan w s refs on oa orr text
+            (cells-at links i) (cells-at links (+ i 1)) (cells-at links (+ i 2)) (cells-at links (+ i 3))
+            0 slots plans raw)))
+          (set i (+ i 4))))
+    (while (< n nn)
+      (do (if (== (node-kind on n) (nk-rowgroup))
+            (set changed (+ changed (si-body-plan on oa orr text n scope owners slots schema))))
+          (set n (+ n 1))))
+    (if (== changed 0) (return 0))
+    (cells-grow nm nn -1) (set n 0)
+    (while (< n nn)
+      (do (set p (node-parent on n)) (set k (cells-at slots n))
+          (if (== k -2)
+            (do (set c (node-new nodes (nk-rowgroup) (cells-at nm (node-parent on p))))
+                (if (< c 0) (return 0))
+                (node-set-sub nodes c (rl-body)) (node-set-src nodes c (sr-infer))
+                (node-set-aux nodes c 1)
+                (node-set-conf nodes c 600) (set split p) (set body c)))
+          (if (>= p 0) (if (== p split) (set p body) (set p (cells-at nm p))))
+          (if (> k 0)
+            (do (set i (- k 1)) (set l (cells-at plans i)) (set v (cells-at plans (+ i 1)))
+                (set size (cells-at plans (+ i 2))) (set offset (cells-at plans (+ i 3)))
+                (set cut (cells-at plans (+ i 4))) (set r (node-region-head on l))
+                (set h (- (region-y1 orr r) (region-y0 orr r)))
+                (if (or (< dl 0) (!= (node-parent nodes dl) p) (!= (region-page orr last) (region-page orr r))
+                        (> (- (region-y0 orr r) (region-y1 orr last)) (* 2 h))
+                        (<= (region-y0 orr r) (region-y0 orr last))
+                        (> (- (region-x0 orr r) (region-x0 orr last)) h)
+                        (> (- (region-x0 orr last) (region-x0 orr r)) h))
+                  (do (set dl (node-new nodes (nk-deflist) p)) (if (< dl 0) (return 0))
+                      (node-set-conf nodes dl 600) (node-set-src nodes dl (sr-infer))))
+                (set last r)
+                (if (< (si-definition-leaf on orr l dl (nk-term) 0 size cut nodes regions nm) 0) (return 0))
+                (set size (- (node-text-len on v) offset))
+                (if (< (si-definition-leaf on orr v dl (nk-definition) offset size cut nodes regions nm) 0) (return 0))
+                (if (!= l v) (set n (+ n 1))))
+            (do (set dl -1) (set c (rs-node on oa orr nodes attrs regions nm n p))
+                (if (< c 0) (return 0))
+                (node-set-engine nodes c (node-engine on n))))
+          (set n (+ n 1))))
+    (set n 0)
+    (while (< n (node-count nodes))
+      (do (set r (node-attr nodes attrs n (fk-target)))
+          (if (and (>= r 0) (== (attr-vkind attrs r) (av-node)))
+            (do (set k (attr-value attrs r)) (if (or (< k 0) (>= k nn) (< (cells-at nm k) 0)) (return 0))
+                (node-set-attr-node nodes attrs n (fk-target) (cells-at nm k))))
+          (set n (+ n 1))))
+    (if (!= (model-check nodes attrs regions text pages ledger layout raw) 0) (return 0))
+    (if (!= (si-bind w s nodes regions text pages bound) 0) (return 0))
+    (set i 0)
+    (while (< i (cells-len refs))
+      (do (if (and (>= (cells-at refs i) 0) (< (cells-at bound i) 0)) (return 0))
+          (set i (+ i 1))))
+    (cells-swap on nodes) (cells-swap oa attrs) (cells-swap orr regions) (cells-swap refs bound)
+    (return changed)))
+
 (defn ^:pub ^I32 si-process [^:mut ^Text t ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
@@ -6521,17 +6882,19 @@
     (si-children w s votes hits raw)
     (si-count-support w s rows votes)
     (si-complete-names w s votes)
+    (cells-drop q 0)
+    (si-purchases w s rows votes hits q raw)
+    (si-ledgers w rows columns q)
     (if (> mode 0)
-      (do (set i (si-bind w s nodes regions text (page-count pages) refs))
+      (do (set i (si-bind w s nodes regions text pages refs))
           (if (and (== mode 1) (== i 0) (> (si-refine w s keys idx rows genre votes refs raw nodes attrs regions text pages ledger layout) 0))
-            (set i (si-bind w s nodes regions text (page-count pages) refs)))
+            (set i (si-bind w s nodes regions text pages refs)))
+          (if (and (== mode 1) (== i 0))
+            (si-feedback w s keys links rows columns q refs raw nodes attrs regions text pages ledger layout))
           (emit-ascii t ",\"bindingLimited\":") (if (== i 0) (emit-ascii t "false") (emit-ascii t "true"))))
     (emit-ascii t ",\"temporal\":") (tm-facts t nodes text order)
     (emit-ascii t ",\"fields\":") (si-fields t w s links raw trace)
     (emit-ascii t ",\"rows\":") (si-emit-rows t w s rows columns raw doc (mn-default lang region) guessed trace)
-    (cells-drop q 0)
-    (si-purchases w s rows votes hits q raw)
-    (si-ledgers w rows columns q)
     (si-tables t q w s trace raw doc (mn-default lang region) guessed)
     (if (> mode 0) (si-index-values rows doc (mn-default lang region) guessed))
     (text-cp t 125)

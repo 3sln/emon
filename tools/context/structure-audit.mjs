@@ -31,10 +31,14 @@ function shape(n) {
 }
 
 export function audit(before, { document, index }, menu = []) {
+  const original = text(before.body), resolved = text(document.body)
+  const inventory = s => s.split(' ').sort().join(' ')
   const out = {
     pages: document.pages.length, changed: +(JSON.stringify(shape(before.body)) !== JSON.stringify(shape(document.body))),
-    textChanged: +(text(before.body) !== text(document.body)), textNodes: 0, grids: 0, gridRows: 0, facets: 0, broken: 0, badLinks: 0, limited: +!!(index.context.bindingLimited || index.context.limited),
-    fields: 0, unbound: 0, multipart: 0, labelled: 0, missingLabel: 0, splitField: 0, summaryConflict: 0,
+    textChanged: +(original !== resolved), tokensChanged: +(original !== resolved && inventory(original) !== inventory(resolved)),
+    textNodes: 0, grids: 0, gridRows: 0, facets: 0, broken: 0, badLinks: 0, limited: +!!(index.context.bindingLimited || index.context.limited),
+    definitions: 0, definitionPairs: 0, sameRowFields: 0, paragraphFields: 0, bodyGroups: 0,
+    fields: 0, unbound: 0, multipart: 0, labelled: 0, missingLabel: 0, splitField: 0, headerField: 0, summaryConflict: 0,
     tables: 0, rooted: 0, transactions: 0, ledgers: 0, furnitureRows: 0, bodyRows: 0, columns: 0, mapped: 0, wrongColumn: 0, complete: 0, fragmented: 0,
     rows: 0, missing: 0, outside: 0, split: 0, together: 0, collapsed: 0, shared: 0, reversed: 0, strict: 0,
     modifiers: 0, detached: 0, pairs: 0, intact: 0, reversedPairs: 0, adjacent: 0, priceFirst: 0, goldAdjacent: 0, goldPriceFirst: 0, gold: menu.length, matched: 0, preserved: 0, goldMissing: 0, goldOutside: 0, goldSplit: 0, goldMerged: 0, inText: 0, uniqueGold: 0
@@ -44,6 +48,8 @@ export function audit(before, { document, index }, menu = []) {
     if (n.kind === 'table') { table = n.id; row = cell = undefined; out.grids++ }
     if (n.kind === 'row') { row = n.id; cell = undefined; out.gridRows++ }
     if (n.kind === 'cell') cell = n.id
+    if (n.kind === 'definition') out.definitions++
+    if (n.kind === 'rowgroup' && n.role === 'body') out.bodyGroups++
     if (n.text?.trim()) out.textNodes++
     const loc = { n, table, row, cell, parent, position, order: nodes.size }
     if (nodes.has(n.id)) throw Error('duplicate node')
@@ -82,7 +88,16 @@ export function audit(before, { document, index }, menu = []) {
         out.labelled++
         const label = nodes.get(m.labelNode)
         if (!label) out.missingLabel++
-        else if (row != null && label.row != null && label.row !== row) out.splitField++
+        else if (row != null && label.row != null) {
+          if (label.row === row && label.cell !== loc.cell) out.sameRowFields++
+          if (label.row !== row) {
+            out.splitField++
+            const group = loc => nodes.get(nodes.get(loc.row)?.parent)?.n.role
+            if (label.table === loc.table && group(label) === 'head' && group(loc) === 'body') out.headerField++
+          }
+        } else if (label.n.kind === 'term' && loc.n.kind === 'definition' &&
+                   label.parent === loc.parent && label.position + 1 === loc.position) out.definitionPairs++
+        else if (label.n.kind === 'paragraph' && loc.n.kind === 'paragraph') out.paragraphFields++
       }
     }
     if (m.kind === 'column' && tables.has(m.tableId)) {

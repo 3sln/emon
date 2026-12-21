@@ -19112,6 +19112,35 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] On the paired Type 2 scan, 51 isolated text fragments matched
   only the next transaction description and 19 only the previous
   one. Two matched another transaction and 16 were ambiguous.
-- [ ] Trial two-sided description attachment in Kin with source
-  preservation and an explicit abstention path. Verify DOM and HTML.
+- [x] Trial two-sided description attachment in Kin with source
+  preservation and an explicit abstention path. See D1123 for DOM and HTML.
+- [ ] **Signed off** (maintainer)
+
+### D1123 — Feed selected interpretation evidence back into reconstruction
+
+- [x] [Trace the rule families](tools/context/STRUCTURE.md) from recognition
+  through the selected fields and table rows to the final document and
+  index. Run the shared Kin pass after selection and before attaching
+  metadata. Preserve raw text, source regions, alternatives and references.
+- [x] Recover definition lists from exact label and value spans. Respect
+  table ownership, typed values, partial prose, citations and source code.
+  Exercise both custom keys and forms outside the dictionary.
+- [x] Group modifiers with their parent and use balance evidence plus
+  geometry for wrapped descriptions. Isolate unmatched fragments when
+  splitting a group. Keep arithmetic continuous across the new boundaries.
+- [x] In 935 paired cases (200 empty controls), selected term and
+  definition pairs rose from 21 to 238. All 5,887 facets resolved and
+  printed token inventories held. The ledger check verified 19 preceding
+  and 51 following owners. Sixteen grouped fragments were ambiguous.
+  The 180-document holdout report stayed identical.
+- [x] In 332 more inputs across 1,884 pages, 29 changed shape and gained
+  63 definitions. Ordered HTML structure matched the 29 trees. The
+  banded lookup reduced cases hitting the binding budget from eight to
+  three and unbound fields from 62 to 47 without raising that budget.
+- [x] Separate 74 header-to-body references from the 93 cross-row
+  fields. Of these, 68 use shared debit, credit and balance headers.
+- [ ] Review the other 19 cross-row fields and the remaining binding
+  limits. Preserve shared headers and avoid moving unrelated cells.
+- [x] 1,753 native laws passed on each of Go, Rust, Java and C#.
+  All 57 Rust engine tests and seven audit tests passed.
 - [ ] **Signed off** (maintainer)

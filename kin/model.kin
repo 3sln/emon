@@ -66,7 +66,7 @@
    [nk-list 5 "list"]
    [nk-item 6 "item"]
    [nk-table 7 "table"]
-   [nk-rowgroup 8 "rowgroup"]
+   [nk-rowgroup 8 "rowgroup"] ;; aux 1 continues a body split during semantic refinement (internal)
    [nk-row 9 "row"]
    [nk-cell 10 "cell"]
    [nk-caption 11 "caption"]

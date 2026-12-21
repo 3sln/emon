@@ -1,5 +1,115 @@
 # Does interpretation change the reconstructed document?
 
+## How interpretation repairs the tree · D1123
+
+The [Kin resolver](../../kin/semantic.kin) now finishes selecting
+fields, tables and child rows before it edits the tree. Each rule family
+contributes through a shared result. Adding a dictionary key or a new
+way of selecting a value requires no document-type switch in the writer.
+
+| Evidence | Where it reaches the document |
+| --- | --- |
+| Overlap, duplicate readings, fused words and accepted price crops | Continuity and reading selection supply the words for binding. Recovered prices can establish item rows. A crop with no physical owner cannot supply a replacement text box. |
+| Aligned forms, dictionary and OCR corrections, inline labels, identifiers, dates and contact fields | Selected label and value spans enter `si-field-plan`. Complete plain paragraphs become a term and definition. Aligned successive pairs can share a definition list. |
+| Labels outside the dictionary | A colon, short label and compact numeric or acronym value can establish a pair. Typed observations and table cells take precedence. A colon by itself is insufficient. |
+| Skew, offset summaries, tax, discount, tender, subtotal and basket arithmetic | The winning reading after `si-select` supplies the spans. The printed strings stay visible. Amounts, alternatives and source references remain on the document. |
+| Name repetition, addresses, nearby phone numbers, unlabelled headings and contact detection | Preserve the selected source nodes and protect them from conflicting raw links. A value alone supplies no evidence for a new label. |
+| Purchases, projected prices, modifiers, split amounts and ledger columns | `si-refine` recovers supported grids. `si-feedback` protects the complete table spans and groups contiguous physical child rows with their parent. |
+| Running balances and wrapped descriptions | A verified grid and an adjacent movement with a balance can establish ownership from same-page overlap and a clear geometric margin. Ambiguous positions stay separate. Extra body groups preserve every printed row and cell. Arithmetic can cross these internal splits, stopping at original body boundaries. |
+| Locale, temporal parsing, currency, sensitivity, sign and amount corrections | These describe values. The index and node annotations retain them without changing the printed spelling or inventing a location. Temporal offsets are calculated after restructuring. |
+
+The shared [index writer](../../kin/recovery.kin) and the
+[Rust adapter](../../host/rust/src/engine.rs) bind to the final node IDs.
+The Rust adapter also annotates unclaimed physical grids and secondary
+capture readings. Neither a root fallback nor a normalized amount implies
+a physical repair. The read-only and asset-dependent paths retain stable
+node addresses.
+
+The rewrite requires full text coverage, simple source regions and
+compatible geometry. It leaves styled or partial paragraphs, overlapping
+words and spanning rows alone. It validates the replacement tree and
+rebinds all words before swapping arenas. If validation fails, binding
+exceeds its budget or a previously bound word loses its owner, the
+original tree remains in use. The pass skips trees above 100,000 nodes.
+
+### Paired comparison with `27200fd9`
+
+Of 935 inputs, 735 produced text. The 200 level-0 scans still serve
+as empty controls. Relative to the previous resolver, 141 outputs
+changed. Compared with plain reconstruction, 149 trees differed in
+shape, up from 16. This is evidence of structural feedback rather
+than a count of correct classifications.
+
+| Check | Before | After |
+| --- | ---: | ---: |
+| Physical definitions | 74 | 335 |
+| Selected fields with their own adjacent term and definition | 21 | 238 |
+| Label and value both bound to paragraphs | 431 | 211 |
+| Body groups | 930 | 1,032 |
+| Selected fields | 4,686 | 4,686 |
+| Unbound fields | 175 | 175 |
+| Label and value in different physical rows | 93 | 93 |
+| Broken facets or dangling metadata references | 0 | 0 |
+| CORD reference pairs in distinct cells of one row | 184 | 184 |
+
+Cross-row labels include 74 header-to-body references. Of these, 68
+are debit, credit and balance fields sharing a column header. Moving
+these labels into each row would break the header structure. The other
+19 cross-row fields comprise 17 body-to-body pairs and two body labels
+with values in the header. These warrant separate review.
+
+The comparison preserved the printed token inventory, selected values,
+alternative values, source word ranges and existing intact item pairs.
+Node addresses and temporal offsets can change. The scan check still
+matches 149 and 98 complete movement and balance pairs respectively.
+Type 2 gained 88 body groups. Of its grouped fragments, **19 matched
+the preceding transaction** and **51 the following transaction** uniquely.
+Another 16 matched multiple reference descriptions. The digital text is
+used only for evaluation. Two other fragments were left without an owner.
+An earlier trial accidentally grouped one with an incomplete transaction
+and a subsequent complete one. The final rule separates unassigned notes
+when partitioning a body.
+
+The resolved HTML sequence of definition, table, body and row tags
+matched the tree on the 17 changed digital PDFs, both scans and all
+eight receipts with new body groups (six CORD and two pinned replays).
+The 180-document digital statement holdout report stayed identical.
+These are regression checks on known cases. No new holdout was used
+to claim that the grouping precision generalizes.
+
+### Additional layout and form checks
+
+The second sample covers 332 inputs and 1,884 pages. Use the same
+dictionary for all cases. Take all 13 IRS forms, eight arXiv papers,
+three government reports, 20 UDHR documents and four XFUND images.
+For each remaining directory, sort the relative PDF paths, exclude
+Apple sidecars and take positions `floor(i * files / n)` for
+`0 <= i < n`. Use 24 CUAD contracts, 60 `pdfa-eng-wds`
+documents and 200 DocLayNet PDFs. Run PDFs at OCR level 0 and the
+images with Apple Vision at level 4.
+
+Compared with ordinary reconstruction, **29 documents changed shape**
+and gained 63 definitions. All 29 rendered the same ordered definition,
+table, body and row tags in resolved HTML as in the resolved tree.
+Two changed reading order. None lost or gained printed tokens.
+Examples include Spanish dates and time ranges, Japanese phone and
+email fields, and contract names, addresses and country labels. A
+citation and programming example found during the trial are excluded
+by the final guards. This is a structural comparison. It does not
+establish the correctness of every field classification.
+
+For more than 4,096 words, up to 4,096 pages and 100,000 nodes,
+`si-bind` partitions a page into 16 horizontal bands. Regions crossing
+a boundary stay in the page-wide list. A per-node cursor wraps around
+for nonsequential text. This adds at most 165,552 logical 32-bit cells
+over the original page index. The eight-million-step search budget
+stays in force. Relative to the same repair pass with the original
+lookup, limited documents fell from eight to three, unbound fields
+from 62 to 47 and missing label references from 34 to 20. The
+remaining limited cases were a 126-page IRS document, a 48-page
+paper and a 72-page `pdfa-eng-wds` document. Two labelled fields
+still span physical rows. None of the 988 facet references broke.
+
 ## Statement feedback audit · D1122
 
 **Zero of 214 statement cases changed the reconstructed body** at
@@ -44,7 +154,7 @@ matched the following transaction, **19** the preceding one and **2**
 another transaction. **16** matched multiple descriptions. These are
 diagnostic matches on one scan. A blanket upward join would be unsafe.
 
-Next test both neighbors using page geometry, column positions and
+The proposed next step was to test both neighbors using page geometry, column positions and
 transaction boundaries. Require independent evidence before moving
 text. Preserve the original fragment and its source when ownership is
 ambiguous. Score description ownership and actual HTML rows separately

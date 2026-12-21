@@ -3580,7 +3580,7 @@ pub mod interpretation {
             let mut previous_balance = None;
             let mut row = node_first_child(&mut a.nodes, group);
             while row >= 0 {
-                let next = node_next(&mut a.nodes, row);
+                let next = crate::emon::semantic::si_grid_next(&mut a.nodes, row);
                 let mut current = -1;
                 let mut marker = -1;
                 let mut blank_columns = 0;
@@ -3707,7 +3707,8 @@ pub mod interpretation {
                 let mut group = node_first_child(&mut a.nodes, table);
                 while group >= 0 {
                     if ledger && node_kind(&mut a.nodes, group) == nk_rowgroup()
-                        && node_sub(&mut a.nodes, group) == rl_body() {
+                        && node_sub(&mut a.nodes, group) == rl_body()
+                        && crate::emon::semantic::si_body_continuation(&mut a.nodes, group) == 0 {
                         let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
                         self.ledger_values(a, group, id, width, &schema, &mut offset);
                     }

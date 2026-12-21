@@ -8093,9 +8093,28 @@ public final class Semantic {
         return 0;
     }
     public static final int[] SI_GRID_PROFILE = {119, 104, 105, 116, 101, 115, 112, 97, 99, 101};
-    public static int siBind(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, int np, emon.Port.Cells refs) {
+    public static int siBand(emon.Port.Cells pages, int p, int y) {
+        int h = Model.pageH(pages, p - 1);
+        int b = 0;
+        if ((h <= 0) || (y <= 0)) {
+            return 1;
+        }
+        b = y / (1 + (h / 16));
+        if (b > 15) {
+            return 16;
+        }
+        return b + 1;
+    }
+    public static int siBind(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells refs) {
         emon.Port.Cells heads = emon.Port.newCells();
         emon.Port.Cells links0 = emon.Port.newCells();
+        emon.Port.Cells cursor = emon.Port.newCells();
+        int np = Model.pageCount(pages);
+        int stride = 1;
+        int extra = -1;
+        int bin = 0;
+        int start = 0;
+        int pivot = 0;
         int n = 0;
         int r = 0;
         int p = 0;
@@ -8113,7 +8132,11 @@ public final class Semantic {
         int k = 0;
         emon.Port.cellsDrop(refs, 0);
         emon.Port.cellsGrow(refs, Reading.rdCount(w), -1);
-        emon.Port.cellsGrow(heads, np + 1, -1);
+        if ((Reading.rdCount(w) > 4096) && (np <= 4096) && (Model.nodeCount(nodes) <= 100000)) {
+            stride = 17;
+            emon.Port.cellsGrow(cursor, Model.nodeCount(nodes), 0);
+        }
+        emon.Port.cellsGrow(heads, stride * (np + 1), -1);
         while (n < Model.nodeCount(nodes)) {
             owner = n;
             while ((owner > 0) && (Model.nodeIsInline(nodes, owner) == 1)) {
@@ -8131,6 +8154,13 @@ public final class Semantic {
                     }
                     p = Model.regionPage(regions, r);
                     if ((p > 0) && (p <= np)) {
+                        if (stride > 1) {
+                            bin = siBand(pages, p, Model.regionY0(regions, r));
+                            if (bin != siBand(pages, p, Model.regionY1(regions, r))) {
+                                bin = 0;
+                            }
+                            p = (stride * p) + bin;
+                        }
                         emon.Port.cellsPush(links0, n);
                         emon.Port.cellsPush(links0, r);
                         emon.Port.cellsPush(links0, owner);
@@ -8145,15 +8175,23 @@ public final class Semantic {
         while (i < Reading.rdCount(w)) {
             p = Reading.rdGet(w, i, Evidence.hdPage());
             k = -1;
-            if ((p > 0) && (p <= np)) {
-                k = emon.Port.cellsAt(heads, p);
-            }
             x = (Reading.rdGet(w, i, Evidence.hdX0()) / 2) + (Reading.rdGet(w, i, Evidence.hdX1()) / 2);
             y = (Reading.rdGet(w, i, Evidence.hdY0()) / 2) + (Reading.rdGet(w, i, Evidence.hdY1()) / 2);
+            extra = -1;
+            if ((p > 0) && (p <= np)) {
+                k = emon.Port.cellsAt(heads, p * stride);
+                if (stride > 1) {
+                    extra = emon.Port.cellsAt(heads, (p * stride) + siBand(pages, p, y));
+                }
+            }
             a = Reading.rdGet(w, i, Evidence.hdTstart());
             len0 = Reading.rdGet(w, i, Evidence.hdTlen());
             best = -1;
-            while ((k >= 0) && (len0 > 0) && (best >= -1)) {
+            while (((k >= 0) || (extra >= 0)) && (len0 > 0) && (best >= -1)) {
+                if (k < 0) {
+                    k = extra;
+                    extra = -1;
+                }
                 budget -= 1;
                 if (budget <= 0) {
                     return 1;
@@ -8163,8 +8201,16 @@ public final class Semantic {
                 owner = emon.Port.cellsAt(links0, k + 2);
                 k = emon.Port.cellsAt(links0, k + 3);
                 if ((x >= Model.regionX0(regions, r)) && (x < Model.regionX1(regions, r)) && (y >= Model.regionY0(regions, r)) && (y < Model.regionY1(regions, r))) {
-                    at = Model.nodeTextStart(nodes, n);
-                    stop = (at + Model.nodeTextLen(nodes, n)) - len0;
+                    start = Model.nodeTextStart(nodes, n);
+                    stop = (start + Model.nodeTextLen(nodes, n)) - len0;
+                    at = start;
+                    if (stride > 1) {
+                        pivot = emon.Port.cellsAt(cursor, n);
+                        if ((pivot > start) && (pivot <= stop)) {
+                            at = pivot;
+                        }
+                    }
+                    pivot = at;
                     while (at <= stop) {
                         j = 0;
                         while ((j < len0) && (emon.Port.cellsAt(s, a + j) == emon.Port.cellsAt(text, at + j))) {
@@ -8180,9 +8226,18 @@ public final class Semantic {
                             } else {
                                 best = owner;
                             }
+                            if (stride > 1) {
+                                emon.Port.cellsSet(cursor, n, at + len0);
+                            }
+                            pivot = start;
                             at = stop;
                         }
                         at += 1;
+                        if ((at > stop) && (pivot > start)) {
+                            stop = pivot - 1;
+                            pivot = start;
+                            at = start;
+                        }
                     }
                 }
             }
@@ -11893,6 +11948,564 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siSpanNode(emon.Port.Cells refs, int a, int b) {
+        int n = 0;
+        int i = a;
+        if ((a < 0) || (b <= a) || (b > emon.Port.cellsLen(refs)) || ((b - a) > 128)) {
+            return -1;
+        }
+        n = emon.Port.cellsAt(refs, a);
+        while (i < b) {
+            if (emon.Port.cellsAt(refs, i) != n) {
+                return -1;
+            }
+            i += 1;
+        }
+        return n;
+    }
+    public static int siPlainBlock(emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
+        int a = 0;
+        int p = 0;
+        if ((n <= 0) || (Model.nodeKind(nodes, n) != Model.nkParagraph()) || (Model.nodeFirstChild(nodes, n) >= 0) || (Model.nodeRegionCount(nodes, n) != 1)) {
+            return 0;
+        }
+        p = Model.nodeParent(nodes, n);
+        p = Model.nodeKind(nodes, p);
+        if ((p != Model.nkDocument()) && (p != Model.nkSection())) {
+            return 0;
+        }
+        a = Model.nodeAttrHead(nodes, n);
+        while (a >= 0) {
+            if (Model.attrKey(attrs, a) != Model.fkAlign()) {
+                return 0;
+            }
+            a = Model.attrNext(attrs, a);
+        }
+        return 1;
+    }
+    public static int siExactRun(emon.Port.Cells text, int start, int len0, emon.Port.Cells raw) {
+        int j = 0;
+        if ((len0 <= 0) || (emon.Port.cellsLen(raw) != len0)) {
+            return 0;
+        }
+        while (j < len0) {
+            if (emon.Port.cellsAt(text, start + j) != emon.Port.cellsAt(raw, j)) {
+                return 0;
+            }
+            j += 1;
+        }
+        return 1;
+    }
+    public static int siFormScalar(emon.Port.Cells raw) {
+        int i = 0;
+        int c = 0;
+        int digits = 0;
+        int caps = 0;
+        int n = emon.Port.cellsLen(raw);
+        if ((n <= 0) || (n > 40)) {
+            return 0;
+        }
+        while (i < n) {
+            c = emon.Port.cellsAt(raw, i);
+            if ((c >= 48) && (c <= 57)) {
+                digits += 1;
+            }
+            if ((c >= 65) && (c <= 90)) {
+                caps += 1;
+            }
+            i += 1;
+        }
+        if (((digits > 0) && ((4 * digits) >= n)) || ((caps == n) && (n >= 2) && (n <= 12))) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siFormKey(emon.Port.Cells raw, int typed) {
+        int last = emon.Port.cellsLen(raw) - 1;
+        int i = 0;
+        int c = 0;
+        while (i <= last) {
+            c = emon.Port.cellsAt(raw, i);
+            if (c == 59) {
+                return 0;
+            }
+            if ((typed == 0) && ((c == 40) || (c == 41) || (c == 44) || (c == 65533) || ((i < last) && ((c == 58) || (c == 65306))) || (((i + 1) < last) && (c == 46)))) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int siFieldPlan(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells refs, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int a, int b, int v, int e, int typed, emon.Port.Cells slots, emon.Port.Cells plans, emon.Port.Cells raw) {
+        int l = siSpanNode(refs, a, b);
+        int r = siSpanNode(refs, v, e);
+        int n = 0;
+        int x = 0;
+        int y = 0;
+        int cut = 0;
+        int size = 0;
+        int start = 0;
+        int len0 = 0;
+        int offset = 0;
+        if ((l <= 0) || (r <= 0) || (emon.Port.cellsAt(slots, l) != 0) || (emon.Port.cellsAt(slots, r) != 0) || (siPlainBlock(nodes, attrs, l) == 0) || (siPlainBlock(nodes, attrs, r) == 0) || ((typed == 0) && ((Physical.rdColon(w, s, b - 1) == 0) || ((b - a) > 4) || ((e - v) > 3) || (siLetters(w, s, a) == 0))) || ((a < e) && (v < b))) {
+            return 0;
+        }
+        n = l;
+        if (r < l) {
+            n = r;
+        }
+        x = Model.nodeRegionHead(nodes, l);
+        y = Model.nodeRegionHead(nodes, r);
+        if ((Model.regionPage(regions, x) != Model.regionPage(regions, y)) || (Model.regionY1(regions, x) <= Model.regionY0(regions, y)) || (Model.regionY1(regions, y) <= Model.regionY0(regions, x))) {
+            return 0;
+        }
+        size = siLabel(w, s, a, b, 1, raw);
+        if ((size <= 0) || (size > 80) || (siFormKey(raw, typed) == 0)) {
+            return 0;
+        }
+        start = Model.nodeTextStart(nodes, l);
+        len0 = Model.nodeTextLen(nodes, l);
+        if (l == r) {
+            if ((len0 <= (size + 1)) || (emon.Port.cellsAt(text, start + size) != 32) || (Physical.rdAlign(w, a, v) == 0) || (Reading.rdGet(w, b - 1, Evidence.hdX1()) > Reading.rdGet(w, v, Evidence.hdX0()))) {
+                return 0;
+            }
+            offset = size + 1;
+            len0 = size;
+            cut = Reading.rdGet(w, v, Evidence.hdX0());
+            if ((cut <= Model.regionX0(regions, x)) || (cut >= Model.regionX1(regions, x))) {
+                return 0;
+            }
+        } else {
+            if ((Model.nodeNext(nodes, n) != (n + 1)) || ((l != (n + 1)) && (r != (n + 1))) || ((Model.regionX1(regions, x) > Model.regionX0(regions, y)) && (Model.regionX1(regions, y) > Model.regionX0(regions, x)))) {
+                return 0;
+            }
+        }
+        if (siExactRun(text, start, len0, raw) == 0) {
+            return 0;
+        }
+        siLabel(w, s, v, e, 1, raw);
+        if ((emon.Port.cellsLen(raw) == 0) || (emon.Port.cellsAt(raw, emon.Port.cellsLen(raw) - 1) == 59) || ((typed == 0) && (siFormScalar(raw) == 0))) {
+            return 0;
+        }
+        if (siExactRun(text, Model.nodeTextStart(nodes, r) + offset, Model.nodeTextLen(nodes, r) - offset, raw) == 0) {
+            return 0;
+        }
+        emon.Port.cellsSet(slots, n, emon.Port.cellsLen(plans) + 1);
+        if (l != r) {
+            emon.Port.cellsSet(slots, n + 1, -1);
+        }
+        emon.Port.cellsPush(plans, l);
+        emon.Port.cellsPush(plans, r);
+        emon.Port.cellsPush(plans, size);
+        emon.Port.cellsPush(plans, offset);
+        emon.Port.cellsPush(plans, cut);
+        return 1;
+    }
+    public static int siDefinitionLeaf(emon.Port.Cells on, emon.Port.Cells orr, int c, int parent, int kind, int offset, int size, int cut, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells nm) {
+        int n = Model.nodeNew(nodes, kind, parent);
+        int r = Model.nodeRegionHead(on, c);
+        int x = Model.regionX0(orr, r);
+        int end = Model.regionX1(orr, r);
+        if (n < 0) {
+            return -1;
+        }
+        if (cut != 0) {
+            if (kind == Model.nkTerm()) {
+                end = cut;
+            } else {
+                x = cut;
+            }
+        }
+        Model.nodeSetText(nodes, n, Model.nodeTextStart(on, c) + offset, size);
+        Model.nodeSetSrc(nodes, n, Model.nodeSrc(on, c));
+        Model.nodeSetEngine(nodes, n, Model.nodeEngine(on, c));
+        Model.nodeSetFlags(nodes, n, Model.nodeFlags(on, c));
+        Model.nodeSetConf(nodes, n, Model.nodeConf(on, c));
+        Model.nodeAddRegion(nodes, regions, n, Model.regionPage(orr, r), x, Model.regionY0(orr, r), end, Model.regionY1(orr, r));
+        Model.nodeExtendRegion(nodes, regions, parent, Model.regionPage(orr, r), x, Model.regionY0(orr, r), end, Model.regionY1(orr, r));
+        if (emon.Port.cellsAt(nm, c) < 0) {
+            emon.Port.cellsSet(nm, c, n);
+        }
+        return n;
+    }
+    public static int siTableSlots(emon.Port.Cells tape, emon.Port.Cells refs, emon.Port.Cells nodes, emon.Port.Cells slots, emon.Port.Cells owners) {
+        int t0 = 0;
+        int row = 0;
+        int j = 0;
+        int k = 0;
+        int end = 0;
+        int i = 0;
+        int n = 0;
+        int anchor = -1;
+        int member = -1;
+        while (t0 < emon.Port.cellsLen(tape)) {
+            row = emon.Port.cellsAt(tape, t0 + 3);
+            anchor = -1;
+            while (row < emon.Port.cellsAt(tape, t0)) {
+                j = row + 2;
+                member = -1;
+                while (j < emon.Port.cellsAt(tape, row)) {
+                    end = j + 4;
+                    if (emon.Port.cellsAt(tape, j + 3) == -2) {
+                        end = j + 6;
+                    }
+                    k = j + 1;
+                    while ((k + 1) < end) {
+                        i = emon.Port.cellsAt(tape, k);
+                        while ((i >= 0) && (i < emon.Port.cellsAt(tape, k + 1)) && (i < emon.Port.cellsLen(refs))) {
+                            n = emon.Port.cellsAt(refs, i);
+                            if (n > 0) {
+                                emon.Port.cellsSet(slots, n, -1);
+                                if (Model.nodeKind(nodes, n) == Model.nkCell()) {
+                                    n = Model.nodeParent(nodes, n);
+                                    if (member == -1) {
+                                        member = n;
+                                    } else if (member != n) {
+                                        member = -2;
+                                    }
+                                }
+                            }
+                            i += 1;
+                        }
+                        if (k == (j + 1)) {
+                            k = j + 4;
+                        } else {
+                            k = end;
+                        }
+                    }
+                    j = end;
+                }
+                if (emon.Port.cellsAt(tape, row + 1) != 1) {
+                    anchor = member;
+                }
+                if ((member > 0) && (anchor > 0) && (Model.nodeParent(nodes, member) == Model.nodeParent(nodes, anchor))) {
+                    k = emon.Port.cellsAt(owners, member);
+                    if ((k == 0) || (k == anchor)) {
+                        emon.Port.cellsSet(owners, member, anchor);
+                    } else {
+                        emon.Port.cellsSet(owners, member, -1);
+                    }
+                }
+                row = emon.Port.cellsAt(tape, row);
+            }
+            t0 = emon.Port.cellsAt(tape, t0);
+        }
+        return 0;
+    }
+    public static int siBalanceBox(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells schema, int width, int row) {
+        int c = 0;
+        int i = 0;
+        int r = -1;
+        int movements = 0;
+        if ((row < 0) || (siGridRow(nodes, attrs, row, width) == 0)) {
+            return -1;
+        }
+        c = Model.nodeFirstChild(nodes, row);
+        while (c >= 0) {
+            if (((i == emon.Port.cellsAt(schema, 0)) || (i == emon.Port.cellsAt(schema, 1)) || (i == emon.Port.cellsAt(schema, 2))) && (siGridMoney(nodes, text, c) != siGridMissing())) {
+                if (i == emon.Port.cellsAt(schema, 0)) {
+                    if (Model.nodeRegionCount(nodes, c) == 1) {
+                        r = Model.nodeRegionHead(nodes, c);
+                    }
+                } else {
+                    movements += 1;
+                }
+            }
+            c = Model.nodeNext(nodes, c);
+            i += 1;
+        }
+        if (movements != 1) {
+            return -1;
+        }
+        return r;
+    }
+    public static int siNoteOwner(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells schema, int width, int row) {
+        int a = Model.nodePrev(nodes, row);
+        int b = Model.nodeNext(nodes, row);
+        int before = siBalanceBox(nodes, attrs, text, schema, width, a);
+        int after = siBalanceBox(nodes, attrs, text, schema, width, b);
+        int c = Model.nodeFirstChild(nodes, row);
+        int r = 0;
+        int page = 0;
+        int h = 0;
+        int up = 0;
+        int down = 0;
+        while ((c >= 0) && (Model.nodeTextLen(nodes, c) == 0)) {
+            c = Model.nodeNext(nodes, c);
+        }
+        if ((c < 0) || (Model.nodeRegionCount(nodes, c) != 1)) {
+            return -1;
+        }
+        r = Model.nodeRegionHead(nodes, c);
+        page = Model.regionPage(regions, r);
+        h = Model.regionY1(regions, r) - Model.regionY0(regions, r);
+        if (h <= 0) {
+            return -1;
+        }
+        up = h;
+        down = h;
+        if ((before >= 0) && (page == Model.regionPage(regions, before))) {
+            up = Model.regionY0(regions, r) - Model.regionY1(regions, before);
+        }
+        if ((after >= 0) && (page == Model.regionPage(regions, after))) {
+            down = Model.regionY0(regions, after) - Model.regionY1(regions, r);
+        }
+        if ((up <= 0) && (up > (0 - h)) && ((down - up) > (h / 3))) {
+            return a;
+        }
+        if ((down <= 0) && (down > (0 - h)) && ((up - down) > (h / 3))) {
+            return b;
+        }
+        return -1;
+    }
+    public static int siBodyPlan(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, int g, int scope, emon.Port.Cells owners, emon.Port.Cells slots, emon.Port.Cells schema) {
+        int table = Model.nodeParent(nodes, g);
+        int width = Model.nodeAttrIntOr(nodes, attrs, table, Model.fkColumns(), 0);
+        int n = Model.nodeFirstChild(nodes, g);
+        int c = 0;
+        int k = 0;
+        int ledger = -1;
+        int count = 0;
+        int start = -1;
+        int linked = 0;
+        if ((Model.nodeSub(nodes, g) != Model.rlBody()) || (Model.nodeAttrHead(nodes, g) >= 0) || (Model.nodeRegionCount(nodes, g) > 0) || (width < 2) || (width > 24)) {
+            return 0;
+        }
+        while (n >= 0) {
+            c = Model.nodeFirstChild(nodes, n);
+            while (c >= 0) {
+                if (Model.nodeAttrIntOr(nodes, attrs, c, Model.fkRowspan(), 1) > 1) {
+                    return 0;
+                }
+                c = Model.nodeNext(nodes, c);
+            }
+            k = emon.Port.cellsAt(owners, n);
+            if ((k == 0) && (scope >= 0) && (siGridNote(nodes, text, n) == 1)) {
+                if (ledger < 0) {
+                    ledger = siGridLedger(nodes, attrs, text, table, scope, schema);
+                }
+                if (ledger == 1) {
+                    k = siNoteOwner(nodes, attrs, regions, text, schema, width, n);
+                    if ((k > 0) && (emon.Port.cellsAt(owners, k) >= 0)) {
+                        emon.Port.cellsSet(owners, n, k);
+                        emon.Port.cellsSet(owners, k, k);
+                    } else {
+                        emon.Port.cellsSet(owners, n, -2);
+                    }
+                }
+            }
+            k = emon.Port.cellsAt(owners, n);
+            if ((k > 0) && (k != n)) {
+                linked = 1;
+            }
+            n = Model.nodeNext(nodes, n);
+        }
+        if (linked == 0) {
+            return 0;
+        }
+        n = Model.nodeFirstChild(nodes, g);
+        while (n >= 0) {
+            start = n;
+            k = emon.Port.cellsAt(owners, n);
+            c = 0;
+            while ((n >= 0) && (emon.Port.cellsAt(owners, n) == k)) {
+                if (n == k) {
+                    c = 1;
+                }
+                n = Model.nodeNext(nodes, n);
+            }
+            if ((k == -2) || ((c == 1) && (Model.nodeNext(nodes, start) != n))) {
+                if (Model.nodePrev(nodes, start) >= 0) {
+                    emon.Port.cellsSet(slots, start, -2);
+                    count += 1;
+                }
+                if (n >= 0) {
+                    emon.Port.cellsSet(slots, n, -2);
+                    count += 1;
+                }
+            }
+        }
+        return count;
+    }
+    public static int siBodyContinuation(emon.Port.Cells nodes, int group) {
+        int p = Model.nodePrev(nodes, group);
+        if ((p >= 0) && (Model.nodeKind(nodes, group) == Model.nkRowgroup()) && (Model.nodeSub(nodes, group) == Model.rlBody()) && (Model.nodeAux(nodes, group) == 1) && (Model.nodeKind(nodes, p) == Model.nkRowgroup()) && (Model.nodeSub(nodes, p) == Model.rlBody())) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siGridNext(emon.Port.Cells nodes, int row) {
+        int n = Model.nodeNext(nodes, row);
+        if (n >= 0) {
+            return n;
+        }
+        n = Model.nodeParent(nodes, row);
+        n = Model.nodeNext(nodes, n);
+        if ((n >= 0) && (siBodyContinuation(nodes, n) == 1)) {
+            return Model.nodeFirstChild(nodes, n);
+        }
+        return -1;
+    }
+    public static int siFeedback(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells links, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells tape, emon.Port.Cells refs, emon.Port.Cells raw, emon.Port.Cells on, emon.Port.Cells oa, emon.Port.Cells orr, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout) {
+        int nn = Model.nodeCount(on);
+        int scope = siGridScope(keys, rows);
+        emon.Port.Cells slots = emon.Port.newCells();
+        emon.Port.Cells plans = emon.Port.newCells();
+        emon.Port.Cells owners = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells nm = emon.Port.newCells();
+        emon.Port.Cells bound = emon.Port.newCells();
+        emon.Port.Cells schema = emon.Port.newCells();
+        int i = 0;
+        int n = 0;
+        int k = 0;
+        int changed = 0;
+        int p = 0;
+        int split = -1;
+        int body = -1;
+        int c = 0;
+        int dl = -1;
+        int r = 0;
+        int last = -1;
+        int h = 0;
+        int l = 0;
+        int v = 0;
+        int offset = 0;
+        int size = 0;
+        int cut = 0;
+        if ((nn < 2) || (nn > 100000) || ((emon.Port.cellsLen(rows) == 0) && (emon.Port.cellsLen(links) == 0) && (emon.Port.cellsLen(tape) == 0) && (scope < 0))) {
+            return 0;
+        }
+        emon.Port.cellsGrow(slots, nn, 0);
+        emon.Port.cellsGrow(owners, nn, 0);
+        siTableSlots(tape, refs, on, slots, owners);
+        while (i < emon.Port.cellsLen(rows)) {
+            if ((emon.Port.cellsAt(groups, 5 * (i / 11)) == i) && (emon.Port.cellsAt(rows, i + 2) != 1)) {
+                changed += siFieldPlan(w, s, refs, on, oa, orr, text, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, i + 5), emon.Port.cellsAt(rows, i + 6), emon.Port.cellsAt(rows, i + 10), 1, slots, plans, raw);
+            }
+            i += 11;
+        }
+        i = 0;
+        while ((emon.Port.cellsLen(links) > 0) && (i < emon.Port.cellsLen(rows))) {
+            l = siSpanNode(refs, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, i + 5));
+            v = siSpanNode(refs, emon.Port.cellsAt(rows, i + 6), emon.Port.cellsAt(rows, i + 10));
+            if ((l > 0) && (emon.Port.cellsAt(slots, l) == 0)) {
+                emon.Port.cellsSet(slots, l, -1);
+            }
+            if ((v > 0) && (emon.Port.cellsAt(slots, v) == 0)) {
+                emon.Port.cellsSet(slots, v, -1);
+            }
+            i += 11;
+        }
+        i = 0;
+        while (i < emon.Port.cellsLen(links)) {
+            changed += siFieldPlan(w, s, refs, on, oa, orr, text, emon.Port.cellsAt(links, i), emon.Port.cellsAt(links, i + 1), emon.Port.cellsAt(links, i + 2), emon.Port.cellsAt(links, i + 3), 0, slots, plans, raw);
+            i += 4;
+        }
+        while (n < nn) {
+            if (Model.nodeKind(on, n) == Model.nkRowgroup()) {
+                changed += siBodyPlan(on, oa, orr, text, n, scope, owners, slots, schema);
+            }
+            n += 1;
+        }
+        if (changed == 0) {
+            return 0;
+        }
+        emon.Port.cellsGrow(nm, nn, -1);
+        n = 0;
+        while (n < nn) {
+            p = Model.nodeParent(on, n);
+            k = emon.Port.cellsAt(slots, n);
+            if (k == -2) {
+                c = Model.nodeNew(nodes, Model.nkRowgroup(), emon.Port.cellsAt(nm, Model.nodeParent(on, p)));
+                if (c < 0) {
+                    return 0;
+                }
+                Model.nodeSetSub(nodes, c, Model.rlBody());
+                Model.nodeSetSrc(nodes, c, Model.srInfer());
+                Model.nodeSetAux(nodes, c, 1);
+                Model.nodeSetConf(nodes, c, 600);
+                split = p;
+                body = c;
+            }
+            if (p >= 0) {
+                if (p == split) {
+                    p = body;
+                } else {
+                    p = emon.Port.cellsAt(nm, p);
+                }
+            }
+            if (k > 0) {
+                i = k - 1;
+                l = emon.Port.cellsAt(plans, i);
+                v = emon.Port.cellsAt(plans, i + 1);
+                size = emon.Port.cellsAt(plans, i + 2);
+                offset = emon.Port.cellsAt(plans, i + 3);
+                cut = emon.Port.cellsAt(plans, i + 4);
+                r = Model.nodeRegionHead(on, l);
+                h = Model.regionY1(orr, r) - Model.regionY0(orr, r);
+                if ((dl < 0) || (Model.nodeParent(nodes, dl) != p) || (Model.regionPage(orr, last) != Model.regionPage(orr, r)) || ((Model.regionY0(orr, r) - Model.regionY1(orr, last)) > (2 * h)) || (Model.regionY0(orr, r) <= Model.regionY0(orr, last)) || ((Model.regionX0(orr, r) - Model.regionX0(orr, last)) > h) || ((Model.regionX0(orr, last) - Model.regionX0(orr, r)) > h)) {
+                    dl = Model.nodeNew(nodes, Model.nkDeflist(), p);
+                    if (dl < 0) {
+                        return 0;
+                    }
+                    Model.nodeSetConf(nodes, dl, 600);
+                    Model.nodeSetSrc(nodes, dl, Model.srInfer());
+                }
+                last = r;
+                if (siDefinitionLeaf(on, orr, l, dl, Model.nkTerm(), 0, size, cut, nodes, regions, nm) < 0) {
+                    return 0;
+                }
+                size = Model.nodeTextLen(on, v) - offset;
+                if (siDefinitionLeaf(on, orr, v, dl, Model.nkDefinition(), offset, size, cut, nodes, regions, nm) < 0) {
+                    return 0;
+                }
+                if (l != v) {
+                    n += 1;
+                }
+            } else {
+                dl = -1;
+                c = Restruct.rsNode(on, oa, orr, nodes, attrs, regions, nm, n, p);
+                if (c < 0) {
+                    return 0;
+                }
+                Model.nodeSetEngine(nodes, c, Model.nodeEngine(on, n));
+            }
+            n += 1;
+        }
+        n = 0;
+        while (n < Model.nodeCount(nodes)) {
+            r = Model.nodeAttr(nodes, attrs, n, Model.fkTarget());
+            if ((r >= 0) && (Model.attrVkind(attrs, r) == Model.avNode())) {
+                k = Model.attrValue(attrs, r);
+                if ((k < 0) || (k >= nn) || (emon.Port.cellsAt(nm, k) < 0)) {
+                    return 0;
+                }
+                Model.nodeSetAttrNode(nodes, attrs, n, Model.fkTarget(), emon.Port.cellsAt(nm, k));
+            }
+            n += 1;
+        }
+        if (Model.modelCheck(nodes, attrs, regions, text, pages, ledger, layout, raw) != 0) {
+            return 0;
+        }
+        if (siBind(w, s, nodes, regions, text, pages, bound) != 0) {
+            return 0;
+        }
+        i = 0;
+        while (i < emon.Port.cellsLen(refs)) {
+            if ((emon.Port.cellsAt(refs, i) >= 0) && (emon.Port.cellsAt(bound, i) < 0)) {
+                return 0;
+            }
+            i += 1;
+        }
+        emon.Port.cellsSwap(on, nodes);
+        emon.Port.cellsSwap(oa, attrs);
+        emon.Port.cellsSwap(orr, regions);
+        emon.Port.cellsSwap(refs, bound);
+        return changed;
+    }
     public static int siProcess(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
         emon.Port.Cells links = emon.Port.newCells();
         int shifted = -1;
@@ -12119,10 +12732,16 @@ public final class Semantic {
         siChildren(w, s, votes, hits, raw);
         siCountSupport(w, s, rows, votes);
         siCompleteNames(w, s, votes);
+        emon.Port.cellsDrop(q, 0);
+        siPurchases(w, s, rows, votes, hits, q, raw);
+        siLedgers(w, rows, columns, q);
         if (mode > 0) {
-            i = siBind(w, s, nodes, regions, text, Model.pageCount(pages), refs);
+            i = siBind(w, s, nodes, regions, text, pages, refs);
             if ((mode == 1) && (i == 0) && (siRefine(w, s, keys, idx, rows, genre, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout) > 0)) {
-                i = siBind(w, s, nodes, regions, text, Model.pageCount(pages), refs);
+                i = siBind(w, s, nodes, regions, text, pages, refs);
+            }
+            if ((mode == 1) && (i == 0)) {
+                siFeedback(w, s, keys, links, rows, columns, q, refs, raw, nodes, attrs, regions, text, pages, ledger, layout);
             }
             emon.Port.textAscii(t, ",\"bindingLimited\":");
             if (i == 0) {
@@ -12137,9 +12756,6 @@ public final class Semantic {
         siFields(t, w, s, links, raw, trace);
         emon.Port.textAscii(t, ",\"rows\":");
         siEmitRows(t, w, s, rows, columns, raw, doc, Money.mnDefault(lang, region), guessed, trace);
-        emon.Port.cellsDrop(q, 0);
-        siPurchases(w, s, rows, votes, hits, q, raw);
-        siLedgers(w, rows, columns, q);
         siTables(t, q, w, s, trace, raw, doc, Money.mnDefault(lang, region), guessed);
         if (mode > 0) {
             siIndexValues(rows, doc, Money.mnDefault(lang, region), guessed);

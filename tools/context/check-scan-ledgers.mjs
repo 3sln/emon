@@ -8,10 +8,14 @@ import { join } from 'node:path'
 const [, , outputs, root = 'corpus/financial/agami-indian-bank-statements/train'] = process.argv
 assert(outputs, 'Pass the structure audit directory')
 const cents = x => Math.round(Number(x) * 100)
-const minimum = new Map([['010962604aa11b7e', { pairs: 149, signed: 138 }], ['027d5cab33544e65', { pairs: 98, signed: 0 }]])
+const minimum = new Map([['010962604aa11b7e', { pairs: 149, signed: 138 }], ['027d5cab33544e65', { pairs: 98, signed: 0, preceding: 19, following: 51 }]])
+
+const normalize = s => (s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
 function check(id, document, refs) {
   let start = 0, pairs = 0, signed = 0, incomplete = 0
+  let preceding = 0, following = 0, ambiguous = 0
+  const descriptions = refs.map(r => normalize(r.description))
   function walk(n) {
     const table = n.metadata?.find(m => m.kind === 'table' && m.key === 'transactions')
     if (n.kind !== 'table' || !table) {
@@ -21,6 +25,7 @@ function check(id, document, refs) {
     const direction = n.metadata.find(m => m.kind === 'column' &&
       m.tableId === table.tableId && m.key === 'direction')
     for (const group of n.children.filter(g => g.kind === 'rowgroup' && g.role === 'body')) {
+      const anchors = new Map()
       for (const row of group.children) {
         const entries = row.children.flatMap(c => c.metadata ?? [])
           .filter(m => m.kind === 'cell' && m.tableId === table.tableId && m.amount != null)
@@ -48,14 +53,33 @@ function check(id, document, refs) {
             cents(balance) === cents(balances[0].amount)
         })
         assert(index >= 0, id + ' unmatched or out-of-order pair at row ' + row.id)
+        anchors.set(row, index)
         start = index + 1
         pairs++
         if (sign) signed++
       }
+      // Only a group with one transaction can express unique ownership.
+      if (anchors.size !== 1 || group.children.length > 3) continue
+      const [[anchor, index]] = anchors
+      for (const row of group.children) {
+        if (row === anchor || row.children[0].text || row.children.slice(-2).some(c => c.text)) continue
+        const content = row.children.filter(c => c.text)
+        if (content.length !== 1) continue
+        const fragment = normalize(content[0].text)
+        if (fragment.length < 6 || descriptions.filter(d => d.includes(fragment)).length !== 1) {
+          ambiguous++
+          continue
+        }
+        assert(descriptions[index].includes(fragment), id + ' wrong description owner at row ' + row.id)
+        if (group.children.indexOf(anchor) < group.children.indexOf(row)) preceding++
+        else following++
+      }
     }
   }
   walk(document.body)
-  console.log({ id, references: refs.length, pairs, signed, incomplete })
+  console.log({ id, references: refs.length, pairs, signed, incomplete, preceding, following, ambiguous })
+  assert(preceding >= (minimum.get(id).preceding ?? 0), id + ' lost preceding owners')
+  assert(following >= (minimum.get(id).following ?? 0), id + ' lost following owners')
   assert(pairs >= minimum.get(id).pairs, id + ' lost amount and balance coverage')
   assert(signed >= minimum.get(id).signed, id + ' lost direction coverage')
 }

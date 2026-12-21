@@ -9,8 +9,9 @@ assert(pack, 'Pass the path to the everything lexicon');
 const folder = 'test/corpus/synth/pdf';
 const report = {documents: 0, facets: 0, unbound: 0, changed: []};
 for (const file of readdirSync(folder).filter(f => f.endsWith('.pdf')).sort()) {
-  const run = mode => JSON.parse(execFileSync(driver,
-    ['--out='+mode, '--lexicon='+pack, folder+'/'+file], {maxBuffer:32*1024*1024}));
+  const render = mode => execFileSync(driver,
+    ['--out='+mode, '--lexicon='+pack, folder+'/'+file], {maxBuffer:32*1024*1024, encoding: "utf8"});
+  const run = mode => JSON.parse(render(mode));
   const {document, index} = run('resolved');
   const nodes = new Map();
   function walk(node) {
@@ -41,6 +42,17 @@ for (const file of readdirSync(folder).filter(f => f.endsWith('.pdf')).sort()) {
   const base = run('reconstructed');
   if (!isDeepStrictEqual(document, base)) {
     report.changed.push(file);
+    const tags = [];
+    function structure(n) {
+      const tag = {deflist: 'dl', term: 'dt', definition: 'dd', table: 'table', row: 'tr'}[n.kind];
+      if (tag) tags.push(tag);
+      if (n.kind === 'rowgroup' && n.role === 'body') tags.push('tbody');
+      n.children?.forEach(structure);
+    }
+    structure(document.body);
+    const html = render('resolved-html');
+    assert.deepEqual([...html.matchAll(/<(dl|dt|dd|table|tbody|tr)\b/g)].map(m => m[1]), tags, file);
+    if (file === 'invoice.pdf') assert(tags.includes('dt') && tags.includes('dd'), file);
     // Repartitioning a cell must preserve all printed tokens in order.
     function tokens(node) {
       return [node.text ?? '', ...(node.children ?? []).map(tokens)].join(' ').replace(/\s+/gu, ' ').trim();

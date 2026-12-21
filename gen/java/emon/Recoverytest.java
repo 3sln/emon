@@ -573,4 +573,150 @@ public final class Recoverytest {
         Model.nodeSetText(m.nodes, 35, 0, 4);
         emon.Testport.assertEq(Semantic.siGridLedger(m.nodes, m.attrs, m.text, 1, 0, schema), 0, "weak evidence alone cannot classify");
     }
+    public static int rctFeedback(emon.Enctx.Arenas m, emon.Port.Cells refs, int mode) {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        emon.Port.Cells tape = emon.Port.newCells();
+        int size = 9;
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.pageNew(m.pages, 1, 200, 200, 0, 1);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("Ward: ICU"), 0, 9);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("Ward: ICU."), 0, 10);
+        emon.Port.cellsDrop(refs, 0);
+        if (mode < -2) {
+            emon.Port.cellsSet(s, 8, 59);
+            emon.Port.cellsSet(m.text, 8, 59);
+        } else if (mode < -1) {
+            emon.Port.cellsSet(s, 0, 40);
+            emon.Port.cellsSet(m.text, 0, 40);
+        } else if (mode < 0) {
+            emon.Port.cellsSet(s, 8, 117);
+            emon.Port.cellsSet(m.text, 8, 117);
+        }
+        if (0 < mode) {
+            size = 10;
+        }
+        if (mode < 2) {
+            rctWord(w, 19, 10, 10, 25, 20, 0, 5);
+            rctWord(w, 19, 28, 10, 40, 20, 6, 3);
+            rctLeaf(m, Model.nkParagraph(), 0, 0, size, 10, 10, 20);
+            emon.Port.cellsPush(refs, 1);
+            emon.Port.cellsPush(refs, 1);
+        } else {
+            rctWord(w, 19, 10, 10, 40, 20, 0, 4);
+            rctWord(w, 19, 70, 10, 100, 20, 6, 3);
+            rctLeaf(m, Model.nkParagraph(), 0, 6, 3, 70, 10, 20);
+            rctLeaf(m, Model.nkParagraph(), 0, 0, 4, 10, 10, 20);
+            emon.Port.cellsPush(refs, 2);
+            emon.Port.cellsPush(refs, 1);
+        }
+        emon.Port.cellsPush(links, 0);
+        emon.Port.cellsPush(links, 1);
+        emon.Port.cellsPush(links, 1);
+        emon.Port.cellsPush(links, 2);
+        if (2 < mode) {
+            emon.Port.cellsGrow(rows, 11, 0);
+            emon.Port.cellsGrow(groups, 5, 0);
+            emon.Port.cellsSet(rows, 0, 77);
+            emon.Port.cellsSet(rows, 5, 1);
+            emon.Port.cellsSet(rows, 6, 1);
+            emon.Port.cellsSet(rows, 10, 2);
+        }
+        if (3 < mode) {
+            emon.Port.cellsGrow(tape, 15, 0);
+            emon.Port.cellsSet(tape, 0, 15);
+            emon.Port.cellsSet(tape, 3, 9);
+            emon.Port.cellsSet(tape, 9, 15);
+            emon.Port.cellsSet(tape, 12, 1);
+            emon.Port.cellsSet(tape, 13, 2);
+        }
+        return Semantic.siFeedback(w, s, emon.Port.newCells(), links, rows, groups, tape, refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+    }
+    public static void testStructuralFieldFeedback() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Testport.assertEq(rctFeedback(m, refs, -3), 0, "code terminator");
+        emon.Testport.assertEq(rctFeedback(m, refs, -2), 0, "parenthetical citation");
+        emon.Testport.assertEq(rctFeedback(m, refs, -1), 0, "colon alone cannot split prose");
+        emon.Testport.assertEq(rctFeedback(m, refs, 1), 0, "extra prose survives");
+        emon.Testport.assertEq(rctFeedback(m, refs, 2), 0, "alignment alone is insufficient");
+        emon.Testport.assertEq(rctFeedback(m, refs, 4), 0, "table evidence owns the value");
+        emon.Testport.assertEq(rctFeedback(m, refs, 3), 1, "custom field orders its own spans");
+        emon.Testport.assertEq(Model.nodeKind(m.nodes, 1), Model.nkDeflist(), "one field group");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 0), 2, "label rebound");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 1), 3, "value rebound");
+        emon.Testport.assertEq(rctFeedback(m, refs, 0), 1, "unkeyed colon form");
+        emon.Testport.assertEq(Model.nodeKind(m.nodes, 2), Model.nkTerm(), "label");
+        emon.Testport.assertEq(Model.nodeKind(m.nodes, 3), Model.nkDefinition(), "value");
+        emon.Testport.assertEq(Model.nodeTextStart(m.nodes, 3), 6, "original text slice");
+    }
+    public static void testGroupedRowsPreserveArithmeticNeighbors() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells tape = emon.Port.newCells();
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        int i = 0;
+        int r = 0;
+        int j = 0;
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.pageNew(m.pages, 1, 200, 200, 0, 1);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("Abcdwhitespace"), 0, 14);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("Abcd"), 0, 4);
+        Model.nodeNew(m.nodes, Model.nkTable(), 0);
+        Model.nodeSetAttrInt(m.nodes, m.attrs, 1, Model.fkColumns(), 2);
+        Model.nodeSetAttrText(m.nodes, m.attrs, 1, Model.fkProfile(), 4, 10);
+        Model.nodeNew(m.nodes, Model.nkRowgroup(), 1);
+        Model.nodeSetSub(m.nodes, 2, Model.rlBody());
+        emon.Port.cellsGrow(tape, 33, 0);
+        emon.Port.cellsSet(tape, 0, 33);
+        emon.Port.cellsSet(tape, 3, 9);
+        while (i < 4) {
+            r = Model.nodeNew(m.nodes, Model.nkRow(), 2);
+            j = 10 + (i * 20);
+            rctWord(w, 19, 10, j, 40, j + 10, i, 1);
+            emon.Port.cellsPush(refs, rctLeaf(m, Model.nkCell(), r, i, 1, 10, j, j + 10));
+            Model.nodeNew(m.nodes, Model.nkCell(), r);
+            j = 9 + (6 * i);
+            emon.Port.cellsSet(tape, j, j + 6);
+            if (0 < i) {
+                if (i < 3) {
+                    emon.Port.cellsSet(tape, j + 1, 1);
+                }
+            }
+            emon.Port.cellsSet(tape, j + 3, i);
+            emon.Port.cellsSet(tape, j + 4, i + 1);
+            i += 1;
+        }
+        emon.Testport.assertEq(Semantic.siFeedback(w, s, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), tape, refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout), 1, "one group break");
+        emon.Testport.assertEq(Model.nodeKind(m.nodes, 12), Model.nkRowgroup(), "both children in first group");
+        emon.Testport.assertEq(Semantic.siGridNext(m.nodes, 9), 13, "continue arithmetic");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 3), 14, "next row ownership");
+        emon.Testport.assertEq(Semantic.siGridNext(m.nodes, 13), -1, "stop at end");
+    }
+    public static void testDenseBindingRevisitsWordsAndCrossingRegions() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        int i = 0;
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.pageNew(m.pages, 1, 200, 1600, 0, 1);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("ABC"), 0, 3);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("ABC"), 0, 3);
+        rctLeaf(m, Model.nkParagraph(), 0, 0, 3, 10, 50, 90);
+        rctLeaf(m, Model.nkParagraph(), 0, 2, 1, 10, 50, 140);
+        while (i < 4097) {
+            rctWord(w, 19, 10, 55, 40, 65, (i + 1) % 3, 1);
+            i += 1;
+        }
+        emon.Testport.assertEq(Semantic.siBind(w, s, m.nodes, m.regions, m.text, m.pages, refs), 0, "bounded lookup");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 0), 1, "single region");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 1), -1, "overlap across band boundary");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 2), 1, "wrap to earlier text");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 4095), 1, "no stale cursor");
+    }
 }

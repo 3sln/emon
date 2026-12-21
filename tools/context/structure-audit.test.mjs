@@ -29,6 +29,7 @@ test('a resolved pair needs distinct cells, even when the index points at a tabl
   cells[0].metadata.push(...cells.pop().metadata)
   const r = run()
   assert.equal(r.together, 1)
+  assert.equal(r.tokensChanged, 1)
   assert.equal(r.collapsed, 1)
   assert.equal(r.strict, 0)
   assert.equal(r.preserved, 0)
@@ -44,6 +45,8 @@ test('aligned price-first paragraphs are candidates only', () => {
     c.kind = 'paragraph'
     c.at = [[1, 40 * i, 5, 40 * i + 20, 10]]
   })
+  assert.equal(run().textChanged, 1)
+  assert.equal(run().tokensChanged, 0)
   assert.equal(run().goldPriceFirst, 1)
   assert.equal(run().preserved, 0)
   cells[1].at[0][0] = 2
@@ -76,4 +79,32 @@ test('missing cell metadata cannot silently improve the rates', () => {
   const { cells, run } = receipt()
   cells.pop()
   assert.throws(run, /cell mismatch/)
+})
+
+test('a semantic key requires a matching physical term and definition in order', () => {
+  const { body, run } = receipt()
+  const label = { id: 5, kind: 'paragraph', text: 'Ward' }
+  const value = { id: 6, kind: 'paragraph', text: 'ICU', metadata: [
+    { kind: 'field', key: 'ward', label: 'Ward', labelNode: 5 }
+  ] }
+  body.children.push({ id: 7, kind: 'deflist', children: [label, value] })
+  assert.equal(run().paragraphFields, 1)
+  label.kind = 'term'
+  value.kind = 'definition'
+  assert.equal(run().definitionPairs, 1)
+  body.children.at(-1).children.reverse()
+  assert.equal(run().definitionPairs, 0)
+})
+
+test('a header label above a body value is distinct from a broken horizontal pair', () => {
+  const { table, cells, run } = receipt()
+  const header = { id: 5, kind: 'rowgroup', role: 'head', children: [
+    { id: 6, kind: 'row', children: [{ id: 7, kind: 'cell', text: 'Amount' }] }
+  ] }
+  table.children = [header, { id: 8, kind: 'rowgroup', role: 'body', children: table.children }]
+  cells[1].metadata.push({ kind: 'field', key: 'amount', label: 'Amount', labelNode: 7 })
+  assert.equal(run().splitField, 1)
+  assert.equal(run().headerField, 1)
+  header.role = 'body'
+  assert.equal(run().headerField, 0)
 })

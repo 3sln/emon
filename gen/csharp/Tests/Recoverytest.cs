@@ -585,4 +585,153 @@ public static class Recoverytest {
         Model.NodeSetText(m.Nodes, 35, 0, 4);
         emon.Testport.AssertEq(Semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, 0, schema), 0, "weak evidence alone cannot classify");
     }
+    internal static int RctFeedback(emon.Enctx.Arenas m, emon.Port.Cells refs, int mode) {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells groups = emon.Port.NewCells();
+        emon.Port.Cells links = emon.Port.NewCells();
+        emon.Port.Cells tape = emon.Port.NewCells();
+        int size = 9;
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.PageNew(m.Pages, 1, 200, 200, 0, 1);
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("Ward: ICU"), 0, 9);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("Ward: ICU."), 0, 10);
+        emon.Port.CellsDrop(refs, 0);
+        if (mode < -2) {
+            emon.Port.CellsSet(s, 8, 59);
+            emon.Port.CellsSet(m.Text, 8, 59);
+        } else if (mode < -1) {
+            emon.Port.CellsSet(s, 0, 40);
+            emon.Port.CellsSet(m.Text, 0, 40);
+        } else if (mode < 0) {
+            emon.Port.CellsSet(s, 8, 117);
+            emon.Port.CellsSet(m.Text, 8, 117);
+        }
+        if (0 < mode) {
+            size = 10;
+        }
+        if (mode < 2) {
+            RctWord(w, 19, 10, 10, 25, 20, 0, 5);
+            RctWord(w, 19, 28, 10, 40, 20, 6, 3);
+            RctLeaf(m, Model.NkParagraph(), 0, 0, size, 10, 10, 20);
+            emon.Port.CellsPush(refs, 1);
+            emon.Port.CellsPush(refs, 1);
+        } else {
+            RctWord(w, 19, 10, 10, 40, 20, 0, 4);
+            RctWord(w, 19, 70, 10, 100, 20, 6, 3);
+            RctLeaf(m, Model.NkParagraph(), 0, 6, 3, 70, 10, 20);
+            RctLeaf(m, Model.NkParagraph(), 0, 0, 4, 10, 10, 20);
+            emon.Port.CellsPush(refs, 2);
+            emon.Port.CellsPush(refs, 1);
+        }
+        emon.Port.CellsPush(links, 0);
+        emon.Port.CellsPush(links, 1);
+        emon.Port.CellsPush(links, 1);
+        emon.Port.CellsPush(links, 2);
+        if (2 < mode) {
+            emon.Port.CellsGrow(rows, 11, 0);
+            emon.Port.CellsGrow(groups, 5, 0);
+            emon.Port.CellsSet(rows, 0, 77);
+            emon.Port.CellsSet(rows, 5, 1);
+            emon.Port.CellsSet(rows, 6, 1);
+            emon.Port.CellsSet(rows, 10, 2);
+        }
+        if (3 < mode) {
+            emon.Port.CellsGrow(tape, 15, 0);
+            emon.Port.CellsSet(tape, 0, 15);
+            emon.Port.CellsSet(tape, 3, 9);
+            emon.Port.CellsSet(tape, 9, 15);
+            emon.Port.CellsSet(tape, 12, 1);
+            emon.Port.CellsSet(tape, 13, 2);
+        }
+        return Semantic.SiFeedback(w, s, emon.Port.NewCells(), links, rows, groups, tape, refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+    }
+    [Xunit.Fact]
+    public static void TestStructuralFieldFeedback() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Testport.AssertEq(RctFeedback(m, refs, -3), 0, "code terminator");
+        emon.Testport.AssertEq(RctFeedback(m, refs, -2), 0, "parenthetical citation");
+        emon.Testport.AssertEq(RctFeedback(m, refs, -1), 0, "colon alone cannot split prose");
+        emon.Testport.AssertEq(RctFeedback(m, refs, 1), 0, "extra prose survives");
+        emon.Testport.AssertEq(RctFeedback(m, refs, 2), 0, "alignment alone is insufficient");
+        emon.Testport.AssertEq(RctFeedback(m, refs, 4), 0, "table evidence owns the value");
+        emon.Testport.AssertEq(RctFeedback(m, refs, 3), 1, "custom field orders its own spans");
+        emon.Testport.AssertEq(Model.NodeKind(m.Nodes, 1), Model.NkDeflist(), "one field group");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 0), 2, "label rebound");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 1), 3, "value rebound");
+        emon.Testport.AssertEq(RctFeedback(m, refs, 0), 1, "unkeyed colon form");
+        emon.Testport.AssertEq(Model.NodeKind(m.Nodes, 2), Model.NkTerm(), "label");
+        emon.Testport.AssertEq(Model.NodeKind(m.Nodes, 3), Model.NkDefinition(), "value");
+        emon.Testport.AssertEq(Model.NodeTextStart(m.Nodes, 3), 6, "original text slice");
+    }
+    [Xunit.Fact]
+    public static void TestGroupedRowsPreserveArithmeticNeighbors() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells tape = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        int i = 0;
+        int r = 0;
+        int j = 0;
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.PageNew(m.Pages, 1, 200, 200, 0, 1);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("Abcdwhitespace"), 0, 14);
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("Abcd"), 0, 4);
+        Model.NodeNew(m.Nodes, Model.NkTable(), 0);
+        Model.NodeSetAttrInt(m.Nodes, m.Attrs, 1, Model.FkColumns(), 2);
+        Model.NodeSetAttrText(m.Nodes, m.Attrs, 1, Model.FkProfile(), 4, 10);
+        Model.NodeNew(m.Nodes, Model.NkRowgroup(), 1);
+        Model.NodeSetSub(m.Nodes, 2, Model.RlBody());
+        emon.Port.CellsGrow(tape, 33, 0);
+        emon.Port.CellsSet(tape, 0, 33);
+        emon.Port.CellsSet(tape, 3, 9);
+        while (i < 4) {
+            r = Model.NodeNew(m.Nodes, Model.NkRow(), 2);
+            j = 10 + (i * 20);
+            RctWord(w, 19, 10, j, 40, j + 10, i, 1);
+            emon.Port.CellsPush(refs, RctLeaf(m, Model.NkCell(), r, i, 1, 10, j, j + 10));
+            Model.NodeNew(m.Nodes, Model.NkCell(), r);
+            j = 9 + (6 * i);
+            emon.Port.CellsSet(tape, j, j + 6);
+            if (0 < i) {
+                if (i < 3) {
+                    emon.Port.CellsSet(tape, j + 1, 1);
+                }
+            }
+            emon.Port.CellsSet(tape, j + 3, i);
+            emon.Port.CellsSet(tape, j + 4, i + 1);
+            i += 1;
+        }
+        emon.Testport.AssertEq(Semantic.SiFeedback(w, s, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), tape, refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 1, "one group break");
+        emon.Testport.AssertEq(Model.NodeKind(m.Nodes, 12), Model.NkRowgroup(), "both children in first group");
+        emon.Testport.AssertEq(Semantic.SiGridNext(m.Nodes, 9), 13, "continue arithmetic");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 3), 14, "next row ownership");
+        emon.Testport.AssertEq(Semantic.SiGridNext(m.Nodes, 13), -1, "stop at end");
+    }
+    [Xunit.Fact]
+    public static void TestDenseBindingRevisitsWordsAndCrossingRegions() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        int i = 0;
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.PageNew(m.Pages, 1, 200, 1600, 0, 1);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("ABC"), 0, 3);
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("ABC"), 0, 3);
+        RctLeaf(m, Model.NkParagraph(), 0, 0, 3, 10, 50, 90);
+        RctLeaf(m, Model.NkParagraph(), 0, 2, 1, 10, 50, 140);
+        while (i < 4097) {
+            RctWord(w, 19, 10, 55, 40, 65, (i + 1) % 3, 1);
+            i += 1;
+        }
+        emon.Testport.AssertEq(Semantic.SiBind(w, s, m.Nodes, m.Regions, m.Text, m.Pages, refs), 0, "bounded lookup");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 0), 1, "single region");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 1), -1, "overlap across band boundary");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 2), 1, "wrap to earlier text");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 4095), 1, "no stale cursor");
+    }
 }
