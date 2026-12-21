@@ -9955,6 +9955,32 @@ public static class Semantic {
         }
         return 1;
     }
+    public static int SiOwnedEnd(emon.Port.Cells w, int a, int b, int p, int next, int price) {
+        // A second OCR pass can see a price missing in the first. Keep the continuation unless two distinct priced rows claim it.
+        if ((b <= (a + 1)) || (p < 0) || (price < 0) || (Reading.RdGet(w, a, 16) == Reading.RdGet(w, next, 16)) || (Physical.RdAlign(w, a, p) == 0) || (Physical.RdAlign(w, next, price) == 0) || (Physical.RdAlign(w, p, price) == 1) || (Reading.RdGet(w, next, Evidence.HdY0()) <= Reading.RdGet(w, a, Evidence.HdY0()))) {
+            return b;
+        }
+        int i = b - 1;
+        int lastLine = Reading.RdGet(w, i, Evidence.HdLine());
+        int h = Reading.RdGet(w, next, Evidence.HdY1()) - Reading.RdGet(w, next, Evidence.HdY0());
+        while ((i > a) && (Reading.RdGet(w, i - 1, Evidence.HdLine()) == lastLine)) {
+            i -= 1;
+        }
+        if ((i > a) && (Physical.RdAlign(w, i, next) == 1) && (Physical.RdAlign(w, i, a) == 0) && (Reading.RdGet(w, i, Evidence.HdX0()) <= (Reading.RdGet(w, next, Evidence.HdX0()) + (h / 2))) && (Reading.RdGet(w, next, Evidence.HdX0()) <= (Reading.RdGet(w, i, Evidence.HdX0()) + (h / 2)))) {
+            return i;
+        }
+        return b;
+    }
+    internal static int SiTrimWraps(emon.Port.Cells w, emon.Port.Cells items) {
+        int i = 0;
+        int stop = 0;
+        while ((i + 10) < emon.Port.CellsLen(items)) {
+            stop = SiOwnedEnd(w, emon.Port.CellsAt(items, i), emon.Port.CellsAt(items, i + 1), emon.Port.CellsAt(items, i + 2), emon.Port.CellsAt(items, i + 10), emon.Port.CellsAt(items, i + 12));
+            emon.Port.CellsSet(items, i + 1, stop);
+            i += 10;
+        }
+        return 0;
+    }
     internal static int SiProjectedItems(emon.Port.Cells w, emon.Port.Cells items) {
         int first = 0;
         int end = 0;
@@ -10334,6 +10360,7 @@ public static class Semantic {
             SiRateColumn(w, s, keys, idx, rows, q, work, hits);
         }
         SiProjectedItems(w, votes);
+        SiTrimWraps(w, votes);
         SiFooterCounts(w, s, keys, idx, rows, votes, q, work, hits);
         emon.Port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":");
         if (genre == 1) {

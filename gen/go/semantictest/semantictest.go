@@ -109,6 +109,22 @@ func sitPriceWord(w *port.Cells, y int32, b int32, run int32, off int32, size in
 	return 0
 }
 
+func TestDescriptionOwnershipAcrossReadings(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	sitPriceWord(w, 100, 130, 0, 0, 4)
+	sitPriceWord(w, 140, 170, 0, 4, 4)
+	port.CellsSet(w, 32, 11)
+	sitPriceWord(w, 100, 130, 1, 8, 4)
+	sitPriceWord(w, 142, 172, 1, 12, 4)
+	sitPriceWord(w, 143, 173, 1, 16, 4)
+	sitPriceWord(w, 190, 220, 1, 20, 4)
+	port.AssertEq(emonT, semantic.SiOwnedEnd(w, 0, 2, 2, 3, 4), 1, "second row has its own price")
+	port.AssertEq(emonT, semantic.SiOwnedEnd(w, 0, 2, 2, 5, 5), 2, "real wrap before the next row")
+	port.AssertEq(emonT, semantic.SiOwnedEnd(w, 0, 2, 2, 3, 2), 2, "one price cannot split a wrap")
+	port.CellsSet(w, 58, 250)
+	port.AssertEq(emonT, semantic.SiOwnedEnd(w, 0, 2, 2, 3, 4), 2, "another column")
+}
+
 func TestRateNetNeedsUniqueCents(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiRateNet(9647, 81, 8, 7, 10, 8), 8120, "second percentage on running amount")
 	port.AssertEq(emonT, semantic.SiRateNet(9647, 81, 8, 6, 10, 8), 8175, "both percentages on the same base")

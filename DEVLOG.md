@@ -401,7 +401,8 @@ unmatched counts. See GRAPH for split results and D1041 for limits.
 
 ### Existing benchmarks
 
-**Receipts 0.7** (GRAPH, CORD Vision candidate, 15/100 clean receipts)
+**Receipts 0.7** (CORD test, 15/99 clean Vision and 20/99 clean PP-OCR receipts on distinct scans)
+- [x] Keep separately priced purchases out of wrapped descriptions across OCR readings (D1108).
 - [x] Reconcile tilted coded baskets and tipped card slips (D1047).
 - [x] Separate four-digit payment suffixes from corroborated card and wallet prices (D1044–D1045).
 - [x] Recover cash between displaced or overlapping total and change rows (D1043).
@@ -18765,4 +18766,37 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] The other 55 new replay outputs matched 7b18fc9c. Added unique,
   ambiguous and conflicting rate tests. All 88 offline SDK tests,
   1,730 laws on each target, drift and CI coverage passed.
+- [ ] **Signed off** (maintainer)
+
+### D1108 — Keep wrapped descriptions within a single purchase
+
+- [x] Replayed frozen CORD readings on 306dcbab and the candidate with
+  the everything dictionary. Across 98 distinct validation scans, OCR
+  contained the reference text for 56 missed descriptions, 34 quantities
+  and 18 line totals on Vision, and 37, 12 and 7 on PP-OCR.
+- [x] A reading without a price can extend a description into the next
+  purchase. After ordering the selected rows, trim the last line only
+  when it aligns with the next description from another reading and
+  both rows have distinct aligned prices. Keep the original words.
+  Added Kin tests for competing readings, a genuine wrap, one shared
+  price and adjacent columns. No extra OCR or document-sized buffer.
+- [x] Vision gained one exact validation description. On the 99 distinct
+  test scans reserved for comparison in this iteration, Vision gained
+  two descriptions and two complete groups (104 to 106 of 242), both
+  on one café receipt. Three fewer extra descriptions across both
+  splits. No scored losses. PP-OCR scores were identical. Clean test
+  receipts stayed at 15 Vision and 20 PP-OCR. Removing the duplicated
+  suffix on Hotplate Tainu still leaves a spelling error. This reused
+  corpus does not establish performance on unseen merchants.
+- [x] 135 of 136 issue replays matched unchanged. Checked sg-018
+  against the photo. PP-OCR now separates Asahi from the fries below
+  it. Pinned that interpretation separately from the archived bytes
+  and replayed both engines successfully. Blanc 1664 still has a
+  spurious price. All 1,731 laws passed per target, as did generated
+  code drift checks and 88 offline SDK tests.
+- [ ] Audit missing groups where OCR contains a description and line
+  total but none of description, quantity or line total scored correct.
+  Validation has 13 such groups on 11 Vision receipts and three on
+  three PP-OCR receipts. Check geometry and repeated group labels
+  before counting these as recoverable purchases.
 - [ ] **Signed off** (maintainer)

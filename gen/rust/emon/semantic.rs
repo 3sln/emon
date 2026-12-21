@@ -9964,6 +9964,32 @@ pub(crate) fn si_tipped_slip(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     return 1;
 }
+pub fn si_owned_end(w: &mut crate::port::Cells, a: i32, b: i32, p: i32, next: i32, price: i32) -> i32 {
+    // A second OCR pass can see a price missing in the first. Keep the continuation unless two distinct priced rows claim it.
+    if (b <= (a + 1)) || (p < 0) || (price < 0) || (rd_get(w, a, 16) == rd_get(w, next, 16)) || (rd_align(w, a, p) == 0) || (rd_align(w, next, price) == 0) || (rd_align(w, p, price) == 1) || (rd_get(w, next, hd_y0()) <= rd_get(w, a, hd_y0())) {
+        return b;
+    }
+    let mut i: i32 = b - 1;
+    let last_line: i32 = rd_get(w, i, hd_line());
+    let h: i32 = rd_get(w, next, hd_y1()) - rd_get(w, next, hd_y0());
+    while (i > a) && (rd_get(w, i - 1, hd_line()) == last_line) {
+        i -= 1;
+    }
+    if (i > a) && (rd_align(w, i, next) == 1) && (rd_align(w, i, a) == 0) && (rd_get(w, i, hd_x0()) <= (rd_get(w, next, hd_x0()) + (h / 2))) && (rd_get(w, next, hd_x0()) <= (rd_get(w, i, hd_x0()) + (h / 2))) {
+        return i;
+    }
+    return b;
+}
+pub(crate) fn si_trim_wraps(w: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut stop: i32 = 0;
+    while (i + 10) < crate::port::cells_len(items) {
+        stop = si_owned_end(w, crate::port::cells_at(items, i), crate::port::cells_at(items, i + 1), crate::port::cells_at(items, i + 2), crate::port::cells_at(items, i + 10), crate::port::cells_at(items, i + 12));
+        crate::port::cells_set(items, i + 1, stop);
+        i += 10;
+    }
+    return 0;
+}
 pub(crate) fn si_projected_items(w: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
     let mut first: i32 = 0;
     let mut end: i32 = 0;
@@ -10343,6 +10369,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
         si_rate_column(w, s, keys, idx, rows, q, work, hits);
     }
     si_projected_items(w, votes);
+    si_trim_wraps(w, votes);
     si_footer_counts(w, s, keys, idx, rows, votes, q, work, hits);
     crate::port::text_ascii(t, "{\"emon-interpretation\":2,\"genre\":");
     if genre == 1 {

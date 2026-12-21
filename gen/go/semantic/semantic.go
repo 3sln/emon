@@ -10167,6 +10167,34 @@ func siTippedSlip(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cell
 	return 1
 }
 
+func SiOwnedEnd(w *port.Cells, a int32, b int32, p int32, next int32, price int32) int32 {
+	// A second OCR pass can see a price missing in the first. Keep the continuation unless two distinct priced rows claim it.
+	if (b <= (a + 1)) || (p < 0) || (price < 0) || (reading.RdGet(w, a, 16) == reading.RdGet(w, next, 16)) || (physical.RdAlign(w, a, p) == 0) || (physical.RdAlign(w, next, price) == 0) || (physical.RdAlign(w, p, price) == 1) || (reading.RdGet(w, next, evidence.HdY0()) <= reading.RdGet(w, a, evidence.HdY0())) {
+		return b
+	}
+	var i int32 = b - 1
+	var lastLine int32 = reading.RdGet(w, i, evidence.HdLine())
+	var h int32 = reading.RdGet(w, next, evidence.HdY1()) - reading.RdGet(w, next, evidence.HdY0())
+	for (i > a) && (reading.RdGet(w, i-1, evidence.HdLine()) == lastLine) {
+		i -= 1
+	}
+	if (i > a) && (physical.RdAlign(w, i, next) == 1) && (physical.RdAlign(w, i, a) == 0) && (reading.RdGet(w, i, evidence.HdX0()) <= (reading.RdGet(w, next, evidence.HdX0()) + (h / 2))) && (reading.RdGet(w, next, evidence.HdX0()) <= (reading.RdGet(w, i, evidence.HdX0()) + (h / 2))) {
+		return i
+	}
+	return b
+}
+
+func siTrimWraps(w *port.Cells, items *port.Cells) int32 {
+	var i int32 = 0
+	var stop int32 = 0
+	for (i + 10) < port.CellsLen(items) {
+		stop = SiOwnedEnd(w, port.CellsAt(items, i), port.CellsAt(items, i+1), port.CellsAt(items, i+2), port.CellsAt(items, i+10), port.CellsAt(items, i+12))
+		port.CellsSet(items, i+1, stop)
+		i += 10
+	}
+	return 0
+}
+
 func siProjectedItems(w *port.Cells, items *port.Cells) int32 {
 	var first int32 = 0
 	var end int32 = 0
@@ -10553,6 +10581,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		siRateColumn(w, s, keys, idx, rows, q, work, hits)
 	}
 	siProjectedItems(w, votes)
+	siTrimWraps(w, votes)
 	siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits)
 	port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":")
 	if genre == 1 {

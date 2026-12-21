@@ -94,6 +94,21 @@ public final class Semantictest {
         emon.Port.cellsPush(w, 0);
         return 0;
     }
+    public static void testDescriptionOwnershipAcrossReadings() {
+        emon.Port.Cells w = emon.Port.newCells();
+        sitPriceWord(w, 100, 130, 0, 0, 4);
+        sitPriceWord(w, 140, 170, 0, 4, 4);
+        emon.Port.cellsSet(w, 32, 11);
+        sitPriceWord(w, 100, 130, 1, 8, 4);
+        sitPriceWord(w, 142, 172, 1, 12, 4);
+        sitPriceWord(w, 143, 173, 1, 16, 4);
+        sitPriceWord(w, 190, 220, 1, 20, 4);
+        emon.Testport.assertEq(Semantic.siOwnedEnd(w, 0, 2, 2, 3, 4), 1, "second row has its own price");
+        emon.Testport.assertEq(Semantic.siOwnedEnd(w, 0, 2, 2, 5, 5), 2, "real wrap before the next row");
+        emon.Testport.assertEq(Semantic.siOwnedEnd(w, 0, 2, 2, 3, 2), 2, "one price cannot split a wrap");
+        emon.Port.cellsSet(w, 58, 250);
+        emon.Testport.assertEq(Semantic.siOwnedEnd(w, 0, 2, 2, 3, 4), 2, "another column");
+    }
     public static void testRateNetNeedsUniqueCents() {
         emon.Testport.assertEq(Semantic.siRateNet(9647, 81, 8, 7, 10, 8), 8120, "second percentage on running amount");
         emon.Testport.assertEq(Semantic.siRateNet(9647, 81, 8, 6, 10, 8), 8175, "both percentages on the same base");

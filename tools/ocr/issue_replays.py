@@ -69,6 +69,9 @@ def read_lock():
                 engine = {"--ocr-engine=mlkit-text": "mlkit", "--ocr-engines=ppocr-alone": "pp"}.get(case["flags"][1])
                 require(engine and name == f"58-{stem}-{engine}", f"{name}: mismatched photo or engine")
                 require("annotations.json" in case["sha256"], f"{name}: missing interpretation pin")
+                if "annotations_sha256" in case:
+                    require(re.fullmatch(r"[a-f0-9]{64}", case["annotations_sha256"]),
+                            f"{name}: invalid current interpretation digest")
                 paired.setdefault(member, set()).add(case["sha256"][photo["path"]])
             else:
                 require(all(item["source"].startswith("https://github.com/user-attachments/assets/")
@@ -161,9 +164,13 @@ def replay_outputs(case, directory, driver, transcript, lexicon):
             failure = result.stderr.decode(errors="replace").splitlines()
             headline = failure[0] if failure else "no diagnostic"
             raise ValueError(f"{case['id']}/{filename}: replay exited {result.returncode} ({headline})")
-        # The immutable corpus still contains the original settings encoding.
-        # Verify that archive separately and pin the entire current Model here.
-        expected_hash = case["model_sha256"] if output == "json" else case["sha256"][filename]
+        # Verify the archived bytes separately. Pin newer interpretations
+        # independently when they differ from the original recording.
+        expected_hash = case["sha256"][filename]
+        if output == "json":
+            expected_hash = case["model_sha256"]
+        elif output == "annotations":
+            expected_hash = case.get("annotations_sha256", expected_hash)
         digest = hashlib.sha256(result.stdout).hexdigest()
         if digest != expected_hash:
             expected = (directory / filename).read_bytes()

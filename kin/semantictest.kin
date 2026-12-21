@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -76,6 +76,21 @@
   (cells-push w 0) (cells-push w off) (cells-push w size) (cells-push w 10) (cells-push w 900)
   (cells-push w 0) (cells-push w run) (cells-push w 0) (cells-push w 0)
   (return 0))
+
+(deftest test-description-ownership-across-readings
+  (let [^Cells w (new-cells)]
+    (sit-price-word w 100 130 0 0 4)
+    (sit-price-word w 140 170 0 4 4)
+    (cells-set w 32 11)
+    (sit-price-word w 100 130 1 8 4)
+    (sit-price-word w 142 172 1 12 4)
+    (sit-price-word w 143 173 1 16 4)
+    (sit-price-word w 190 220 1 20 4)
+    (assert-eq (si-owned-end w 0 2 2 3 4) 1 "second row has its own price")
+    (assert-eq (si-owned-end w 0 2 2 5 5) 2 "real wrap before the next row")
+    (assert-eq (si-owned-end w 0 2 2 3 2) 2 "one price cannot split a wrap")
+    (cells-set w 58 250)
+    (assert-eq (si-owned-end w 0 2 2 3 4) 2 "another column")))
 
 (deftest test-rate-net-needs-unique-cents
   (assert-eq (si-rate-net 9647 81 8 7 10 8) 8120 "second percentage on running amount")

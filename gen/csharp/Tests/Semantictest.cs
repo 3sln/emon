@@ -99,6 +99,22 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestDescriptionOwnershipAcrossReadings() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        SitPriceWord(w, 100, 130, 0, 0, 4);
+        SitPriceWord(w, 140, 170, 0, 4, 4);
+        emon.Port.CellsSet(w, 32, 11);
+        SitPriceWord(w, 100, 130, 1, 8, 4);
+        SitPriceWord(w, 142, 172, 1, 12, 4);
+        SitPriceWord(w, 143, 173, 1, 16, 4);
+        SitPriceWord(w, 190, 220, 1, 20, 4);
+        emon.Testport.AssertEq(Semantic.SiOwnedEnd(w, 0, 2, 2, 3, 4), 1, "second row has its own price");
+        emon.Testport.AssertEq(Semantic.SiOwnedEnd(w, 0, 2, 2, 5, 5), 2, "real wrap before the next row");
+        emon.Testport.AssertEq(Semantic.SiOwnedEnd(w, 0, 2, 2, 3, 2), 2, "one price cannot split a wrap");
+        emon.Port.CellsSet(w, 58, 250);
+        emon.Testport.AssertEq(Semantic.SiOwnedEnd(w, 0, 2, 2, 3, 4), 2, "another column");
+    }
+    [Xunit.Fact]
     public static void TestRateNetNeedsUniqueCents() {
         emon.Testport.AssertEq(Semantic.SiRateNet(9647, 81, 8, 7, 10, 8), 8120, "second percentage on running amount");
         emon.Testport.AssertEq(Semantic.SiRateNet(9647, 81, 8, 6, 10, 8), 8175, "both percentages on the same base");

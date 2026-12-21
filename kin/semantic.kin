@@ -5186,6 +5186,29 @@
 
 ;; A validated purchase block already has exact pairs. Replace competing
 ;; guesses inside that span only. The rest of the document keeps its rows.
+(defn ^:pub ^I32 si-owned-end [^Cells w ^I32 a ^I32 b ^I32 p ^I32 next ^I32 price]
+  (comment "A second OCR pass can see a price missing in the first. Keep the continuation unless two distinct priced rows claim it.")
+  (if (or (<= b (+ a 1)) (< p 0) (< price 0) (== (rd-get w a 16) (rd-get w next 16))
+          (== (rd-align w a p) 0) (== (rd-align w next price) 0) (== (rd-align w p price) 1)
+          (<= (rd-get w next (hd-y0)) (rd-get w a (hd-y0)))) (return b))
+  (let [^:mut ^I32 i (- b 1) ^I32 last-line (rd-get w i (hd-line))
+        ^I32 h (- (rd-get w next (hd-y1)) (rd-get w next (hd-y0)))]
+    (while (and (> i a) (== (rd-get w (- i 1) (hd-line)) last-line)) (set i (- i 1)))
+    (if (and (> i a) (== (rd-align w i next) 1) (== (rd-align w i a) 0)
+             (<= (rd-get w i (hd-x0)) (+ (rd-get w next (hd-x0)) (quot h 2)))
+             (<= (rd-get w next (hd-x0)) (+ (rd-get w i (hd-x0)) (quot h 2))))
+      (return i)))
+  (return b))
+
+(defn ^I32 si-trim-wraps [^Cells w ^:mut ^Cells items]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 stop 0]
+    (while (< (+ i 10) (cells-len items))
+      (do (set stop (si-owned-end w (cells-at items i) (cells-at items (+ i 1)) (cells-at items (+ i 2))
+                                  (cells-at items (+ i 10)) (cells-at items (+ i 12))))
+          (cells-set items (+ i 1) stop)
+          (set i (+ i 10)))))
+  (return 0))
+
 (defn ^I32 si-projected-items [^Cells w ^:mut ^Cells items]
   (let [^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 i 0 ^:mut ^I32 j 0
         ^:mut ^I32 dst 0 ^:mut ^I32 p 0 ^:mut ^I32 a 0]
@@ -5436,6 +5459,7 @@
     (if (and (!= genre 2) (>= doc 0) (== (si-wide-total w s keys idx rows raw q work hits) 1))
       (do (set genre 1) (set family 1) (si-rate-column w s keys idx rows q work hits)))
     (si-projected-items w votes)
+    (si-trim-wraps w votes)
     (si-footer-counts w s keys idx rows votes q work hits)
     (emit-ascii t "{\"emon-interpretation\":2,\"genre\":")
     (if (== genre 1) (emit-ascii t "\"receipt\"")

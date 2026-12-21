@@ -2400,6 +2400,7 @@
         "--ocr-engines=ppocr-alone",
         "--detail=lines"
       ],
+      "annotations_sha256": "86d3f80306f2c07f67e3d9835ace7ea6d4a1161b06532e2b79d8cf0d46edec6f",
       "model_sha256": "34384e4f0cb4ee2c40c3defaf31e971627f2491ca4679b7d89164a9e1a65b73b",
       "sha256": {
         "inputs/image_prepped.jpg": "d94b400e5a297d5ad0a83bd6339deaa3740959163a3360f4ba7a90182801e287",
