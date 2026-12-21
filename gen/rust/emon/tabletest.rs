@@ -6223,6 +6223,38 @@ fn test_a_leading_receipt_item_stays_with_its_unit_rate_and_extended_price() {
     crate::testport::assert_eq(tt_receipt_leading_item(unproved, &crate::testport::text_blob("at")[..]), 0, "valid receipt table");
     crate::testport::assert_text(unproved, "P[Bar];P[2 Trailer Park];T2w;Gb;R;C[Style at 7.25];C[14.50];R;C[Queso];C[8.45];R;C[Shrimp];C[6.45];", "without the explicit unit-rate marker, preserve the possible paragraph");
 }
+pub(crate) fn tt_spaced_unit(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, name: &[u8], rate: &[u8], y: i32) -> i32 {
+    tt_summary_ocr_line(wd, ln, et, name, &crate::testport::text_blob("Cake")[..], 7200, y - 1100, 11900, y - 300);
+    let w: i32 = wd_count(wd);
+    let l: i32 = ln_count(ln);
+    let mut i: i32 = 0;
+    tt_w(wd, et, &crate::testport::text_blob("1")[..], 7400, y, 7600, y + 800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("X")[..], 9000, y, 9400, y + 800, 0);
+    tt_w(wd, et, rate, 10000, y, 12000, y + 800, 0);
+    while i < 3 {
+        wd_set(wd, w + i, hd_line(), l);
+        wd_set(wd, w + i, wf_src(), sr_ocr());
+        i += 1;
+    }
+    ln_new(ln, 1, 7400, y, 12000, y + 800, 7400, y + 600, 12000, y + 600, 0, 0, w, 3);
+    ln_set(ln, l, lf_src(), sr_ocr());
+    tt_summary_ocr_line(wd, ln, et, rate, &crate::testport::text_blob("")[..], 18000, y - 500, 20000, y + 300);
+    return 0;
+}
+#[test]
+fn test_receipt_spaced_unit_prices_keep_their_product_names() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_spaced_unit(wd, ln, et, &crate::testport::text_blob("Lemon")[..], &crate::testport::text_blob("4.50")[..], 5000);
+    tt_spaced_unit(wd, ln, et, &crate::testport::text_blob("Almond")[..], &crate::testport::text_blob("5.50")[..], 7200);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Total")[..], &crate::testport::text_blob("10.00")[..], 8700, 0);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Cash")[..], &crate::testport::text_blob("10.00")[..], 10000, 0);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "exclusive receipt table ownership");
+    crate::testport::assert_text(t, "T2w;Gb;R;Cs[Lemon Cake 1 X 4.50];C[4.50];R;Cs[Almond Cake 1 X 5.50];C[5.50];R;Cs[Total];C[10.00];R;Cs[Cash];C[10.00];", "keep the unit price and the separate extended price with each item");
+}
 #[test]
 fn test_an_offset_receipt_price_joins_the_first_item_quantity_and_label() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();

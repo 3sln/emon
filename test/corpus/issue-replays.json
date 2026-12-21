@@ -1764,16 +1764,16 @@
           "source": "https://github.com/user-attachments/assets/8cd8677c-b9d2-4b94-8547-459620e5e4af"
         }
       ],
-      "regression": "F24: preserve the separate right-hand 19,000. F25: recover a missed isolated digit aligned beneath the receipt amount column.",
+      "regression": "F24: keep each product with its 1 X rate and independent right-hand price, including 19,000. F25: recover a missed isolated digit aligned beneath the receipt amount column.",
       "flags": [
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "28ebf9271e2f93c8dce24bc3330f83d42cce4b42cdf4ee11c96a5bb3cc1237b9",
+      "model_sha256": "79d49b745d7a84d5a27d79cc72c6999d41b08410bbcbc83f62e03a908a372d2f",
       "sha256": {
         "inputs/final-cord-088-single-p1.jpg": "3c01c00ce6fddedc3c7ed93d7eaf377cda39ed1875c4bd4c13be696bee3777b6",
-        "model.html": "0ab49d6c81f6dad0b19926822893cd48fc74fbbaa588814fa735870ce8236609",
-        "model.json": "e599d86898c65941af59d399ff500f5af59e9a3281a781511c569c65f90b5f7a",
+        "model.html": "95fa7f03513144e51b912e5afd59b3b6d227adc89d396e6b0b8918d910cf1bf2",
+        "model.json": "79d49b745d7a84d5a27d79cc72c6999d41b08410bbcbc83f62e03a908a372d2f",
         "transcript/bitmap-0001.png": "d349fa38534ba69d25f24d8541798accde22a919ad0fc0ec2b4e44d51f3ed41f",
         "transcript/transcript.edn": "32d95d62fadc4aee5d198aa0bebadbc0a5ff3d8f7291dd61350916da4687f3b9"
       }

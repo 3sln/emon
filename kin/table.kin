@@ -2016,6 +2016,22 @@
           (set i (+ i 1))))
     (return (== 1 1))))
 
+(defn ^Bool tb-receipt-single-unit [^Cells wd ^Cells et ^I32 qty ^I32 op ^I32 rate ^I32 amount]
+  (comment "A spaced 1 x rate and an independently read matching extended price identify one item.")
+  (let [^I32 line (wd-get wd qty (hd-line)) ^I32 length (wd-get wd rate (hd-tlen)) ^:mut ^I32 i 0]
+    (if (or (< line 0) (!= line (wd-get wd op (hd-line))) (!= line (wd-get wd rate (hd-line)))
+            (== (bit-and (wd-get wd amount (wf-src)) TB_RECEIPT_PRICE) 0)
+            (not (tb-lone-cp wd et qty 49))
+            (not (or (tb-lone-cp wd et op 88) (tb-lone-cp wd et op 120) (tb-lone-cp wd et op 215)))
+            (< (wd-get wd rate (hd-x0)) (wd-get wd op (hd-x1)))
+            (< (- (wd-get wd amount (hd-x0)) (wd-get wd rate (hd-x1))) (wd-get wd rate (wf-size)))
+            (!= length (wd-get wd amount (hd-tlen)))) (return (== 0 1)))
+    (while (< i length)
+      (do (if (!= (cells-at et (+ (wd-get wd rate (hd-tstart)) i))
+                  (cells-at et (+ (wd-get wd amount (hd-tstart)) i))) (return (== 0 1)))
+          (set i (+ i 1))))
+    (return (== 1 1))))
+
 (defn ^Bool tb-receipt-pair [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 n ^I32 ppm]
   (comment "A receipt's amount and label can be read as separate OCR lines at slightly different heights. Join only a contiguous label and a formatted amount with matching vertical extents and disjoint columns.")
   (let [^I32 a (cells-at wl first)
@@ -2024,7 +2040,7 @@
         ^I32 bl (wd-get wd b (hd-line))
         ^I32 cl (wd-get wd c (hd-line))
         ^I32 size (tb-min (wd-get wd b (wf-size)) (wd-get wd c (wf-size)))
-        ^:mut ^I32 label b ^:mut ^I32 amount c]
+        ^:mut ^Bool unit (== 0 1) ^:mut ^I32 label b ^:mut ^I32 amount c]
     (if (== (bit-and (wd-get wd b (wf-src)) TB_RECEIPT_WORD) 0) (return (== 1 0)))
     (if (or (< bl 0) (or (< cl 0) (or (== bl cl) (!= (wd-get wd a (hd-line)) bl)))) (return (== 1 0)))
     (if (> (tb-abs (- (tb-bkey wd c ppm) (tb-bkey wd b ppm))) size) (return (== 1 0)))
@@ -2035,8 +2051,9 @@
                    (!= (bit-and (wd-get wd b (wf-src)) TB_RECEIPT_PRICE) 0))
             (let [^I32 item (cells-at wl (+ next 1))
                   ^I32 gap (- (wd-get wd item (hd-x0)) (wd-get wd c (hd-x1)))]
-              (if (and (== cl (wd-get wd item (hd-line))) (>= gap 0) (<= gap size))
-                (set label item))))))
+              (if (and (== cl (wd-get wd item (hd-line))) (>= gap 0) (<= gap (* 2 size)))
+                (do (set unit (and (< (+ next 2) n) (tb-receipt-single-unit wd et c item (cells-at wl (+ next 2)) b)))
+                    (if (or unit (<= gap size)) (set label item))))))))
     (if (or (!= (tb-number-word wd et amount) 1) (tb-word-digit wd et label)) (return (== 1 0)))
     (if (< (- (wd-get wd amount (hd-x0)) (wd-get wd label (hd-x1))) (quot size 2)) (return (== 1 0)))
     (let [^I32 bottom (tb-min (wd-get wd b (hd-y1)) (wd-get wd c (hd-y1)))
@@ -2045,6 +2062,7 @@
                              (- (wd-get wd c (hd-y1)) (wd-get wd c (hd-y0))))]
       (return (and (> height 0)
                    (or (>= (* 2 (- bottom top)) height)
+                       (and unit (>= (* 3 (- bottom top)) height))
                        (and (== amount b) (>= (* 5 (- bottom top)) (* 2 height)))))))))
 
 (defn ^Bool tb-receipt-next-label [^Cells wd ^Cells et ^Cells wl ^I32 first ^I32 next ^I32 ppm]
@@ -2697,7 +2715,22 @@
           (set r (+ r 1))))
     (return (>= n 2))))
 
+(defn ^Bool tb-receipt-product-above [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 priced]
+  (if (<= priced 0) (return (== 0 1)))
+  (let [^I32 b (* priced RWS) ^I32 a (- b RWS) ^I32 start (cells-at rw b)
+        ^I32 pitch (- (cells-at rw (+ b 2)) (cells-at rw (+ a 2)))
+        ^I32 size (cells-at rw (+ b 3))]
+    (if (or (!= (cells-at rw (+ b 1)) 4) (!= (cells-at rw (+ a 9)) 1)
+            (< (cells-at rw (+ a 1)) 2) (> (cells-at rw (+ a 1)) 8)
+            (<= pitch 0) (> pitch (quot (* size 5) 4))
+            (> (tb-abs (- (cells-at rw (+ a 4)) (cells-at rw (+ b 4)))) (quot size 2))
+            (> (cells-at rw (+ a 5)) (- (wd-get wd (cells-at wl (+ start 3)) (hd-x0)) size)))
+      (return (== 0 1)))
+    (return (tb-receipt-single-unit wd et (cells-at wl start) (cells-at wl (+ start 1))
+                                    (cells-at wl (+ start 2)) (cells-at wl (+ start 3))))))
+
 (defn ^Bool tb-receipt-unit-lead [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 priced]
+  (if (tb-receipt-product-above wd et wl rw priced) (return (== 1 1)))
   (comment "An item can start with a quantity and name on the line immediately above its unit rate and extended price. An explicit @ rate and an aligned, entirely left label distinguish this from a heading before the table.")
   (if (<= priced 0) (return (== 0 1)))
   (let [^I32 b (* priced RWS) ^I32 a (- b RWS)
@@ -2788,7 +2821,9 @@
                                             (set ok 0)))))
                                     (set s (+ s 1))))
                               (set cont ok))))))))
-          (if (and (== r (+ ra 1)) (tb-receipt-unit-lead wd et wl rw sg r)) (set cont 1))
+          (if (and (> r ra) (< (+ r 1) rb) (tb-receipt-product-above wd et wl rw (+ r 1))) (set cont 0))
+          (if (or (and (== r (+ ra 1)) (tb-receipt-unit-lead wd et wl rw sg r))
+                  (and (> r ra) (tb-receipt-product-above wd et wl rw r))) (set cont 1))
           (if (== cont 0)
             (do (set rows (+ rows 1))
                 (set c 0)

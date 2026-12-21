@@ -2411,6 +2411,22 @@ public final class Table {
         }
         return 1 == 1;
     }
+    public static boolean tbReceiptSingleUnit(emon.Port.Cells wd, emon.Port.Cells et, int qty, int op, int rate, int amount) {
+        // A spaced 1 x rate and an independently read matching extended price identify one item.
+        int line = Evidence.wdGet(wd, qty, Evidence.hdLine());
+        int length = Evidence.wdGet(wd, rate, Evidence.hdTlen());
+        int i = 0;
+        if ((line < 0) || (line != Evidence.wdGet(wd, op, Evidence.hdLine())) || (line != Evidence.wdGet(wd, rate, Evidence.hdLine())) || ((Evidence.wdGet(wd, amount, Evidence.wfSrc()) & TB_RECEIPT_PRICE) == 0) || !tbLoneCp(wd, et, qty, 49) || !(tbLoneCp(wd, et, op, 88) || tbLoneCp(wd, et, op, 120) || tbLoneCp(wd, et, op, 215)) || (Evidence.wdGet(wd, rate, Evidence.hdX0()) < Evidence.wdGet(wd, op, Evidence.hdX1())) || ((Evidence.wdGet(wd, amount, Evidence.hdX0()) - Evidence.wdGet(wd, rate, Evidence.hdX1())) < Evidence.wdGet(wd, rate, Evidence.wfSize())) || (length != Evidence.wdGet(wd, amount, Evidence.hdTlen()))) {
+            return 0 == 1;
+        }
+        while (i < length) {
+            if (emon.Port.cellsAt(et, Evidence.wdGet(wd, rate, Evidence.hdTstart()) + i) != emon.Port.cellsAt(et, Evidence.wdGet(wd, amount, Evidence.hdTstart()) + i)) {
+                return 0 == 1;
+            }
+            i += 1;
+        }
+        return 1 == 1;
+    }
     public static boolean tbReceiptPair(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int first, int next, int n, int ppm) {
         // A receipt's amount and label can be read as separate OCR lines at slightly different heights. Join only a contiguous label and a formatted amount with matching vertical extents and disjoint columns.
         int a = emon.Port.cellsAt(wl, first);
@@ -2419,6 +2435,7 @@ public final class Table {
         int bl = Evidence.wdGet(wd, b, Evidence.hdLine());
         int cl = Evidence.wdGet(wd, c, Evidence.hdLine());
         int size = tbMin(Evidence.wdGet(wd, b, Evidence.wfSize()), Evidence.wdGet(wd, c, Evidence.wfSize()));
+        boolean unit = 0 == 1;
         int label = b;
         int amount = c;
         if ((Evidence.wdGet(wd, b, Evidence.wfSrc()) & TB_RECEIPT_WORD) == 0) {
@@ -2437,8 +2454,11 @@ public final class Table {
             if (((next + 1) < n) && tbReceiptQuantity(wd, et, c) && ((Evidence.wdGet(wd, b, Evidence.wfSrc()) & TB_RECEIPT_PRICE) != 0)) {
                 int item = emon.Port.cellsAt(wl, next + 1);
                 int gap = Evidence.wdGet(wd, item, Evidence.hdX0()) - Evidence.wdGet(wd, c, Evidence.hdX1());
-                if ((cl == Evidence.wdGet(wd, item, Evidence.hdLine())) && (gap >= 0) && (gap <= size)) {
-                    label = item;
+                if ((cl == Evidence.wdGet(wd, item, Evidence.hdLine())) && (gap >= 0) && (gap <= (2 * size))) {
+                    unit = ((next + 2) < n) && tbReceiptSingleUnit(wd, et, c, item, emon.Port.cellsAt(wl, next + 2), b);
+                    if (unit || (gap <= size)) {
+                        label = item;
+                    }
                 }
             }
         }
@@ -2451,7 +2471,7 @@ public final class Table {
         int bottom = tbMin(Evidence.wdGet(wd, b, Evidence.hdY1()), Evidence.wdGet(wd, c, Evidence.hdY1()));
         int top = tbMax(Evidence.wdGet(wd, b, Evidence.hdY0()), Evidence.wdGet(wd, c, Evidence.hdY0()));
         int height = tbMin(Evidence.wdGet(wd, b, Evidence.hdY1()) - Evidence.wdGet(wd, b, Evidence.hdY0()), Evidence.wdGet(wd, c, Evidence.hdY1()) - Evidence.wdGet(wd, c, Evidence.hdY0()));
-        return (height > 0) && (((2 * (bottom - top)) >= height) || ((amount == b) && ((5 * (bottom - top)) >= (2 * height))));
+        return (height > 0) && (((2 * (bottom - top)) >= height) || (unit && ((3 * (bottom - top)) >= height)) || ((amount == b) && ((5 * (bottom - top)) >= (2 * height))));
     }
     public static boolean tbReceiptNextLabel(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int first, int next, int ppm) {
         // A nearby fragment can bridge two receipt rows under adjacent-baseline chaining. A priced row ends before another independently read label aligned to its start and clearly lower than it.
@@ -3232,7 +3252,24 @@ public final class Table {
         }
         return n >= 2;
     }
+    public static boolean tbReceiptProductAbove(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int priced) {
+        if (priced <= 0) {
+            return 0 == 1;
+        }
+        int b = priced * RWS;
+        int a = b - RWS;
+        int start = emon.Port.cellsAt(rw, b);
+        int pitch = emon.Port.cellsAt(rw, b + 2) - emon.Port.cellsAt(rw, a + 2);
+        int size = emon.Port.cellsAt(rw, b + 3);
+        if ((emon.Port.cellsAt(rw, b + 1) != 4) || (emon.Port.cellsAt(rw, a + 9) != 1) || (emon.Port.cellsAt(rw, a + 1) < 2) || (emon.Port.cellsAt(rw, a + 1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) || (tbAbs(emon.Port.cellsAt(rw, a + 4) - emon.Port.cellsAt(rw, b + 4)) > (size / 2)) || (emon.Port.cellsAt(rw, a + 5) > (Evidence.wdGet(wd, emon.Port.cellsAt(wl, start + 3), Evidence.hdX0()) - size))) {
+            return 0 == 1;
+        }
+        return tbReceiptSingleUnit(wd, et, emon.Port.cellsAt(wl, start), emon.Port.cellsAt(wl, start + 1), emon.Port.cellsAt(wl, start + 2), emon.Port.cellsAt(wl, start + 3));
+    }
     public static boolean tbReceiptUnitLead(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int priced) {
+        if (tbReceiptProductAbove(wd, et, wl, rw, priced)) {
+            return 1 == 1;
+        }
         // An item can start with a quantity and name on the line immediately above its unit rate and extended price. An explicit @ rate and an aligned, entirely left label distinguish this from a heading before the table.
         if (priced <= 0) {
             return 0 == 1;
@@ -3348,7 +3385,10 @@ public final class Table {
                     }
                 }
             }
-            if ((r == (ra + 1)) && tbReceiptUnitLead(wd, et, wl, rw, sg, r)) {
+            if ((r > ra) && ((r + 1) < rb) && tbReceiptProductAbove(wd, et, wl, rw, r + 1)) {
+                cont = 0;
+            }
+            if (((r == (ra + 1)) && tbReceiptUnitLead(wd, et, wl, rw, sg, r)) || ((r > ra) && tbReceiptProductAbove(wd, et, wl, rw, r))) {
                 cont = 1;
             }
             if (cont == 0) {

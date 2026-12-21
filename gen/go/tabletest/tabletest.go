@@ -6301,6 +6301,39 @@ func TestALeadingReceiptItemStaysWithItsUnitRateAndExtendedPrice(emonT *testing.
 	port.AssertText(emonT, unproved, "P[Bar];P[2 Trailer Park];T2w;Gb;R;C[Style at 7.25];C[14.50];R;C[Queso];C[8.45];R;C[Shrimp];C[6.45];", "without the explicit unit-rate marker, preserve the possible paragraph")
 }
 
+func ttSpacedUnit(wd *port.Cells, ln *port.Cells, et *port.Cells, name []byte, rate []byte, y int32) int32 {
+	ttSummaryOcrLine(wd, ln, et, name, port.TextBlob("Cake"), 7200, y-1100, 11900, y-300)
+	var w int32 = evidence.WdCount(wd)
+	var l int32 = evidence.LnCount(ln)
+	var i int32 = 0
+	ttW(wd, et, port.TextBlob("1"), 7400, y, 7600, y+800, 0)
+	ttW(wd, et, port.TextBlob("X"), 9000, y, 9400, y+800, 0)
+	ttW(wd, et, rate, 10000, y, 12000, y+800, 0)
+	for i < 3 {
+		evidence.WdSet(wd, w+i, evidence.HdLine(), l)
+		evidence.WdSet(wd, w+i, evidence.WfSrc(), model.SrOcr())
+		i += 1
+	}
+	evidence.LnNew(ln, 1, 7400, y, 12000, y+800, 7400, y+600, 12000, y+600, 0, 0, w, 3)
+	evidence.LnSet(ln, l, evidence.LfSrc(), model.SrOcr())
+	ttSummaryOcrLine(wd, ln, et, rate, port.TextBlob(""), 18000, y-500, 20000, y+300)
+	return 0
+}
+
+func TestReceiptSpacedUnitPricesKeepTheirProductNames(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttSpacedUnit(wd, ln, et, port.TextBlob("Lemon"), port.TextBlob("4.50"), 5000)
+	ttSpacedUnit(wd, ln, et, port.TextBlob("Almond"), port.TextBlob("5.50"), 7200)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Total"), port.TextBlob("10.00"), 8700, 0)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Cash"), port.TextBlob("10.00"), 10000, 0)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 1), 0, "exclusive receipt table ownership")
+	port.AssertText(emonT, t, "T2w;Gb;R;Cs[Lemon Cake 1 X 4.50];C[4.50];R;Cs[Almond Cake 1 X 5.50];C[5.50];R;Cs[Total];C[10.00];R;Cs[Cash];C[10.00];", "keep the unit price and the separate extended price with each item")
+}
+
 func TestAnOffsetReceiptPriceJoinsTheFirstItemQuantityAndLabel(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

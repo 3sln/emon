@@ -2419,6 +2419,22 @@ pub(crate) fn tb_receipt_quantity(wd: &mut crate::port::Cells, et: &mut crate::p
     }
     return 1 == 1;
 }
+pub(crate) fn tb_receipt_single_unit(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, qty: i32, op: i32, rate: i32, amount: i32) -> bool {
+    // A spaced 1 x rate and an independently read matching extended price identify one item.
+    let line: i32 = wd_get(wd, qty, hd_line());
+    let length: i32 = wd_get(wd, rate, hd_tlen());
+    let mut i: i32 = 0;
+    if (line < 0) || (line != wd_get(wd, op, hd_line())) || (line != wd_get(wd, rate, hd_line())) || ((wd_get(wd, amount, wf_src()) & TB_RECEIPT_PRICE) == 0) || !tb_lone_cp(wd, et, qty, 49) || !(tb_lone_cp(wd, et, op, 88) || tb_lone_cp(wd, et, op, 120) || tb_lone_cp(wd, et, op, 215)) || (wd_get(wd, rate, hd_x0()) < wd_get(wd, op, hd_x1())) || ((wd_get(wd, amount, hd_x0()) - wd_get(wd, rate, hd_x1())) < wd_get(wd, rate, wf_size())) || (length != wd_get(wd, amount, hd_tlen())) {
+        return 0 == 1;
+    }
+    while i < length {
+        if crate::port::cells_at(et, wd_get(wd, rate, hd_tstart()) + i) != crate::port::cells_at(et, wd_get(wd, amount, hd_tstart()) + i) {
+            return 0 == 1;
+        }
+        i += 1;
+    }
+    return 1 == 1;
+}
 pub(crate) fn tb_receipt_pair(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, first: i32, next: i32, n: i32, ppm: i32) -> bool {
     // A receipt's amount and label can be read as separate OCR lines at slightly different heights. Join only a contiguous label and a formatted amount with matching vertical extents and disjoint columns.
     let a: i32 = crate::port::cells_at(wl, first);
@@ -2427,6 +2443,7 @@ pub(crate) fn tb_receipt_pair(wd: &mut crate::port::Cells, et: &mut crate::port:
     let bl: i32 = wd_get(wd, b, hd_line());
     let cl: i32 = wd_get(wd, c, hd_line());
     let size: i32 = tb_min(wd_get(wd, b, wf_size()), wd_get(wd, c, wf_size()));
+    let mut unit: bool = 0 == 1;
     let mut label: i32 = b;
     let mut amount: i32 = c;
     if (wd_get(wd, b, wf_src()) & TB_RECEIPT_WORD) == 0 {
@@ -2445,8 +2462,11 @@ pub(crate) fn tb_receipt_pair(wd: &mut crate::port::Cells, et: &mut crate::port:
         if ((next + 1) < n) && tb_receipt_quantity(wd, et, c) && ((wd_get(wd, b, wf_src()) & TB_RECEIPT_PRICE) != 0) {
             let item: i32 = crate::port::cells_at(wl, next + 1);
             let gap: i32 = wd_get(wd, item, hd_x0()) - wd_get(wd, c, hd_x1());
-            if (cl == wd_get(wd, item, hd_line())) && (gap >= 0) && (gap <= size) {
-                label = item;
+            if (cl == wd_get(wd, item, hd_line())) && (gap >= 0) && (gap <= (2 * size)) {
+                unit = ((next + 2) < n) && tb_receipt_single_unit(wd, et, c, item, crate::port::cells_at(wl, next + 2), b);
+                if unit || (gap <= size) {
+                    label = item;
+                }
             }
         }
     }
@@ -2459,7 +2479,7 @@ pub(crate) fn tb_receipt_pair(wd: &mut crate::port::Cells, et: &mut crate::port:
     let bottom: i32 = tb_min(wd_get(wd, b, hd_y1()), wd_get(wd, c, hd_y1()));
     let top: i32 = tb_max(wd_get(wd, b, hd_y0()), wd_get(wd, c, hd_y0()));
     let height: i32 = tb_min(wd_get(wd, b, hd_y1()) - wd_get(wd, b, hd_y0()), wd_get(wd, c, hd_y1()) - wd_get(wd, c, hd_y0()));
-    return (height > 0) && (((2 * (bottom - top)) >= height) || ((amount == b) && ((5 * (bottom - top)) >= (2 * height))));
+    return (height > 0) && (((2 * (bottom - top)) >= height) || (unit && ((3 * (bottom - top)) >= height)) || ((amount == b) && ((5 * (bottom - top)) >= (2 * height))));
 }
 pub(crate) fn tb_receipt_next_label(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, first: i32, next: i32, ppm: i32) -> bool {
     // A nearby fragment can bridge two receipt rows under adjacent-baseline chaining. A priced row ends before another independently read label aligned to its start and clearly lower than it.
@@ -3240,7 +3260,24 @@ pub(crate) fn tb_gaps_over(rw: &mut crate::port::Cells, ra: i32, rb: i32, pitch:
     }
     return n >= 2;
 }
+pub(crate) fn tb_receipt_product_above(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, priced: i32) -> bool {
+    if priced <= 0 {
+        return 0 == 1;
+    }
+    let b: i32 = priced * RWS;
+    let a: i32 = b - RWS;
+    let start: i32 = crate::port::cells_at(rw, b);
+    let pitch: i32 = crate::port::cells_at(rw, b + 2) - crate::port::cells_at(rw, a + 2);
+    let size: i32 = crate::port::cells_at(rw, b + 3);
+    if (crate::port::cells_at(rw, b + 1) != 4) || (crate::port::cells_at(rw, a + 9) != 1) || (crate::port::cells_at(rw, a + 1) < 2) || (crate::port::cells_at(rw, a + 1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) || (tb_abs(crate::port::cells_at(rw, a + 4) - crate::port::cells_at(rw, b + 4)) > (size / 2)) || (crate::port::cells_at(rw, a + 5) > (wd_get(wd, crate::port::cells_at(wl, start + 3), hd_x0()) - size)) {
+        return 0 == 1;
+    }
+    return tb_receipt_single_unit(wd, et, crate::port::cells_at(wl, start), crate::port::cells_at(wl, start + 1), crate::port::cells_at(wl, start + 2), crate::port::cells_at(wl, start + 3));
+}
 pub(crate) fn tb_receipt_unit_lead(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, priced: i32) -> bool {
+    if tb_receipt_product_above(wd, et, wl, rw, priced) {
+        return 1 == 1;
+    }
     // An item can start with a quantity and name on the line immediately above its unit rate and extended price. An explicit @ rate and an aligned, entirely left label distinguish this from a heading before the table.
     if priced <= 0 {
         return 0 == 1;
@@ -3356,7 +3393,10 @@ pub(crate) fn tb_row_map(wd: &mut crate::port::Cells, et: &mut crate::port::Cell
                 }
             }
         }
-        if (r == (ra + 1)) && tb_receipt_unit_lead(wd, et, wl, rw, sg, r) {
+        if (r > ra) && ((r + 1) < rb) && tb_receipt_product_above(wd, et, wl, rw, r + 1) {
+            cont = 0;
+        }
+        if ((r == (ra + 1)) && tb_receipt_unit_lead(wd, et, wl, rw, sg, r)) || ((r > ra) && tb_receipt_product_above(wd, et, wl, rw, r)) {
             cont = 1;
         }
         if cont == 0 {

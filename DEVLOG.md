@@ -18278,3 +18278,21 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] Drift and all 80 issue fixtures passed. Published the reviewed
   CORD-072 JSON and HTML to the issue replay corpus.
 - [ ] **Signed off** (maintainer)
+
+### D1086 — Keep offset unit prices with their receipt items (#49)
+
+- [x] On the frozen CORD-088 ML Kit replay, the separate 19,000
+  appeared after payment and the 28,000 occupied a row on its own.
+  Each product now owns one row containing its description, the
+  printed one-unit expression and the independently read amount.
+  The two amounts reconcile to 47,000 without changing OCR text.
+- [x] Allow a wider quantity gap and one-third vertical overlap for
+  an explicit 1 x rate with an identical, separated price. Check
+  alignment and spacing before attaching the preceding name.
+  This does not infer missing digits or multiply other quantities.
+- [x] Only CORD-088 changed in Go JSON and HTML against 8253745b
+  across 15 single-image #49 and 28 PP-OCR #58 cases. Drift and
+  all 1,702 laws passed on Rust, Java, C# and Go.
+- [x] All 80 issue fixtures passed. Published the reviewed CORD-088
+  JSON and HTML with the original image and transcript unchanged.
+- [ ] **Signed off** (maintainer)

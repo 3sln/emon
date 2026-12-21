@@ -6070,6 +6070,37 @@ public final class Tabletest {
         emon.Testport.assertEq(ttReceiptLeadingItem(unproved, emon.Testport.textBlob("at")), 0, "valid receipt table");
         emon.Testport.assertText(unproved, "P[Bar];P[2 Trailer Park];T2w;Gb;R;C[Style at 7.25];C[14.50];R;C[Queso];C[8.45];R;C[Shrimp];C[6.45];", "without the explicit unit-rate marker, preserve the possible paragraph");
     }
+    public static int ttSpacedUnit(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] name, byte[] rate, int y) {
+        ttSummaryOcrLine(wd, ln, et, name, emon.Testport.textBlob("Cake"), 7200, y - 1100, 11900, y - 300);
+        int w = Evidence.wdCount(wd);
+        int l = Evidence.lnCount(ln);
+        int i = 0;
+        ttW(wd, et, emon.Testport.textBlob("1"), 7400, y, 7600, y + 800, 0);
+        ttW(wd, et, emon.Testport.textBlob("X"), 9000, y, 9400, y + 800, 0);
+        ttW(wd, et, rate, 10000, y, 12000, y + 800, 0);
+        while (i < 3) {
+            Evidence.wdSet(wd, w + i, Evidence.hdLine(), l);
+            Evidence.wdSet(wd, w + i, Evidence.wfSrc(), Model.srOcr());
+            i += 1;
+        }
+        Evidence.lnNew(ln, 1, 7400, y, 12000, y + 800, 7400, y + 600, 12000, y + 600, 0, 0, w, 3);
+        Evidence.lnSet(ln, l, Evidence.lfSrc(), Model.srOcr());
+        ttSummaryOcrLine(wd, ln, et, rate, emon.Testport.textBlob(""), 18000, y - 500, 20000, y + 300);
+        return 0;
+    }
+    public static void testReceiptSpacedUnitPricesKeepTheirProductNames() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttSpacedUnit(wd, ln, et, emon.Testport.textBlob("Lemon"), emon.Testport.textBlob("4.50"), 5000);
+        ttSpacedUnit(wd, ln, et, emon.Testport.textBlob("Almond"), emon.Testport.textBlob("5.50"), 7200);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Total"), emon.Testport.textBlob("10.00"), 8700, 0);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Cash"), emon.Testport.textBlob("10.00"), 10000, 0);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1), 0, "exclusive receipt table ownership");
+        emon.Testport.assertText(t, "T2w;Gb;R;Cs[Lemon Cake 1 X 4.50];C[4.50];R;Cs[Almond Cake 1 X 5.50];C[5.50];R;Cs[Total];C[10.00];R;Cs[Cash];C[10.00];", "keep the unit price and the separate extended price with each item");
+    }
     public static void testAnOffsetReceiptPriceJoinsTheFirstItemQuantityAndLabel() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

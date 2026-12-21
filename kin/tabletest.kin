@@ -4959,6 +4959,31 @@
     (assert-text unproved "P[Bar];P[2 Trailer Park];T2w;Gb;R;C[Style at 7.25];C[14.50];R;C[Queso];C[8.45];R;C[Shrimp];C[6.45];"
                  "without the explicit unit-rate marker, preserve the possible paragraph")))
 
+(defn ^I32 tt-spaced-unit [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob name ^Blob rate ^I32 y]
+  (tt-summary-ocr-line wd ln et name (text-blob "Cake") 7200 (- y 1100) 11900 (- y 300))
+  (let [^I32 w (wd-count wd) ^I32 l (ln-count ln) ^:mut ^I32 i 0]
+    (tt-w wd et (text-blob "1") 7400 y 7600 (+ y 800) 0)
+    (tt-w wd et (text-blob "X") 9000 y 9400 (+ y 800) 0)
+    (tt-w wd et rate 10000 y 12000 (+ y 800) 0)
+    (while (< i 3)
+      (do (wd-set wd (+ w i) (hd-line) l)
+          (wd-set wd (+ w i) (wf-src) (sr-ocr))
+          (set i (+ i 1))))
+    (ln-new ln 1 7400 y 12000 (+ y 800) 7400 (+ y 600) 12000 (+ y 600) 0 0 w 3)
+    (ln-set ln l (lf-src) (sr-ocr)))
+  (tt-summary-ocr-line wd ln et rate (text-blob "") 18000 (- y 500) 20000 (+ y 300))
+  (return 0))
+
+(deftest test-receipt-spaced-unit-prices-keep-their-product-names
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    (tt-spaced-unit wd ln et (text-blob "Lemon") (text-blob "4.50") 5000)
+    (tt-spaced-unit wd ln et (text-blob "Almond") (text-blob "5.50") 7200)
+    (tt-receipt-row wd ln et (text-blob "Total") (text-blob "10.00") 8700 0)
+    (tt-receipt-row wd ln et (text-blob "Cash") (text-blob "10.00") 10000 0)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 1) 0 "exclusive receipt table ownership")
+    (assert-text t "T2w;Gb;R;Cs[Lemon Cake 1 X 4.50];C[4.50];R;Cs[Almond Cake 1 X 5.50];C[5.50];R;Cs[Total];C[10.00];R;Cs[Cash];C[10.00];"
+                 "keep the unit price and the separate extended price with each item")))
+
 (deftest test-an-offset-receipt-price-joins-the-first-item-quantity-and-label
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
         ^Text body (new-text)]

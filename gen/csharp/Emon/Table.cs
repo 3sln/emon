@@ -2411,6 +2411,22 @@ public static class Table {
         }
         return 1 == 1;
     }
+    internal static bool TbReceiptSingleUnit(emon.Port.Cells wd, emon.Port.Cells et, int qty, int op, int rate, int amount) {
+        // A spaced 1 x rate and an independently read matching extended price identify one item.
+        int line = Evidence.WdGet(wd, qty, Evidence.HdLine());
+        int length = Evidence.WdGet(wd, rate, Evidence.HdTlen());
+        int i = 0;
+        if ((line < 0) || (line != Evidence.WdGet(wd, op, Evidence.HdLine())) || (line != Evidence.WdGet(wd, rate, Evidence.HdLine())) || ((Evidence.WdGet(wd, amount, Evidence.WfSrc()) & TbReceiptPrice) == 0) || !TbLoneCp(wd, et, qty, 49) || !(TbLoneCp(wd, et, op, 88) || TbLoneCp(wd, et, op, 120) || TbLoneCp(wd, et, op, 215)) || (Evidence.WdGet(wd, rate, Evidence.HdX0()) < Evidence.WdGet(wd, op, Evidence.HdX1())) || ((Evidence.WdGet(wd, amount, Evidence.HdX0()) - Evidence.WdGet(wd, rate, Evidence.HdX1())) < Evidence.WdGet(wd, rate, Evidence.WfSize())) || (length != Evidence.WdGet(wd, amount, Evidence.HdTlen()))) {
+            return 0 == 1;
+        }
+        while (i < length) {
+            if (emon.Port.CellsAt(et, Evidence.WdGet(wd, rate, Evidence.HdTstart()) + i) != emon.Port.CellsAt(et, Evidence.WdGet(wd, amount, Evidence.HdTstart()) + i)) {
+                return 0 == 1;
+            }
+            i += 1;
+        }
+        return 1 == 1;
+    }
     internal static bool TbReceiptPair(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int first, int next, int n, int ppm) {
         // A receipt's amount and label can be read as separate OCR lines at slightly different heights. Join only a contiguous label and a formatted amount with matching vertical extents and disjoint columns.
         int a = emon.Port.CellsAt(wl, first);
@@ -2419,6 +2435,7 @@ public static class Table {
         int bl = Evidence.WdGet(wd, b, Evidence.HdLine());
         int cl = Evidence.WdGet(wd, c, Evidence.HdLine());
         int size = TbMin(Evidence.WdGet(wd, b, Evidence.WfSize()), Evidence.WdGet(wd, c, Evidence.WfSize()));
+        bool unit = 0 == 1;
         int label = b;
         int amount = c;
         if ((Evidence.WdGet(wd, b, Evidence.WfSrc()) & TbReceiptWord) == 0) {
@@ -2437,8 +2454,11 @@ public static class Table {
             if (((next + 1) < n) && TbReceiptQuantity(wd, et, c) && ((Evidence.WdGet(wd, b, Evidence.WfSrc()) & TbReceiptPrice) != 0)) {
                 int item = emon.Port.CellsAt(wl, next + 1);
                 int gap = Evidence.WdGet(wd, item, Evidence.HdX0()) - Evidence.WdGet(wd, c, Evidence.HdX1());
-                if ((cl == Evidence.WdGet(wd, item, Evidence.HdLine())) && (gap >= 0) && (gap <= size)) {
-                    label = item;
+                if ((cl == Evidence.WdGet(wd, item, Evidence.HdLine())) && (gap >= 0) && (gap <= (2 * size))) {
+                    unit = ((next + 2) < n) && TbReceiptSingleUnit(wd, et, c, item, emon.Port.CellsAt(wl, next + 2), b);
+                    if (unit || (gap <= size)) {
+                        label = item;
+                    }
                 }
             }
         }
@@ -2451,7 +2471,7 @@ public static class Table {
         int bottom = TbMin(Evidence.WdGet(wd, b, Evidence.HdY1()), Evidence.WdGet(wd, c, Evidence.HdY1()));
         int top = TbMax(Evidence.WdGet(wd, b, Evidence.HdY0()), Evidence.WdGet(wd, c, Evidence.HdY0()));
         int height = TbMin(Evidence.WdGet(wd, b, Evidence.HdY1()) - Evidence.WdGet(wd, b, Evidence.HdY0()), Evidence.WdGet(wd, c, Evidence.HdY1()) - Evidence.WdGet(wd, c, Evidence.HdY0()));
-        return (height > 0) && (((2 * (bottom - top)) >= height) || ((amount == b) && ((5 * (bottom - top)) >= (2 * height))));
+        return (height > 0) && (((2 * (bottom - top)) >= height) || (unit && ((3 * (bottom - top)) >= height)) || ((amount == b) && ((5 * (bottom - top)) >= (2 * height))));
     }
     internal static bool TbReceiptNextLabel(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int first, int next, int ppm) {
         // A nearby fragment can bridge two receipt rows under adjacent-baseline chaining. A priced row ends before another independently read label aligned to its start and clearly lower than it.
@@ -3232,7 +3252,24 @@ public static class Table {
         }
         return n >= 2;
     }
+    internal static bool TbReceiptProductAbove(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int priced) {
+        if (priced <= 0) {
+            return 0 == 1;
+        }
+        int b = priced * Rws;
+        int a = b - Rws;
+        int start = emon.Port.CellsAt(rw, b);
+        int pitch = emon.Port.CellsAt(rw, b + 2) - emon.Port.CellsAt(rw, a + 2);
+        int size = emon.Port.CellsAt(rw, b + 3);
+        if ((emon.Port.CellsAt(rw, b + 1) != 4) || (emon.Port.CellsAt(rw, a + 9) != 1) || (emon.Port.CellsAt(rw, a + 1) < 2) || (emon.Port.CellsAt(rw, a + 1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) || (TbAbs(emon.Port.CellsAt(rw, a + 4) - emon.Port.CellsAt(rw, b + 4)) > (size / 2)) || (emon.Port.CellsAt(rw, a + 5) > (Evidence.WdGet(wd, emon.Port.CellsAt(wl, start + 3), Evidence.HdX0()) - size))) {
+            return 0 == 1;
+        }
+        return TbReceiptSingleUnit(wd, et, emon.Port.CellsAt(wl, start), emon.Port.CellsAt(wl, start + 1), emon.Port.CellsAt(wl, start + 2), emon.Port.CellsAt(wl, start + 3));
+    }
     internal static bool TbReceiptUnitLead(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int priced) {
+        if (TbReceiptProductAbove(wd, et, wl, rw, priced)) {
+            return 1 == 1;
+        }
         // An item can start with a quantity and name on the line immediately above its unit rate and extended price. An explicit @ rate and an aligned, entirely left label distinguish this from a heading before the table.
         if (priced <= 0) {
             return 0 == 1;
@@ -3348,7 +3385,10 @@ public static class Table {
                     }
                 }
             }
-            if ((r == (ra + 1)) && TbReceiptUnitLead(wd, et, wl, rw, sg, r)) {
+            if ((r > ra) && ((r + 1) < rb) && TbReceiptProductAbove(wd, et, wl, rw, r + 1)) {
+                cont = 0;
+            }
+            if (((r == (ra + 1)) && TbReceiptUnitLead(wd, et, wl, rw, sg, r)) || ((r > ra) && TbReceiptProductAbove(wd, et, wl, rw, r))) {
                 cont = 1;
             }
             if (cont == 0) {

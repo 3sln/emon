@@ -2568,6 +2568,23 @@ func tbReceiptQuantity(wd *port.Cells, et *port.Cells, w int32) bool {
 	return 1 == 1
 }
 
+func tbReceiptSingleUnit(wd *port.Cells, et *port.Cells, qty int32, op int32, rate int32, amount int32) bool {
+	// A spaced 1 x rate and an independently read matching extended price identify one item.
+	var line int32 = evidence.WdGet(wd, qty, evidence.HdLine())
+	var length int32 = evidence.WdGet(wd, rate, evidence.HdTlen())
+	var i int32 = 0
+	if (line < 0) || (line != evidence.WdGet(wd, op, evidence.HdLine())) || (line != evidence.WdGet(wd, rate, evidence.HdLine())) || ((evidence.WdGet(wd, amount, evidence.WfSrc()) & tbReceiptPrice) == 0) || !tbLoneCp(wd, et, qty, 49) || !(tbLoneCp(wd, et, op, 88) || tbLoneCp(wd, et, op, 120) || tbLoneCp(wd, et, op, 215)) || (evidence.WdGet(wd, rate, evidence.HdX0()) < evidence.WdGet(wd, op, evidence.HdX1())) || ((evidence.WdGet(wd, amount, evidence.HdX0()) - evidence.WdGet(wd, rate, evidence.HdX1())) < evidence.WdGet(wd, rate, evidence.WfSize())) || (length != evidence.WdGet(wd, amount, evidence.HdTlen())) {
+		return 0 == 1
+	}
+	for i < length {
+		if port.CellsAt(et, evidence.WdGet(wd, rate, evidence.HdTstart())+i) != port.CellsAt(et, evidence.WdGet(wd, amount, evidence.HdTstart())+i) {
+			return 0 == 1
+		}
+		i += 1
+	}
+	return 1 == 1
+}
+
 func tbReceiptPair(wd *port.Cells, et *port.Cells, wl *port.Cells, first int32, next int32, n int32, ppm int32) bool {
 	// A receipt's amount and label can be read as separate OCR lines at slightly different heights. Join only a contiguous label and a formatted amount with matching vertical extents and disjoint columns.
 	var a int32 = port.CellsAt(wl, first)
@@ -2576,6 +2593,7 @@ func tbReceiptPair(wd *port.Cells, et *port.Cells, wl *port.Cells, first int32, 
 	var bl int32 = evidence.WdGet(wd, b, evidence.HdLine())
 	var cl int32 = evidence.WdGet(wd, c, evidence.HdLine())
 	var size int32 = tbMin(evidence.WdGet(wd, b, evidence.WfSize()), evidence.WdGet(wd, c, evidence.WfSize()))
+	var unit bool = 0 == 1
 	var label int32 = b
 	var amount int32 = c
 	if (evidence.WdGet(wd, b, evidence.WfSrc()) & tbReceiptWord) == 0 {
@@ -2594,8 +2612,11 @@ func tbReceiptPair(wd *port.Cells, et *port.Cells, wl *port.Cells, first int32, 
 		if ((next + 1) < n) && tbReceiptQuantity(wd, et, c) && ((evidence.WdGet(wd, b, evidence.WfSrc()) & tbReceiptPrice) != 0) {
 			var item int32 = port.CellsAt(wl, next+1)
 			var gap int32 = evidence.WdGet(wd, item, evidence.HdX0()) - evidence.WdGet(wd, c, evidence.HdX1())
-			if (cl == evidence.WdGet(wd, item, evidence.HdLine())) && (gap >= 0) && (gap <= size) {
-				label = item
+			if (cl == evidence.WdGet(wd, item, evidence.HdLine())) && (gap >= 0) && (gap <= (2 * size)) {
+				unit = ((next + 2) < n) && tbReceiptSingleUnit(wd, et, c, item, port.CellsAt(wl, next+2), b)
+				if unit || (gap <= size) {
+					label = item
+				}
 			}
 		}
 	}
@@ -2608,7 +2629,7 @@ func tbReceiptPair(wd *port.Cells, et *port.Cells, wl *port.Cells, first int32, 
 	var bottom int32 = tbMin(evidence.WdGet(wd, b, evidence.HdY1()), evidence.WdGet(wd, c, evidence.HdY1()))
 	var top int32 = tbMax(evidence.WdGet(wd, b, evidence.HdY0()), evidence.WdGet(wd, c, evidence.HdY0()))
 	var height int32 = tbMin(evidence.WdGet(wd, b, evidence.HdY1())-evidence.WdGet(wd, b, evidence.HdY0()), evidence.WdGet(wd, c, evidence.HdY1())-evidence.WdGet(wd, c, evidence.HdY0()))
-	return (height > 0) && (((2 * (bottom - top)) >= height) || ((amount == b) && ((5 * (bottom - top)) >= (2 * height))))
+	return (height > 0) && (((2 * (bottom - top)) >= height) || (unit && ((3 * (bottom - top)) >= height)) || ((amount == b) && ((5 * (bottom - top)) >= (2 * height))))
 }
 
 func tbReceiptNextLabel(wd *port.Cells, et *port.Cells, wl *port.Cells, first int32, next int32, ppm int32) bool {
@@ -3423,7 +3444,25 @@ func tbGapsOver(rw *port.Cells, ra int32, rb int32, pitch int32) bool {
 	return n >= 2
 }
 
+func tbReceiptProductAbove(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, priced int32) bool {
+	if priced <= 0 {
+		return 0 == 1
+	}
+	var b int32 = priced * rws
+	var a int32 = b - rws
+	var start int32 = port.CellsAt(rw, b)
+	var pitch int32 = port.CellsAt(rw, b+2) - port.CellsAt(rw, a+2)
+	var size int32 = port.CellsAt(rw, b+3)
+	if (port.CellsAt(rw, b+1) != 4) || (port.CellsAt(rw, a+9) != 1) || (port.CellsAt(rw, a+1) < 2) || (port.CellsAt(rw, a+1) > 8) || (pitch <= 0) || (pitch > ((size * 5) / 4)) || (tbAbs(port.CellsAt(rw, a+4)-port.CellsAt(rw, b+4)) > (size / 2)) || (port.CellsAt(rw, a+5) > (evidence.WdGet(wd, port.CellsAt(wl, start+3), evidence.HdX0()) - size)) {
+		return 0 == 1
+	}
+	return tbReceiptSingleUnit(wd, et, port.CellsAt(wl, start), port.CellsAt(wl, start+1), port.CellsAt(wl, start+2), port.CellsAt(wl, start+3))
+}
+
 func tbReceiptUnitLead(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, priced int32) bool {
+	if tbReceiptProductAbove(wd, et, wl, rw, priced) {
+		return 1 == 1
+	}
 	// An item can start with a quantity and name on the line immediately above its unit rate and extended price. An explicit @ rate and an aligned, entirely left label distinguish this from a heading before the table.
 	if priced <= 0 {
 		return 0 == 1
@@ -3540,7 +3579,10 @@ func tbRowMap(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg
 				}
 			}
 		}
-		if (r == (ra + 1)) && tbReceiptUnitLead(wd, et, wl, rw, sg, r) {
+		if (r > ra) && ((r + 1) < rb) && tbReceiptProductAbove(wd, et, wl, rw, r+1) {
+			cont = 0
+		}
+		if ((r == (ra + 1)) && tbReceiptUnitLead(wd, et, wl, rw, sg, r)) || ((r > ra) && tbReceiptProductAbove(wd, et, wl, rw, r)) {
 			cont = 1
 		}
 		if cont == 0 {
