@@ -2453,11 +2453,51 @@
           (set first (+ first 1))))
     (return 0)))
 
+(defn ^Bool tb-receipt-caption [^Cells wd ^Cells et ^I32 w]
+  (let [^I32 length (wd-get wd w (hd-tlen))]
+    (if (or (< length 2) (== (bit-and (wd-get wd w (wf-src)) TB_RECEIPT_WORD) 0)) (return (== 1 0)))
+    (let [^I32 last (cells-at et (- (+ (wd-get wd w (hd-tstart)) length) 1))]
+      (return (and (or (== last 58) (== last 65306)) (not (tb-word-digit wd et w)))))))
+
+(defn ^I32 tb-receipt-caption-run [^Cells wd ^Cells et ^:mut ^Cells wl ^I32 start ^I32 n]
+  (comment "On a tilted receipt, two labels may precede their two amounts. Preserve top-to-bottom order within each lane. Commit only a balanced run of complete fields.")
+  (if (or (> (+ start 4) n) (not (tb-receipt-caption wd et (cells-at wl start)))) (return -1))
+  (let [^Cells labels (new-cells) ^Cells prices (new-cells) ^:mut ^I32 i start ^:mut ^I32 end -1]
+    (while (and (< i n) (< (- i start) 16))
+      (do (let [^I32 w (cells-at wl i) ^I32 k (cells-len prices)]
+            (if (tb-receipt-caption wd et w)
+              (cells-push labels w)
+              (if (or (>= k (cells-len labels)) (== (bit-and (wd-get wd w (wf-src)) TB_RECEIPT_PRICE) 0))
+                (set i n)
+                (let [^I32 label (cells-at labels k)
+                      ^I32 size (tb-max (wd-get wd label (wf-size)) (wd-get wd w (wf-size)))
+                      ^I32 offset (- (tb-bkey wd w 0) (tb-bkey wd label 0))]
+                  (if (or (<= offset 0) (> offset size)
+                          (< (- (wd-get wd w (hd-x0)) (wd-get wd label (hd-x1))) size)) (set i n))
+                  (if (> k 0)
+                    (let [^I32 a (cells-at labels (- k 1)) ^I32 b (cells-at prices (- k 1))
+                          ^I32 dy (- (tb-bkey wd label 0) (tb-bkey wd a 0))
+                          ^I32 dp (- (tb-bkey wd w 0) (tb-bkey wd b 0))]
+                      (if (or (< (tb-min dy dp) (quot size 2)) (> (tb-max dy dp) (* 2 size))
+                              (> (tb-abs (- dy dp)) (quot size 2))
+                              (> (tb-abs (- (wd-get wd label (hd-x1)) (wd-get wd a (hd-x1)))) size)
+                              (> (tb-abs (- (wd-get wd w (hd-x1)) (wd-get wd b (hd-x1)))) (tb-max size (wd-get wd b (wf-size)))))
+                        (set i n))))
+                  (cells-push prices w)
+                  (if (and (< i n) (> k 0) (== (cells-len labels) (+ k 1))) (set end (+ i 1)))))))
+          (set i (+ i 1))))
+    (set i start)
+    (while (< i end)
+      (do (cells-set wl i (cells-at labels (quot (- i start) 2)))
+          (cells-set wl (+ i 1) (cells-at prices (quot (- i start) 2)))
+          (set i (+ i 2))))
+    (return end)))
+
 (defn ^I32 tb-row-chunks-range [^Cells wd ^Cells et ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                                ^I32 start ^I32 n ^I32 ppm ^I32 receipt]
   (comment "Sort the collected words into baseline rows and chunks. Keep each glued pair together regardless of the gap.")
   (comment "Receipt mode is 1, ordinary page-wide whitespace mode is 0, and regional extraction uses -1.")
-  (let [^:mut ^I32 i start ^:mut ^I32 j 0 ^:mut ^I32 offset-tail -1 ^:mut ^I32 summary-end -1]
+  (let [^:mut ^I32 i start ^:mut ^I32 j 0 ^:mut ^I32 offset-tail -1 ^:mut ^I32 caption-end -1 ^:mut ^I32 summary-end -1]
     (tb-sort-words wl wd start n 0 ppm)
     (while (< i n)
       (do (let [^I32 w0i (cells-at wl i)
@@ -2466,10 +2506,12 @@
             (if (and (== receipt 1) (== ppm 0) (not offset))
               (do (set offset-tail (tb-receipt-offset-next wd et wl i n))
                   (set offset (>= offset-tail 0))))
-            (if (and (== ppm 0) (>= i summary-end)) (set summary-end (tb-receipt-summary-run wd et wl rw i n)))
+            (if (and (== ppm 0) (>= i caption-end) (>= i summary-end)) (set caption-end (tb-receipt-caption-run wd et wl i n)))
+            (if (and (>= i caption-end) (== ppm 0) (>= i summary-end)) (set summary-end (tb-receipt-summary-run wd et wl rw i n)))
             (comment "A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline")
             (comment "order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).")
-            (if (< i summary-end)
+            (if (< i caption-end) (set j (+ i 2))
+              (if (< i summary-end)
               (set j (tb-receipt-summary-next wd et wl i n))
               (do (set j (+ i 1))
                   (while (and (< j n) (or (<= (tb-abs (- (tb-bkey wd (cells-at wl j) ppm) (tb-bkey wd (cells-at wl (- j 1)) ppm)))
@@ -2481,7 +2523,7 @@
                                    (tb-financial-label wd et wl i j ppm))
                         (not (tb-receipt-next-label wd et wl i j ppm))
                         (not (tb-receipt-clipped-price wd et wl i j n)))
-                    (set j (+ j 1)))))
+                    (set j (+ j 1))))))
             (tb-sort-words wl wd i j 1 ppm)
             ;; the row
             (let [^I32 ri (tb-rows-of rw RWS)

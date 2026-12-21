@@ -5921,6 +5921,19 @@ func ttReceiptRow(wd *port.Cells, ln *port.Cells, et *port.Cells, label []byte, 
 	return 0
 }
 
+func TestReceiptSettlementColumnsKeepTheirOwnOrder(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttReceiptRow(wd, ln, et, port.TextBlob("Total:"), port.TextBlob("4.00"), 7000, 750)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Cash:"), port.TextBlob("5.00"), 8000, 950)
+	ttReceiptRow(wd, ln, et, port.TextBlob("Back:"), port.TextBlob("1.00"), 8900, 900)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 1), 0, "receipt fields have exclusive ownership")
+	port.AssertText(emonT, t, "T2w;Gb;R;C[Total:];C[4.00];R;C[Cash:];C[5.00];R;C[Back:];C[1.00];", "the last label appears above the previous price but belongs to the last price")
+}
+
 func TestTwoAlignedReceiptPaymentRowsFormAShortTable(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

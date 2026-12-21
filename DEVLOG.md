@@ -18259,3 +18259,22 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   held the seal benchmark (4 of 7 detected). All 20 frozen #49
   ML Kit replays matched their pinned models and HTML.
 - [ ] **Signed off** (maintainer)
+
+### D1085 — Restore receipt settlement rows across offset columns (#49)
+
+- [x] Reproduced a row association failure on the frozen CORD-072 ML
+  Kit reading. Total and cash shared a cell, change pointed to the
+  cash tendered and the actual change had no label.
+- [x] In the shared Kin table pass, match short runs of colon-ended
+  receipt labels to separate formatted prices in vertical order.
+  Check spacing, right edges and baseline offsets in both columns
+  before committing complete pairs. Look ahead at most 16 words.
+- [x] Total now pairs with 17,500, cash with 20,000 and change with
+  2,500. SubTotal and PBl each have their own row. The OCR spelling
+  PBl remains unresolved. The inputs and OCR transcript are unchanged.
+- [x] Compared Go JSON and HTML against 78c6c2bf. Only CORD-072
+  changed across 15 single-image #49 cases and 28 PP-OCR #58 replays.
+  All 1,701 laws passed on Go, Rust, Java and C#.
+- [x] Drift and all 80 issue fixtures passed. Published the reviewed
+  CORD-072 JSON and HTML to the issue replay corpus.
+- [ ] **Signed off** (maintainer)

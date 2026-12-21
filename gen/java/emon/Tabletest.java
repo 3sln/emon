@@ -5712,6 +5712,18 @@ public final class Tabletest {
         Evidence.lnSet(ln, l + 1, Evidence.lfSrc(), Model.srOcr());
         return 0;
     }
+    public static void testReceiptSettlementColumnsKeepTheirOwnOrder() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Total:"), emon.Testport.textBlob("4.00"), 7000, 750);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Cash:"), emon.Testport.textBlob("5.00"), 8000, 950);
+        ttReceiptRow(wd, ln, et, emon.Testport.textBlob("Back:"), emon.Testport.textBlob("1.00"), 8900, 900);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1), 0, "receipt fields have exclusive ownership");
+        emon.Testport.assertText(t, "T2w;Gb;R;C[Total:];C[4.00];R;C[Cash:];C[5.00];R;C[Back:];C[1.00];", "the last label appears above the previous price but belongs to the last price");
+    }
     public static void testTwoAlignedReceiptPaymentRowsFormAShortTable() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

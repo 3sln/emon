@@ -2937,12 +2937,68 @@ public final class Table {
         }
         return 0;
     }
+    public static boolean tbReceiptCaption(emon.Port.Cells wd, emon.Port.Cells et, int w) {
+        int length = Evidence.wdGet(wd, w, Evidence.hdTlen());
+        if ((length < 2) || ((Evidence.wdGet(wd, w, Evidence.wfSrc()) & TB_RECEIPT_WORD) == 0)) {
+            return 1 == 0;
+        }
+        int last = emon.Port.cellsAt(et, (Evidence.wdGet(wd, w, Evidence.hdTstart()) + length) - 1);
+        return ((last == 58) || (last == 65306)) && !tbWordDigit(wd, et, w);
+    }
+    public static int tbReceiptCaptionRun(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int start, int n) {
+        // On a tilted receipt, two labels may precede their two amounts. Preserve top-to-bottom order within each lane. Commit only a balanced run of complete fields.
+        if (((start + 4) > n) || !tbReceiptCaption(wd, et, emon.Port.cellsAt(wl, start))) {
+            return -1;
+        }
+        emon.Port.Cells labels = emon.Port.newCells();
+        emon.Port.Cells prices = emon.Port.newCells();
+        int i = start;
+        int end = -1;
+        while ((i < n) && ((i - start) < 16)) {
+            int w = emon.Port.cellsAt(wl, i);
+            int k = emon.Port.cellsLen(prices);
+            if (tbReceiptCaption(wd, et, w)) {
+                emon.Port.cellsPush(labels, w);
+            } else if ((k >= emon.Port.cellsLen(labels)) || ((Evidence.wdGet(wd, w, Evidence.wfSrc()) & TB_RECEIPT_PRICE) == 0)) {
+                i = n;
+            } else {
+                int label = emon.Port.cellsAt(labels, k);
+                int size = tbMax(Evidence.wdGet(wd, label, Evidence.wfSize()), Evidence.wdGet(wd, w, Evidence.wfSize()));
+                int offset = tbBkey(wd, w, 0) - tbBkey(wd, label, 0);
+                if ((offset <= 0) || (offset > size) || ((Evidence.wdGet(wd, w, Evidence.hdX0()) - Evidence.wdGet(wd, label, Evidence.hdX1())) < size)) {
+                    i = n;
+                }
+                if (k > 0) {
+                    int a = emon.Port.cellsAt(labels, k - 1);
+                    int b = emon.Port.cellsAt(prices, k - 1);
+                    int dy = tbBkey(wd, label, 0) - tbBkey(wd, a, 0);
+                    int dp = tbBkey(wd, w, 0) - tbBkey(wd, b, 0);
+                    if ((tbMin(dy, dp) < (size / 2)) || (tbMax(dy, dp) > (2 * size)) || (tbAbs(dy - dp) > (size / 2)) || (tbAbs(Evidence.wdGet(wd, label, Evidence.hdX1()) - Evidence.wdGet(wd, a, Evidence.hdX1())) > size) || (tbAbs(Evidence.wdGet(wd, w, Evidence.hdX1()) - Evidence.wdGet(wd, b, Evidence.hdX1())) > tbMax(size, Evidence.wdGet(wd, b, Evidence.wfSize())))) {
+                        i = n;
+                    }
+                }
+                emon.Port.cellsPush(prices, w);
+                if ((i < n) && (k > 0) && (emon.Port.cellsLen(labels) == (k + 1))) {
+                    end = i + 1;
+                }
+            }
+            i += 1;
+        }
+        i = start;
+        while (i < end) {
+            emon.Port.cellsSet(wl, i, emon.Port.cellsAt(labels, (i - start) / 2));
+            emon.Port.cellsSet(wl, i + 1, emon.Port.cellsAt(prices, (i - start) / 2));
+            i += 2;
+        }
+        return end;
+    }
     public static int tbRowChunksRange(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int start, int n, int ppm, int receipt) {
         // Sort the collected words into baseline rows and chunks. Keep each glued pair together regardless of the gap.
         // Receipt mode is 1, ordinary page-wide whitespace mode is 0, and regional extraction uses -1.
         int i = start;
         int j = 0;
         int offsetTail = -1;
+        int captionEnd = -1;
         int summaryEnd = -1;
         tbSortWords(wl, wd, start, n, 0, ppm);
         while (i < n) {
@@ -2953,12 +3009,17 @@ public final class Table {
                 offsetTail = tbReceiptOffsetNext(wd, et, wl, i, n);
                 offset = offsetTail >= 0;
             }
-            if ((ppm == 0) && (i >= summaryEnd)) {
+            if ((ppm == 0) && (i >= captionEnd) && (i >= summaryEnd)) {
+                captionEnd = tbReceiptCaptionRun(wd, et, wl, i, n);
+            }
+            if ((i >= captionEnd) && (ppm == 0) && (i >= summaryEnd)) {
                 summaryEnd = tbReceiptSummaryRun(wd, et, wl, rw, i, n);
             }
             // A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
             // order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).
-            if (i < summaryEnd) {
+            if (i < captionEnd) {
+                j = i + 2;
+            } else if (i < summaryEnd) {
                 j = tbReceiptSummaryNext(wd, et, wl, i, n);
             } else {
                 j = i + 1;

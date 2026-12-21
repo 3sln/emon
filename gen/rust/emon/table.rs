@@ -2945,12 +2945,68 @@ pub(crate) fn tb_leading_price_tilt(wd: &mut crate::port::Cells, et: &mut crate:
     }
     return 0;
 }
+pub(crate) fn tb_receipt_caption(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> bool {
+    let length: i32 = wd_get(wd, w, hd_tlen());
+    if (length < 2) || ((wd_get(wd, w, wf_src()) & TB_RECEIPT_WORD) == 0) {
+        return 1 == 0;
+    }
+    let last: i32 = crate::port::cells_at(et, (wd_get(wd, w, hd_tstart()) + length) - 1);
+    return ((last == 58) || (last == 65306)) && !tb_word_digit(wd, et, w);
+}
+pub(crate) fn tb_receipt_caption_run(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, start: i32, n: i32) -> i32 {
+    // On a tilted receipt, two labels may precede their two amounts. Preserve top-to-bottom order within each lane. Commit only a balanced run of complete fields.
+    if ((start + 4) > n) || !tb_receipt_caption(wd, et, crate::port::cells_at(wl, start)) {
+        return -1;
+    }
+    let labels: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let prices: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = start;
+    let mut end: i32 = -1;
+    while (i < n) && ((i - start) < 16) {
+        let w: i32 = crate::port::cells_at(wl, i);
+        let k: i32 = crate::port::cells_len(prices);
+        if tb_receipt_caption(wd, et, w) {
+            crate::port::cells_push(labels, w);
+        } else if (k >= crate::port::cells_len(labels)) || ((wd_get(wd, w, wf_src()) & TB_RECEIPT_PRICE) == 0) {
+            i = n;
+        } else {
+            let label: i32 = crate::port::cells_at(labels, k);
+            let size: i32 = tb_max(wd_get(wd, label, wf_size()), wd_get(wd, w, wf_size()));
+            let offset: i32 = tb_bkey(wd, w, 0) - tb_bkey(wd, label, 0);
+            if (offset <= 0) || (offset > size) || ((wd_get(wd, w, hd_x0()) - wd_get(wd, label, hd_x1())) < size) {
+                i = n;
+            }
+            if k > 0 {
+                let a: i32 = crate::port::cells_at(labels, k - 1);
+                let b: i32 = crate::port::cells_at(prices, k - 1);
+                let dy: i32 = tb_bkey(wd, label, 0) - tb_bkey(wd, a, 0);
+                let dp: i32 = tb_bkey(wd, w, 0) - tb_bkey(wd, b, 0);
+                if (tb_min(dy, dp) < (size / 2)) || (tb_max(dy, dp) > (2 * size)) || (tb_abs(dy - dp) > (size / 2)) || (tb_abs(wd_get(wd, label, hd_x1()) - wd_get(wd, a, hd_x1())) > size) || (tb_abs(wd_get(wd, w, hd_x1()) - wd_get(wd, b, hd_x1())) > tb_max(size, wd_get(wd, b, wf_size()))) {
+                    i = n;
+                }
+            }
+            crate::port::cells_push(prices, w);
+            if (i < n) && (k > 0) && (crate::port::cells_len(labels) == (k + 1)) {
+                end = i + 1;
+            }
+        }
+        i += 1;
+    }
+    i = start;
+    while i < end {
+        crate::port::cells_set(wl, i, crate::port::cells_at(labels, (i - start) / 2));
+        crate::port::cells_set(wl, i + 1, crate::port::cells_at(prices, (i - start) / 2));
+        i += 2;
+    }
+    return end;
+}
 pub(crate) fn tb_row_chunks_range(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, start: i32, n: i32, ppm: i32, receipt: i32) -> i32 {
     // Sort the collected words into baseline rows and chunks. Keep each glued pair together regardless of the gap.
     // Receipt mode is 1, ordinary page-wide whitespace mode is 0, and regional extraction uses -1.
     let mut i: i32 = start;
     let mut j: i32 = 0;
     let mut offset_tail: i32 = -1;
+    let mut caption_end: i32 = -1;
     let mut summary_end: i32 = -1;
     tb_sort_words(wl, wd, start, n, 0, ppm);
     while i < n {
@@ -2961,12 +3017,17 @@ pub(crate) fn tb_row_chunks_range(wd: &mut crate::port::Cells, et: &mut crate::p
             offset_tail = tb_receipt_offset_next(wd, et, wl, i, n);
             offset = offset_tail >= 0;
         }
-        if (ppm == 0) && (i >= summary_end) {
+        if (ppm == 0) && (i >= caption_end) && (i >= summary_end) {
+            caption_end = tb_receipt_caption_run(wd, et, wl, i, n);
+        }
+        if (i >= caption_end) && (ppm == 0) && (i >= summary_end) {
             summary_end = tb_receipt_summary_run(wd, et, wl, rw, i, n);
         }
         // A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
         // order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).
-        if i < summary_end {
+        if i < caption_end {
+            j = i + 2;
+        } else if i < summary_end {
             j = tb_receipt_summary_next(wd, et, wl, i, n);
         } else {
             j = i + 1;

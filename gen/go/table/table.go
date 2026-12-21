@@ -3117,12 +3117,70 @@ func tbLeadingPriceTilt(wd *port.Cells, et *port.Cells, wl *port.Cells, n int32,
 	return 0
 }
 
+func tbReceiptCaption(wd *port.Cells, et *port.Cells, w int32) bool {
+	var length int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	if (length < 2) || ((evidence.WdGet(wd, w, evidence.WfSrc()) & tbReceiptWord) == 0) {
+		return 1 == 0
+	}
+	var last int32 = port.CellsAt(et, (evidence.WdGet(wd, w, evidence.HdTstart())+length)-1)
+	return ((last == 58) || (last == 65306)) && !tbWordDigit(wd, et, w)
+}
+
+func tbReceiptCaptionRun(wd *port.Cells, et *port.Cells, wl *port.Cells, start int32, n int32) int32 {
+	// On a tilted receipt, two labels may precede their two amounts. Preserve top-to-bottom order within each lane. Commit only a balanced run of complete fields.
+	if ((start + 4) > n) || !tbReceiptCaption(wd, et, port.CellsAt(wl, start)) {
+		return -1
+	}
+	var labels *port.Cells = port.NewCells()
+	var prices *port.Cells = port.NewCells()
+	var i int32 = start
+	var end int32 = -1
+	for (i < n) && ((i - start) < 16) {
+		var w int32 = port.CellsAt(wl, i)
+		var k int32 = port.CellsLen(prices)
+		if tbReceiptCaption(wd, et, w) {
+			port.CellsPush(labels, w)
+		} else if (k >= port.CellsLen(labels)) || ((evidence.WdGet(wd, w, evidence.WfSrc()) & tbReceiptPrice) == 0) {
+			i = n
+		} else {
+			var label int32 = port.CellsAt(labels, k)
+			var size int32 = tbMax(evidence.WdGet(wd, label, evidence.WfSize()), evidence.WdGet(wd, w, evidence.WfSize()))
+			var offset int32 = tbBkey(wd, w, 0) - tbBkey(wd, label, 0)
+			if (offset <= 0) || (offset > size) || ((evidence.WdGet(wd, w, evidence.HdX0()) - evidence.WdGet(wd, label, evidence.HdX1())) < size) {
+				i = n
+			}
+			if k > 0 {
+				var a int32 = port.CellsAt(labels, k-1)
+				var b int32 = port.CellsAt(prices, k-1)
+				var dy int32 = tbBkey(wd, label, 0) - tbBkey(wd, a, 0)
+				var dp int32 = tbBkey(wd, w, 0) - tbBkey(wd, b, 0)
+				if (tbMin(dy, dp) < (size / 2)) || (tbMax(dy, dp) > (2 * size)) || (tbAbs(dy-dp) > (size / 2)) || (tbAbs(evidence.WdGet(wd, label, evidence.HdX1())-evidence.WdGet(wd, a, evidence.HdX1())) > size) || (tbAbs(evidence.WdGet(wd, w, evidence.HdX1())-evidence.WdGet(wd, b, evidence.HdX1())) > tbMax(size, evidence.WdGet(wd, b, evidence.WfSize()))) {
+					i = n
+				}
+			}
+			port.CellsPush(prices, w)
+			if (i < n) && (k > 0) && (port.CellsLen(labels) == (k + 1)) {
+				end = i + 1
+			}
+		}
+		i += 1
+	}
+	i = start
+	for i < end {
+		port.CellsSet(wl, i, port.CellsAt(labels, (i-start)/2))
+		port.CellsSet(wl, i+1, port.CellsAt(prices, (i-start)/2))
+		i += 2
+	}
+	return end
+}
+
 func tbRowChunksRange(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, start int32, n int32, ppm int32, receipt int32) int32 {
 	// Sort the collected words into baseline rows and chunks. Keep each glued pair together regardless of the gap.
 	// Receipt mode is 1, ordinary page-wide whitespace mode is 0, and regional extraction uses -1.
 	var i int32 = start
 	var j int32 = 0
 	var offsetTail int32 = -1
+	var captionEnd int32 = -1
 	var summaryEnd int32 = -1
 	tbSortWords(wl, wd, start, n, 0, ppm)
 	for i < n {
@@ -3133,12 +3191,17 @@ func tbRowChunksRange(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.C
 			offsetTail = tbReceiptOffsetNext(wd, et, wl, i, n)
 			offset = offsetTail >= 0
 		}
-		if (ppm == 0) && (i >= summaryEnd) {
+		if (ppm == 0) && (i >= captionEnd) && (i >= summaryEnd) {
+			captionEnd = tbReceiptCaptionRun(wd, et, wl, i, n)
+		}
+		if (i >= captionEnd) && (ppm == 0) && (i >= summaryEnd) {
 			summaryEnd = tbReceiptSummaryRun(wd, et, wl, rw, i, n)
 		}
 		// A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
 		// order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).
-		if i < summaryEnd {
+		if i < captionEnd {
+			j = i + 2
+		} else if i < summaryEnd {
 			j = tbReceiptSummaryNext(wd, et, wl, i, n)
 		} else {
 			j = i + 1

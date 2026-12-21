@@ -5851,6 +5851,19 @@ pub(crate) fn tt_receipt_row(mut wd: &mut crate::port::Cells, mut ln: &mut crate
     return 0;
 }
 #[test]
+fn test_receipt_settlement_columns_keep_their_own_order() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Total:")[..], &crate::testport::text_blob("4.00")[..], 7000, 750);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Cash:")[..], &crate::testport::text_blob("5.00")[..], 8000, 950);
+    tt_receipt_row(wd, ln, et, &crate::testport::text_blob("Back:")[..], &crate::testport::text_blob("1.00")[..], 8900, 900);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "receipt fields have exclusive ownership");
+    crate::testport::assert_text(t, "T2w;Gb;R;C[Total:];C[4.00];R;C[Cash:];C[5.00];R;C[Back:];C[1.00];", "the last label appears above the previous price but belongs to the last price");
+}
+#[test]
 fn test_two_aligned_receipt_payment_rows_form_a_short_table() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

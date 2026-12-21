@@ -4656,6 +4656,15 @@
     (ln-set ln (+ l 1) (lf-src) (sr-ocr))
     (return 0)))
 
+(deftest test-receipt-settlement-columns-keep-their-own-order
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    (tt-receipt-row wd ln et (text-blob "Total:") (text-blob "4.00") 7000 750)
+    (tt-receipt-row wd ln et (text-blob "Cash:") (text-blob "5.00") 8000 950)
+    (tt-receipt-row wd ln et (text-blob "Back:") (text-blob "1.00") 8900 900)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 1) 0 "receipt fields have exclusive ownership")
+    (assert-text t "T2w;Gb;R;C[Total:];C[4.00];R;C[Cash:];C[5.00];R;C[Back:];C[1.00];"
+                 "the last label appears above the previous price but belongs to the last price")))
+
 (deftest test-two-aligned-receipt-payment-rows-form-a-short-table
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
         ^Text receipt (new-text)]

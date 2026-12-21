@@ -1788,16 +1788,16 @@
           "source": "https://github.com/user-attachments/assets/490a8c0c-9214-46a5-843c-0e54c6f8343e"
         }
       ],
-      "regression": "F29: keep 1,591 in its own receipt row and reject a weak stray digit introduced by masked OCR.",
+      "regression": "F29: reject the stray masked digit and keep subtotal, 1,591, total, cash and change paired with their respective labels.",
       "flags": [
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "7067018d084464928c6e74d7f2b63e2275bcf87c1374985245882be6058dbd56",
+      "model_sha256": "704ab2326f327780b18b75aba90800dabd3c4f3fefd343c764e5e0a1399d2a4c",
       "sha256": {
         "inputs/final-cord-072-single-p1.jpg": "4b4b506bc5dfacb6434741e3f4e6015738d3a1a7e14a2e58cd4dfb977e03ae6a",
-        "model.html": "6f55e1f0168784f73299fb3d4cb1d42a14414a7d7dd886601d325a6eaf2470f3",
-        "model.json": "5506054fb7dc4969f1684aa73732c34adba10b183e8b18cad11358904778a8b3",
+        "model.html": "7f19b8c50472a6d435c0e98af3a1fb5a2163cae346631b035299922585282bd6",
+        "model.json": "704ab2326f327780b18b75aba90800dabd3c4f3fefd343c764e5e0a1399d2a4c",
         "transcript/bitmap-0001.png": "48eca813a66ffb18b7f18103ea9a1eaf47920c0c5530fd4ae31511e22d891294",
         "transcript/transcript.edn": "b6bb3cd250c60146e1db001e8aaaed8cfece0c64b35f486ae0e99cbb7d8461a6"
       }

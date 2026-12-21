@@ -5836,6 +5836,19 @@ public static class Tabletest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestReceiptSettlementColumnsKeepTheirOwnOrder() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Total:"), emon.Testport.TextBlob("4.00"), 7000, 750);
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Cash:"), emon.Testport.TextBlob("5.00"), 8000, 950);
+        TtReceiptRow(wd, ln, et, emon.Testport.TextBlob("Back:"), emon.Testport.TextBlob("1.00"), 8900, 900);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, t, 1, emon.Port.NewCells(), 1, 1), 0, "receipt fields have exclusive ownership");
+        emon.Testport.AssertText(t, "T2w;Gb;R;C[Total:];C[4.00];R;C[Cash:];C[5.00];R;C[Back:];C[1.00];", "the last label appears above the previous price but belongs to the last price");
+    }
+    [Xunit.Fact]
     public static void TestTwoAlignedReceiptPaymentRowsFormAShortTable() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();
