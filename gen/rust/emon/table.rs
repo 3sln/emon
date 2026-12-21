@@ -2699,7 +2699,7 @@ pub(crate) fn tb_receipt_summary_next(wd: &mut crate::port::Cells, et: &mut crat
     let offset: i32 = tb_bkey(wd, label, 0) - tb_bkey(wd, price, 0);
     let size: i32 = tb_max(wd_get(wd, price, wf_size()), wd_get(wd, label, wf_size()));
     let mut end: i32 = start + 2;
-    if (pl < 0) || (ll < 0) || (pl == ll) || (offset <= 0) || (offset > size) || !tb_receipt_total_word(wd, et, label) || (tb_number_word(wd, et, price) != 1) || ((wd_get(wd, price, wf_src()) & TB_RECEIPT_WORD) == 0) || ((wd_get(wd, label, wf_src()) & TB_RECEIPT_WORD) == 0) {
+    if (pl < 0) || (ll < 0) || (pl == ll) || (offset <= 0) || (offset > size) || !tb_receipt_total_word(wd, et, label) || ((tb_number_word(wd, et, price) != 1) && !tb_receipt_quantity(wd, et, price)) || ((wd_get(wd, price, wf_src()) & TB_RECEIPT_WORD) == 0) || ((wd_get(wd, label, wf_src()) & TB_RECEIPT_WORD) == 0) {
         return -1;
     }
     while (end < n) && (wd_get(wd, crate::port::cells_at(wl, end), hd_line()) == ll) {
@@ -2723,18 +2723,34 @@ pub(crate) fn tb_receipt_summary_lanes(wd: &mut crate::port::Cells, wl: &mut cra
     let size: i32 = tb_min(wd_get(wd, price, wf_size()), wd_get(wd, next_price, wf_size()));
     return (pitch > 0) && (pitch <= (2 * size)) && (tb_abs(pitch - (tb_bkey(wd, next_label, 0) - tb_bkey(wd, label, 0))) <= (size / 4)) && (tb_abs(wd_get(wd, price, hd_x1()) - wd_get(wd, next_price, hd_x1())) <= (size / 2)) && (tb_abs(wd_get(wd, label, hd_x0()) - wd_get(wd, next_label, hd_x0())) <= (size / 2));
 }
-pub(crate) fn tb_receipt_summary_run(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, start: i32, n: i32) -> i32 {
+pub(crate) fn tb_receipt_summary_run(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, start: i32, n: i32) -> i32 {
     // Three consecutive TOTAL fields can be printed on uneven, offset lines. Match the order of the two repeated lanes as a group.
     let second: i32 = tb_receipt_summary_next(wd, et, wl, start, n);
-    if second < 0 {
+    if (second < 0) || (tb_number_word(wd, et, crate::port::cells_at(wl, start)) != 1) {
         return -1;
     }
     let third: i32 = tb_receipt_summary_next(wd, et, wl, second, n);
     if third < 0 {
         return -1;
     }
+    if !tb_receipt_summary_lanes(wd, wl, start, second) {
+        return -1;
+    }
+    if tb_receipt_quantity(wd, et, crate::port::cells_at(wl, second)) {
+        if ((second - start) < 3) || ((third - second) < 3) {
+            return -1;
+        }
+        if crate::port::cells_len(rw) >= RWS {
+            let prev: i32 = crate::port::cells_at(wl, crate::port::cells_at(rw, crate::port::cells_len(rw) - RWS));
+            let label: i32 = crate::port::cells_at(wl, start + 1);
+            if tb_receipt_total_word(wd, et, prev) && (tb_abs(wd_get(wd, prev, hd_x0()) - wd_get(wd, label, hd_x0())) <= (wd_get(wd, label, wf_size()) / 2)) {
+                return -1;
+            }
+        }
+        return third;
+    }
     let end: i32 = tb_receipt_summary_next(wd, et, wl, third, n);
-    if (end >= 0) && tb_receipt_summary_lanes(wd, wl, start, second) && tb_receipt_summary_lanes(wd, wl, second, third) {
+    if (end >= 0) && (tb_number_word(wd, et, crate::port::cells_at(wl, third)) == 1) && tb_receipt_summary_lanes(wd, wl, second, third) {
         return end;
     }
     return -1;
@@ -2946,7 +2962,7 @@ pub(crate) fn tb_row_chunks_range(wd: &mut crate::port::Cells, et: &mut crate::p
             offset = offset_tail >= 0;
         }
         if (ppm == 0) && (i >= summary_end) {
-            summary_end = tb_receipt_summary_run(wd, et, wl, i, n);
+            summary_end = tb_receipt_summary_run(wd, et, wl, rw, i, n);
         }
         // A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
         // order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).

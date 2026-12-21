@@ -6143,6 +6143,31 @@ func TestATopClippedPriceDoesNotTakeTheNextReceiptLabel(emonT *testing.T) {
 	port.AssertText(emonT, t, "P[19,400];T2w;Gb;R;Cs[TOTAL];Cs[174,600];R;Cs[CASH];Cs[200,000];R;Cs[CHANGE];Cs[25,400];", "the visible prices belong to the visible labels")
 }
 
+func TestReceiptTotalCountOnAnOffsetBaseline(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("SMINE"), port.TextBlob("MT"), 5736, 15408, 8016, 16296)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("(L)"), port.TextBlob(""), 8688, 15432, 9840, 16296)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("24,000"), port.TextBlob(""), 16176, 15480, 17808, 16416)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("LUCONUT"), port.TextBlob("JELLY"), 5136, 16272, 9912, 17088)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("4,000"), port.TextBlob(""), 16488, 16416, 18000, 17256)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("SUB"), port.TextBlob("TOTAL"), 2616, 18120, 5256, 19128)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("28,000"), port.TextBlob(""), 16392, 18168, 18144, 19152)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("TOTAL"), port.TextBlob("SALES"), 2520, 20040, 5952, 21168)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("28,000"), port.TextBlob(""), 16536, 20088, 18192, 21000)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("TOTAL"), port.TextBlob("ITNS"), 2520, 21120, 5832, 22200)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("1"), port.TextBlob(""), 18168, 21072, 18312, 21888)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("CASH"), port.TextBlob(""), 2448, 22224, 3576, 23208)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("100,000"), port.TextBlob(""), 16464, 22032, 18528, 22944)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("CHANGE"), port.TextBlob(""), 2448, 23304, 4248, 24216)
+	ttSummaryOcrLine(wd, ln, et, port.TextBlob("72,000"), port.TextBlob(""), 16800, 22968, 18624, 24000)
+	port.AssertEq(emonT, ttRunMode(wd, ln, et, pa, t, 1, port.NewCells(), 1, 1), 0, "valid receipt output")
+	port.AssertText(emonT, t, "T3w;Gb;R;C[SMINE MT];C[(L)];C[24,000];R;Cc2[LUCONUT JELLY];C[4,000];R;C[SUB TOTAL];C[];C[28,000];R;C[TOTAL SALES];C[];C[28,000];R;C[TOTAL ITNS];C[];C[1];R;C[CASH];C[];C[100,000];R;C[CHANGE];C[];C[72,000];", "a raised count belongs to the second total even with a damaged label")
+}
+
 func TestUnpricedCountRemainsSeparateFromAReceiptCashRow(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

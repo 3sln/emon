@@ -4837,6 +4837,28 @@
     (assert-text t "P[19,400];T2w;Gb;R;Cs[TOTAL];Cs[174,600];R;Cs[CASH];Cs[200,000];R;Cs[CHANGE];Cs[25,400];"
                  "the visible prices belong to the visible labels")))
 
+(deftest test-receipt-total-count-on-an-offset-baseline
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
+    ;; A third column in the items above changes how sparse summary rows wrap.
+    (tt-summary-ocr-line wd ln et (text-blob "SMINE") (text-blob "MT") 5736 15408 8016 16296)
+    (tt-summary-ocr-line wd ln et (text-blob "(L)") (text-blob "") 8688 15432 9840 16296)
+    (tt-summary-ocr-line wd ln et (text-blob "24,000") (text-blob "") 16176 15480 17808 16416)
+    (tt-summary-ocr-line wd ln et (text-blob "LUCONUT") (text-blob "JELLY") 5136 16272 9912 17088)
+    (tt-summary-ocr-line wd ln et (text-blob "4,000") (text-blob "") 16488 16416 18000 17256)
+    (tt-summary-ocr-line wd ln et (text-blob "SUB") (text-blob "TOTAL") 2616 18120 5256 19128)
+    (tt-summary-ocr-line wd ln et (text-blob "28,000") (text-blob "") 16392 18168 18144 19152)
+    (tt-summary-ocr-line wd ln et (text-blob "TOTAL") (text-blob "SALES") 2520 20040 5952 21168)
+    (tt-summary-ocr-line wd ln et (text-blob "28,000") (text-blob "") 16536 20088 18192 21000)
+    (tt-summary-ocr-line wd ln et (text-blob "TOTAL") (text-blob "ITNS") 2520 21120 5832 22200)
+    (tt-summary-ocr-line wd ln et (text-blob "1") (text-blob "") 18168 21072 18312 21888)
+    (tt-summary-ocr-line wd ln et (text-blob "CASH") (text-blob "") 2448 22224 3576 23208)
+    (tt-summary-ocr-line wd ln et (text-blob "100,000") (text-blob "") 16464 22032 18528 22944)
+    (tt-summary-ocr-line wd ln et (text-blob "CHANGE") (text-blob "") 2448 23304 4248 24216)
+    (tt-summary-ocr-line wd ln et (text-blob "72,000") (text-blob "") 16800 22968 18624 24000)
+    (assert-eq (tt-run-mode wd ln et pa t 1 (new-cells) 1 1) 0 "valid receipt output")
+    (assert-text t "T3w;Gb;R;C[SMINE MT];C[(L)];C[24,000];R;Cc2[LUCONUT JELLY];C[4,000];R;C[SUB TOTAL];C[];C[28,000];R;C[TOTAL SALES];C[];C[28,000];R;C[TOTAL ITNS];C[];C[1];R;C[CASH];C[];C[100,000];R;C[CHANGE];C[];C[72,000];"
+                 "a raised count belongs to the second total even with a damaged label")))
+
 (deftest test-unpriced-count-remains-separate-from-a-receipt-cash-row
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)]
     (tt-summary-ocr-line wd ln et (text-blob "TOTAL") (text-blob "SALES") 2520 648 5856 1656)

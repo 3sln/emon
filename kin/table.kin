@@ -2238,7 +2238,8 @@
         ^I32 size (tb-max (wd-get wd price (wf-size)) (wd-get wd label (wf-size)))
         ^:mut ^I32 end (+ start 2)]
     (if (or (< pl 0) (< ll 0) (== pl ll) (<= offset 0) (> offset size)
-            (not (tb-receipt-total-word wd et label)) (!= (tb-number-word wd et price) 1)
+            (not (tb-receipt-total-word wd et label))
+            (and (!= (tb-number-word wd et price) 1) (not (tb-receipt-quantity wd et price)))
             (== (bit-and (wd-get wd price (wf-src)) TB_RECEIPT_WORD) 0)
             (== (bit-and (wd-get wd label (wf-src)) TB_RECEIPT_WORD) 0)) (return -1))
     (while (and (< end n) (== (wd-get wd (cells-at wl end) (hd-line)) ll)) (set end (+ end 1)))
@@ -2257,14 +2258,26 @@
                  (<= (tb-abs (- (wd-get wd price (hd-x1)) (wd-get wd next-price (hd-x1)))) (quot size 2))
                  (<= (tb-abs (- (wd-get wd label (hd-x0)) (wd-get wd next-label (hd-x0)))) (quot size 2))))))
 
-(defn ^I32 tb-receipt-summary-run [^Cells wd ^Cells et ^Cells wl ^I32 start ^I32 n]
+(defn ^I32 tb-receipt-summary-run [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 start ^I32 n]
   (comment "Three consecutive TOTAL fields can be printed on uneven, offset lines. Match the order of the two repeated lanes as a group.")
   (let [^I32 second (tb-receipt-summary-next wd et wl start n)]
-    (if (< second 0) (return -1))
+    (if (or (< second 0) (!= (tb-number-word wd et (cells-at wl start)) 1)) (return -1))
     (let [^I32 third (tb-receipt-summary-next wd et wl second n)]
       (if (< third 0) (return -1))
+      (if (not (tb-receipt-summary-lanes wd wl start second)) (return -1))
+      ;; A formatted amount followed by an integer count needs only two aligned, qualified TOTAL labels (#55).
+      (if (tb-receipt-quantity wd et (cells-at wl second))
+        (do (if (or (< (- second start) 3) (< (- third second) 3)) (return -1))
+            ;; Do not refit the tail of a longer TOTAL block independently.
+            (if (>= (cells-len rw) RWS)
+              (let [^I32 prev (cells-at wl (cells-at rw (- (cells-len rw) RWS)))
+                    ^I32 label (cells-at wl (+ start 1))]
+                (if (and (tb-receipt-total-word wd et prev)
+                         (<= (tb-abs (- (wd-get wd prev (hd-x0)) (wd-get wd label (hd-x0)))) (quot (wd-get wd label (wf-size)) 2)))
+                  (return -1))))
+            (return third)))
       (let [^I32 end (tb-receipt-summary-next wd et wl third n)]
-        (if (and (>= end 0) (tb-receipt-summary-lanes wd wl start second) (tb-receipt-summary-lanes wd wl second third))
+        (if (and (>= end 0) (== (tb-number-word wd et (cells-at wl third)) 1) (tb-receipt-summary-lanes wd wl second third))
           (return end)))))
   (return -1))
 
@@ -2451,7 +2464,7 @@
             (if (and (== receipt 1) (== ppm 0) (not offset))
               (do (set offset-tail (tb-receipt-offset-next wd et wl i n))
                   (set offset (>= offset-tail 0))))
-            (if (and (== ppm 0) (>= i summary-end)) (set summary-end (tb-receipt-summary-run wd et wl i n)))
+            (if (and (== ppm 0) (>= i summary-end)) (set summary-end (tb-receipt-summary-run wd et wl rw i n)))
             (comment "A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline")
             (comment "order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).")
             (if (< i summary-end)

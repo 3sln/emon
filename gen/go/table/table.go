@@ -2859,7 +2859,7 @@ func tbReceiptSummaryNext(wd *port.Cells, et *port.Cells, wl *port.Cells, start 
 	var offset int32 = tbBkey(wd, label, 0) - tbBkey(wd, price, 0)
 	var size int32 = tbMax(evidence.WdGet(wd, price, evidence.WfSize()), evidence.WdGet(wd, label, evidence.WfSize()))
 	var end int32 = start + 2
-	if (pl < 0) || (ll < 0) || (pl == ll) || (offset <= 0) || (offset > size) || !tbReceiptTotalWord(wd, et, label) || (tbNumberWord(wd, et, price) != 1) || ((evidence.WdGet(wd, price, evidence.WfSrc()) & tbReceiptWord) == 0) || ((evidence.WdGet(wd, label, evidence.WfSrc()) & tbReceiptWord) == 0) {
+	if (pl < 0) || (ll < 0) || (pl == ll) || (offset <= 0) || (offset > size) || !tbReceiptTotalWord(wd, et, label) || ((tbNumberWord(wd, et, price) != 1) && !tbReceiptQuantity(wd, et, price)) || ((evidence.WdGet(wd, price, evidence.WfSrc()) & tbReceiptWord) == 0) || ((evidence.WdGet(wd, label, evidence.WfSrc()) & tbReceiptWord) == 0) {
 		return -1
 	}
 	for (end < n) && (evidence.WdGet(wd, port.CellsAt(wl, end), evidence.HdLine()) == ll) {
@@ -2885,18 +2885,34 @@ func tbReceiptSummaryLanes(wd *port.Cells, wl *port.Cells, a int32, b int32) boo
 	return (pitch > 0) && (pitch <= (2 * size)) && (tbAbs(pitch-(tbBkey(wd, nextLabel, 0)-tbBkey(wd, label, 0))) <= (size / 4)) && (tbAbs(evidence.WdGet(wd, price, evidence.HdX1())-evidence.WdGet(wd, nextPrice, evidence.HdX1())) <= (size / 2)) && (tbAbs(evidence.WdGet(wd, label, evidence.HdX0())-evidence.WdGet(wd, nextLabel, evidence.HdX0())) <= (size / 2))
 }
 
-func tbReceiptSummaryRun(wd *port.Cells, et *port.Cells, wl *port.Cells, start int32, n int32) int32 {
+func tbReceiptSummaryRun(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, start int32, n int32) int32 {
 	// Three consecutive TOTAL fields can be printed on uneven, offset lines. Match the order of the two repeated lanes as a group.
 	var second int32 = tbReceiptSummaryNext(wd, et, wl, start, n)
-	if second < 0 {
+	if (second < 0) || (tbNumberWord(wd, et, port.CellsAt(wl, start)) != 1) {
 		return -1
 	}
 	var third int32 = tbReceiptSummaryNext(wd, et, wl, second, n)
 	if third < 0 {
 		return -1
 	}
+	if !tbReceiptSummaryLanes(wd, wl, start, second) {
+		return -1
+	}
+	if tbReceiptQuantity(wd, et, port.CellsAt(wl, second)) {
+		if ((second - start) < 3) || ((third - second) < 3) {
+			return -1
+		}
+		if port.CellsLen(rw) >= rws {
+			var prev int32 = port.CellsAt(wl, port.CellsAt(rw, port.CellsLen(rw)-rws))
+			var label int32 = port.CellsAt(wl, start+1)
+			if tbReceiptTotalWord(wd, et, prev) && (tbAbs(evidence.WdGet(wd, prev, evidence.HdX0())-evidence.WdGet(wd, label, evidence.HdX0())) <= (evidence.WdGet(wd, label, evidence.WfSize()) / 2)) {
+				return -1
+			}
+		}
+		return third
+	}
 	var end int32 = tbReceiptSummaryNext(wd, et, wl, third, n)
-	if (end >= 0) && tbReceiptSummaryLanes(wd, wl, start, second) && tbReceiptSummaryLanes(wd, wl, second, third) {
+	if (end >= 0) && (tbNumberWord(wd, et, port.CellsAt(wl, third)) == 1) && tbReceiptSummaryLanes(wd, wl, second, third) {
 		return end
 	}
 	return -1
@@ -3118,7 +3134,7 @@ func tbRowChunksRange(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.C
 			offset = offsetTail >= 0
 		}
 		if (ppm == 0) && (i >= summaryEnd) {
-			summaryEnd = tbReceiptSummaryRun(wd, et, wl, i, n)
+			summaryEnd = tbReceiptSummaryRun(wd, et, wl, rw, i, n)
 		}
 		// A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
 		// order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).

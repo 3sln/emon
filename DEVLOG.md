@@ -18160,3 +18160,23 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   emon_core tests passed with the full local native archive, including
   a PDF conversion that emits line coordinates.
 - [ ] **Signed off** (maintainer)
+
+### D1081 — Keep a raised count with its receipt label (#55)
+
+- [x] The reported JPEG repeats TOTAL with two qualifiers. The price
+  and count sit slightly higher than their labels. Kin now pairs the
+  two rows when both columns align, their pitches agree and the first
+  value is formatted while the second is a short integer. Keep the
+  original OCR spelling. The new three-column law reproduces the
+  merged row on ec59e39b and passes with the fix.
+- [x] Checked 34 CORD test and validation scans selected for repeated
+  totals or example 00002. The first attempt dropped the quantity
+  label on test 00047. Check the preceding row's first word to avoid
+  refitting the tail of a longer TOTAL block. Final replay changed
+  only test 00002, separating 28,000 and 1 on the PNG too. The
+  remaining 33 JSON outputs matched byte for byte. This targeted
+  comparison includes development cases.
+- [x] Live Rust PP-OCR on the issue JPEG matched Go transcript replay.
+  All 1,697 laws passed on Rust, Go, Java and C#. Generated code
+  passed the drift check.
+- [ ] **Signed off** (maintainer)

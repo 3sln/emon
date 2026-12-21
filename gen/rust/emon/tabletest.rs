@@ -6069,6 +6069,31 @@ fn test_a_top_clipped_price_does_not_take_the_next_receipt_label() {
     crate::testport::assert_text(t, "P[19,400];T2w;Gb;R;Cs[TOTAL];Cs[174,600];R;Cs[CASH];Cs[200,000];R;Cs[CHANGE];Cs[25,400];", "the visible prices belong to the visible labels");
 }
 #[test]
+fn test_receipt_total_count_on_an_offset_baseline() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("SMINE")[..], &crate::testport::text_blob("MT")[..], 5736, 15408, 8016, 16296);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("(L)")[..], &crate::testport::text_blob("")[..], 8688, 15432, 9840, 16296);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("24,000")[..], &crate::testport::text_blob("")[..], 16176, 15480, 17808, 16416);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("LUCONUT")[..], &crate::testport::text_blob("JELLY")[..], 5136, 16272, 9912, 17088);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("4,000")[..], &crate::testport::text_blob("")[..], 16488, 16416, 18000, 17256);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("SUB")[..], &crate::testport::text_blob("TOTAL")[..], 2616, 18120, 5256, 19128);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("28,000")[..], &crate::testport::text_blob("")[..], 16392, 18168, 18144, 19152);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("TOTAL")[..], &crate::testport::text_blob("SALES")[..], 2520, 20040, 5952, 21168);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("28,000")[..], &crate::testport::text_blob("")[..], 16536, 20088, 18192, 21000);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("TOTAL")[..], &crate::testport::text_blob("ITNS")[..], 2520, 21120, 5832, 22200);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("1")[..], &crate::testport::text_blob("")[..], 18168, 21072, 18312, 21888);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("CASH")[..], &crate::testport::text_blob("")[..], 2448, 22224, 3576, 23208);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("100,000")[..], &crate::testport::text_blob("")[..], 16464, 22032, 18528, 22944);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("CHANGE")[..], &crate::testport::text_blob("")[..], 2448, 23304, 4248, 24216);
+    tt_summary_ocr_line(wd, ln, et, &crate::testport::text_blob("72,000")[..], &crate::testport::text_blob("")[..], 16800, 22968, 18624, 24000);
+    crate::testport::assert_eq(tt_run_mode(wd, ln, et, pa, t, 1, &mut crate::port::Cells::new(), 1, 1), 0, "valid receipt output");
+    crate::testport::assert_text(t, "T3w;Gb;R;C[SMINE MT];C[(L)];C[24,000];R;Cc2[LUCONUT JELLY];C[4,000];R;C[SUB TOTAL];C[];C[28,000];R;C[TOTAL SALES];C[];C[28,000];R;C[TOTAL ITNS];C[];C[1];R;C[CASH];C[];C[100,000];R;C[CHANGE];C[];C[72,000];", "a raised count belongs to the second total even with a damaged label");
+}
+#[test]
 fn test_unpriced_count_remains_separate_from_a_receipt_cash_row() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

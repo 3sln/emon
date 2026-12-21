@@ -5921,6 +5921,30 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1), 0, "valid cropped receipt output");
         emon.Testport.assertText(t, "P[19,400];T2w;Gb;R;Cs[TOTAL];Cs[174,600];R;Cs[CASH];Cs[200,000];R;Cs[CHANGE];Cs[25,400];", "the visible prices belong to the visible labels");
     }
+    public static void testReceiptTotalCountOnAnOffsetBaseline() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("SMINE"), emon.Testport.textBlob("MT"), 5736, 15408, 8016, 16296);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("(L)"), emon.Testport.textBlob(""), 8688, 15432, 9840, 16296);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("24,000"), emon.Testport.textBlob(""), 16176, 15480, 17808, 16416);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("LUCONUT"), emon.Testport.textBlob("JELLY"), 5136, 16272, 9912, 17088);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("4,000"), emon.Testport.textBlob(""), 16488, 16416, 18000, 17256);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("SUB"), emon.Testport.textBlob("TOTAL"), 2616, 18120, 5256, 19128);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("28,000"), emon.Testport.textBlob(""), 16392, 18168, 18144, 19152);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("TOTAL"), emon.Testport.textBlob("SALES"), 2520, 20040, 5952, 21168);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("28,000"), emon.Testport.textBlob(""), 16536, 20088, 18192, 21000);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("TOTAL"), emon.Testport.textBlob("ITNS"), 2520, 21120, 5832, 22200);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("1"), emon.Testport.textBlob(""), 18168, 21072, 18312, 21888);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("CASH"), emon.Testport.textBlob(""), 2448, 22224, 3576, 23208);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("100,000"), emon.Testport.textBlob(""), 16464, 22032, 18528, 22944);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("CHANGE"), emon.Testport.textBlob(""), 2448, 23304, 4248, 24216);
+        ttSummaryOcrLine(wd, ln, et, emon.Testport.textBlob("72,000"), emon.Testport.textBlob(""), 16800, 22968, 18624, 24000);
+        emon.Testport.assertEq(ttRunMode(wd, ln, et, pa, t, 1, emon.Port.newCells(), 1, 1), 0, "valid receipt output");
+        emon.Testport.assertText(t, "T3w;Gb;R;C[SMINE MT];C[(L)];C[24,000];R;Cc2[LUCONUT JELLY];C[4,000];R;C[SUB TOTAL];C[];C[28,000];R;C[TOTAL SALES];C[];C[28,000];R;C[TOTAL ITNS];C[];C[1];R;C[CASH];C[];C[100,000];R;C[CHANGE];C[];C[72,000];", "a raised count belongs to the second total even with a damaged label");
+    }
     public static void testUnpricedCountRemainsSeparateFromAReceiptCashRow() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

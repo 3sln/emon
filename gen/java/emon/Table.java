@@ -2691,7 +2691,7 @@ public final class Table {
         int offset = tbBkey(wd, label, 0) - tbBkey(wd, price, 0);
         int size = tbMax(Evidence.wdGet(wd, price, Evidence.wfSize()), Evidence.wdGet(wd, label, Evidence.wfSize()));
         int end = start + 2;
-        if ((pl < 0) || (ll < 0) || (pl == ll) || (offset <= 0) || (offset > size) || !tbReceiptTotalWord(wd, et, label) || (tbNumberWord(wd, et, price) != 1) || ((Evidence.wdGet(wd, price, Evidence.wfSrc()) & TB_RECEIPT_WORD) == 0) || ((Evidence.wdGet(wd, label, Evidence.wfSrc()) & TB_RECEIPT_WORD) == 0)) {
+        if ((pl < 0) || (ll < 0) || (pl == ll) || (offset <= 0) || (offset > size) || !tbReceiptTotalWord(wd, et, label) || ((tbNumberWord(wd, et, price) != 1) && !tbReceiptQuantity(wd, et, price)) || ((Evidence.wdGet(wd, price, Evidence.wfSrc()) & TB_RECEIPT_WORD) == 0) || ((Evidence.wdGet(wd, label, Evidence.wfSrc()) & TB_RECEIPT_WORD) == 0)) {
             return -1;
         }
         while ((end < n) && (Evidence.wdGet(wd, emon.Port.cellsAt(wl, end), Evidence.hdLine()) == ll)) {
@@ -2715,18 +2715,34 @@ public final class Table {
         int size = tbMin(Evidence.wdGet(wd, price, Evidence.wfSize()), Evidence.wdGet(wd, nextPrice, Evidence.wfSize()));
         return (pitch > 0) && (pitch <= (2 * size)) && (tbAbs(pitch - (tbBkey(wd, nextLabel, 0) - tbBkey(wd, label, 0))) <= (size / 4)) && (tbAbs(Evidence.wdGet(wd, price, Evidence.hdX1()) - Evidence.wdGet(wd, nextPrice, Evidence.hdX1())) <= (size / 2)) && (tbAbs(Evidence.wdGet(wd, label, Evidence.hdX0()) - Evidence.wdGet(wd, nextLabel, Evidence.hdX0())) <= (size / 2));
     }
-    public static int tbReceiptSummaryRun(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int start, int n) {
+    public static int tbReceiptSummaryRun(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int start, int n) {
         // Three consecutive TOTAL fields can be printed on uneven, offset lines. Match the order of the two repeated lanes as a group.
         int second = tbReceiptSummaryNext(wd, et, wl, start, n);
-        if (second < 0) {
+        if ((second < 0) || (tbNumberWord(wd, et, emon.Port.cellsAt(wl, start)) != 1)) {
             return -1;
         }
         int third = tbReceiptSummaryNext(wd, et, wl, second, n);
         if (third < 0) {
             return -1;
         }
+        if (!tbReceiptSummaryLanes(wd, wl, start, second)) {
+            return -1;
+        }
+        if (tbReceiptQuantity(wd, et, emon.Port.cellsAt(wl, second))) {
+            if (((second - start) < 3) || ((third - second) < 3)) {
+                return -1;
+            }
+            if (emon.Port.cellsLen(rw) >= RWS) {
+                int prev = emon.Port.cellsAt(wl, emon.Port.cellsAt(rw, emon.Port.cellsLen(rw) - RWS));
+                int label = emon.Port.cellsAt(wl, start + 1);
+                if (tbReceiptTotalWord(wd, et, prev) && (tbAbs(Evidence.wdGet(wd, prev, Evidence.hdX0()) - Evidence.wdGet(wd, label, Evidence.hdX0())) <= (Evidence.wdGet(wd, label, Evidence.wfSize()) / 2))) {
+                    return -1;
+                }
+            }
+            return third;
+        }
         int end = tbReceiptSummaryNext(wd, et, wl, third, n);
-        if ((end >= 0) && tbReceiptSummaryLanes(wd, wl, start, second) && tbReceiptSummaryLanes(wd, wl, second, third)) {
+        if ((end >= 0) && (tbNumberWord(wd, et, emon.Port.cellsAt(wl, third)) == 1) && tbReceiptSummaryLanes(wd, wl, second, third)) {
             return end;
         }
         return -1;
@@ -2938,7 +2954,7 @@ public final class Table {
                 offset = offsetTail >= 0;
             }
             if ((ppm == 0) && (i >= summaryEnd)) {
-                summaryEnd = tbReceiptSummaryRun(wd, et, wl, i, n);
+                summaryEnd = tbReceiptSummaryRun(wd, et, wl, rw, i, n);
             }
             // A row is a CHAIN of baselines: each word within a third of the size of the one before it in baseline
             // order (not of the first: a scan's rows slope, so one row's baselines spread over several points: OCR lines in the table stage, D213).

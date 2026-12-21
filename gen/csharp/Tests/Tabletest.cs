@@ -6054,6 +6054,31 @@ public static class Tabletest {
         emon.Testport.AssertText(t, "P[19,400];T2w;Gb;R;Cs[TOTAL];Cs[174,600];R;Cs[CASH];Cs[200,000];R;Cs[CHANGE];Cs[25,400];", "the visible prices belong to the visible labels");
     }
     [Xunit.Fact]
+    public static void TestReceiptTotalCountOnAnOffsetBaseline() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("SMINE"), emon.Testport.TextBlob("MT"), 5736, 15408, 8016, 16296);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("(L)"), emon.Testport.TextBlob(""), 8688, 15432, 9840, 16296);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("24,000"), emon.Testport.TextBlob(""), 16176, 15480, 17808, 16416);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("LUCONUT"), emon.Testport.TextBlob("JELLY"), 5136, 16272, 9912, 17088);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("4,000"), emon.Testport.TextBlob(""), 16488, 16416, 18000, 17256);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("SUB"), emon.Testport.TextBlob("TOTAL"), 2616, 18120, 5256, 19128);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("28,000"), emon.Testport.TextBlob(""), 16392, 18168, 18144, 19152);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("TOTAL"), emon.Testport.TextBlob("SALES"), 2520, 20040, 5952, 21168);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("28,000"), emon.Testport.TextBlob(""), 16536, 20088, 18192, 21000);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("TOTAL"), emon.Testport.TextBlob("ITNS"), 2520, 21120, 5832, 22200);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("1"), emon.Testport.TextBlob(""), 18168, 21072, 18312, 21888);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("CASH"), emon.Testport.TextBlob(""), 2448, 22224, 3576, 23208);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("100,000"), emon.Testport.TextBlob(""), 16464, 22032, 18528, 22944);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("CHANGE"), emon.Testport.TextBlob(""), 2448, 23304, 4248, 24216);
+        TtSummaryOcrLine(wd, ln, et, emon.Testport.TextBlob("72,000"), emon.Testport.TextBlob(""), 16800, 22968, 18624, 24000);
+        emon.Testport.AssertEq(TtRunMode(wd, ln, et, pa, t, 1, emon.Port.NewCells(), 1, 1), 0, "valid receipt output");
+        emon.Testport.AssertText(t, "T3w;Gb;R;C[SMINE MT];C[(L)];C[24,000];R;Cc2[LUCONUT JELLY];C[4,000];R;C[SUB TOTAL];C[];C[28,000];R;C[TOTAL SALES];C[];C[28,000];R;C[TOTAL ITNS];C[];C[1];R;C[CASH];C[];C[100,000];R;C[CHANGE];C[];C[72,000];", "a raised count belongs to the second total even with a damaged label");
+    }
+    [Xunit.Fact]
     public static void TestUnpricedCountRemainsSeparateFromAReceiptCashRow() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();
