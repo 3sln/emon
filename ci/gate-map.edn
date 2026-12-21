@@ -127,7 +127,7 @@
    :gates ["@engine"] :why "the Engine's spine (model, JSON/HTML writers, the plan machine, the page unit, fixed point): every conversion and every replay moves with it"}
   {:glob "kin/{markspan,markspantest,markclass,labelembed,labelembedtest,labeltext}.kin" :gates ["unit" "package-check"] :why "the mark span finder and financial label features (SPEC 4.4); their laws read test/marks/"}
   {:glob "kin/{limits,engine}.kin" :gates ["fuzz"] :why "the bounds and the Engine's loop: the fuzz gate holds them against hostile input"}
-  {:glob "kin/{reading,physical,recovery,recoverytest,continuity,continuitytest,registration,registrationtest,hypothesis,hypothesistest,semantic,semantictest,lexicon,temporal,money}.kin" :gates ["unit" "package-check"] :why "layered reading, geometry and interpretation"}
+  {:glob "kin/{reading,physical,recovery,recoverytest,continuity,continuitytest,registration,registrationtest,hypothesis,hypothesistest,semantic,semantictest,lexicon,temporal,money}.kin" :gates ["unit" "package-check" "issue-replays"] :why "layered reading, geometry and interpretation"}
   {:glob "kin/ordinal.kin" :gates ["unit" "slice" "identity" "repeat" "accuracy" "fusion" "fuzz" "package-check"]
    :why "raised ordinal reconstruction affects PDF word grouping, paragraphs and date fields"}
   {:glob "kin/{profile,profiletest}.kin" :gates ["@engine"] :why "document profiling reads fused text and can affect the Model and receipt analysis"}
@@ -248,8 +248,8 @@
   {:glob "host/dart/**" :gates ["dart-web"] :why "the Dart and Flutter packages (K7, D884, D885, D895): the Dart web backend's browser test (`bb dart-web`, D921) is a hosted gate. Verification runs native Flutter OCR policy tests and checks the default Android APK when it builds the native release archives."}
   {:glob "tools/financial_marks/**" :gates [] :why "historical experiments for discontinued packages"}
   {:glob "tools/context/**" :gates ["package-check"] :why "document interpretation benchmarks and regression tests"}
-  {:glob "tools/compose_lexicon.py" :gates ["package-check"] :why "generates the SDK vocabulary"}
-  {:glob "lexicons/**" :gates ["package-check"] :why "built-in and application vocabularies"}
+  {:glob "tools/compose_lexicon.py" :gates ["package-check" "issue-replays"] :why "generates the SDK vocabulary"}
+  {:glob "lexicons/**" :gates ["package-check" "issue-replays"] :why "built-in and application vocabularies"}
   {:glob "tools/dart.clj" :gates ["dart-web"] :why "`bb dart` (K7): the Dart packages' generator, stamp and test driver; its --web-test is the dart-web gate"}
   {:glob "host/{js,wasm}/**" :gates ["dart-web"] :why "the JS SDK (its API, tests and lockfile), tesseract.js and its model, and the wasm binding the SDK drives are what the Dart web backend calls and the browser test stages (D921); a JS API change that breaks the Dart bindings is caught here (a renamed tesseractPort broke it unseen)"}
   {:glob ".github/workflows/pub.yml" :gates [] :why "the pub.dev publish workflow (K7, D885, D938, D939): runs on the v<version> tag (dispatched by the release, or a tag push, or a dispatch on a tag), guarded by emon/verified"}

@@ -18729,3 +18729,40 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] Passed all 80 locked issue replays, 88 offline SDK tests, drift
   and 1,729 laws per target on Rust, Go, Java and C#.
 - [ ] **Signed off** (maintainer)
+
+### D1106 — Keep the issue 58 Android and PP-OCR captures in CI
+
+- [x] Compared image hashes with the original 80-entry replay lock.
+  None of the 28 photos had a committed replay. Added 56 entries,
+  one ML Kit and one PP-OCR recording for each image at level 4 with
+  line detail. The authenticated archive holds inputs, transcripts,
+  bitmaps and expected outputs. The Git lock identifies the original
+  archive members, datasets and licence notes.
+- [x] Compare the complete annotations with the current everything
+  dictionary as well as Model JSON and HTML on these cases.
+  Changing just the interpretation digest failed the replay as expected.
+  The fast check verifies the pairing and pins. Main runs the actual
+  replays, including on interpretation and dictionary changes.
+  These are development fixtures with known OCR errors. A matching
+  snapshot measures stability and does not establish extraction accuracy.
+- [x] All 136 entries passed locally, including the historical archives.
+  Published the updated issue-replays category to the shared bucket.
+- [ ] **Signed off** (maintainer)
+
+### D1107 — Infer missing cents from two charge rows (#58)
+
+- [x] The 80 matched to SUBTOTAL on sg-014 comes from an item above it.
+  OCR leaves S81, S8 and S7 in the amount column and 10% and 8x in the
+  label column. With the D1105 payment match, try both percentages on
+  the base and the second on the running amount. Require a unique net
+  matching all three whole amounts and the total after cent rounding.
+  The selected 81.20 plus 8.12 and 7.15 reconciles to 96.47.
+- [x] Verified both annotations and the resolved index. Keep S81 and
+  its box as source, mark the inferred amount with total-and-rates
+  and retain 80.00 as an alternative. No additional OCR calls.
+  This is a narrow recovery of a partially read subtotal. The two
+  calculated charges serve only as checks.
+- [x] The other 55 new replay outputs matched 7b18fc9c. Added unique,
+  ambiguous and conflicting rate tests. All 88 offline SDK tests,
+  1,730 laws on each target, drift and CI coverage passed.
+- [ ] **Signed off** (maintainer)

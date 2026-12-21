@@ -14,6 +14,8 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = ROOT / "test/corpus/issue-replays.json"
+ISSUE58 = "https://github.com/3sln/emon/issues/58"
+ISSUE58_ZIP = "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip"
 OUTPUTS = {"html": "model.html", "json": "model.json"}
 CORD_SOURCE = "https://huggingface.co/datasets/naver-clova-ix/cord-v2"
 PREVIEW5_PPOCR_POLICY = "ppocr5-en-ef9e8861b652448ad2cb3d1277cd8d6f7341f384afb49b1e2c6da5107287113b"
@@ -41,8 +43,10 @@ def read_lock():
     require(data["version"] == 1 and data["cases"], "unsupported or empty issue replay lock")
     cases = data["cases"]
     ids = set()
+    paired = {}
     for case in cases:
         name = case["id"]
+        bundle = case.get("issue") == ISSUE58
         if "dataset" in case:
             require(case["dataset"] == "cord-v2" and re.fullmatch(r"cord-test-cord_[0-9]{5}-tess", name),
                     f"{name}: invalid CORD fixture attribution")
@@ -53,8 +57,22 @@ def read_lock():
             require(re.fullmatch(r"[0-9]+-[a-z0-9-]+", name), f"invalid fixture ID {name!r}")
             require(case["issue"].startswith("https://github.com/3sln/emon/issues/"),
                     f"{name}: missing source issue")
-            require(all(item["source"].startswith("https://github.com/user-attachments/assets/")
-                        for item in case["inputs"]), f"{name}: missing attachment source")
+            if bundle:
+                require(len(case["inputs"]) == 1, f"{name}: expected one photo")
+                photo = case["inputs"][0]
+                require(photo["source"] == ISSUE58_ZIP and photo.get("dataset") and photo.get("licence"),
+                        f"{name}: missing archive attribution")
+                member = safe_path(photo["member"])
+                require(len(member.parts) == 3 and member.parts[0] == "cases" and member.name == "image_prepped.jpg",
+                        f"{name}: invalid archive member")
+                stem = member.parts[1].lower().replace("_", "-")
+                engine = {"--ocr-engine=mlkit-text": "mlkit", "--ocr-engines=ppocr-alone": "pp"}.get(case["flags"][1])
+                require(engine and name == f"58-{stem}-{engine}", f"{name}: mismatched photo or engine")
+                require("annotations.json" in case["sha256"], f"{name}: missing interpretation pin")
+                paired.setdefault(member, set()).add(case["sha256"][photo["path"]])
+            else:
+                require(all(item["source"].startswith("https://github.com/user-attachments/assets/")
+                            for item in case["inputs"]), f"{name}: missing attachment source")
         require(name not in ids, f"duplicate fixture ID {name!r}")
         ids.add(name)
         files = case["sha256"]
@@ -71,10 +89,13 @@ def read_lock():
         else:
             require(re.fullmatch(r"[a-f0-9]{64}", case["model_sha256"]),
                     f"{name}: missing current Model digest")
-            require(len(case["flags"]) == 2 and case["flags"][0] == "--ocr=4"
+            require(case["flags"][2:] == (["--detail=lines"] if bundle else []) and case["flags"][0] == "--ocr=4"
                     and case["flags"][1] in {"--ocr-engine=mlkit-text", "--ocr-engine=tesseract",
                                             "--ocr-engines=ppocr-alone"},
                     f"{name}: invalid replay options")
+    require(len(paired) == 28 and sum(c.get("issue") == ISSUE58 for c in cases) == 56
+            and all(len(hashes) == 1 for hashes in paired.values()),
+            "issue 58 requires paired ML Kit and PP-OCR replays of the same 28 images")
     return cases
 
 
@@ -88,7 +109,7 @@ def verify_files(case, directory):
 
 
 def display_diff(expected, actual, output):
-    if output == "json":
+    if output in ("json", "annotations"):
         expected = json.dumps(json.loads(expected), ensure_ascii=False, indent=2)
         actual = json.dumps(json.loads(actual), ensure_ascii=False, indent=2)
     else:
@@ -125,13 +146,17 @@ def ppocr_replay_directory(transcript, scratch):
     return scratch
 
 
-def replay_outputs(case, directory, driver, transcript):
+def replay_outputs(case, directory, driver, transcript, lexicon):
     inputs = [str(directory / item["path"]) for item in case["inputs"]]
     args = [str(driver), *case["flags"], f"--replay={transcript}"]
     if len(inputs) > 1:
         inputs.insert(0, "--images")
-    for output, filename in OUTPUTS.items():
-        result = subprocess.run([*args, f"--out={output}", *inputs], capture_output=True, timeout=90)
+    outputs = dict(OUTPUTS)
+    if "annotations.json" in case["sha256"]:
+        outputs["annotations"] = "annotations.json"
+    for output, filename in outputs.items():
+        options = [f"--lexicon={lexicon}"] if output == "annotations" else []
+        result = subprocess.run([*args, f"--out={output}", *options, *inputs], capture_output=True, timeout=90)
         if result.returncode:
             failure = result.stderr.decode(errors="replace").splitlines()
             headline = failure[0] if failure else "no diagnostic"
@@ -146,14 +171,14 @@ def replay_outputs(case, directory, driver, transcript):
             raise ValueError(f"{case['id']}/{filename}: output changed ({location}, actual SHA-256 {digest})")
 
 
-def replay(case, directory, driver):
+def replay(case, directory, driver, lexicon):
     transcript = directory / "transcript"
     if case["flags"][1] != "--ocr-engines=ppocr-alone":
-        replay_outputs(case, directory, driver, transcript)
+        replay_outputs(case, directory, driver, transcript, lexicon)
         return
     with TemporaryDirectory(prefix="emon-ppocr-replay-") as scratch:
         compatible = ppocr_replay_directory(transcript, Path(scratch))
-        replay_outputs(case, directory, driver, compatible)
+        replay_outputs(case, directory, driver, compatible, lexicon)
 
 
 def main():
@@ -183,6 +208,15 @@ def main():
         built = subprocess.run(["kin/scripts/emon-rs-build"], cwd=ROOT, text=True,
                                stdout=subprocess.PIPE, check=True)
         driver = ROOT / built.stdout.strip()
+    with TemporaryDirectory(prefix="emon-issue-") as scratch:
+        lexicon = Path(scratch) / "everything.lex"
+        if any("annotations.json" in case["sha256"] for case in cases):
+            subprocess.run([sys.executable, ROOT / "tools/compose_lexicon.py", "--pack", "everything",
+                            "-o", lexicon], check=True)
+        return verify_cases(cases, corpus, driver, lexicon)
+
+
+def verify_cases(cases, corpus, driver, lexicon):
     failures = 0
     for case in cases:
         directory = corpus / case["id"]
@@ -191,8 +225,8 @@ def main():
             if "archive_only" in case:
                 print(f"  ok   {case['id']} historical inputs, transcript, report and outputs match the lock")
             else:
-                replay(case, directory, driver)
-                print(f"  ok   {case['id']} exact inputs, transcript, Model and HTML match the lock")
+                replay(case, directory, driver, lexicon)
+                print(f"  ok   {case['id']} exact inputs, transcript and pinned outputs match the lock")
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(f"  FAIL {error}", file=sys.stderr)
             failures += 1

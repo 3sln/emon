@@ -2293,6 +2293,1630 @@
         "transcript/bitmap-0009.png": "fb91b0fe4946c9115c7625a8cc0af0fe916706cbf3c0649a50dcb749bd820fd4",
         "transcript/transcript.edn": "b7e80a68436a1b559a18f519a37aafa584b429b35742a3bb66d25dd79d604ec3"
       }
+    },
+    {
+      "id": "58-bb-at-p-00065-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/bb-at_p_00065/image_prepped.jpg",
+          "dataset": "belegbench-synthetic",
+          "licence": "Apache-2.0, synthetic"
+        }
+      ],
+      "regression": "total (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "5b76f9fc5d435b71ca71832f94d2aa9d4deb96f34949093e515f3bb983223f5b",
+      "sha256": {
+        "inputs/image_prepped.jpg": "ee5f080e86eac0d0d2a4044f0d540d497e0481ec0c43a256bf2a70b0417afd0f",
+        "transcript/bitmap-0001.png": "7b7ed510f92dd4f80af8e755b16ce2e81469f4d9ec125ac7521739fa54a9e627",
+        "transcript/transcript.edn": "d4a7a935a9dab0855f599c9d37d6cf14552969265648d45325fb4641da427a6c",
+        "model.json": "5b76f9fc5d435b71ca71832f94d2aa9d4deb96f34949093e515f3bb983223f5b",
+        "model.html": "98c317d5ba02aca86639d6a08cf55c574070908d5f6987c00e05ded70ec6e3b7",
+        "annotations.json": "fd893ef34b91d8d32291856f13fc791b792d8ab0da648bffbb8e924030d4aeab"
+      }
+    },
+    {
+      "id": "58-bb-at-p-00065-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/bb-at_p_00065/image_prepped.jpg",
+          "dataset": "belegbench-synthetic",
+          "licence": "Apache-2.0, synthetic"
+        }
+      ],
+      "regression": "total (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "89d175a22962b90f8d69d5410526d80ef2d585ea237d1b56615f403939c30a49",
+      "sha256": {
+        "inputs/image_prepped.jpg": "ee5f080e86eac0d0d2a4044f0d540d497e0481ec0c43a256bf2a70b0417afd0f",
+        "transcript/bitmap-0001.png": "7b7ed510f92dd4f80af8e755b16ce2e81469f4d9ec125ac7521739fa54a9e627",
+        "transcript/transcript.edn": "d32f977ed2cd30dbf633906473f146470c6ab2e9c15b04e59df4eb5a64c3e99c",
+        "model.json": "89d175a22962b90f8d69d5410526d80ef2d585ea237d1b56615f403939c30a49",
+        "model.html": "4188c749e97aa5241e6abda690d50f8195bb9476e9b59fa386545bb1eaa0c1c4",
+        "annotations.json": "3bb026c6fe701054ff618075c4ae7fa27b627df3d265dae21ff2e3f2936cdc61"
+      }
+    },
+    {
+      "id": "58-sg-018-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sg-018/image_prepped.jpg",
+          "dataset": "cindyliang-receipts-v1",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "regression": "date (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "6d19646e897f5c6e229ae411ff98a5d3466834ea8689c948ddc59a362bd199b3",
+      "sha256": {
+        "inputs/image_prepped.jpg": "d94b400e5a297d5ad0a83bd6339deaa3740959163a3360f4ba7a90182801e287",
+        "transcript/bitmap-0001.png": "87a9160be1fc5277bc2977d4e4b2c5d5d385fa992f5ba043ede1d548e54e88c0",
+        "transcript/transcript.edn": "e2463044719f8360678ce7a5f15fed9975928457f28c54abe101e01db0025e1b",
+        "model.json": "6d19646e897f5c6e229ae411ff98a5d3466834ea8689c948ddc59a362bd199b3",
+        "model.html": "3d276434c1739cfea17cf96bc2b31995800a77adae9e5e53dff286df327f4c79",
+        "annotations.json": "19f750ac12edf4933d6db3a1e47837f461211caedbd4a55bc2ad9a236957431d"
+      }
+    },
+    {
+      "id": "58-sg-018-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sg-018/image_prepped.jpg",
+          "dataset": "cindyliang-receipts-v1",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "regression": "date (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "34384e4f0cb4ee2c40c3defaf31e971627f2491ca4679b7d89164a9e1a65b73b",
+      "sha256": {
+        "inputs/image_prepped.jpg": "d94b400e5a297d5ad0a83bd6339deaa3740959163a3360f4ba7a90182801e287",
+        "transcript/bitmap-0001.png": "87a9160be1fc5277bc2977d4e4b2c5d5d385fa992f5ba043ede1d548e54e88c0",
+        "transcript/transcript.edn": "ac0aa956399238c75e54ae860305cd6d91a0069ec8d460b85b662e20399cc2c6",
+        "model.json": "34384e4f0cb4ee2c40c3defaf31e971627f2491ca4679b7d89164a9e1a65b73b",
+        "model.html": "6ebe85287fd283035e54a979d573a558af7e6370703e52331f61d4a8c1b783f0",
+        "annotations.json": "a77e872501728d00c445aad2f75ef9d08a4d99a3df9a37191331eedf838ea927"
+      }
+    },
+    {
+      "id": "58-sg-044-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sg-044/image_prepped.jpg",
+          "dataset": "cindyliang-receipts-v1",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "regression": "total (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "ab85828ca4ac20158f66f9af5810440aa9f5ccc133acf73975353fb5ea5757e4",
+      "sha256": {
+        "inputs/image_prepped.jpg": "90d59cb0abb021adde48ebdaa32210273f172092da5317b9d8c82926f5f7ee02",
+        "transcript/bitmap-0001.png": "de55b45d979db994ca547f079db79f2e8776d0e8a0d9b65da7743054b2ab7de4",
+        "transcript/transcript.edn": "1ff144f2019e7c2f9ccf6453b773093909875ed909dfa8bacfa264023fc1036d",
+        "model.json": "ab85828ca4ac20158f66f9af5810440aa9f5ccc133acf73975353fb5ea5757e4",
+        "model.html": "23421f9cce084ec26b6e8c755739b53aaf6eea0b0d9b03d35d1bf35927306c8a",
+        "annotations.json": "010366dbef1c5c0534cdffbed95657538108145ef08c56f890c6ba29030ff2f9"
+      }
+    },
+    {
+      "id": "58-sg-044-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sg-044/image_prepped.jpg",
+          "dataset": "cindyliang-receipts-v1",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "regression": "total (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "f2982ddb16123772595b336c915b0432198a57d57478e884c4a23a62efa25e8a",
+      "sha256": {
+        "inputs/image_prepped.jpg": "90d59cb0abb021adde48ebdaa32210273f172092da5317b9d8c82926f5f7ee02",
+        "transcript/bitmap-0001.png": "de55b45d979db994ca547f079db79f2e8776d0e8a0d9b65da7743054b2ab7de4",
+        "transcript/transcript.edn": "0f56447bcb2aff4c99f8ea905f105b64fe34abb94db86d9fa3fd4fa76061f249",
+        "model.json": "f2982ddb16123772595b336c915b0432198a57d57478e884c4a23a62efa25e8a",
+        "model.html": "dda71f729bd93f84837a04bfa25159f30637e192c3506e25005dfb2f6db0a61c",
+        "annotations.json": "2faaa6a50b11b462c3a1aa9fd918ecda33dfc86e1585bcb1b566096c37e012fe"
+      }
+    },
+    {
+      "id": "58-sg-050-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sg-050/image_prepped.jpg",
+          "dataset": "cindyliang-receipts-v1",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "regression": "total (missing-text)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "4f0a2ddaafb6816fce4ad1b6b54429c7e3df339e7c2afedba9b4805023d93cff",
+      "sha256": {
+        "inputs/image_prepped.jpg": "67701d384e777ac089dbf3943959048d28ea90a794fffbc4275166925ef1ab9d",
+        "transcript/bitmap-0001.png": "8b957224b6e3b669266d1f3c1cec199239d2329a1306863123caa608c7ca2e3c",
+        "transcript/transcript.edn": "9994fa7ea856f4e725686ed55dc7ff7def4bc3ca77f64fd8ce6a7c1048382f12",
+        "model.json": "4f0a2ddaafb6816fce4ad1b6b54429c7e3df339e7c2afedba9b4805023d93cff",
+        "model.html": "3a22ae0e4a65e1fcd96152cbd1ff179376ca0453e6c5532d7acb274f9f58e755",
+        "annotations.json": "b112f561ef7576e928a4480cc01938f143f76042ff54a48686ba1d27e29b347e"
+      }
+    },
+    {
+      "id": "58-sg-050-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sg-050/image_prepped.jpg",
+          "dataset": "cindyliang-receipts-v1",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "regression": "total (missing-text)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "a9f5e062a22fbad0324d4b617726822ebc63d694b1fb4779ef852a1f6f09d40b",
+      "sha256": {
+        "inputs/image_prepped.jpg": "67701d384e777ac089dbf3943959048d28ea90a794fffbc4275166925ef1ab9d",
+        "transcript/bitmap-0001.png": "8b957224b6e3b669266d1f3c1cec199239d2329a1306863123caa608c7ca2e3c",
+        "transcript/transcript.edn": "a9c956c4346342e60a0f6293ae4e4eb1d8c6d294e38a90abc44205d93a4d4bc2",
+        "model.json": "a9f5e062a22fbad0324d4b617726822ebc63d694b1fb4779ef852a1f6f09d40b",
+        "model.html": "2e3d0944edd5f58a373eef5d1e7f1de1ebec6d4dd56af483abb9f85226ae4781",
+        "annotations.json": "86e8acae86322dc802b235d89ae01d29fe899e04dd9278b18b3270c2840d195a"
+      }
+    },
+    {
+      "id": "58-cord-validation-0066-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/cord-validation-0066/image_prepped.jpg",
+          "dataset": "cord-v2",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "regression": "total (missing-text)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "9b790d71c2e7f6dfd62251cc17c7f6ff9a4063c56d4515919d1308fb0cb6b2b1",
+      "sha256": {
+        "inputs/image_prepped.jpg": "f6f5421432b1462ed23abc2782ff153a644dcfb9505a752f8d6e044b9210454a",
+        "transcript/bitmap-0001.png": "9ef35a7621fae48faebf79a3b89d2aa18671b7237f897021cf02f8c7a552ac99",
+        "transcript/transcript.edn": "f224bc91a00eff9c94edbe0736ae79286ce3868d73bafaa3f767be9a48eb4fff",
+        "model.json": "9b790d71c2e7f6dfd62251cc17c7f6ff9a4063c56d4515919d1308fb0cb6b2b1",
+        "model.html": "35201180e465e87c1ea7e31685a22d8a287225533b7508fb579bc88a5cdc6db8",
+        "annotations.json": "741407a7faf503ad88f2a5d9f48fbbe17153934b683533bd2eda266c61c6b5d5"
+      }
+    },
+    {
+      "id": "58-cord-validation-0066-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/cord-validation-0066/image_prepped.jpg",
+          "dataset": "cord-v2",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "regression": "total (missing-text)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "88b448ec4eeec3d1aceec52718d3a8615688332640a4a82cc324dc82659d6628",
+      "sha256": {
+        "inputs/image_prepped.jpg": "f6f5421432b1462ed23abc2782ff153a644dcfb9505a752f8d6e044b9210454a",
+        "transcript/bitmap-0001.png": "9ef35a7621fae48faebf79a3b89d2aa18671b7237f897021cf02f8c7a552ac99",
+        "transcript/transcript.edn": "86fe6e3c442c9c67014e6ef2bbf14d77f92e503659ac9653b0b3f611795fd21d",
+        "model.json": "88b448ec4eeec3d1aceec52718d3a8615688332640a4a82cc324dc82659d6628",
+        "model.html": "6a23e85d2c3680633f0d15c5a031bec6c09940328fce913aea6e9f1cd304d406",
+        "annotations.json": "3562dcafeb3f9f934fdd9b8333638504b6d34e782d4c9cb81605e003d7aa9497"
+      }
+    },
+    {
+      "id": "58-sroie-x51005806720-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sroie-X51005806720/image_prepped.jpg",
+          "dataset": "sroie2019",
+          "licence": "CC-BY-4.0 (HF mirror tag)"
+        }
+      ],
+      "regression": "total (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "608934a904fab0a2ac610edd01c77b2833cc535033a3f28111033d780872d801",
+      "sha256": {
+        "inputs/image_prepped.jpg": "411bdc1860f2dfbe332545b6f969cb0dd06e598fa271339beab9e03f17e19411",
+        "transcript/bitmap-0001.png": "803c57e7530d91d50f8ebbbd065325b3e12262e014256f62ea7f3ad6d276e7bb",
+        "transcript/transcript.edn": "614b3c587b5c5d4af758b2f2f16daf62cbae853db420eebe26d1aeac7d96b8d9",
+        "model.json": "608934a904fab0a2ac610edd01c77b2833cc535033a3f28111033d780872d801",
+        "model.html": "9870f23bf495e19afc4d12f78bf23183efd4f8b1e7b013cf82c3917a23141448",
+        "annotations.json": "7d8b41dbe8cb071c10b66e4b6ad6ab26697a4a0c6913dcd74d6bee1cc6fb2ab7"
+      }
+    },
+    {
+      "id": "58-sroie-x51005806720-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sroie-X51005806720/image_prepped.jpg",
+          "dataset": "sroie2019",
+          "licence": "CC-BY-4.0 (HF mirror tag)"
+        }
+      ],
+      "regression": "total (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "1b347f710e1857a0d7bd40275caf6c84c2e677bb7fec9422baa5bd355f5a91a9",
+      "sha256": {
+        "inputs/image_prepped.jpg": "411bdc1860f2dfbe332545b6f969cb0dd06e598fa271339beab9e03f17e19411",
+        "transcript/bitmap-0001.png": "803c57e7530d91d50f8ebbbd065325b3e12262e014256f62ea7f3ad6d276e7bb",
+        "transcript/transcript.edn": "976461dc4300b2befe046a46f90d3192cc8aeddd6309400a82995df978f3454c",
+        "model.json": "1b347f710e1857a0d7bd40275caf6c84c2e677bb7fec9422baa5bd355f5a91a9",
+        "model.html": "7ed93bb8cda6f1e014f2333a019b0be0f3e7cd5a966f1640b9efb5f46bcb33d0",
+        "annotations.json": "35e3a173260a2533607508afab4b184edde45221d1f568d92b7bd06c88240f45"
+      }
+    },
+    {
+      "id": "58-sroie-x51006619697-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sroie-X51006619697/image_prepped.jpg",
+          "dataset": "sroie2019",
+          "licence": "CC-BY-4.0 (HF mirror tag)"
+        }
+      ],
+      "regression": "total (word-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "dbbcd9513e81c766526ecfd9372fc7e5249f958f8506100096112e1c82f2b3ae",
+      "sha256": {
+        "inputs/image_prepped.jpg": "42a7e9a5d146ee0cb0e4d1f3388b69762b38f402b5cf2babdc3d01782fc85b79",
+        "transcript/bitmap-0001.png": "0ad9dfd2c648b4f6e432078136efdf707b0056d2bd439489051ac86174c990c9",
+        "transcript/transcript.edn": "9bbb5992d743759d32df712a20b46237cd775fc5e3fb9fda26a5db34f6ed8887",
+        "model.json": "dbbcd9513e81c766526ecfd9372fc7e5249f958f8506100096112e1c82f2b3ae",
+        "model.html": "87f028dc400dd264d07c4163354990c577e4e4c206a19fee375d42dea0d794b6",
+        "annotations.json": "34a746ae83999bc4c0c606b41e556fe40ef5ec56734d7a1b2e59c4b62d7f47ce"
+      }
+    },
+    {
+      "id": "58-sroie-x51006619697-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sroie-X51006619697/image_prepped.jpg",
+          "dataset": "sroie2019",
+          "licence": "CC-BY-4.0 (HF mirror tag)"
+        }
+      ],
+      "regression": "total (word-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "04d4cb166d0808ce2570d16fbe7f9f18025d5fdf1719aebd2e018eb381bf2498",
+      "sha256": {
+        "inputs/image_prepped.jpg": "42a7e9a5d146ee0cb0e4d1f3388b69762b38f402b5cf2babdc3d01782fc85b79",
+        "transcript/bitmap-0001.png": "0ad9dfd2c648b4f6e432078136efdf707b0056d2bd439489051ac86174c990c9",
+        "transcript/transcript.edn": "9072c5c24ba0a2d209a6022292a6156b4315a7497b1896689608a0e72e009299",
+        "model.json": "04d4cb166d0808ce2570d16fbe7f9f18025d5fdf1719aebd2e018eb381bf2498",
+        "model.html": "d52664d6da46e5068cdd24537341117f1543fa7d8233dd95a64a8aaff8736d38",
+        "annotations.json": "461cca1ccfaeb6fe3b3f68cbe75a5dde07c388da7584d4e207c667e6c684fecd"
+      }
+    },
+    {
+      "id": "58-sg-066-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sg-066/image_prepped.jpg",
+          "dataset": "cindyliang-receipts-v1",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "regression": "total (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "76eaace40025fff0348724deef5791f359c59543ed5a572b4879a4a24e35e8be",
+      "sha256": {
+        "inputs/image_prepped.jpg": "e97076af3bd6630e2066f6d420f53cfbc32a3e9fee5c85049e22440308202b73",
+        "transcript/bitmap-0001.png": "3c36bbf21cc9183ae379a226b1e9960a4641868af82bb92e13b5a20dd9ecc5be",
+        "transcript/transcript.edn": "b6585959ece3d0105716f28cbf338e0bec8c511465468f69ff494829aebcc76d",
+        "model.json": "76eaace40025fff0348724deef5791f359c59543ed5a572b4879a4a24e35e8be",
+        "model.html": "699fd653e6202759ca8b984f7c46251d76fad8933d5b6aec21a747d86351208e",
+        "annotations.json": "a74594adacb71e606f009f6f719deadbd2c1bdcef8ebaf937a9ab40cc1bb4c0a"
+      }
+    },
+    {
+      "id": "58-sg-066-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sg-066/image_prepped.jpg",
+          "dataset": "cindyliang-receipts-v1",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "regression": "total (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "aaa998c182203b7b70bd7e632a5c923970e08cda9e821d4808c304f5ce20c3d5",
+      "sha256": {
+        "inputs/image_prepped.jpg": "e97076af3bd6630e2066f6d420f53cfbc32a3e9fee5c85049e22440308202b73",
+        "transcript/bitmap-0001.png": "3c36bbf21cc9183ae379a226b1e9960a4641868af82bb92e13b5a20dd9ecc5be",
+        "transcript/transcript.edn": "928a17ee5072d61e64e50c6a8edd644ab6081fe87663ad3caf2c048254432471",
+        "model.json": "aaa998c182203b7b70bd7e632a5c923970e08cda9e821d4808c304f5ce20c3d5",
+        "model.html": "e91061f3b0b36e7321557c57389cca2d94ee3ec2f82081883b6a98fa6a294264",
+        "annotations.json": "5aa01c434e07c01c5f726b022d25a7c844aaa283373f2f7a3ed8fe39d0f55f74"
+      }
+    },
+    {
+      "id": "58-neyt-1513-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/neyt-1513/image_prepped.jpg",
+          "dataset": "neytandinn-receipts",
+          "licence": "MIT"
+        }
+      ],
+      "regression": "total (punct-change)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "e3ebe542136f306264d28e569fc155ae1a03dd413f6b52f5c6c9b17da78ce2de",
+      "sha256": {
+        "inputs/image_prepped.jpg": "498bdffa3643c52f35b0911382d4734b8fdac38e049932e8646d6975ef5f5321",
+        "transcript/bitmap-0001.png": "c09c9bbe540f280abf56890c91250c465cd50ed9b163f4e14053e9c5d6499080",
+        "transcript/transcript.edn": "faf5535a60c6471d1ab23abb348afdda03d41130aff206e62b479709c805226e",
+        "model.json": "e3ebe542136f306264d28e569fc155ae1a03dd413f6b52f5c6c9b17da78ce2de",
+        "model.html": "484306cef40b93d731aa21e50f4b8e93f5e1627828774b2dacc3e1ff29888eba",
+        "annotations.json": "68c93243fad0bfb74522f565628dcd2744b8619963fda718f403b811af505a9c"
+      }
+    },
+    {
+      "id": "58-neyt-1513-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/neyt-1513/image_prepped.jpg",
+          "dataset": "neytandinn-receipts",
+          "licence": "MIT"
+        }
+      ],
+      "regression": "total (punct-change)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "ef3f8bcd8ff992fd45fa313b8f1f4e250225e313d59cca731013b7de323bfb4d",
+      "sha256": {
+        "inputs/image_prepped.jpg": "498bdffa3643c52f35b0911382d4734b8fdac38e049932e8646d6975ef5f5321",
+        "transcript/bitmap-0001.png": "c09c9bbe540f280abf56890c91250c465cd50ed9b163f4e14053e9c5d6499080",
+        "transcript/transcript.edn": "24b48c65baaf5d6781548605b53fb2bd9b3801b6f5ffd53189bc1d19431796b6",
+        "model.json": "ef3f8bcd8ff992fd45fa313b8f1f4e250225e313d59cca731013b7de323bfb4d",
+        "model.html": "f7ada48c542257b3079c014e90395c8398bad81d6c54d4155dfc29ceba5b96d5",
+        "annotations.json": "e553a3ec8485c740ab71a26129b8c438636cdc0a0b172a5f09d01a65d41f9e42"
+      }
+    },
+    {
+      "id": "58-bb-ch-p-00282-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/bb-ch_p_00282/image_prepped.jpg",
+          "dataset": "belegbench-synthetic",
+          "licence": "Apache-2.0, synthetic"
+        }
+      ],
+      "regression": "total (punct-change)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "f410bd65a43adae690261cf2c8d523d2814fb788e9af55012b9932ee85fbd90d",
+      "sha256": {
+        "inputs/image_prepped.jpg": "c1b632a0b77bf92a7664344c606b3f5732eaff19c6f33ca4bab63ea0c18ffdca",
+        "transcript/bitmap-0001.png": "6a2996eb84abc3e9d844daaad71855a46f4fb28c7819562b66eafe91a577434b",
+        "transcript/transcript.edn": "34429c721a139fadd32fc4fe2307f582b0d72ea73f8d985a81e75900e0dfd65a",
+        "model.json": "f410bd65a43adae690261cf2c8d523d2814fb788e9af55012b9932ee85fbd90d",
+        "model.html": "bce9278321c1ffff968d424a2b35571aed7eb8e57f89d8cc5751cb8201645af8",
+        "annotations.json": "2d3d6b23c35fd36f170094535855ca39e596f4c32f135fd097d5b11ea3f06464"
+      }
+    },
+    {
+      "id": "58-bb-ch-p-00282-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/bb-ch_p_00282/image_prepped.jpg",
+          "dataset": "belegbench-synthetic",
+          "licence": "Apache-2.0, synthetic"
+        }
+      ],
+      "regression": "total (punct-change)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "4f0157703c2433181a1a0da027959c33629ae6a1d60b542af3570e0755e0635c",
+      "sha256": {
+        "inputs/image_prepped.jpg": "c1b632a0b77bf92a7664344c606b3f5732eaff19c6f33ca4bab63ea0c18ffdca",
+        "transcript/bitmap-0001.png": "6a2996eb84abc3e9d844daaad71855a46f4fb28c7819562b66eafe91a577434b",
+        "transcript/transcript.edn": "2ca18d5709ac138b6e0195dc49d406371b7f811b194a8c6276740a6977799873",
+        "model.json": "4f0157703c2433181a1a0da027959c33629ae6a1d60b542af3570e0755e0635c",
+        "model.html": "eedb3458848d7cf21bf99827fe8d3555b3befc459162a473a3211574aecdf732",
+        "annotations.json": "14f7e11877b99dae9eff1b9b002b6d282498bc3d4f6ceb2c2684083487956ea7"
+      }
+    },
+    {
+      "id": "58-sroie-x51007846290-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sroie-X51007846290/image_prepped.jpg",
+          "dataset": "sroie2019",
+          "licence": "CC-BY-4.0 (HF mirror tag)"
+        }
+      ],
+      "regression": "total (split-row)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "8723d4d65093e0100fab6bdf6aa3866cd35957a0264c0980d030544e7f0a9f5b",
+      "sha256": {
+        "inputs/image_prepped.jpg": "1ef4d8b47f2857eb827345a6743eb2a05feafa609112467ebd805a6c1711750f",
+        "transcript/bitmap-0001.png": "5502f9449087c830625ab3ba33148845ddcc061bada375c75f1827d03d9ade41",
+        "transcript/transcript.edn": "5fc5646d4d4a4058dce6522e3482c5dfbeb5ca58ec2cccc43bb62b1712ab7d22",
+        "model.json": "8723d4d65093e0100fab6bdf6aa3866cd35957a0264c0980d030544e7f0a9f5b",
+        "model.html": "a25fac3d92866bbeb91f597a7255a9f18719ab02c87f1a06e1b7f7866d6d0f63",
+        "annotations.json": "ab4e5414d72b593dfc70af102a0609e2011373777b2a97e77186a91cd223f3b8"
+      }
+    },
+    {
+      "id": "58-sroie-x51007846290-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sroie-X51007846290/image_prepped.jpg",
+          "dataset": "sroie2019",
+          "licence": "CC-BY-4.0 (HF mirror tag)"
+        }
+      ],
+      "regression": "total (split-row)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "54e082eafe00e9e74deff2f446b7b79a6d8ce6fc10efe2221fba374344c64e22",
+      "sha256": {
+        "inputs/image_prepped.jpg": "1ef4d8b47f2857eb827345a6743eb2a05feafa609112467ebd805a6c1711750f",
+        "transcript/bitmap-0001.png": "5502f9449087c830625ab3ba33148845ddcc061bada375c75f1827d03d9ade41",
+        "transcript/transcript.edn": "a533776513ee3a6460a2b252af79e4c3aac19c5e2159cbdb73ce5b187eae0269",
+        "model.json": "54e082eafe00e9e74deff2f446b7b79a6d8ce6fc10efe2221fba374344c64e22",
+        "model.html": "e0058ee10fd024a900ef9537a15b65329980fb0685815ea8ed6e69e752ef81db",
+        "annotations.json": "95ebd3c2d1213c5b2368daec213a4b34be7c2268ac1ac6888e247e9787b95545"
+      }
+    },
+    {
+      "id": "58-sg-014-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sg-014/image_prepped.jpg",
+          "dataset": "cindyliang-receipts-v1",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "regression": "The selected total is 96.47 from the payment. The inferred subtotal is 81.20 with the 80.00 alternative retained.",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "8f1011bba4d4964ebd75bef296f82ab68d965caf86c3e08e5166c9c2b6c59017",
+      "sha256": {
+        "inputs/image_prepped.jpg": "af8705312923fb178a0d41b70757fa84e6589f22c8cc33c12a657c927e656a32",
+        "transcript/bitmap-0001.png": "5ffd282c80d2405c809266083068758913023708c1c411a9a37a3eb699c89c92",
+        "transcript/transcript.edn": "b0ac31b5a0b981b889cd15a55c225614924a0d755cd91b5c6701c2b486cf4c5b",
+        "model.json": "8f1011bba4d4964ebd75bef296f82ab68d965caf86c3e08e5166c9c2b6c59017",
+        "model.html": "1bf43f70509ad0b962b7642d65449349b62eb758978b2ffbcea596d8561921ab",
+        "annotations.json": "d8d3e70a3ed51d1377c81204337071da7f3a2a4e2fd314473eeb8cfd3c3c496a"
+      }
+    },
+    {
+      "id": "58-sg-014-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/sg-014/image_prepped.jpg",
+          "dataset": "cindyliang-receipts-v1",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "regression": "total (merged-fragments)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "b6cbdd750d85bbede250cfb977008f31e3e0888f0e968dfe63acd2a0ae9acb8e",
+      "sha256": {
+        "inputs/image_prepped.jpg": "af8705312923fb178a0d41b70757fa84e6589f22c8cc33c12a657c927e656a32",
+        "transcript/bitmap-0001.png": "5ffd282c80d2405c809266083068758913023708c1c411a9a37a3eb699c89c92",
+        "transcript/transcript.edn": "d1e26eb51a2e18ffbcfe31bc224757aedf6d33bad4b0bb0e68996b1c8143adde",
+        "model.json": "b6cbdd750d85bbede250cfb977008f31e3e0888f0e968dfe63acd2a0ae9acb8e",
+        "model.html": "c251010fee8c5ce430dd5e602d88f04896e10b173db91f63f501ef821d4a61b0",
+        "annotations.json": "1a01ef2b4806ab1bac2178c22472c9283cd867c9db281013ae086eea121d83fd"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-358-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_358/image_prepped.jpg",
+          "dataset": "receiptbench-de",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "currency (word-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "c6fd450ac08f96cfdadb42e74758c8c68b3867e8b26046595a11fb2909c8271f",
+      "sha256": {
+        "inputs/image_prepped.jpg": "5dcfc5325e86c6ac9c46fe51d78e72c0b55ef81f026426441eb41fa591a28c98",
+        "transcript/bitmap-0001.png": "3ce5efd86dab4bf440d77e1280b2564ed5185f94defabc30710a82e5220de50f",
+        "transcript/transcript.edn": "c66213cad17830e3833e0b652095a670ea05fa56ad3dc8ead3621aa850f63a98",
+        "model.json": "c6fd450ac08f96cfdadb42e74758c8c68b3867e8b26046595a11fb2909c8271f",
+        "model.html": "901ee07cb1707787c6f9d29bfdca5080df010e469c652bde521ae9776cf87020",
+        "annotations.json": "2ee6062bc452559cb231c3bd330e40da4de1f0f358b44d966a75e6f33ebaeee5"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-358-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_358/image_prepped.jpg",
+          "dataset": "receiptbench-de",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "currency (word-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "460f52108f2ff07a9c5868f9b3295e80262fe1cebc175a0b783290ce92d6e38b",
+      "sha256": {
+        "inputs/image_prepped.jpg": "5dcfc5325e86c6ac9c46fe51d78e72c0b55ef81f026426441eb41fa591a28c98",
+        "transcript/bitmap-0001.png": "3ce5efd86dab4bf440d77e1280b2564ed5185f94defabc30710a82e5220de50f",
+        "transcript/transcript.edn": "7c4074e0eb3ecc6bd90095ae28acfe4a48109da3117892c92ec8a60d4e1fac11",
+        "model.json": "460f52108f2ff07a9c5868f9b3295e80262fe1cebc175a0b783290ce92d6e38b",
+        "model.html": "17075dc243a369aadbcb9b4a652696b3ee9d230ed5a404201d032cf511dc4cd2",
+        "annotations.json": "499e45b9ec81c9f97883b1a1b19db6ac7cffe6b1577a27eb03c030d401dab57a"
+      }
+    },
+    {
+      "id": "58-rb-2-purchaseticket-199-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-2_purchaseticket_199/image_prepped.jpg",
+          "dataset": "receiptbench-de",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "date (punct-change)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "50c5966e3090146d9cca4cd46e15f9a95106e42a0f4669803931554ab922774a",
+      "sha256": {
+        "inputs/image_prepped.jpg": "f24852784d12a17dd7fb964ea93cd130cf12e72be8f374cd8efe01b81143e753",
+        "transcript/bitmap-0001.png": "50df82220041e3ba24edb199758a18ec3c0f0634d7d69886c5b2c9af93cf12b0",
+        "transcript/transcript.edn": "abab05fc2e9434ce73273e0fa1e85080615207276e466d8131ad844a53194957",
+        "model.json": "50c5966e3090146d9cca4cd46e15f9a95106e42a0f4669803931554ab922774a",
+        "model.html": "ee837a7cee80445a5134e033a50bd673ce1caf8714db417726833f55214cd8e8",
+        "annotations.json": "df777bd1dd2ede5e40800087a76310b2f78c41959fe82ae24741b2930257f272"
+      }
+    },
+    {
+      "id": "58-rb-2-purchaseticket-199-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-2_purchaseticket_199/image_prepped.jpg",
+          "dataset": "receiptbench-de",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "date (punct-change)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "977b44941b5b415fae20f5f634eb55655319d49e462262789a73f479cec0fc8a",
+      "sha256": {
+        "inputs/image_prepped.jpg": "f24852784d12a17dd7fb964ea93cd130cf12e72be8f374cd8efe01b81143e753",
+        "transcript/bitmap-0001.png": "50df82220041e3ba24edb199758a18ec3c0f0634d7d69886c5b2c9af93cf12b0",
+        "transcript/transcript.edn": "975c16ae288d3fb2f0d565afeab9df6feb62fa444c351f4509812474a7bacf3c",
+        "model.json": "977b44941b5b415fae20f5f634eb55655319d49e462262789a73f479cec0fc8a",
+        "model.html": "165fcb27b4355f05acecd5c7de9ab403f6d5cbacf905c1cdd4a87959c6aafd4e",
+        "annotations.json": "5a7ae5cb989244186c07219a36fc21dd42ef5b600fe7b4426b3710b5674dfd28"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1534-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1534/image_prepped.jpg",
+          "dataset": "receiptbench-es",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "7fe9564e4da1e3b7f36f488b78128005937959429926b6cf8d70c819e8967221",
+      "sha256": {
+        "inputs/image_prepped.jpg": "49c5bcb83116aea5867075e75e0e37c4f948cb7564465c0874381f1fac08a2fe",
+        "transcript/bitmap-0001.png": "3ee7b74d2f9353d4b473bb0de78d2e55ebd514410462546d4044e9d73da5a06b",
+        "transcript/transcript.edn": "c00268dda4d6a94fbfd3b1d1c854cbf4deb0c834158f5e7b883fee5833f9cd5e",
+        "model.json": "7fe9564e4da1e3b7f36f488b78128005937959429926b6cf8d70c819e8967221",
+        "model.html": "ed826b8280df18bb216d5e4688a6799726a48e8fe8361f72d558959161b5cb04",
+        "annotations.json": "f6a21644832628ba5f62496cf67bca614593bd344bccee26e9bd5882b9f00735"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1534-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1534/image_prepped.jpg",
+          "dataset": "receiptbench-es",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "d1d50acc93173dfebf1de363f662f9ca097ad6d540f5ce3024ef095811d49f29",
+      "sha256": {
+        "inputs/image_prepped.jpg": "49c5bcb83116aea5867075e75e0e37c4f948cb7564465c0874381f1fac08a2fe",
+        "transcript/bitmap-0001.png": "3ee7b74d2f9353d4b473bb0de78d2e55ebd514410462546d4044e9d73da5a06b",
+        "transcript/transcript.edn": "2e01d616386e1ad8a424c812cae1eb1c71097c2397f945d14c0b4e3fce01c242",
+        "model.json": "d1d50acc93173dfebf1de363f662f9ca097ad6d540f5ce3024ef095811d49f29",
+        "model.html": "bcd18ebe7024f8d198031aac576962d0256940917da4169980cb9252215e85fc",
+        "annotations.json": "678e5f37b58736fe61153b6bd2a42bcc416300d285baab3754a1478233b8a19c"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1063-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1063/image_prepped.jpg",
+          "dataset": "receiptbench-fr",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "date (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "34330e33b806135f3cc31a54e9b080a4863b6df12a5d2a89f1139da8657d19b8",
+      "sha256": {
+        "inputs/image_prepped.jpg": "376fc81c7aa739c1acb42ddeaf386d867d174e9d75f2536e6d346887a8d24117",
+        "transcript/bitmap-0001.png": "d6777f4700770dea8ba63c378fbe19fb62d7139f5028375e4c3812c8de022aac",
+        "transcript/transcript.edn": "711057bfc183ba41d3bb8b4a45bbfd76b15ebadc6b932a9f7cf08d6982b4ca7e",
+        "model.json": "34330e33b806135f3cc31a54e9b080a4863b6df12a5d2a89f1139da8657d19b8",
+        "model.html": "a8566a8ae0e9c806d0533831b86dcf20ec1303aca5f7461a74736b082eb172c8",
+        "annotations.json": "fb6c8bc1654b372ae5ad0288bd7c348e0c2a369bb096a280ece71c9927617d0e"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1063-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1063/image_prepped.jpg",
+          "dataset": "receiptbench-fr",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "date (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "dc046624903d26d7d42e103f790d1e56386ae44a5f1f123a97b6beb9d7c2a3d3",
+      "sha256": {
+        "inputs/image_prepped.jpg": "376fc81c7aa739c1acb42ddeaf386d867d174e9d75f2536e6d346887a8d24117",
+        "transcript/bitmap-0001.png": "d6777f4700770dea8ba63c378fbe19fb62d7139f5028375e4c3812c8de022aac",
+        "transcript/transcript.edn": "68aca76d676f07cdab3f5ba3e4695557b79aa04815181a2fb07daf8e6961e79d",
+        "model.json": "dc046624903d26d7d42e103f790d1e56386ae44a5f1f123a97b6beb9d7c2a3d3",
+        "model.html": "a76f1a45796fcbdbfb72e608dfbda7e562363a3581ad1790da3ef6c68f01a5dc",
+        "annotations.json": "c57cf79bad391b177c3edca60c649436a79c92bbdbf3bef96525b682b80e80ae"
+      }
+    },
+    {
+      "id": "58-rb-2-purchaseticket-105-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-2_purchaseticket_105/image_prepped.jpg",
+          "dataset": "receiptbench-fr",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (split-row)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "ad8c044e75f78a0f8c88e91b581cc526af9f9451652f8a81149114cd9ac43472",
+      "sha256": {
+        "inputs/image_prepped.jpg": "db9fcf27439990579f1e9f3d1390731f08014913807f85767ee26ea54c5eec04",
+        "transcript/bitmap-0001.png": "f84cd081a3284dbccc640eef7f4776046091e2b78b7f8be1e6e40566e590c81b",
+        "transcript/transcript.edn": "76d604e511052593673a3f1c126ba8278262eab9f025b1374454e2720196e2a6",
+        "model.json": "ad8c044e75f78a0f8c88e91b581cc526af9f9451652f8a81149114cd9ac43472",
+        "model.html": "2981867af9090879fc0129df807a2825ce0bf66cbc67510db929655cfc754e43",
+        "annotations.json": "2dccc41e37942a9fb90ca7b411bcd6693299f259d819db14387dab9d436bdf05"
+      }
+    },
+    {
+      "id": "58-rb-2-purchaseticket-105-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-2_purchaseticket_105/image_prepped.jpg",
+          "dataset": "receiptbench-fr",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (split-row)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "8a0359cc45b4ba18803d6028db3c460674f7ac52d5984e74e8df695f06f733d7",
+      "sha256": {
+        "inputs/image_prepped.jpg": "db9fcf27439990579f1e9f3d1390731f08014913807f85767ee26ea54c5eec04",
+        "transcript/bitmap-0001.png": "f84cd081a3284dbccc640eef7f4776046091e2b78b7f8be1e6e40566e590c81b",
+        "transcript/transcript.edn": "b216129e85a9ffef1def94b0b74753aec6b34db8dc034ea43e3f60e55843a33b",
+        "model.json": "8a0359cc45b4ba18803d6028db3c460674f7ac52d5984e74e8df695f06f733d7",
+        "model.html": "0f292cad8944bd8fc8afed8bc1bcd460218f9865491487db3b689858f1039472",
+        "annotations.json": "6932d4ae8039da498a73baac8f310eba2fcb38d1d915607b18b8c56502679412"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1479-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1479/image_prepped.jpg",
+          "dataset": "receiptbench-it",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (punct-change), date (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "c7fb9a25505ad8ccf2cb24d6a7798324c69cf5344e003e7c59f253eeba35c6c0",
+      "sha256": {
+        "inputs/image_prepped.jpg": "75d8da55639ec4aa5da5bbfb79c7a31a70314f258c508f87251ae0a6c11dc5c7",
+        "transcript/bitmap-0001.png": "db63787a923502055e4690d76824a002d76d37eb9b87de49e9a8a395f01ae3fc",
+        "transcript/transcript.edn": "82bebad0860a3114af7cae6006aa98d90f6932752bb5f6959f009a032d6e11ba",
+        "model.json": "c7fb9a25505ad8ccf2cb24d6a7798324c69cf5344e003e7c59f253eeba35c6c0",
+        "model.html": "b300423451af745e7e823a3415d369e783ab051f9c9dccb5c730af8ba7bd644d",
+        "annotations.json": "b8f146930a035d16f63364b597b9a01cb43fd6d3cfe5a35f0840f1f671116139"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1479-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1479/image_prepped.jpg",
+          "dataset": "receiptbench-it",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (punct-change), date (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "dc562d1556e08c7842581d978a2422314de63243348b0717145a8a4a8e50ff62",
+      "sha256": {
+        "inputs/image_prepped.jpg": "75d8da55639ec4aa5da5bbfb79c7a31a70314f258c508f87251ae0a6c11dc5c7",
+        "transcript/bitmap-0001.png": "db63787a923502055e4690d76824a002d76d37eb9b87de49e9a8a395f01ae3fc",
+        "transcript/transcript.edn": "52ca0e30cc0b13c5b017bb559a222502a3ddbcbf38f4761224c314ac172eb804",
+        "model.json": "dc562d1556e08c7842581d978a2422314de63243348b0717145a8a4a8e50ff62",
+        "model.html": "65c26b6ad0a23a86ea9b7dea98e26eedda313c79910f265605c63856d1a30ab3",
+        "annotations.json": "db78a6e2d5e64a0ead73aadfaff2c931704d73252c2b8d03fbcbeb6f36828793"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-675-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_675/image_prepped.jpg",
+          "dataset": "receiptbench-it",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "a8e8fd29f787003b86bb05edc69ee604f0c2b5cb2335afb38b50649204f3da93",
+      "sha256": {
+        "inputs/image_prepped.jpg": "bc8aa9701222da687afeae6fccfefd1dad2706eea3931aea811084244647e675",
+        "transcript/bitmap-0001.png": "d8b164aa8af2fe305c43a37b158f2b6caa26f8f08488ee703f5bdc4a661c2a35",
+        "transcript/transcript.edn": "776ee72263f336175474c0a9c626ea6802f59f02a1bc56a6a78b44b6594dcb03",
+        "model.json": "a8e8fd29f787003b86bb05edc69ee604f0c2b5cb2335afb38b50649204f3da93",
+        "model.html": "1588cfa54ec8890c2d24bef096b8518eef1188d64fc3d442ead672ad10be687f",
+        "annotations.json": "8ecd645291d0727ea1ad1f58f3381ef8bf8136a3a7d51e45b5ccbc7a8a0ee970"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-675-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_675/image_prepped.jpg",
+          "dataset": "receiptbench-it",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (digit-damage)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "399af8443ca37bde1d9c55db37da18c0b898d42dfdd83d8378c2ffd9ae88e7ad",
+      "sha256": {
+        "inputs/image_prepped.jpg": "bc8aa9701222da687afeae6fccfefd1dad2706eea3931aea811084244647e675",
+        "transcript/bitmap-0001.png": "d8b164aa8af2fe305c43a37b158f2b6caa26f8f08488ee703f5bdc4a661c2a35",
+        "transcript/transcript.edn": "dc951e5fd852d4aa45fc6e68bada2735c2de3402e017c16d97f604ae2d1ea01c",
+        "model.json": "399af8443ca37bde1d9c55db37da18c0b898d42dfdd83d8378c2ffd9ae88e7ad",
+        "model.html": "72dd287b938ba4ddb25a173ccfd0843ee2b1f8bd8d12a4e5646409a40ced625c",
+        "annotations.json": "aa92370747d156fc338027da9f82a709700107c95987346fb111c9b408504600"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1314-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1314/image_prepped.jpg",
+          "dataset": "receiptbench-it",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (merged-fragments)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "34b4aabd48a74a3f1d4cba0f7bf884b910ebda17407271d1e478c62e87e63ba1",
+      "sha256": {
+        "inputs/image_prepped.jpg": "402184c81deec7071164cda65f1ea5d624ea7373eb1ba4288b72db9d3dde6239",
+        "transcript/bitmap-0001.png": "55cd26ed6e4338f53adf4ec05a25eb3df7975c9a7557093e2ef848f4c7043ae1",
+        "transcript/transcript.edn": "76830e169b014e2f99db73cd3433ebf39e007f86b9851f29363c7dd373cc6b2d",
+        "model.json": "34b4aabd48a74a3f1d4cba0f7bf884b910ebda17407271d1e478c62e87e63ba1",
+        "model.html": "403d58df92a3bb2f3bdc0a03f676d13c733856279345f96dd6efe1f05931b663",
+        "annotations.json": "72c4937c23dcdd20380f065bc7e3a651469f05d2dbc643345a74be6be435b2e6"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1314-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1314/image_prepped.jpg",
+          "dataset": "receiptbench-it",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (merged-fragments)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "59f6833a377f3860dfccfaa18bad95821ad1fddd0b6f890b47ae4b1beee2b485",
+      "sha256": {
+        "inputs/image_prepped.jpg": "402184c81deec7071164cda65f1ea5d624ea7373eb1ba4288b72db9d3dde6239",
+        "transcript/bitmap-0001.png": "55cd26ed6e4338f53adf4ec05a25eb3df7975c9a7557093e2ef848f4c7043ae1",
+        "transcript/transcript.edn": "230b1637fa51fb3995efb813c79df3ade15c6d9b375cacf3df7c3ddb061e884a",
+        "model.json": "59f6833a377f3860dfccfaa18bad95821ad1fddd0b6f890b47ae4b1beee2b485",
+        "model.html": "66ac83231024beb528d3342c29aaea061ba0cdf54fb4dceb97974f894ab849ab",
+        "annotations.json": "1c48ccd23e33d816571b2970813ab373e1f75f770c7844a9b38c00ef4c98d040"
+      }
+    },
+    {
+      "id": "58-rb-2-purchaseticket-109-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-2_purchaseticket_109/image_prepped.jpg",
+          "dataset": "receiptbench-nl",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (punct-change)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "e85ef5457a78cccfea5440d5b02ba9fbbd86d7e4951bc560af7adf0dd0678824",
+      "sha256": {
+        "inputs/image_prepped.jpg": "c5f4d639645285db1d27bca4a90e133aa1b70578ce067298ff1dc0f8578a7122",
+        "transcript/bitmap-0001.png": "406cdcead11e54cff468f2b658d9093bfd04a29be60380c8d4c431037a64d3a7",
+        "transcript/transcript.edn": "017952444e9946fc7a175d6fd163f6505207da055fa928ac09bdf926a0d138e3",
+        "model.json": "e85ef5457a78cccfea5440d5b02ba9fbbd86d7e4951bc560af7adf0dd0678824",
+        "model.html": "403a812cd2f5de61a3e92d86e86867f59d22fe3ecdb26839fb4e53f3b03d3c22",
+        "annotations.json": "ab29f648dd3b89515ed4bf47c0b5683f3a932d9c522c306ea6e620d985a172a2"
+      }
+    },
+    {
+      "id": "58-rb-2-purchaseticket-109-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-2_purchaseticket_109/image_prepped.jpg",
+          "dataset": "receiptbench-nl",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (punct-change)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "4bd50bf01169a77b415eca2f372495959f6ee4ca0146256e36eea22f96a52bdb",
+      "sha256": {
+        "inputs/image_prepped.jpg": "c5f4d639645285db1d27bca4a90e133aa1b70578ce067298ff1dc0f8578a7122",
+        "transcript/bitmap-0001.png": "406cdcead11e54cff468f2b658d9093bfd04a29be60380c8d4c431037a64d3a7",
+        "transcript/transcript.edn": "37aeb8ef40fe0382373115c4bda47249d14f6852ef77d9d4a8a467db0a0be218",
+        "model.json": "4bd50bf01169a77b415eca2f372495959f6ee4ca0146256e36eea22f96a52bdb",
+        "model.html": "91a18860ed713db849d0386290b71ca7e3c5297a2359abd6f6de06eebe8b27fa",
+        "annotations.json": "cb21d6dabc2c0f1afcdfe844f8cee2a91415a38079c611d5057b0a35c2b8fed3"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-500-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_500/image_prepped.jpg",
+          "dataset": "receiptbench-hk",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "date (seal-swallow), currency (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "def77fb76d71161f4f09c060669aadcec6b8d051b45278e0721f9f259bdf4ab6",
+      "sha256": {
+        "inputs/image_prepped.jpg": "e1c51d5cf09deedd839e3a758c5c6d5026a38ba8897a03a69b1ac031a8743465",
+        "transcript/bitmap-0001.png": "891b57b43cbbc66935e81c1fcd052346f6b50aadd2ef6c557a20f39812fcbeeb",
+        "transcript/transcript.edn": "86c44c7845acd2059ff8f32514baf3053cb452d8ff21b1df000306ffb3a215f3",
+        "model.json": "def77fb76d71161f4f09c060669aadcec6b8d051b45278e0721f9f259bdf4ab6",
+        "model.html": "e4b452d1a4568a984560b2187b740fe736ac0c13966d715590a5d59ebf82f0de",
+        "annotations.json": "c9e1d12ba524d41af9fcf26795831b1b8b3951bc04c5481bb909fe2f4c2b3893"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-500-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_500/image_prepped.jpg",
+          "dataset": "receiptbench-hk",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "date (seal-swallow), currency (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "10bcbdc990b55e30d4d5f0f57767292dbe4c85d7de009b857959260a58ca3074",
+      "sha256": {
+        "inputs/image_prepped.jpg": "e1c51d5cf09deedd839e3a758c5c6d5026a38ba8897a03a69b1ac031a8743465",
+        "transcript/bitmap-0001.png": "891b57b43cbbc66935e81c1fcd052346f6b50aadd2ef6c557a20f39812fcbeeb",
+        "transcript/transcript.edn": "b8df53fd9ea165efbe79099c09bd2c496c7b34d32b8b95a2fe3d296185514063",
+        "model.json": "10bcbdc990b55e30d4d5f0f57767292dbe4c85d7de009b857959260a58ca3074",
+        "model.html": "12c1a9b8ae53275cdc4a3fe3497fa825195272170ce046e40325b03c4da4ebfb",
+        "annotations.json": "96c7871dd5306ce673886ec9bd845fa9288e57bafa330b5fd9dbc3f076c9a011"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1424-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1424/image_prepped.jpg",
+          "dataset": "receiptbench-hk",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "date (split-row)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "91d1635fd61c931def50a25090dff441fbd5b8408414d32a008f543f35be1457",
+      "sha256": {
+        "inputs/image_prepped.jpg": "67de7c1748f428720476ea300b87b544777c706facefde2c7be24d13c0390d1f",
+        "transcript/bitmap-0001.png": "9841f3bae3e919ed14a00d71bee64cddb0fc2276c6b4327fe655c56932565375",
+        "transcript/transcript.edn": "143ca9f328b75a61dedac266f83536c6a292f3d64ba0375b397dfc1e6ec0e9d7",
+        "model.json": "91d1635fd61c931def50a25090dff441fbd5b8408414d32a008f543f35be1457",
+        "model.html": "5a0c60e9daee4597953a3bfb2d63ade165214d24dcd6bcb2621c9c6f4144efb9",
+        "annotations.json": "c264a5198e7a98f7bff377336d4e9bea96c617348e46a842f43c8cd9b6166e12"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1424-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1424/image_prepped.jpg",
+          "dataset": "receiptbench-hk",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "date (split-row)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "b77aa8ea78d568e31340cda030620e398e51453ccbc6af1e7c7a12db70bb6c20",
+      "sha256": {
+        "inputs/image_prepped.jpg": "67de7c1748f428720476ea300b87b544777c706facefde2c7be24d13c0390d1f",
+        "transcript/bitmap-0001.png": "9841f3bae3e919ed14a00d71bee64cddb0fc2276c6b4327fe655c56932565375",
+        "transcript/transcript.edn": "941d004f23c9c2d341475cdbefd44cb193dd91809ac0382adb0783c1e4184669",
+        "model.json": "b77aa8ea78d568e31340cda030620e398e51453ccbc6af1e7c7a12db70bb6c20",
+        "model.html": "b47c512e0c6f05057638fba105d9c69a1e58cebeaa372b8a2f483e50c09f36ae",
+        "annotations.json": "9a4f8deea985e21ddb070fa65af655b813c300a9db071039cae5fa510c37d7f6"
+      }
+    },
+    {
+      "id": "58-rb-3-taxiticket-769-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-3_taxiticket_769/image_prepped.jpg",
+          "dataset": "receiptbench-en",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "1376e4efc396cf5bb82d9ded08f21710193884971fff8dcdf77ea94982d5dbd4",
+      "sha256": {
+        "inputs/image_prepped.jpg": "5c59dbbfefc5563450d5535899f0fd9b552b07fff621f97dfc0227d7d81db300",
+        "transcript/bitmap-0001.png": "afb850e53ffd1fcc18d04846788e949bf258d87966962aecf324c954f7f6cdbb",
+        "transcript/transcript.edn": "1f68b0d0996f6d1f3413b3a286b7de9bc0624efd54b2091b277213ccb61105b1",
+        "model.json": "1376e4efc396cf5bb82d9ded08f21710193884971fff8dcdf77ea94982d5dbd4",
+        "model.html": "774c8c07f195bc42f3fb0624d22ca635ee8ae2d6458ef97a767e318399209d64",
+        "annotations.json": "7a55f6b18fba6422cf723ecbf922d0fd4d3d298db874d25bea90e8b72b89e656"
+      }
+    },
+    {
+      "id": "58-rb-3-taxiticket-769-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-3_taxiticket_769/image_prepped.jpg",
+          "dataset": "receiptbench-en",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "debef0cfee4d9b43bf1109c09b5c7b9622fd113d1fbb08c1cad3ecd96c867407",
+      "sha256": {
+        "inputs/image_prepped.jpg": "5c59dbbfefc5563450d5535899f0fd9b552b07fff621f97dfc0227d7d81db300",
+        "transcript/bitmap-0001.png": "afb850e53ffd1fcc18d04846788e949bf258d87966962aecf324c954f7f6cdbb",
+        "transcript/transcript.edn": "374c73d1d81fe4c8fc9cffacdd325f808cc578793fcb581ab1e84c9618c6b96d",
+        "model.json": "debef0cfee4d9b43bf1109c09b5c7b9622fd113d1fbb08c1cad3ecd96c867407",
+        "model.html": "8e2948b1d090c540cebd52c22bf13a25d4ef47faca77cbf6cee23874dfa5c6b2",
+        "annotations.json": "a7a03cdc55099da533caf181d968b66f226d96549b861c2155ced6efa3f7fd38"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-788-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_788/image_prepped.jpg",
+          "dataset": "receiptbench-en",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "date (missing-text)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "19104ae6fc0e8eee838e1aa6a06cf60628514292f02235402c792ab0b665eb00",
+      "sha256": {
+        "inputs/image_prepped.jpg": "f476f14ccfb94224c468b9ca87e634f5c49092554551e950386c58799a50bf52",
+        "transcript/bitmap-0001.png": "ef75b469c35643adc626ff3fc5ec69b8785404bd5cabeb6a753e5c2401310b58",
+        "transcript/transcript.edn": "6261f96efc75afea2e744777e86a4783ca5093c5210e9678d6838484c25e3ef5",
+        "model.json": "19104ae6fc0e8eee838e1aa6a06cf60628514292f02235402c792ab0b665eb00",
+        "model.html": "1e58d0eb4e31c180ac7833ccf4204ad24d5ef2033b6c130c0e5cb381b60f28ba",
+        "annotations.json": "7dd27ad6643d24413dd7576cd303a9fd98299766abae67722dd54e076a8d2be6"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-788-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_788/image_prepped.jpg",
+          "dataset": "receiptbench-en",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "date (missing-text)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "035128c2913c6532dda337aea251d544a3959c134cdac7f19dbcd3da903a1580",
+      "sha256": {
+        "inputs/image_prepped.jpg": "f476f14ccfb94224c468b9ca87e634f5c49092554551e950386c58799a50bf52",
+        "transcript/bitmap-0001.png": "ef75b469c35643adc626ff3fc5ec69b8785404bd5cabeb6a753e5c2401310b58",
+        "transcript/transcript.edn": "5bc8c268e3a67cfcff5cd4fc609c9fd39c5135082b664e5b0455762c7779d61b",
+        "model.json": "035128c2913c6532dda337aea251d544a3959c134cdac7f19dbcd3da903a1580",
+        "model.html": "09fb11a7cc64812730a00c5d4ce2e69a176bdd7ff46deafedf8afdd56f1d7366",
+        "annotations.json": "e8fe7db93af6c5c146e738c00f0841483cb0d7ed49df88bf4faa2588a5d5939e"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1450-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1450/image_prepped.jpg",
+          "dataset": "receiptbench-en",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "8bb38e28d816c10b20775bc33b18b7c65593dde1e96c33d49f906d3896c08244",
+      "sha256": {
+        "inputs/image_prepped.jpg": "e528bc12f4473b06000961dc2ac082ca3fd5d9c373f315451656b25cbf7a2ed4",
+        "transcript/bitmap-0001.png": "de334a4919b15d137367eec4ae43d6ab44ed5009a01a0b4324e5a87e9e9c1fbe",
+        "transcript/transcript.edn": "fc026071a9f8d627ec004090b5562eaa365cf4b9d52f1dce978fe3c267815354",
+        "model.json": "8bb38e28d816c10b20775bc33b18b7c65593dde1e96c33d49f906d3896c08244",
+        "model.html": "d922fa01c7b63a1378dd1481173c85441e54908526b6bd34c5f2579af4f54b83",
+        "annotations.json": "84ee485ea48fc3d9c008cfec66fc73813006cc43ea909f964ffa0d833f3d03bd"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1450-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1450/image_prepped.jpg",
+          "dataset": "receiptbench-en",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "8775972ec4dc5fd8dc4eea0d0fa57013330b045efc680117f99f8e7c000b577e",
+      "sha256": {
+        "inputs/image_prepped.jpg": "e528bc12f4473b06000961dc2ac082ca3fd5d9c373f315451656b25cbf7a2ed4",
+        "transcript/bitmap-0001.png": "de334a4919b15d137367eec4ae43d6ab44ed5009a01a0b4324e5a87e9e9c1fbe",
+        "transcript/transcript.edn": "8da0603234095d7a754fc4c12281c79285f5a46901b0a86908abc5bbf903d93a",
+        "model.json": "8775972ec4dc5fd8dc4eea0d0fa57013330b045efc680117f99f8e7c000b577e",
+        "model.html": "04b24a92036db5fac275ff6985513e157dcee77723d217f52648d26abf863266",
+        "annotations.json": "c41334765019cd84f8e7d97f46c174a4d440c91b62933ca7174b8e88ec417ac9"
+      }
+    },
+    {
+      "id": "58-mall-3785638-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/mall-3785638/image_prepped.jpg",
+          "dataset": "mall-receipts-zh",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (missing-text)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "46ae4722be07433b2e2a9f094548906e704cc5c752253ffc0853d1b2be9b85ce",
+      "sha256": {
+        "inputs/image_prepped.jpg": "551ec1f6c7c6591e87bf6d7c5bed4d1f33825851e2263bb773ed015a1591eeb8",
+        "transcript/bitmap-0001.png": "9c1a4aac8fd4122111b3b954bf4b76becf2a961a310db3ee995fb754c5c3c222",
+        "transcript/transcript.edn": "686d148f2144cc50501445a4f8ccae32004a5127c073c9bcd209767616cebf81",
+        "model.json": "46ae4722be07433b2e2a9f094548906e704cc5c752253ffc0853d1b2be9b85ce",
+        "model.html": "2dbd3f55b579948ecc70a0df8c42dea186cd5131af608bf93189950c73c2a071",
+        "annotations.json": "a5cc3cd5e5d66c92e139418276bd58856b038029621695b64e8f38fcb363c4bc"
+      }
+    },
+    {
+      "id": "58-mall-3785638-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/mall-3785638/image_prepped.jpg",
+          "dataset": "mall-receipts-zh",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (missing-text)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "fa65094cc5ecf0204ec45d7abbc35bbfba9a8394b1fd5a59a82590a4a831d17b",
+      "sha256": {
+        "inputs/image_prepped.jpg": "551ec1f6c7c6591e87bf6d7c5bed4d1f33825851e2263bb773ed015a1591eeb8",
+        "transcript/bitmap-0001.png": "9c1a4aac8fd4122111b3b954bf4b76becf2a961a310db3ee995fb754c5c3c222",
+        "transcript/transcript.edn": "250063453f1377d35a1987c0ee8d06899342eb6581b5295b7dc0faf41f3b50d4",
+        "model.json": "fa65094cc5ecf0204ec45d7abbc35bbfba9a8394b1fd5a59a82590a4a831d17b",
+        "model.html": "448833408668252386c2711fbe4bfc93e91b3cbdf3f010b4f6840e4e79ebabe1",
+        "annotations.json": "274860b745a1d28736c0b838fed451b1b2195cf3d9ea44365e85dcc242853e08"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1690-mlkit",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1690/image_prepped.jpg",
+          "dataset": "receiptbench-da",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engine=mlkit-text",
+        "--detail=lines"
+      ],
+      "model_sha256": "7350dd9c2be3db723aa113e6992f0a1554ce6cbeed6f037d7b876a28c374ac16",
+      "sha256": {
+        "inputs/image_prepped.jpg": "2647ec1a438470a910f8e2fd66dd31ee4e86f0022372b362a3d40c57cf5ab80c",
+        "transcript/bitmap-0001.png": "c674515f4c943e6f17d86629b1415dfa1a2c4ed3f26f5375bdb898b64d46b434",
+        "transcript/transcript.edn": "7516e3c69f1a8488215aa144c0bd831bb7643edc2f07210adce27132c07e0145",
+        "model.json": "7350dd9c2be3db723aa113e6992f0a1554ce6cbeed6f037d7b876a28c374ac16",
+        "model.html": "f1ad384238cecf8bd2fb6e0738c397e1d92638826ab67256a6a94b76f6f070aa",
+        "annotations.json": "b77b9cbb0292ec382919399805ff3f0af17a4014be1af8d0f51b7f92e9d15199"
+      }
+    },
+    {
+      "id": "58-rb-1-purchaseticket-1690-pp",
+      "issue": "https://github.com/3sln/emon/issues/58",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/image_prepped.jpg",
+          "source": "https://github.com/user-attachments/files/36558670/emon_wrong_cases.zip",
+          "member": "cases/rb-1_purchaseticket_1690/image_prepped.jpg",
+          "dataset": "receiptbench-da",
+          "licence": "MIT (repo code); image provenance not documented; user approved"
+        }
+      ],
+      "regression": "total (seal-swallow)",
+      "flags": [
+        "--ocr=4",
+        "--ocr-engines=ppocr-alone",
+        "--detail=lines"
+      ],
+      "model_sha256": "91f34c11744cba8bff27bfc200e5c675b652f38a0581fa334acb9d3b74bd7cae",
+      "sha256": {
+        "inputs/image_prepped.jpg": "2647ec1a438470a910f8e2fd66dd31ee4e86f0022372b362a3d40c57cf5ab80c",
+        "transcript/bitmap-0001.png": "c674515f4c943e6f17d86629b1415dfa1a2c4ed3f26f5375bdb898b64d46b434",
+        "transcript/transcript.edn": "c4fbbf346694e8dd5f40ad2eac0071df577bbd477e4182e4a281407c9ec6cc2a",
+        "model.json": "91f34c11744cba8bff27bfc200e5c675b652f38a0581fa334acb9d3b74bd7cae",
+        "model.html": "65945c735e8c64f2bed465b405c5c4cacb19327938f1f318bcc29a12d7f1a8cb",
+        "annotations.json": "f8e8713ad3e21754bf5b19f1f3a4819c453d92548844b129ec0e39d4b599ba25"
+      }
     }
   ]
 }

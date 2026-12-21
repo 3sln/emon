@@ -99,6 +99,14 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestRateNetNeedsUniqueCents() {
+        emon.Testport.AssertEq(Semantic.SiRateNet(9647, 81, 8, 7, 10, 8), 8120, "second percentage on running amount");
+        emon.Testport.AssertEq(Semantic.SiRateNet(9647, 81, 8, 6, 10, 8), 8175, "both percentages on the same base");
+        emon.Testport.AssertEq(Semantic.SiRateNet(11880, 100, 10, 8, 10, 8), -1, "two plausible bases");
+        emon.Testport.AssertEq(Semantic.SiRateNet(9647, 81, 9, 7, 10, 8), -1, "wrong charge prefix");
+        emon.Testport.AssertEq(Semantic.SiRateNet(9647, 81, 8, 7, 0, 8), -1, "missing rate");
+    }
+    [Xunit.Fact]
     public static void TestWideTotalRequiresIndependentOcrAndPayment() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

@@ -6179,6 +6179,9 @@ func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 			check = 7
 			score += 120
 		}
+		if port.CellsAt(rows, i+9) == 8 {
+			check = 8
+		}
 		port.CellsSet(rows, i+3, score)
 		port.CellsSet(rows, i+9, check)
 		conf = reading.RdGet(w, value, evidence.HdConf())
@@ -6208,7 +6211,7 @@ func siSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 			for (j < port.CellsLen(rows)) && (j <= (i + 704)) {
 				h = 5 * (j / 11)
 				// Keep the printed subtotal alongside its derived total.
-				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (((siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || ((port.CellsAt(rows, i) == SiTip()) && (port.CellsAt(rows, j) == SiTip()) && (port.CellsAt(rows, i+8) == port.CellsAt(rows, j+8)) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || (((port.CellsAt(rows, i) == SiCardPayment()) || (port.CellsAt(rows, i) == SiElectronicPayment())) && (siPaymentAlternative(w, s, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == SiSubtotal()) && ((siClippedPrice(w, s, rows, i, j) == 1) || (siClippedPrice(w, s, rows, j, i) == 1)))) {
+				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (((siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || ((port.CellsAt(rows, i) == SiTip()) && (port.CellsAt(rows, j) == SiTip()) && (port.CellsAt(rows, i+8) == port.CellsAt(rows, j+8)) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || (((port.CellsAt(rows, i) == SiCardPayment()) || (port.CellsAt(rows, i) == SiElectronicPayment())) && (siPaymentAlternative(w, s, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == SiSubtotal()) && (((port.CellsAt(rows, j) == SiSubtotal()) && (port.CellsAt(rows, j+9) == 8) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || (siClippedPrice(w, s, rows, i, j) == 1) || (siClippedPrice(w, s, rows, j, i) == 1)))) {
 					port.CellsSet(groups, h, i)
 					hypothesis.HyAdd(graph, i, j, port.CellsAt(rows, j+3), 0)
 				}
@@ -6854,6 +6857,9 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 		port.TextAscii(t, "false")
 	} else {
 		port.TextAscii(t, "true")
+	}
+	if selected == 8 {
+		port.TextAscii(t, ",\"inference\":\"total-and-rates\"")
 	}
 	if selected == 7 {
 		port.TextAscii(t, ",\"corroboration\":\"matches-payment-total\"")
@@ -10296,6 +10302,118 @@ func siSplitWitness(w *port.Cells, s *port.Cells, a int32, paid int32) int32 {
 	return 0
 }
 
+func SiRateNet(total int32, whole int32, fee int32, tax int32, rate int32, second int32) int32 {
+	// A clipped column only establishes whole units. Try each cent with both charges on the base or the second on the running amount. Require a unique net and exact rounded total.
+	if (total <= 0) || (whole < 1) || (whole > 99999) || (fee < 0) || (tax < 0) || (rate < 1) || (rate > 50) || (second < 1) || (second > 50) {
+		return -1
+	}
+	var net int32 = whole * 100
+	var found int32 = -1
+	for net < ((whole + 1) * 100) {
+		var charge int32 = ((net * rate) + 50) / 100
+		var rest int32 = total - (net + charge)
+		if (rest > 0) && ((charge / 100) == fee) && ((rest / 100) == tax) && ((rest == (((net * second) + 50) / 100)) || (rest == ((((net + charge) * second) + 50) / 100))) {
+			if found >= 0 {
+				return -1
+			}
+			found = net
+		}
+		net += 1
+	}
+	return found
+}
+
+func siClippedUnits(w *port.Cells, s *port.Cells, word int32, prefix int32) int32 {
+	var start int32 = reading.RdGet(w, word, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, word, evidence.HdTlen())
+	var j int32 = 1
+	var v int32 = 0
+	if (start < 0) || (n < 2) || (n > 6) || (port.CellsAt(s, start) != prefix) {
+		return -1
+	}
+	for j < n {
+		var d int32 = port.CellsAt(s, start+j) - 48
+		if (d < 0) || (d > 9) {
+			return -1
+		}
+		v = (v * 10) + d
+		j += 1
+	}
+	return v
+}
+
+func siRateColumn(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// Only reconsider a weak subtotal label that absorbed the next row's percentage and an isolated integer. The complete payment must already corroborate the total.
+	var last int32 = port.CellsLen(rows) - 11
+	var paid int32 = port.CellsAt(rows, last+6)
+	var total int32 = port.CellsAt(rows, last+8)
+	var sign int32 = port.CellsAt(s, reading.RdGet(w, paid, evidence.HdTstart()))
+	var i int32 = 0
+	var label int32 = -1
+	var price int32 = -1
+	var amount int32 = -1
+	for i < last {
+		if port.CellsAt(rows, i) == SiSubtotal() {
+			var a int32 = port.CellsAt(rows, i+4)
+			var b int32 = a + 1
+			var c int32 = a + 2
+			var bad int32 = port.CellsAt(rows, i+6)
+			if (port.CellsAt(rows, i+1) <= 0) || (port.CellsAt(rows, i+5) != c) || (c >= reading.RdCount(w)) || (reading.RdGet(w, a, evidence.HdPage()) != reading.RdGet(w, paid, evidence.HdPage())) || (siDigits(w, s, bad, 2) < 0) || (siPart(w, s, a, keys, idx, q, work, hits) != SiSubtotal()) {
+				return 0
+			}
+			var rate int32 = siPercent(w, s, b)
+			var start int32 = reading.RdGet(w, c, evidence.HdTstart())
+			var n int32 = reading.RdGet(w, c, evidence.HdTlen())
+			var second int32 = siPercent(w, s, c)
+			var j int32 = 0
+			if (rate < 1) || (rate > 50) || (reading.RdGet(w, b, evidence.HdY0()) <= reading.RdGet(w, a, evidence.HdY0())) || (reading.RdGet(w, c, evidence.HdY0()) <= reading.RdGet(w, b, evidence.HdY0())) || (reading.RdGet(w, a, 16) != reading.RdGet(w, c, 16)) {
+				return 0
+			}
+			// A trailing x can be a damaged percent sign. Only allow it when the entire column and both rates reconcile.
+			if (second < 0) && (n == 2) && (start >= 0) && (port.CellsAt(s, start+1) == 120) && (port.CellsAt(s, start) >= 49) && (port.CellsAt(s, start) <= 57) {
+				second = port.CellsAt(s, start) - 48
+			}
+			if second <= 0 {
+				return 0
+			}
+			for (j + 2) < reading.RdCount(w) {
+				var next int32 = j + 1
+				var bottom int32 = j + 2
+				var x int32 = reading.RdGet(w, j, evidence.HdX1())
+				var h int32 = reading.RdGet(w, j, evidence.HdY1()) - reading.RdGet(w, j, evidence.HdY0())
+				var dy int32 = reading.RdGet(w, j, evidence.HdY0()) - reading.RdGet(w, a, evidence.HdY0())
+				if (reading.RdGet(w, a, 16) == reading.RdGet(w, j, 16)) && (reading.RdGet(w, a, evidence.HdPage()) == reading.RdGet(w, j, evidence.HdPage())) && (reading.RdGet(w, j, evidence.HdX0()) > reading.RdGet(w, a, evidence.HdX1())) && (dy > 0) && (dy <= (h * 3)) && (reading.RdGet(w, j, evidence.HdY0()) > reading.RdGet(w, bad, evidence.HdY1())) && (siCloseRow(w, j, next, 2) == 1) && (siCloseRow(w, next, bottom, 2) == 1) && (reading.RdGet(w, paid, evidence.HdY0()) > reading.RdGet(w, bottom, evidence.HdY1())) && ((reading.RdGet(w, paid, evidence.HdY0()) - reading.RdGet(w, bottom, evidence.HdY0())) <= (h * 5)) && (reading.RdGet(w, next, evidence.HdX1()) >= (x - (h / 2))) && (reading.RdGet(w, next, evidence.HdX1()) <= (x + (h / 2))) && (reading.RdGet(w, bottom, evidence.HdX1()) >= (x - (h / 2))) && (reading.RdGet(w, bottom, evidence.HdX1()) <= (x + (h / 2))) && (reading.RdGet(w, j, evidence.HdTlen()) > 1) {
+					var prefix int32 = port.CellsAt(s, reading.RdGet(w, j, evidence.HdTstart()))
+					if (prefix == sign) || ((sign == 36) && (prefix == 83)) {
+						var net int32 = SiRateNet(total, siClippedUnits(w, s, j, prefix), siClippedUnits(w, s, next, prefix), siClippedUnits(w, s, bottom, prefix), rate, second)
+						if net > 0 {
+							if (price >= 0) && ((net != amount) || (siSame(w, j, price) == 0)) {
+								return 0
+							}
+							if price < 0 {
+								price = j
+								label = a
+								amount = net
+							}
+						}
+					}
+				}
+				j += 1
+			}
+		}
+		i += 11
+	}
+	if price < 0 {
+		return 0
+	}
+	var at int32 = port.CellsLen(rows)
+	siInfer(rows, SiSubtotal(), price, price+1, 920, port.CellsAt(rows, last+7), amount)
+	port.CellsSet(rows, at+4, label)
+	port.CellsSet(rows, at+5, label+1)
+	port.CellsSet(rows, at+9, 8)
+	return 1
+}
+
 func SiWideTotal(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var n int32 = reading.RdCount(w)
 	var i int32 = 0
@@ -10432,6 +10550,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	if (genre != 2) && (doc >= 0) && (SiWideTotal(w, s, keys, idx, rows, raw, q, work, hits) == 1) {
 		genre = 1
 		family = 1
+		siRateColumn(w, s, keys, idx, rows, q, work, hits)
 	}
 	siProjectedItems(w, votes)
 	siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits)

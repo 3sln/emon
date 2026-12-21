@@ -2896,6 +2896,7 @@
           (if (== check 3) (set score (+ score 200))
             (if (> check 0) (set score (+ score 400))))
           (if (== (cells-at rows (+ i 9)) 7) (do (set check 7) (set score (+ score 120))))
+          (if (== (cells-at rows (+ i 9)) 8) (set check 8))
           (cells-set rows (+ i 3) score) (cells-set rows (+ i 9) check)
           (set conf (rd-get w value (hd-conf))) (set k (+ value 1))
           (while (< k (cells-at rows (+ i 10)))
@@ -2925,7 +2926,9 @@
                                    (and (or (== (cells-at rows i) (si-card-payment)) (== (cells-at rows i) (si-electronic-payment)))
                                         (== (si-payment-alternative w s rows i j) 1))
                                    (and (== (cells-at rows i) (si-subtotal))
-                                        (or (== (si-clipped-price w s rows i j) 1) (== (si-clipped-price w s rows j i) 1)))))
+                                        (or (and (== (cells-at rows j) (si-subtotal)) (== (cells-at rows (+ j 9)) 8)
+                                                 (== (si-same w (cells-at rows (+ i 4)) (cells-at rows (+ j 4))) 1))
+                                            (== (si-clipped-price w s rows i j) 1) (== (si-clipped-price w s rows j i) 1)))))
                         (do (cells-set groups h i)
                             (hy-add graph i j (cells-at rows (+ j 3)) 0)))
                       (set j (+ j 11))))
@@ -3279,6 +3282,7 @@
     (emit-ascii t ",\"edits\":") (text-i32 t (cells-at rows (+ i 1)))
     (emit-ascii t ",\"score\":") (text-i32 t (cells-at rows (+ i 3)))
     (emit-ascii t ",\"selected\":") (if (!= (cells-at groups g) i) (emit-ascii t "false") (emit-ascii t "true"))
+    (if (== selected 8) (emit-ascii t ",\"inference\":\"total-and-rates\""))
     (if (== selected 7) (emit-ascii t ",\"corroboration\":\"matches-payment-total\""))
     (if (== selected 5) (emit-ascii t ",\"corroboration\":\"matches-quantity-sum\""))
     (if (== selected 6) (emit-ascii t ",\"corroboration\":\"matches-row-count\""))
@@ -5274,6 +5278,80 @@
           (set i (+ i 1))))
     (return 0)))
 
+(defn ^:pub ^I32 si-rate-net [^I32 total ^I32 whole ^I32 fee ^I32 tax ^I32 rate ^I32 second]
+  (comment "A clipped column only establishes whole units. Try each cent with both charges on the base or the second on the running amount. Require a unique net and exact rounded total.")
+  (if (or (<= total 0) (< whole 1) (> whole 99999) (< fee 0) (< tax 0)
+          (< rate 1) (> rate 50) (< second 1) (> second 50)) (return -1))
+  (let [^:mut ^I32 net (* whole 100) ^:mut ^I32 found -1]
+    (while (< net (* (+ whole 1) 100))
+      (let [^I32 charge (quot (+ (* net rate) 50) 100) ^I32 rest (- total (+ net charge))]
+        (if (and (> rest 0) (== (quot charge 100) fee) (== (quot rest 100) tax)
+                 (or (== rest (quot (+ (* net second) 50) 100))
+                     (== rest (quot (+ (* (+ net charge) second) 50) 100))))
+          (do (if (>= found 0) (return -1)) (set found net)))
+        (set net (+ net 1))))
+    (return found)))
+
+(defn ^I32 si-clipped-units [^Cells w ^Cells s ^I32 word ^I32 prefix]
+  (let [^I32 start (rd-get w word (hd-tstart)) ^I32 n (rd-get w word (hd-tlen))
+        ^:mut ^I32 j 1 ^:mut ^I32 v 0]
+    (if (or (< start 0) (< n 2) (> n 6) (!= (cells-at s start) prefix)) (return -1))
+    (while (< j n)
+      (let [^I32 d (- (cells-at s (+ start j)) 48)]
+        (if (or (< d 0) (> d 9)) (return -1))
+        (set v (+ (* v 10) d)) (set j (+ j 1))))
+    (return v)))
+
+(defn ^I32 si-rate-column [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
+                           ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "Only reconsider a weak subtotal label that absorbed the next row's percentage and an isolated integer. The complete payment must already corroborate the total.")
+  (let [^I32 last (- (cells-len rows) 11) ^I32 paid (cells-at rows (+ last 6))
+        ^I32 total (cells-at rows (+ last 8)) ^I32 sign (cells-at s (rd-get w paid (hd-tstart)))
+        ^:mut ^I32 i 0 ^:mut ^I32 label -1 ^:mut ^I32 price -1 ^:mut ^I32 amount -1]
+    (while (< i last)
+      (do (if (== (cells-at rows i) (si-subtotal))
+            (let [^I32 a (cells-at rows (+ i 4)) ^I32 b (+ a 1) ^I32 c (+ a 2) ^I32 bad (cells-at rows (+ i 6))]
+              (if (or (<= (cells-at rows (+ i 1)) 0) (!= (cells-at rows (+ i 5)) c) (>= c (rd-count w))
+                      (!= (rd-get w a (hd-page)) (rd-get w paid (hd-page))) (< (si-digits w s bad 2) 0)
+                      (!= (si-part w s a keys idx q work hits) (si-subtotal))) (return 0))
+              (let [^I32 rate (si-percent w s b) ^I32 start (rd-get w c (hd-tstart)) ^I32 n (rd-get w c (hd-tlen))
+                    ^:mut ^I32 second (si-percent w s c) ^:mut ^I32 j 0]
+                (if (or (< rate 1) (> rate 50) (<= (rd-get w b (hd-y0)) (rd-get w a (hd-y0)))
+                        (<= (rd-get w c (hd-y0)) (rd-get w b (hd-y0))) (!= (rd-get w a 16) (rd-get w c 16))) (return 0))
+                (comment "A trailing x can be a damaged percent sign. Only allow it when the entire column and both rates reconcile.")
+                (if (and (< second 0) (== n 2) (>= start 0) (== (cells-at s (+ start 1)) 120)
+                         (>= (cells-at s start) 49) (<= (cells-at s start) 57))
+                  (set second (- (cells-at s start) 48)))
+                (if (<= second 0) (return 0))
+                (while (< (+ j 2) (rd-count w))
+                  (let [^I32 next (+ j 1) ^I32 bottom (+ j 2) ^I32 x (rd-get w j (hd-x1))
+                        ^I32 h (- (rd-get w j (hd-y1)) (rd-get w j (hd-y0)))
+                        ^I32 dy (- (rd-get w j (hd-y0)) (rd-get w a (hd-y0)))]
+                    (if (and (== (rd-get w a 16) (rd-get w j 16)) (== (rd-get w a (hd-page)) (rd-get w j (hd-page)))
+                             (> (rd-get w j (hd-x0)) (rd-get w a (hd-x1))) (> dy 0) (<= dy (* h 3))
+                             (> (rd-get w j (hd-y0)) (rd-get w bad (hd-y1)))
+                             (== (si-close-row w j next 2) 1) (== (si-close-row w next bottom 2) 1)
+                             (> (rd-get w paid (hd-y0)) (rd-get w bottom (hd-y1)))
+                             (<= (- (rd-get w paid (hd-y0)) (rd-get w bottom (hd-y0))) (* h 5))
+                             (>= (rd-get w next (hd-x1)) (- x (quot h 2))) (<= (rd-get w next (hd-x1)) (+ x (quot h 2)))
+                             (>= (rd-get w bottom (hd-x1)) (- x (quot h 2))) (<= (rd-get w bottom (hd-x1)) (+ x (quot h 2)))
+                             (> (rd-get w j (hd-tlen)) 1))
+                      (let [^I32 prefix (cells-at s (rd-get w j (hd-tstart)))]
+                        (if (or (== prefix sign) (and (== sign 36) (== prefix 83)))
+                          (let [^I32 net (si-rate-net total (si-clipped-units w s j prefix)
+                                                   (si-clipped-units w s next prefix) (si-clipped-units w s bottom prefix) rate second)]
+                            (if (> net 0)
+                              (do (if (and (>= price 0) (or (!= net amount) (== (si-same w j price) 0))) (return 0))
+                                  (if (< price 0) (do (set price j) (set label a) (set amount net)))))))))
+                    (set j (+ j 1)))))))
+          (set i (+ i 11))))
+    (if (< price 0) (return 0))
+    (let [^I32 at (cells-len rows)]
+      (si-infer rows (si-subtotal) price (+ price 1) 920 (cells-at rows (+ last 7)) amount)
+      (cells-set rows (+ at 4) label) (cells-set rows (+ at 5) (+ label 1))
+      (cells-set rows (+ at 9) 8))
+    (return 1)))
+
 (defn ^:pub ^I32 si-wide-total [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
                               ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^I32 n (rd-count w) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 pick -1 ^:mut ^I32 amount -1
@@ -5356,7 +5434,7 @@
       (set genre 1))
     (if (== genre 1) (si-tipped-slip w s keys idx rows votes raw q work hits))
     (if (and (!= genre 2) (>= doc 0) (== (si-wide-total w s keys idx rows raw q work hits) 1))
-      (do (set genre 1) (set family 1)))
+      (do (set genre 1) (set family 1) (si-rate-column w s keys idx rows q work hits)))
     (si-projected-items w votes)
     (si-footer-counts w s keys idx rows votes q work hits)
     (emit-ascii t "{\"emon-interpretation\":2,\"genre\":")

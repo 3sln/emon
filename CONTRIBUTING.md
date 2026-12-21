@@ -78,12 +78,17 @@ not run `bb corpus-link` in a worktree.
 ### Exact issue replays
 
 Run `bb corpus-pull issue-replays` followed by `bb issue-replays [ID ...]`. The authenticated corpus holds the
-original attachments, frozen OCR transcripts, and reviewed Model and HTML outputs. The tracked lock in
+original attachments, frozen OCR transcripts, and pinned Model and HTML outputs. Cases with an
+`annotations.json` pin also replay interpretation with the current `everything` dictionary. The tracked lock in
 `test/corpus/issue-replays.json` records attribution and SHA-256 values. CI runs the full replay on main and
 checks the lock on pull requests.
 
 For an intentional output change, replay the case with its flags from the lock and `--out=json` and `--out=html`.
-Review both outputs, update the corpus copies and their SHA-256 entries, then publish the category with
+For cases with interpreted results, build a dictionary with
+`python3 tools/compose_lexicon.py --pack everything -o /tmp/emon-replay.lex` and also run
+`--out=annotations --lexicon=/tmp/emon-replay.lex`. For example, `bb issue-replays 58-sg-014-mlkit 58-sg-014-pp`
+checks both engines on the same photo. These pins catch changes, including changes to known imperfect
+readings. Review the differences before updating the corpus copies and their SHA-256 entries. Publish with
 `bb corpus-push issue-replays`. Native PP-OCR replay requires the recorded request’s policy identity. Record a fresh
 transcript with the pinned pack when that identity changes.
 

@@ -109,6 +109,14 @@ func sitPriceWord(w *port.Cells, y int32, b int32, run int32, off int32, size in
 	return 0
 }
 
+func TestRateNetNeedsUniqueCents(emonT *testing.T) {
+	port.AssertEq(emonT, semantic.SiRateNet(9647, 81, 8, 7, 10, 8), 8120, "second percentage on running amount")
+	port.AssertEq(emonT, semantic.SiRateNet(9647, 81, 8, 6, 10, 8), 8175, "both percentages on the same base")
+	port.AssertEq(emonT, semantic.SiRateNet(11880, 100, 10, 8, 10, 8), -1, "two plausible bases")
+	port.AssertEq(emonT, semantic.SiRateNet(9647, 81, 9, 7, 10, 8), -1, "wrong charge prefix")
+	port.AssertEq(emonT, semantic.SiRateNet(9647, 81, 8, 7, 0, 8), -1, "missing rate")
+}
+
 func TestWideTotalRequiresIndependentOcrAndPayment(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

@@ -102,6 +102,14 @@ pub(crate) fn sit_price_word(mut w: &mut crate::port::Cells, y: i32, b: i32, run
     return 0;
 }
 #[test]
+fn test_rate_net_needs_unique_cents() {
+    crate::testport::assert_eq(si_rate_net(9647, 81, 8, 7, 10, 8), 8120, "second percentage on running amount");
+    crate::testport::assert_eq(si_rate_net(9647, 81, 8, 6, 10, 8), 8175, "both percentages on the same base");
+    crate::testport::assert_eq(si_rate_net(11880, 100, 10, 8, 10, 8), -1, "two plausible bases");
+    crate::testport::assert_eq(si_rate_net(9647, 81, 9, 7, 10, 8), -1, "wrong charge prefix");
+    crate::testport::assert_eq(si_rate_net(9647, 81, 8, 7, 0, 8), -1, "missing rate");
+}
+#[test]
 fn test_wide_total_requires_independent_ocr_and_payment() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

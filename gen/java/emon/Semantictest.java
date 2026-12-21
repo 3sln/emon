@@ -94,6 +94,13 @@ public final class Semantictest {
         emon.Port.cellsPush(w, 0);
         return 0;
     }
+    public static void testRateNetNeedsUniqueCents() {
+        emon.Testport.assertEq(Semantic.siRateNet(9647, 81, 8, 7, 10, 8), 8120, "second percentage on running amount");
+        emon.Testport.assertEq(Semantic.siRateNet(9647, 81, 8, 6, 10, 8), 8175, "both percentages on the same base");
+        emon.Testport.assertEq(Semantic.siRateNet(11880, 100, 10, 8, 10, 8), -1, "two plausible bases");
+        emon.Testport.assertEq(Semantic.siRateNet(9647, 81, 9, 7, 10, 8), -1, "wrong charge prefix");
+        emon.Testport.assertEq(Semantic.siRateNet(9647, 81, 8, 7, 0, 8), -1, "missing rate");
+    }
     public static void testWideTotalRequiresIndependentOcrAndPayment() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();
