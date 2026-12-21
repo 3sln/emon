@@ -7,6 +7,7 @@ import (
 	"emon/enctx"
 	"emon/engine"
 	"emon/evidence"
+	"emon/json"
 	"emon/lexicon"
 	"emon/model"
 	"emon/physical"
@@ -358,6 +359,183 @@ func RcPlan(image *port.Bitmap, w *port.Cells, s *port.Cells, crops *port.Cells)
 		return 0
 	}
 	return unit * 24
+}
+
+func RcLivePlan(image *port.Bitmap, pages *port.Cells, runs *port.Cells, w *port.Cells, s *port.Cells, crops *port.Cells) int32 {
+	port.CellsDrop(crops, 0)
+	if (port.CellsLen(pages) < 16) || (evidence.OrCount(runs) == 0) || (evidence.OrGet(runs, 0, evidence.OrfView()) != 0) || (model.PageW(pages, 0) != (24 * port.BitmapW(image))) || (model.PageH(pages, 0) != (24 * port.BitmapH(image))) {
+		return 0
+	}
+	return RcPlan(image, w, s, crops)
+}
+
+func rcObservation(t *strings.Builder, w *port.Cells, s *port.Cells, i int32, owner int32, kind int32) int32 {
+	var k int32 = 1
+	port.TextAscii(t, "{\"id\":")
+	port.TextI32(t, i)
+	if owner >= 0 {
+		port.TextAscii(t, ",\"region\":")
+		port.TextI32(t, owner)
+	}
+	port.TextAscii(t, ",\"kind\":\"")
+	if kind == 0 {
+		port.TextAscii(t, "merged")
+	}
+	if kind == 1 {
+		port.TextAscii(t, "upper")
+	}
+	if kind == 2 {
+		port.TextAscii(t, "lower")
+	}
+	if kind == 3 {
+		port.TextAscii(t, "alternative")
+	}
+	if kind == 4 {
+		port.TextAscii(t, "crop")
+	}
+	port.TextAscii(t, "\",\"page\":1,\"run\":")
+	port.TextI32(t, reading.RdGet(w, i, 16))
+	port.TextAscii(t, ",\"line\":")
+	port.TextI32(t, reading.RdGet(w, i, evidence.HdLine()))
+	port.TextAscii(t, ",\"confidence\":")
+	port.TextI32(t, reading.RdGet(w, i, evidence.HdConf()))
+	port.TextAscii(t, ",\"box\":[")
+	for k <= 4 {
+		if k > 1 {
+			port.TextAscii(t, ",")
+		}
+		port.TextI32(t, reading.RdGet(w, i, k))
+		k += 1
+	}
+	port.TextAscii(t, "],\"text\":")
+	json.JsStr(t, s, reading.RdGet(w, i, evidence.HdTstart()), reading.RdGet(w, i, evidence.HdTlen()))
+	port.TextAscii(t, "}")
+	return 0
+}
+
+func rcEvidenceStart(t *strings.Builder, n int32, ids *port.Cells) int32 {
+	var i int32 = 0
+	port.TextAscii(t, "{\"originalCount\":")
+	port.TextI32(t, n)
+	port.TextAscii(t, ",\"sourceIds\":[")
+	for i < port.CellsLen(ids) {
+		if i > 0 {
+			port.TextAscii(t, ",")
+		}
+		port.TextI32(t, port.CellsAt(ids, i))
+		i += 1
+	}
+	port.TextAscii(t, "],\"observations\":[")
+	return 0
+}
+
+func RcPurchaseEvidence(t *strings.Builder, w *port.Cells, s *port.Cells, n int32, ids *port.Cells, displaced *port.Cells) int32 {
+	var i int32 = 0
+	rcEvidenceStart(t, n, ids)
+	for i < port.CellsLen(displaced) {
+		if i > 0 {
+			port.TextAscii(t, ",")
+		}
+		rcObservation(t, w, s, port.CellsAt(displaced, i), -1, 3)
+		i += 1
+	}
+	i = n
+	for i < reading.RdCount(w) {
+		if (i > n) || (port.CellsLen(displaced) > 0) {
+			port.TextAscii(t, ",")
+		}
+		rcObservation(t, w, s, i, -1, 4)
+		i += 1
+	}
+	port.TextAscii(t, "]}")
+	return 0
+}
+
+func rcStagePrices(w *port.Cells, s *port.Cells, run int32, extra *port.Cells) int32 {
+	var i int32 = 0
+	var j int32 = 0
+	var size int32 = 0
+	var at int32 = 0
+	var cp int32 = 0
+	var id int32 = 0
+	for i < port.CellsLen(extra) {
+		if (id >= 32) || ((port.CellsLen(extra) - i) < 7) {
+			return 0
+		}
+		size = port.CellsAt(extra, i+6)
+		if (size < 1) || (size > 32) || (size > ((port.CellsLen(extra) - i) - 7)) || (port.CellsAt(extra, i+4) < 0) || (port.CellsAt(extra, i+4) > 1000) || (port.CellsAt(extra, i+5) < 0) {
+			return 0
+		}
+		at = port.CellsLen(w)
+		port.CellsGrow(w, 19, 0)
+		port.CellsSet(w, at, 1)
+		j = 0
+		for j < 4 {
+			port.CellsSet(w, (at+1)+j, port.CellsAt(extra, i+j))
+			j += 1
+		}
+		port.CellsSet(w, at+evidence.HdTstart(), port.CellsLen(s))
+		port.CellsSet(w, at+evidence.HdTlen(), size)
+		port.CellsSet(w, at+evidence.HdConf(), port.CellsAt(extra, i+4))
+		port.CellsSet(w, at+evidence.HdLine(), port.CellsAt(extra, i+5))
+		port.CellsSet(w, at+16, run)
+		port.CellsSet(w, at+18, id)
+		i += 7
+		j = 0
+		for j < size {
+			cp = port.CellsAt(extra, i)
+			if (cp < 0) || (cp > 1114111) || ((cp >= 55296) && (cp <= 57343)) {
+				return 0
+			}
+			port.CellsPush(s, cp)
+			j += 1
+			i += 1
+		}
+		id += 1
+	}
+	return id
+}
+
+func RcPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, height int32, extra *port.Cells, projected *port.Cells, ids *port.Cells) int32 {
+	var n int32 = reading.RdCount(w)
+	var size int32 = port.CellsLen(s)
+	var plan *port.Cells = port.NewCells()
+	var i int32 = 0
+	var owner int32 = 0
+	var comma int32 = 0
+	port.CellsDrop(ids, 0)
+	port.CellsDrop(projected, 0)
+	if (n < 1) || (n > 4096) || (port.CellsLen(extra) < 16) || (port.CellsLen(extra) > 1248) {
+		return 0
+	}
+	if (rcStagePrices(w, s, run, extra) < 2) || (physical.RdProjectPrices(w, s, n, height, plan, projected, ids) == 0) {
+		port.CellsDrop(w, n*19)
+		port.CellsDrop(s, size)
+		return 0
+	}
+	rcEvidenceStart(t, n, ids)
+	for i < n {
+		owner = port.CellsAt(plan, i*3)
+		if owner >= 0 {
+			if comma == 1 {
+				port.TextAscii(t, ",")
+			}
+			comma = 1
+			if owner == i {
+				rcObservation(t, w, s, i, owner, 0)
+				port.TextAscii(t, ",")
+				rcObservation(t, w, s, port.CellsAt(plan, (i*3)+1), owner, 1)
+				port.TextAscii(t, ",")
+				rcObservation(t, w, s, port.CellsAt(plan, (i*3)+2), owner, 2)
+			} else {
+				rcObservation(t, w, s, i, owner, 3)
+			}
+		}
+		i += 1
+	}
+	port.TextAscii(t, "]}")
+	port.CellsDrop(w, n*19)
+	return reading.RdCount(projected)
 }
 
 func RcAmount(s *port.Cells, at int32, size int32, tagged int32) int32 {

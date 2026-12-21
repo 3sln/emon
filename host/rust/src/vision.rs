@@ -346,6 +346,11 @@ pub(crate) mod price_rows {
         crops: Vec<Crop>,
     }
 
+    pub(crate) fn accepts(runs: &mut Cells) -> bool {
+        use crate::emon::evidence::{or_count, or_get, orf_engine};
+        or_count(runs) > 0 && or_get(runs, 0, orf_engine()) == crate::emon::oil::oen_apple_vision()
+    }
+
     pub(crate) fn capture(image: &Bitmap, height: i32, boxes: &Cells) -> Option<Plan> {
         if height == 0 {
             return None;

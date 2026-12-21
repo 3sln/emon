@@ -17890,3 +17890,26 @@ ordinary resolution to keep the serialized result byte-identical.
   the remaining capture-specific cell annotations across adapters.
 - [ ] Improve source ownership and recover the short Walmart item table.
 - [ ] **Signed off** (maintainer)
+
+### D1073 — Share crop geometry checks, price projection and evidence in Kin
+
+Kin now validates the primary view and page scale, stages a bounded
+auxiliary run and writes the priceRows JSON for price splits and purchase
+blocks. On failure it discards all staged words and scalars before
+ordinary resolution. The Vision adapter identifies its engine, retains
+bounded pixels and fulfills requests. The adapter contract is in
+tools/context/SDK.md.
+
+- [x] Run live Vision before and after on every archived split from
+  price-row-verification. All 23 still split, with byte-identical resolved
+  JSON across 12 selected scans, nine benchmark scans, one control and
+  one private scan. The three personal photos also matched byte for byte.
+  These sets overlap. This comparison measures parity on known triggers.
+- [x] Replay three purchase blocks with 1,180 original observations and
+  112 alternatives. All 57 Rust engine tests and 1,694 laws per generated
+  target passed, including invalid Unicode rollback and mismatched
+  geometry. The installed JS consumer, API, host boundaries, docs and
+  drift checks passed. Optional PDFium and Tesseract checks were unavailable.
+- [ ] Connect other live OCR adapters to Kin crop requests. Only the
+  Rust Vision path currently schedules automatic price splits.
+- [ ] **Signed off** (maintainer)

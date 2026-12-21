@@ -60,6 +60,17 @@ public static class Recoverytest {
         emon.Testport.AssertEq(emon.Port.CellsAt(crops, 1), 29, "upper band");
         emon.Testport.AssertEq(emon.Port.CellsAt(crops, 2), 190, "right edge");
         emon.Testport.AssertEq(emon.Port.CellsAt(crops, 5), 44, "lower band");
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells runs = emon.Port.NewCells();
+        emon.Port.CellsGrow(pages, 16, 0);
+        emon.Port.CellsSet(pages, 3, 4800);
+        emon.Port.CellsSet(pages, 4, 2880);
+        emon.Testport.AssertEq(Recovery.RcLivePlan(image, pages, runs, w, s, crops), 0, "missing source run");
+        Evidence.OrNew(runs, 1, 0);
+        emon.Testport.AssertEq(Recovery.RcLivePlan(image, pages, runs, w, s, crops), 240, "live unscaled image");
+        emon.Port.CellsSet(pages, 3, 4799);
+        emon.Testport.AssertEq(Recovery.RcLivePlan(image, pages, runs, w, s, crops), 0, "mismatched geometry");
+        emon.Testport.AssertEq(emon.Port.CellsLen(crops), 0, "no stale requests");
         RctWord(w, 32, 3360, 720, 4296, 936, 4, 5);
         emon.Testport.AssertEq(Recovery.RcPlan(image, w, s, crops), 0, "protect confident row");
         emon.Testport.AssertEq(emon.Port.CellsLen(crops), 0, "discard incomplete plan");
@@ -291,5 +302,41 @@ public static class Recoverytest {
         emon.Port.CellsSet(refs, 2, -1);
         emon.Testport.AssertEq(Recovery.RcTable(m, counts, refs, w, s, tape, 0, 1, 0, 0, raw, locator), 0, "missing continuation prevents table binding");
         emon.Testport.AssertEq(emon.Port.CellsAt(counts, 0), 4, "root retains table, columns and unbound description");
+    }
+    [Xunit.Fact]
+    public static void TestPriceProjectionRollsBackInvalidObservations() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells extra = emon.Port.NewCells();
+        emon.Port.Cells @out = emon.Port.NewCells();
+        emon.Port.Cells ids = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        int y = 200;
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("12.0000"), 0, 7);
+        RctWord(w, 19, 100, 0, 500, 200, 0, 7);
+        while (0 < y) {
+            emon.Port.CellsPush(extra, 100);
+            emon.Port.CellsPush(extra, y - 100);
+            emon.Port.CellsPush(extra, 500);
+            emon.Port.CellsPush(extra, y);
+            emon.Port.CellsPush(extra, 900);
+            emon.Port.CellsPush(extra, 1);
+            emon.Port.CellsPush(extra, 5);
+            emon.Port.CellsPush(extra, 49);
+            emon.Port.CellsPush(extra, 50);
+            emon.Port.CellsPush(extra, 46);
+            emon.Port.CellsPush(extra, 48);
+            emon.Port.CellsPush(extra, 48);
+            y -= 100;
+        }
+        emon.Port.CellsSet(extra, 23, 55296);
+        emon.Testport.AssertEq(Recovery.RcPrices(t, w, s, 4, 100, extra, @out, ids), 0, "bad scalar after first crop");
+        emon.Testport.AssertEq(emon.Port.CellsLen(w), 19, "word rollback");
+        emon.Testport.AssertEq(emon.Port.CellsLen(s), 7, "text rollback");
+        emon.Testport.AssertText(t, "", "no evidence on failure");
+        emon.Port.CellsSet(extra, 23, 48);
+        emon.Testport.AssertEq(Recovery.RcPrices(t, w, s, 4, 100, extra, @out, ids), 2, "two projected words");
+        emon.Testport.AssertEq(emon.Port.CellsAt(ids, 0), 2, "upper crop read last");
+        emon.Testport.AssertEq(emon.Port.CellsAt(ids, 1), 1, "lower crop read first");
     }
 }

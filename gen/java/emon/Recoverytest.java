@@ -59,6 +59,17 @@ public final class Recoverytest {
         emon.Testport.assertEq(emon.Port.cellsAt(crops, 1), 29, "upper band");
         emon.Testport.assertEq(emon.Port.cellsAt(crops, 2), 190, "right edge");
         emon.Testport.assertEq(emon.Port.cellsAt(crops, 5), 44, "lower band");
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells runs = emon.Port.newCells();
+        emon.Port.cellsGrow(pages, 16, 0);
+        emon.Port.cellsSet(pages, 3, 4800);
+        emon.Port.cellsSet(pages, 4, 2880);
+        emon.Testport.assertEq(Recovery.rcLivePlan(image, pages, runs, w, s, crops), 0, "missing source run");
+        Evidence.orNew(runs, 1, 0);
+        emon.Testport.assertEq(Recovery.rcLivePlan(image, pages, runs, w, s, crops), 240, "live unscaled image");
+        emon.Port.cellsSet(pages, 3, 4799);
+        emon.Testport.assertEq(Recovery.rcLivePlan(image, pages, runs, w, s, crops), 0, "mismatched geometry");
+        emon.Testport.assertEq(emon.Port.cellsLen(crops), 0, "no stale requests");
         rctWord(w, 32, 3360, 720, 4296, 936, 4, 5);
         emon.Testport.assertEq(Recovery.rcPlan(image, w, s, crops), 0, "protect confident row");
         emon.Testport.assertEq(emon.Port.cellsLen(crops), 0, "discard incomplete plan");
@@ -285,5 +296,40 @@ public final class Recoverytest {
         emon.Port.cellsSet(refs, 2, -1);
         emon.Testport.assertEq(Recovery.rcTable(m, counts, refs, w, s, tape, 0, 1, 0, 0, raw, locator), 0, "missing continuation prevents table binding");
         emon.Testport.assertEq(emon.Port.cellsAt(counts, 0), 4, "root retains table, columns and unbound description");
+    }
+    public static void testPriceProjectionRollsBackInvalidObservations() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells extra = emon.Port.newCells();
+        emon.Port.Cells out = emon.Port.newCells();
+        emon.Port.Cells ids = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        int y = 200;
+        Model.textAppendUtf8(s, emon.Testport.textBlob("12.0000"), 0, 7);
+        rctWord(w, 19, 100, 0, 500, 200, 0, 7);
+        while (0 < y) {
+            emon.Port.cellsPush(extra, 100);
+            emon.Port.cellsPush(extra, y - 100);
+            emon.Port.cellsPush(extra, 500);
+            emon.Port.cellsPush(extra, y);
+            emon.Port.cellsPush(extra, 900);
+            emon.Port.cellsPush(extra, 1);
+            emon.Port.cellsPush(extra, 5);
+            emon.Port.cellsPush(extra, 49);
+            emon.Port.cellsPush(extra, 50);
+            emon.Port.cellsPush(extra, 46);
+            emon.Port.cellsPush(extra, 48);
+            emon.Port.cellsPush(extra, 48);
+            y -= 100;
+        }
+        emon.Port.cellsSet(extra, 23, 55296);
+        emon.Testport.assertEq(Recovery.rcPrices(t, w, s, 4, 100, extra, out, ids), 0, "bad scalar after first crop");
+        emon.Testport.assertEq(emon.Port.cellsLen(w), 19, "word rollback");
+        emon.Testport.assertEq(emon.Port.cellsLen(s), 7, "text rollback");
+        emon.Testport.assertText(t, "", "no evidence on failure");
+        emon.Port.cellsSet(extra, 23, 48);
+        emon.Testport.assertEq(Recovery.rcPrices(t, w, s, 4, 100, extra, out, ids), 2, "two projected words");
+        emon.Testport.assertEq(emon.Port.cellsAt(ids, 0), 2, "upper crop read last");
+        emon.Testport.assertEq(emon.Port.cellsAt(ids, 1), 1, "lower crop read first");
     }
 }

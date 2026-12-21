@@ -12,6 +12,7 @@ import (
 	"emon/port"
 	"emon/recovery"
 	"emon/semantic"
+	"strings"
 	"testing"
 )
 
@@ -70,6 +71,17 @@ func TestSharedPriceRequests(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(crops, 1), 29, "upper band")
 	port.AssertEq(emonT, port.CellsAt(crops, 2), 190, "right edge")
 	port.AssertEq(emonT, port.CellsAt(crops, 5), 44, "lower band")
+	var pages *port.Cells = port.NewCells()
+	var runs *port.Cells = port.NewCells()
+	port.CellsGrow(pages, 16, 0)
+	port.CellsSet(pages, 3, 4800)
+	port.CellsSet(pages, 4, 2880)
+	port.AssertEq(emonT, recovery.RcLivePlan(image, pages, runs, w, s, crops), 0, "missing source run")
+	evidence.OrNew(runs, 1, 0)
+	port.AssertEq(emonT, recovery.RcLivePlan(image, pages, runs, w, s, crops), 240, "live unscaled image")
+	port.CellsSet(pages, 3, 4799)
+	port.AssertEq(emonT, recovery.RcLivePlan(image, pages, runs, w, s, crops), 0, "mismatched geometry")
+	port.AssertEq(emonT, port.CellsLen(crops), 0, "no stale requests")
 	rctWord(w, 32, 3360, 720, 4296, 936, 4, 5)
 	port.AssertEq(emonT, recovery.RcPlan(image, w, s, crops), 0, "protect confident row")
 	port.AssertEq(emonT, port.CellsLen(crops), 0, "discard incomplete plan")
@@ -301,4 +313,40 @@ func TestWrappedTableBindingWithModifier(emonT *testing.T) {
 	port.CellsSet(refs, 2, -1)
 	port.AssertEq(emonT, recovery.RcTable(m, counts, refs, w, s, tape, 0, 1, 0, 0, raw, locator), 0, "missing continuation prevents table binding")
 	port.AssertEq(emonT, port.CellsAt(counts, 0), 4, "root retains table, columns and unbound description")
+}
+
+func TestPriceProjectionRollsBackInvalidObservations(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var extra *port.Cells = port.NewCells()
+	var out *port.Cells = port.NewCells()
+	var ids *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	var y int32 = 200
+	model.TextAppendUtf8(s, port.TextBlob("12.0000"), 0, 7)
+	rctWord(w, 19, 100, 0, 500, 200, 0, 7)
+	for 0 < y {
+		port.CellsPush(extra, 100)
+		port.CellsPush(extra, y-100)
+		port.CellsPush(extra, 500)
+		port.CellsPush(extra, y)
+		port.CellsPush(extra, 900)
+		port.CellsPush(extra, 1)
+		port.CellsPush(extra, 5)
+		port.CellsPush(extra, 49)
+		port.CellsPush(extra, 50)
+		port.CellsPush(extra, 46)
+		port.CellsPush(extra, 48)
+		port.CellsPush(extra, 48)
+		y -= 100
+	}
+	port.CellsSet(extra, 23, 55296)
+	port.AssertEq(emonT, recovery.RcPrices(t, w, s, 4, 100, extra, out, ids), 0, "bad scalar after first crop")
+	port.AssertEq(emonT, port.CellsLen(w), 19, "word rollback")
+	port.AssertEq(emonT, port.CellsLen(s), 7, "text rollback")
+	port.AssertText(emonT, t, "", "no evidence on failure")
+	port.CellsSet(extra, 23, 48)
+	port.AssertEq(emonT, recovery.RcPrices(t, w, s, 4, 100, extra, out, ids), 2, "two projected words")
+	port.AssertEq(emonT, port.CellsAt(ids, 0), 2, "upper crop read last")
+	port.AssertEq(emonT, port.CellsAt(ids, 1), 1, "lower crop read first")
 }

@@ -1152,16 +1152,17 @@ struct UnitDoc {
 
 #[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
 fn capture_prices(unit: &mut UnitDoc, image: &port::Bitmap) -> Option<crate::vision::price_rows::Plan> {
-    use crate::emon::{evidence::*, model::{page_w, page_h}, oil::oen_apple_vision};
+    use crate::emon::recovery::rc_live_plan;
     let (runs, words) = (&mut unit.ev.oruns, &mut unit.ev.owords);
-    if cells_len(&unit.m.pages) < 16 || or_count(runs) == 0 || or_get(runs, 0, orf_engine()) != oen_apple_vision() ||
-        or_get(runs, 0, orf_view()) != 0 || ow_count(words) > 4096 ||
-        page_w(&mut unit.m.pages, 0) != image.width() * 24 ||
-        page_h(&mut unit.m.pages, 0) != image.height() * 24 { return None; }
-    price_crops(image, words, &mut unit.doc.et)
+    if !crate::vision::price_rows::accepts(runs) {
+        return None;
+    }
+    let mut boxes = Cells::new();
+    let height = rc_live_plan(image, &mut unit.m.pages, runs, words, &mut unit.doc.et, &mut boxes);
+    crate::vision::price_rows::capture(image, height, &boxes)
 }
 
-#[cfg(all(feature = "vision", not(target_arch = "wasm32")))]
+#[cfg(all(test, feature = "vision", not(target_arch = "wasm32")))]
 pub(crate) fn price_crops(image: &port::Bitmap, words: &mut Cells, text: &mut Cells)
     -> Option<crate::vision::price_rows::Plan> {
     let mut boxes = Cells::new();
@@ -2551,66 +2552,29 @@ pub mod processing {
         }
 
         pub fn to_json(&self) -> String {
-            use std::fmt::Write;
-            let mut out = format!(r#"{{"originalCount":{},"sourceIds":["#, self.original_count);
-            for i in 0..cells_len(&self.source_ids) {
-                if i > 0 { out.push(','); }
-                write!(out, "{}", cells_at(&self.source_ids, i)).unwrap();
-            }
-            write!(out, r#"],"observations":[{}]}}"#, self.evidence).unwrap();
-            out
+            self.evidence.clone()
         }
     }
 
     pub(super) fn project_prices(words: &mut Cells, text: &mut Cells, run: i32, height: i32,
                                  rereads: &[PriceReread<'_>]) -> Option<PriceRows> {
-        use crate::emon::{evidence::*, physical::rd_project_prices};
-        use std::fmt::Write;
-        let n = cells_len(words) / 19;
-        if !(1..=4096).contains(&n) || !(2..=32).contains(&rereads.len()) ||
-            rereads.iter().any(|r| r.text.is_empty() || r.text.chars().take(33).count() > 32 ||
-                !(0..=1000).contains(&r.confidence) || r.line < 0) {
-            return None;
+        if !(2..=32).contains(&rereads.len()) { return None; }
+        let n = crate::emon::reading::rd_count(words);
+        let mut extra = Cells::new();
+        for r in rereads {
+            let size = r.text.chars().take(33).count();
+            if size > 32 { return None; }
+            for x in r.bounds { cells_push(&mut extra, x); }
+            cells_push(&mut extra, r.confidence);
+            cells_push(&mut extra, r.line);
+            cells_push(&mut extra, size as i32);
+            for cp in r.text.chars() { cells_push(&mut extra, cp as i32); }
         }
-        // An empty run still owns its ID. The caller reserves the next ID in the run tape.
-        let original_text = cells_len(text);
-        for (id, r) in rereads.iter().enumerate() {
-            let mut head = [0; 19];
-            head[hd_page() as usize] = 1;
-            head[1..5].copy_from_slice(&r.bounds);
-            head[hd_line() as usize] = r.line;
-            head[hd_conf() as usize] = r.confidence;
-            head[16] = run;
-            head[18] = id as i32;
-            head[hd_tstart() as usize] = cells_len(text);
-            for cp in r.text.chars() { cells_push(text, cp as i32); }
-            head[hd_tlen() as usize] = cells_len(text) - head[hd_tstart() as usize];
-            for v in head { cells_push(words, v); }
-        }
-        let (mut plan, mut projected, mut source_ids) = (Cells::new(), Cells::new(), Cells::new());
-        if rd_project_prices(words, text, n, height, &mut plan, &mut projected, &mut source_ids) == 0 {
-            port::cells_drop(words, n * 19);
-            port::cells_drop(text, original_text);
-            return None;
-        }
+        let (mut projected, mut source_ids) = (Cells::new(), Cells::new());
         let mut evidence = String::new();
-        let mut emit = |i: i32, owner: i32, kind: &str| {
-            let get = |field| cells_at(words, i * 19 + field);
-            if !evidence.is_empty() { evidence.push(','); }
-            write!(evidence, r#"{{"id":{i},"region":{owner},"kind":"{kind}","page":1,"run":{},"line":{},"confidence":{},"box":[{},{},{},{}],"text":"#,
-                   get(16), get(hd_line()), get(hd_conf()), get(1), get(2), get(3), get(4)).unwrap();
-            js_str(&mut evidence, text, get(hd_tstart()), get(hd_tlen()));
-            evidence.push('}');
-        };
-        for i in 0..n {
-            let owner = cells_at(&plan, i * 3);
-            if owner == i {
-                emit(i, owner, "merged");
-                emit(cells_at(&plan, i * 3 + 1), owner, "upper");
-                emit(cells_at(&plan, i * 3 + 2), owner, "lower");
-            } else if owner >= 0 {
-                emit(i, owner, "alternative");
-            }
+        if crate::emon::recovery::rc_prices(&mut evidence, words, text, run, height,
+                                             &mut extra, &mut projected, &mut source_ids) == 0 {
+            return None;
         }
         *words = projected;
         Some(PriceRows { original_count: n, source_ids, reread_run: run, evidence })
@@ -3409,7 +3373,7 @@ pub mod interpretation {
             }
             if let Some(rows) = &self.price_rows {
                 out.push_str(r#","priceRows":"#);
-                out.push_str(&rows.to_json());
+                out.push_str(&rows.evidence);
             }
             out.push('}');
         }
@@ -4045,31 +4009,15 @@ pub mod interpretation {
             region: &processing::PurchaseReread<'_>,
         ) -> Result<Resolution, Error> {
             use crate::emon::{evidence::or_count, physical::rd_layout};
-            use std::fmt::Write;
             let n = self.word_count();
-            let Some(PurchaseProjection { words: projected, ids, displaced }) =
+            let Some(PurchaseProjection { words: projected, mut ids, mut displaced }) =
                 purchase_region(&mut self, dictionary, region) else {
                 return self.resolve_with_price_rows(dictionary, 0, &[]);
             };
             let run = or_count(&mut self.unit.ev.oruns);
-            let doc = &mut self.unit.doc;
-            let w = &mut self.words;
             let mut evidence = String::new();
-            let get = |i: i32, k: i32| cells_at(w, 19 * i + k);
-            let mut record = |i: i32, kind: &str| {
-                if !evidence.is_empty() {
-                    evidence.push(',');
-                }
-                write!(evidence,r#"{{"id":{i},"kind":"{kind}","page":1,"run":{},"line":{},"confidence":{},"box":[{},{},{},{}],"text":"#,get(i,16),get(i,13),get(i,14),get(i,1),get(i,2),get(i,3),get(i,4)).unwrap();
-                js_str(&mut evidence, &mut doc.et, get(i, 11), get(i, 12));
-                evidence.push('}');
-            };
-            for i in 0..cells_len(&displaced) {
-                record(cells_at(&displaced, i), "alternative");
-            }
-            for id in n..cells_len(w) / 19 {
-                record(id, "crop");
-            }
+            crate::emon::recovery::rc_purchase_evidence(&mut evidence, &mut self.words,
+                &mut self.unit.doc.et, n, &mut ids, &mut displaced);
             let mut layout = self.reconstruct()?;
             layout.words = projected;
             port::cells_drop(&mut layout.links, 0);

@@ -63,6 +63,17 @@ fn test_shared_price_requests() {
     crate::testport::assert_eq(crate::port::cells_at(crops, 1), 29, "upper band");
     crate::testport::assert_eq(crate::port::cells_at(crops, 2), 190, "right edge");
     crate::testport::assert_eq(crate::port::cells_at(crops, 5), 44, "lower band");
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let runs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_grow(pages, 16, 0);
+    crate::port::cells_set(pages, 3, 4800);
+    crate::port::cells_set(pages, 4, 2880);
+    crate::testport::assert_eq(rc_live_plan(image, pages, runs, w, s, crops), 0, "missing source run");
+    or_new(runs, 1, 0);
+    crate::testport::assert_eq(rc_live_plan(image, pages, runs, w, s, crops), 240, "live unscaled image");
+    crate::port::cells_set(pages, 3, 4799);
+    crate::testport::assert_eq(rc_live_plan(image, pages, runs, w, s, crops), 0, "mismatched geometry");
+    crate::testport::assert_eq(crate::port::cells_len(crops), 0, "no stale requests");
     rct_word(w, 32, 3360, 720, 4296, 936, 4, 5);
     crate::testport::assert_eq(rc_plan(image, w, s, crops), 0, "protect confident row");
     crate::testport::assert_eq(crate::port::cells_len(crops), 0, "discard incomplete plan");
@@ -294,4 +305,40 @@ fn test_wrapped_table_binding_with_modifier() {
     crate::port::cells_set(refs, 2, -1);
     crate::testport::assert_eq(rc_table(m, counts, refs, w, s, tape, 0, 1, 0, 0, raw, locator), 0, "missing continuation prevents table binding");
     crate::testport::assert_eq(crate::port::cells_at(counts, 0), 4, "root retains table, columns and unbound description");
+}
+#[test]
+fn test_price_projection_rolls_back_invalid_observations() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let extra: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ids: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut y: i32 = 200;
+    text_append_utf8(s, &crate::testport::text_blob("12.0000")[..], 0, 7);
+    rct_word(w, 19, 100, 0, 500, 200, 0, 7);
+    while 0 < y {
+        crate::port::cells_push(extra, 100);
+        crate::port::cells_push(extra, y - 100);
+        crate::port::cells_push(extra, 500);
+        crate::port::cells_push(extra, y);
+        crate::port::cells_push(extra, 900);
+        crate::port::cells_push(extra, 1);
+        crate::port::cells_push(extra, 5);
+        crate::port::cells_push(extra, 49);
+        crate::port::cells_push(extra, 50);
+        crate::port::cells_push(extra, 46);
+        crate::port::cells_push(extra, 48);
+        crate::port::cells_push(extra, 48);
+        y -= 100;
+    }
+    crate::port::cells_set(extra, 23, 55296);
+    crate::testport::assert_eq(rc_prices(t, w, s, 4, 100, extra, out, ids), 0, "bad scalar after first crop");
+    crate::testport::assert_eq(crate::port::cells_len(w), 19, "word rollback");
+    crate::testport::assert_eq(crate::port::cells_len(s), 7, "text rollback");
+    crate::testport::assert_text(t, "", "no evidence on failure");
+    crate::port::cells_set(extra, 23, 48);
+    crate::testport::assert_eq(rc_prices(t, w, s, 4, 100, extra, out, ids), 2, "two projected words");
+    crate::testport::assert_eq(crate::port::cells_at(ids, 0), 2, "upper crop read last");
+    crate::testport::assert_eq(crate::port::cells_at(ids, 1), 1, "lower crop read first");
 }

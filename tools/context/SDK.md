@@ -765,6 +765,22 @@ half-open pixel boxes. A zero height means no request. The bitmap
 remains owned by the caller. Only an adapter with access to the live
 image and OCR service can fulfill requests.
 
+For live calls use `rc-live-plan` with the page and run tapes. It rejects
+a missing or transformed primary run and a mismatch between the page
+size and the bitmap at 24 centipoints per pixel. The engine adapter
+chooses whether it can service the request. Only Rust with Apple Vision
+does so automatically today.
+
+For each price observation append left, top, right, bottom in page
+centipoints, confidence, line, scalar count and Unicode scalars to the
+extra tape. Pass that tape to `rc-prices` with the next unused OCR run ID
+and reference height. A zero result leaves the original reading and
+JSON untouched. On success use the projected word tape with the extended
+text arena. The function writes the complete `priceRows` object and returns
+the projected word count. Source IDs below the original count refer to
+the input reading. Higher IDs refer to appended observations in request
+order, even when the upper and lower crops arrived in reverse order.
+
 For a joint purchase proposal, append the observations in the order
 in docs/interpretation.md to a working copy of the 19-cell reading.
 Pass the original word count, subtotal label ID, page dimensions in
@@ -773,7 +789,8 @@ and the original display words and lines to `rc-resolve`. Use empty
 output tapes. The return value is the projected word count. Zero leaves
 the display unchanged and the adapter must discard the staged observations.
 On success, retain the source IDs and displaced IDs with the original
-reading. The caller serializes the evidence.
+reading. Call `rc-purchase-evidence` on the staged reading before discarding
+the original word positions.
 
 `kin/continuity.kin` owns capture amount parsing, fractional digit
 evidence, retry eligibility and width, and the balance checks for

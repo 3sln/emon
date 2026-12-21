@@ -3,6 +3,7 @@
 
 use crate::emon::engine::*;
 use crate::emon::evidence::*;
+use crate::emon::json::*;
 use crate::emon::lexicon::*;
 use crate::emon::model::*;
 use crate::emon::physical::*;
@@ -336,6 +337,177 @@ pub fn rc_plan(image: &crate::port::Bitmap, w: &mut crate::port::Cells, s: &mut 
         return 0;
     }
     return unit * 24;
+}
+pub fn rc_live_plan(image: &crate::port::Bitmap, pages: &mut crate::port::Cells, runs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut crops: &mut crate::port::Cells) -> i32 {
+    crate::port::cells_drop(crops, 0);
+    if (crate::port::cells_len(pages) < 16) || (or_count(runs) == 0) || (or_get(runs, 0, orf_view()) != 0) || (page_w(pages, 0) != (24 * crate::port::bitmap_w(image))) || (page_h(pages, 0) != (24 * crate::port::bitmap_h(image))) {
+        return 0;
+    }
+    return rc_plan(image, w, s, crops);
+}
+pub(crate) fn rc_observation(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, owner: i32, kind: i32) -> i32 {
+    let mut k: i32 = 1;
+    crate::port::text_ascii(t, "{\"id\":");
+    crate::port::text_i32(t, i);
+    if owner >= 0 {
+        crate::port::text_ascii(t, ",\"region\":");
+        crate::port::text_i32(t, owner);
+    }
+    crate::port::text_ascii(t, ",\"kind\":\"");
+    if kind == 0 {
+        crate::port::text_ascii(t, "merged");
+    }
+    if kind == 1 {
+        crate::port::text_ascii(t, "upper");
+    }
+    if kind == 2 {
+        crate::port::text_ascii(t, "lower");
+    }
+    if kind == 3 {
+        crate::port::text_ascii(t, "alternative");
+    }
+    if kind == 4 {
+        crate::port::text_ascii(t, "crop");
+    }
+    crate::port::text_ascii(t, "\",\"page\":1,\"run\":");
+    crate::port::text_i32(t, rd_get(w, i, 16));
+    crate::port::text_ascii(t, ",\"line\":");
+    crate::port::text_i32(t, rd_get(w, i, hd_line()));
+    crate::port::text_ascii(t, ",\"confidence\":");
+    crate::port::text_i32(t, rd_get(w, i, hd_conf()));
+    crate::port::text_ascii(t, ",\"box\":[");
+    while k <= 4 {
+        if k > 1 {
+            crate::port::text_ascii(t, ",");
+        }
+        crate::port::text_i32(t, rd_get(w, i, k));
+        k += 1;
+    }
+    crate::port::text_ascii(t, "],\"text\":");
+    js_str(t, s, rd_get(w, i, hd_tstart()), rd_get(w, i, hd_tlen()));
+    crate::port::text_ascii(t, "}");
+    return 0;
+}
+pub(crate) fn rc_evidence_start(mut t: &mut String, n: i32, ids: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    crate::port::text_ascii(t, "{\"originalCount\":");
+    crate::port::text_i32(t, n);
+    crate::port::text_ascii(t, ",\"sourceIds\":[");
+    while i < crate::port::cells_len(ids) {
+        if i > 0 {
+            crate::port::text_ascii(t, ",");
+        }
+        crate::port::text_i32(t, crate::port::cells_at(ids, i));
+        i += 1;
+    }
+    crate::port::text_ascii(t, "],\"observations\":[");
+    return 0;
+}
+pub fn rc_purchase_evidence(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, n: i32, ids: &mut crate::port::Cells, displaced: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    rc_evidence_start(t, n, ids);
+    while i < crate::port::cells_len(displaced) {
+        if i > 0 {
+            crate::port::text_ascii(t, ",");
+        }
+        rc_observation(t, w, s, crate::port::cells_at(displaced, i), -1, 3);
+        i += 1;
+    }
+    i = n;
+    while i < rd_count(w) {
+        if (i > n) || (crate::port::cells_len(displaced) > 0) {
+            crate::port::text_ascii(t, ",");
+        }
+        rc_observation(t, w, s, i, -1, 4);
+        i += 1;
+    }
+    crate::port::text_ascii(t, "]}");
+    return 0;
+}
+pub(crate) fn rc_stage_prices(mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, extra: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut size: i32 = 0;
+    let mut at: i32 = 0;
+    let mut cp: i32 = 0;
+    let mut id: i32 = 0;
+    while i < crate::port::cells_len(extra) {
+        if (id >= 32) || ((crate::port::cells_len(extra) - i) < 7) {
+            return 0;
+        }
+        size = crate::port::cells_at(extra, i + 6);
+        if (size < 1) || (size > 32) || (size > ((crate::port::cells_len(extra) - i) - 7)) || (crate::port::cells_at(extra, i + 4) < 0) || (crate::port::cells_at(extra, i + 4) > 1000) || (crate::port::cells_at(extra, i + 5) < 0) {
+            return 0;
+        }
+        at = crate::port::cells_len(w);
+        crate::port::cells_grow(w, 19, 0);
+        crate::port::cells_set(w, at, 1);
+        j = 0;
+        while j < 4 {
+            crate::port::cells_set(w, (at + 1) + j, crate::port::cells_at(extra, i + j));
+            j += 1;
+        }
+        crate::port::cells_set(w, at + hd_tstart(), crate::port::cells_len(s));
+        crate::port::cells_set(w, at + hd_tlen(), size);
+        crate::port::cells_set(w, at + hd_conf(), crate::port::cells_at(extra, i + 4));
+        crate::port::cells_set(w, at + hd_line(), crate::port::cells_at(extra, i + 5));
+        crate::port::cells_set(w, at + 16, run);
+        crate::port::cells_set(w, at + 18, id);
+        i += 7;
+        j = 0;
+        while j < size {
+            cp = crate::port::cells_at(extra, i);
+            if (cp < 0) || (cp > 1114111) || ((cp >= 55296) && (cp <= 57343)) {
+                return 0;
+            }
+            crate::port::cells_push(s, cp);
+            j += 1;
+            i += 1;
+        }
+        id += 1;
+    }
+    return id;
+}
+pub fn rc_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, height: i32, extra: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells) -> i32 {
+    let n: i32 = rd_count(w);
+    let size: i32 = crate::port::cells_len(s);
+    let plan: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut owner: i32 = 0;
+    let mut comma: i32 = 0;
+    crate::port::cells_drop(ids, 0);
+    crate::port::cells_drop(projected, 0);
+    if (n < 1) || (n > 4096) || (crate::port::cells_len(extra) < 16) || (crate::port::cells_len(extra) > 1248) {
+        return 0;
+    }
+    if (rc_stage_prices(w, s, run, extra) < 2) || (rd_project_prices(w, s, n, height, plan, projected, ids) == 0) {
+        crate::port::cells_drop(w, n * 19);
+        crate::port::cells_drop(s, size);
+        return 0;
+    }
+    rc_evidence_start(t, n, ids);
+    while i < n {
+        owner = crate::port::cells_at(plan, i * 3);
+        if owner >= 0 {
+            if comma == 1 {
+                crate::port::text_ascii(t, ",");
+            }
+            comma = 1;
+            if owner == i {
+                rc_observation(t, w, s, i, owner, 0);
+                crate::port::text_ascii(t, ",");
+                rc_observation(t, w, s, crate::port::cells_at(plan, (i * 3) + 1), owner, 1);
+                crate::port::text_ascii(t, ",");
+                rc_observation(t, w, s, crate::port::cells_at(plan, (i * 3) + 2), owner, 2);
+            } else {
+                rc_observation(t, w, s, i, owner, 3);
+            }
+        }
+        i += 1;
+    }
+    crate::port::text_ascii(t, "]}");
+    crate::port::cells_drop(w, n * 19);
+    return rd_count(projected);
 }
 pub fn rc_amount(s: &mut crate::port::Cells, at: i32, size: i32, tagged: i32) -> i32 {
     let mut end: i32 = at + size;

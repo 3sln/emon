@@ -3,14 +3,15 @@
 (ns emon.recovery
   (:require [emon.lang :refer [I32 Cells Bitmap Text fd new-cells emit-ascii put-ascii]]
             [emon.port :refer [text-i32 cells-grow cells-at cells-push cells-set cells-len cells-drop cells-copy-into bitmap-w bitmap-h bitmap-channels bitmap-u8]]
-            [emon.evidence :refer [hd-page hd-feat op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
+            [emon.evidence :refer [hd-line or-count or-get orf-view hd-page hd-feat op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
             [emon.reading :refer [rd-index-pdf rd-copy rd-get rd-count rd-purchase-pass]]
-            [emon.physical :refer [rd-mask-pdf rd-scope rd-layout]]
+            [emon.json :refer [js-str]]
+            [emon.physical :refer [rd-project-prices rd-mask-pdf rd-scope rd-layout]]
             [emon.lexicon :refer [lx-build lx-clean lx-component]]
             [emon.trace :refer [tr-sort-keys]]
             [emon.engine :refer [en-kind-pdf en-finish]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
-            [emon.model :refer [model-init node-prev node-attr-int-or fk-colspan nk-cell node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
+            [emon.model :refer [page-w page-h model-init node-prev node-attr-int-or fk-colspan nk-cell node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
             [emon.semantic :refer [si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
@@ -190,6 +191,110 @@
           (set y (+ y 1))))
     (if (< (cells-len crops) 8) (do (cells-drop crops 0) (return 0)))
     (return (* unit 24))))
+
+;; Live requests require a page whose coordinates still refer to the
+;; decoded bitmap. Engine selection and live/replay policy belong to ports.
+(defn ^:pub ^I32 rc-live-plan [^Bitmap image ^Cells pages ^Cells runs ^Cells w ^Cells s ^:mut ^Cells crops]
+  (cells-drop crops 0)
+  (if (or (< (cells-len pages) 16) (== (or-count runs) 0) (!= (or-get runs 0 (orf-view)) 0)
+          (!= (page-w pages 0) (* 24 (bitmap-w image))) (!= (page-h pages 0) (* 24 (bitmap-h image))))
+    (return 0))
+  (return (rc-plan image w s crops)))
+
+;; Emit evidence before replacing the original reading. Kinds 0..2 are
+;; a merged word and its two replacements, 3 displaced, 4 purchase crop.
+(defn ^I32 rc-observation [^:mut ^Text t ^Cells w ^Cells s ^I32 i ^I32 owner ^I32 kind]
+  (let [^:mut ^I32 k 1]
+    (emit-ascii t "{\"id\":") (text-i32 t i)
+    (if (>= owner 0) (do (emit-ascii t ",\"region\":") (text-i32 t owner)))
+    (emit-ascii t ",\"kind\":\"")
+    (if (== kind 0) (emit-ascii t "merged"))
+    (if (== kind 1) (emit-ascii t "upper"))
+    (if (== kind 2) (emit-ascii t "lower"))
+    (if (== kind 3) (emit-ascii t "alternative"))
+    (if (== kind 4) (emit-ascii t "crop"))
+    (emit-ascii t "\",\"page\":1,\"run\":") (text-i32 t (rd-get w i 16))
+    (emit-ascii t ",\"line\":") (text-i32 t (rd-get w i (hd-line)))
+    (emit-ascii t ",\"confidence\":") (text-i32 t (rd-get w i (hd-conf)))
+    (emit-ascii t ",\"box\":[")
+    (while (<= k 4)
+      (do (if (> k 1) (emit-ascii t ",")) (text-i32 t (rd-get w i k)) (set k (+ k 1))))
+    (emit-ascii t "],\"text\":") (js-str t s (rd-get w i (hd-tstart)) (rd-get w i (hd-tlen)))
+    (emit-ascii t "}")
+    (return 0)))
+
+(defn ^I32 rc-evidence-start [^:mut ^Text t ^I32 n ^Cells ids]
+  (let [^:mut ^I32 i 0]
+    (emit-ascii t "{\"originalCount\":") (text-i32 t n) (emit-ascii t ",\"sourceIds\":[")
+    (while (< i (cells-len ids))
+      (do (if (> i 0) (emit-ascii t ",")) (text-i32 t (cells-at ids i)) (set i (+ i 1))))
+    (emit-ascii t "],\"observations\":[")
+    (return 0)))
+
+(defn ^:pub ^I32 rc-purchase-evidence [^:mut ^Text t ^Cells w ^Cells s ^I32 n ^Cells ids ^Cells displaced]
+  (let [^:mut ^I32 i 0]
+    (rc-evidence-start t n ids)
+    (while (< i (cells-len displaced))
+      (do (if (> i 0) (emit-ascii t ","))
+          (rc-observation t w s (cells-at displaced i) -1 3) (set i (+ i 1))))
+    (set i n)
+    (while (< i (rd-count w))
+      (do (if (or (> i n) (> (cells-len displaced) 0)) (emit-ascii t ","))
+          (rc-observation t w s i -1 4) (set i (+ i 1))))
+    (emit-ascii t "]}")
+    (return 0)))
+
+;; Adapter input per observation: page-space box, confidence, line, length
+;; and Unicode scalars. Stage a single auxiliary run after all primary runs.
+(defn ^I32 rc-stage-prices [^:mut ^Cells w ^:mut ^Cells s ^I32 run ^Cells extra]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 size 0 ^:mut ^I32 at 0
+        ^:mut ^I32 cp 0 ^:mut ^I32 id 0]
+    (while (< i (cells-len extra))
+      (do (if (or (>= id 32) (< (- (cells-len extra) i) 7)) (return 0))
+          (set size (cells-at extra (+ i 6)))
+          (if (or (< size 1) (> size 32) (> size (- (- (cells-len extra) i) 7))
+                  (< (cells-at extra (+ i 4)) 0) (> (cells-at extra (+ i 4)) 1000)
+                  (< (cells-at extra (+ i 5)) 0)) (return 0))
+          (set at (cells-len w)) (cells-grow w 19 0)
+          (cells-set w at 1) (set j 0)
+          (while (< j 4)
+            (do (cells-set w (+ (+ at 1) j) (cells-at extra (+ i j))) (set j (+ j 1))))
+          (cells-set w (+ at (hd-tstart)) (cells-len s)) (cells-set w (+ at (hd-tlen)) size)
+          (cells-set w (+ at (hd-conf)) (cells-at extra (+ i 4)))
+          (cells-set w (+ at (hd-line)) (cells-at extra (+ i 5)))
+          (cells-set w (+ at 16) run) (cells-set w (+ at 18) id)
+          (set i (+ i 7)) (set j 0)
+          (while (< j size)
+            (do (set cp (cells-at extra i))
+                (if (or (< cp 0) (> cp 1114111) (and (>= cp 55296) (<= cp 57343))) (return 0))
+                (cells-push s cp) (set j (+ j 1)) (set i (+ i 1))))
+          (set id (+ id 1))))
+    (return id)))
+
+;; A rejected request leaves both arenas and the JSON stream unchanged.
+(defn ^:pub ^I32 rc-prices [^:mut ^Text t ^:mut ^Cells w ^:mut ^Cells s ^I32 run ^I32 height
+                            ^Cells extra ^:mut ^Cells projected ^:mut ^Cells ids]
+  (let [^I32 n (rd-count w) ^I32 size (cells-len s) ^Cells plan (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 owner 0 ^:mut ^I32 comma 0]
+    (cells-drop ids 0) (cells-drop projected 0)
+    (if (or (< n 1) (> n 4096) (< (cells-len extra) 16) (> (cells-len extra) 1248)) (return 0))
+    (if (or (< (rc-stage-prices w s run extra) 2)
+            (== (rd-project-prices w s n height plan projected ids) 0))
+      (do (cells-drop w (* n 19)) (cells-drop s size) (return 0)))
+    (rc-evidence-start t n ids)
+    (while (< i n)
+      (do (set owner (cells-at plan (* i 3)))
+          (if (>= owner 0)
+            (do (if (== comma 1) (emit-ascii t ",")) (set comma 1)
+                (if (== owner i)
+                  (do (rc-observation t w s i owner 0) (emit-ascii t ",")
+                      (rc-observation t w s (cells-at plan (+ (* i 3) 1)) owner 1) (emit-ascii t ",")
+                      (rc-observation t w s (cells-at plan (+ (* i 3) 2)) owner 2))
+                  (rc-observation t w s i owner 3))))
+          (set i (+ i 1))))
+    (emit-ascii t "]}")
+    (cells-drop w (* n 19))
+    (return (rd-count projected))))
 
 ;; Purchase evidence is the primary reading followed by description/price
 ;; pairs and three summary crops. The subtotal label reuses a primary ID.

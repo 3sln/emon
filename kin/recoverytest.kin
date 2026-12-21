@@ -1,14 +1,14 @@
 (ns emon.recoverytest
-  (:require [emon.lang :refer [I32 Cells Bitmap BitmapSet fd]]
-            [emon.test :refer [deftest new-ctx assert-eq new-cells new-bitmap-set text-blob]]
+  (:require [emon.lang :refer [I32 Text Cells Bitmap BitmapSet fd]]
+            [emon.test :refer [deftest new-text assert-text new-ctx assert-eq new-cells new-bitmap-set text-blob]]
             [emon.port :refer [bms-put bitmap-set-u8 cells-grow cells-at cells-push cells-set cells-len cells-drop]]
             [emon.model :refer [text-append-utf8 model-init node-new nk-table nk-rowgroup nk-row nk-cell nk-paragraph fk-metadata node-attr attr-find-next attr-value]]
             [emon.enctx :refer [Arenas]]
             [emon.continuity :refer [ct-amount ct-fraction]]
             [emon.lexicon :refer [lx-build]]
-            [emon.evidence :refer [ln-count wd-count]]
+            [emon.evidence :refer [or-new ln-count wd-count]]
             [emon.semantic :refer [si-line-items si-description si-line-total si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
-            [emon.recovery :refer [rc-table rc-field-group rc-facet-order rc-plan rc-amount rc-accept rc-resolve]]
+            [emon.recovery :refer [rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
             [kin.lang :refer [defn return let while do set if + - * <]]))
 
 (defn ^I32 rct-word [^:mut ^Cells w ^I32 stride ^I32 x ^I32 y ^I32 r ^I32 b ^I32 at ^I32 size]
@@ -48,6 +48,15 @@
     (assert-eq (cells-at crops 1) 29 "upper band")
     (assert-eq (cells-at crops 2) 190 "right edge")
     (assert-eq (cells-at crops 5) 44 "lower band")
+    (let [^Cells pages (new-cells) ^Cells runs (new-cells)]
+      (cells-grow pages 16 0)
+      (cells-set pages 3 4800) (cells-set pages 4 2880)
+      (assert-eq (rc-live-plan image pages runs w s crops) 0 "missing source run")
+      (or-new runs 1 0)
+      (assert-eq (rc-live-plan image pages runs w s crops) 240 "live unscaled image")
+      (cells-set pages 3 4799)
+      (assert-eq (rc-live-plan image pages runs w s crops) 0 "mismatched geometry")
+      (assert-eq (cells-len crops) 0 "no stale requests"))
     (rct-word w 32 3360 720 4296 936 4 5)
     (assert-eq (rc-plan image w s crops) 0 "protect confident row")
     (assert-eq (cells-len crops) 0 "discard incomplete plan")))
@@ -205,3 +214,23 @@
     (cells-set refs 2 -1)
     (assert-eq (rc-table m counts refs w s tape 0 1 0 0 raw locator) 0 "missing continuation prevents table binding")
     (assert-eq (cells-at counts 0) 4 "root retains table, columns and unbound description")))
+
+(deftest test-price-projection-rolls-back-invalid-observations
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells extra (new-cells) ^Cells out (new-cells)
+        ^Cells ids (new-cells) ^Text t (new-text) ^:mut ^I32 y 200]
+    (text-append-utf8 s (text-blob "12.0000") 0 7)
+    (rct-word w 19 100 0 500 200 0 7)
+    (while (< 0 y)
+      (do (cells-push extra 100) (cells-push extra (- y 100)) (cells-push extra 500) (cells-push extra y)
+          (cells-push extra 900) (cells-push extra 1) (cells-push extra 5)
+          (cells-push extra 49) (cells-push extra 50) (cells-push extra 46) (cells-push extra 48) (cells-push extra 48)
+          (set y (- y 100))))
+    (cells-set extra 23 55296)
+    (assert-eq (rc-prices t w s 4 100 extra out ids) 0 "bad scalar after first crop")
+    (assert-eq (cells-len w) 19 "word rollback")
+    (assert-eq (cells-len s) 7 "text rollback")
+    (assert-text t "" "no evidence on failure")
+    (cells-set extra 23 48)
+    (assert-eq (rc-prices t w s 4 100 extra out ids) 2 "two projected words")
+    (assert-eq (cells-at ids 0) 2 "upper crop read last")
+    (assert-eq (cells-at ids 1) 1 "lower crop read first")))

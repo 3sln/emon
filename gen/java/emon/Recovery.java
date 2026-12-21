@@ -332,6 +332,177 @@ public final class Recovery {
         }
         return unit * 24;
     }
+    public static int rcLivePlan(emon.Port.Bitmap image, emon.Port.Cells pages, emon.Port.Cells runs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells crops) {
+        emon.Port.cellsDrop(crops, 0);
+        if ((emon.Port.cellsLen(pages) < 16) || (Evidence.orCount(runs) == 0) || (Evidence.orGet(runs, 0, Evidence.orfView()) != 0) || (Model.pageW(pages, 0) != (24 * emon.Port.bitmapW(image))) || (Model.pageH(pages, 0) != (24 * emon.Port.bitmapH(image)))) {
+            return 0;
+        }
+        return rcPlan(image, w, s, crops);
+    }
+    public static int rcObservation(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int i, int owner, int kind) {
+        int k = 1;
+        emon.Port.textAscii(t, "{\"id\":");
+        emon.Port.textI32(t, i);
+        if (owner >= 0) {
+            emon.Port.textAscii(t, ",\"region\":");
+            emon.Port.textI32(t, owner);
+        }
+        emon.Port.textAscii(t, ",\"kind\":\"");
+        if (kind == 0) {
+            emon.Port.textAscii(t, "merged");
+        }
+        if (kind == 1) {
+            emon.Port.textAscii(t, "upper");
+        }
+        if (kind == 2) {
+            emon.Port.textAscii(t, "lower");
+        }
+        if (kind == 3) {
+            emon.Port.textAscii(t, "alternative");
+        }
+        if (kind == 4) {
+            emon.Port.textAscii(t, "crop");
+        }
+        emon.Port.textAscii(t, "\",\"page\":1,\"run\":");
+        emon.Port.textI32(t, Reading.rdGet(w, i, 16));
+        emon.Port.textAscii(t, ",\"line\":");
+        emon.Port.textI32(t, Reading.rdGet(w, i, Evidence.hdLine()));
+        emon.Port.textAscii(t, ",\"confidence\":");
+        emon.Port.textI32(t, Reading.rdGet(w, i, Evidence.hdConf()));
+        emon.Port.textAscii(t, ",\"box\":[");
+        while (k <= 4) {
+            if (k > 1) {
+                emon.Port.textAscii(t, ",");
+            }
+            emon.Port.textI32(t, Reading.rdGet(w, i, k));
+            k += 1;
+        }
+        emon.Port.textAscii(t, "],\"text\":");
+        Json.jsStr(t, s, Reading.rdGet(w, i, Evidence.hdTstart()), Reading.rdGet(w, i, Evidence.hdTlen()));
+        emon.Port.textAscii(t, "}");
+        return 0;
+    }
+    public static int rcEvidenceStart(StringBuilder t, int n, emon.Port.Cells ids) {
+        int i = 0;
+        emon.Port.textAscii(t, "{\"originalCount\":");
+        emon.Port.textI32(t, n);
+        emon.Port.textAscii(t, ",\"sourceIds\":[");
+        while (i < emon.Port.cellsLen(ids)) {
+            if (i > 0) {
+                emon.Port.textAscii(t, ",");
+            }
+            emon.Port.textI32(t, emon.Port.cellsAt(ids, i));
+            i += 1;
+        }
+        emon.Port.textAscii(t, "],\"observations\":[");
+        return 0;
+    }
+    public static int rcPurchaseEvidence(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int n, emon.Port.Cells ids, emon.Port.Cells displaced) {
+        int i = 0;
+        rcEvidenceStart(t, n, ids);
+        while (i < emon.Port.cellsLen(displaced)) {
+            if (i > 0) {
+                emon.Port.textAscii(t, ",");
+            }
+            rcObservation(t, w, s, emon.Port.cellsAt(displaced, i), -1, 3);
+            i += 1;
+        }
+        i = n;
+        while (i < Reading.rdCount(w)) {
+            if ((i > n) || (emon.Port.cellsLen(displaced) > 0)) {
+                emon.Port.textAscii(t, ",");
+            }
+            rcObservation(t, w, s, i, -1, 4);
+            i += 1;
+        }
+        emon.Port.textAscii(t, "]}");
+        return 0;
+    }
+    public static int rcStagePrices(emon.Port.Cells w, emon.Port.Cells s, int run, emon.Port.Cells extra) {
+        int i = 0;
+        int j = 0;
+        int size = 0;
+        int at = 0;
+        int cp = 0;
+        int id = 0;
+        while (i < emon.Port.cellsLen(extra)) {
+            if ((id >= 32) || ((emon.Port.cellsLen(extra) - i) < 7)) {
+                return 0;
+            }
+            size = emon.Port.cellsAt(extra, i + 6);
+            if ((size < 1) || (size > 32) || (size > ((emon.Port.cellsLen(extra) - i) - 7)) || (emon.Port.cellsAt(extra, i + 4) < 0) || (emon.Port.cellsAt(extra, i + 4) > 1000) || (emon.Port.cellsAt(extra, i + 5) < 0)) {
+                return 0;
+            }
+            at = emon.Port.cellsLen(w);
+            emon.Port.cellsGrow(w, 19, 0);
+            emon.Port.cellsSet(w, at, 1);
+            j = 0;
+            while (j < 4) {
+                emon.Port.cellsSet(w, (at + 1) + j, emon.Port.cellsAt(extra, i + j));
+                j += 1;
+            }
+            emon.Port.cellsSet(w, at + Evidence.hdTstart(), emon.Port.cellsLen(s));
+            emon.Port.cellsSet(w, at + Evidence.hdTlen(), size);
+            emon.Port.cellsSet(w, at + Evidence.hdConf(), emon.Port.cellsAt(extra, i + 4));
+            emon.Port.cellsSet(w, at + Evidence.hdLine(), emon.Port.cellsAt(extra, i + 5));
+            emon.Port.cellsSet(w, at + 16, run);
+            emon.Port.cellsSet(w, at + 18, id);
+            i += 7;
+            j = 0;
+            while (j < size) {
+                cp = emon.Port.cellsAt(extra, i);
+                if ((cp < 0) || (cp > 1114111) || ((cp >= 55296) && (cp <= 57343))) {
+                    return 0;
+                }
+                emon.Port.cellsPush(s, cp);
+                j += 1;
+                i += 1;
+            }
+            id += 1;
+        }
+        return id;
+    }
+    public static int rcPrices(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids) {
+        int n = Reading.rdCount(w);
+        int size = emon.Port.cellsLen(s);
+        emon.Port.Cells plan = emon.Port.newCells();
+        int i = 0;
+        int owner = 0;
+        int comma = 0;
+        emon.Port.cellsDrop(ids, 0);
+        emon.Port.cellsDrop(projected, 0);
+        if ((n < 1) || (n > 4096) || (emon.Port.cellsLen(extra) < 16) || (emon.Port.cellsLen(extra) > 1248)) {
+            return 0;
+        }
+        if ((rcStagePrices(w, s, run, extra) < 2) || (Physical.rdProjectPrices(w, s, n, height, plan, projected, ids) == 0)) {
+            emon.Port.cellsDrop(w, n * 19);
+            emon.Port.cellsDrop(s, size);
+            return 0;
+        }
+        rcEvidenceStart(t, n, ids);
+        while (i < n) {
+            owner = emon.Port.cellsAt(plan, i * 3);
+            if (owner >= 0) {
+                if (comma == 1) {
+                    emon.Port.textAscii(t, ",");
+                }
+                comma = 1;
+                if (owner == i) {
+                    rcObservation(t, w, s, i, owner, 0);
+                    emon.Port.textAscii(t, ",");
+                    rcObservation(t, w, s, emon.Port.cellsAt(plan, (i * 3) + 1), owner, 1);
+                    emon.Port.textAscii(t, ",");
+                    rcObservation(t, w, s, emon.Port.cellsAt(plan, (i * 3) + 2), owner, 2);
+                } else {
+                    rcObservation(t, w, s, i, owner, 3);
+                }
+            }
+            i += 1;
+        }
+        emon.Port.textAscii(t, "]}");
+        emon.Port.cellsDrop(w, n * 19);
+        return Reading.rdCount(projected);
+    }
     public static int rcAmount(emon.Port.Cells s, int at, int size, int tagged) {
         int end = at + size;
         int i = at;

@@ -332,6 +332,177 @@ public static class Recovery {
         }
         return unit * 24;
     }
+    public static int RcLivePlan(emon.Port.Bitmap image, emon.Port.Cells pages, emon.Port.Cells runs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells crops) {
+        emon.Port.CellsDrop(crops, 0);
+        if ((emon.Port.CellsLen(pages) < 16) || (Evidence.OrCount(runs) == 0) || (Evidence.OrGet(runs, 0, Evidence.OrfView()) != 0) || (Model.PageW(pages, 0) != (24 * emon.Port.BitmapW(image))) || (Model.PageH(pages, 0) != (24 * emon.Port.BitmapH(image)))) {
+            return 0;
+        }
+        return RcPlan(image, w, s, crops);
+    }
+    internal static int RcObservation(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int i, int owner, int kind) {
+        int k = 1;
+        emon.Port.TextAscii(t, "{\"id\":");
+        emon.Port.TextI32(t, i);
+        if (owner >= 0) {
+            emon.Port.TextAscii(t, ",\"region\":");
+            emon.Port.TextI32(t, owner);
+        }
+        emon.Port.TextAscii(t, ",\"kind\":\"");
+        if (kind == 0) {
+            emon.Port.TextAscii(t, "merged");
+        }
+        if (kind == 1) {
+            emon.Port.TextAscii(t, "upper");
+        }
+        if (kind == 2) {
+            emon.Port.TextAscii(t, "lower");
+        }
+        if (kind == 3) {
+            emon.Port.TextAscii(t, "alternative");
+        }
+        if (kind == 4) {
+            emon.Port.TextAscii(t, "crop");
+        }
+        emon.Port.TextAscii(t, "\",\"page\":1,\"run\":");
+        emon.Port.TextI32(t, Reading.RdGet(w, i, 16));
+        emon.Port.TextAscii(t, ",\"line\":");
+        emon.Port.TextI32(t, Reading.RdGet(w, i, Evidence.HdLine()));
+        emon.Port.TextAscii(t, ",\"confidence\":");
+        emon.Port.TextI32(t, Reading.RdGet(w, i, Evidence.HdConf()));
+        emon.Port.TextAscii(t, ",\"box\":[");
+        while (k <= 4) {
+            if (k > 1) {
+                emon.Port.TextAscii(t, ",");
+            }
+            emon.Port.TextI32(t, Reading.RdGet(w, i, k));
+            k += 1;
+        }
+        emon.Port.TextAscii(t, "],\"text\":");
+        Json.JsStr(t, s, Reading.RdGet(w, i, Evidence.HdTstart()), Reading.RdGet(w, i, Evidence.HdTlen()));
+        emon.Port.TextAscii(t, "}");
+        return 0;
+    }
+    internal static int RcEvidenceStart(System.Text.StringBuilder t, int n, emon.Port.Cells ids) {
+        int i = 0;
+        emon.Port.TextAscii(t, "{\"originalCount\":");
+        emon.Port.TextI32(t, n);
+        emon.Port.TextAscii(t, ",\"sourceIds\":[");
+        while (i < emon.Port.CellsLen(ids)) {
+            if (i > 0) {
+                emon.Port.TextAscii(t, ",");
+            }
+            emon.Port.TextI32(t, emon.Port.CellsAt(ids, i));
+            i += 1;
+        }
+        emon.Port.TextAscii(t, "],\"observations\":[");
+        return 0;
+    }
+    public static int RcPurchaseEvidence(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int n, emon.Port.Cells ids, emon.Port.Cells displaced) {
+        int i = 0;
+        RcEvidenceStart(t, n, ids);
+        while (i < emon.Port.CellsLen(displaced)) {
+            if (i > 0) {
+                emon.Port.TextAscii(t, ",");
+            }
+            RcObservation(t, w, s, emon.Port.CellsAt(displaced, i), -1, 3);
+            i += 1;
+        }
+        i = n;
+        while (i < Reading.RdCount(w)) {
+            if ((i > n) || (emon.Port.CellsLen(displaced) > 0)) {
+                emon.Port.TextAscii(t, ",");
+            }
+            RcObservation(t, w, s, i, -1, 4);
+            i += 1;
+        }
+        emon.Port.TextAscii(t, "]}");
+        return 0;
+    }
+    internal static int RcStagePrices(emon.Port.Cells w, emon.Port.Cells s, int run, emon.Port.Cells extra) {
+        int i = 0;
+        int j = 0;
+        int size = 0;
+        int at = 0;
+        int cp = 0;
+        int id = 0;
+        while (i < emon.Port.CellsLen(extra)) {
+            if ((id >= 32) || ((emon.Port.CellsLen(extra) - i) < 7)) {
+                return 0;
+            }
+            size = emon.Port.CellsAt(extra, i + 6);
+            if ((size < 1) || (size > 32) || (size > ((emon.Port.CellsLen(extra) - i) - 7)) || (emon.Port.CellsAt(extra, i + 4) < 0) || (emon.Port.CellsAt(extra, i + 4) > 1000) || (emon.Port.CellsAt(extra, i + 5) < 0)) {
+                return 0;
+            }
+            at = emon.Port.CellsLen(w);
+            emon.Port.CellsGrow(w, 19, 0);
+            emon.Port.CellsSet(w, at, 1);
+            j = 0;
+            while (j < 4) {
+                emon.Port.CellsSet(w, (at + 1) + j, emon.Port.CellsAt(extra, i + j));
+                j += 1;
+            }
+            emon.Port.CellsSet(w, at + Evidence.HdTstart(), emon.Port.CellsLen(s));
+            emon.Port.CellsSet(w, at + Evidence.HdTlen(), size);
+            emon.Port.CellsSet(w, at + Evidence.HdConf(), emon.Port.CellsAt(extra, i + 4));
+            emon.Port.CellsSet(w, at + Evidence.HdLine(), emon.Port.CellsAt(extra, i + 5));
+            emon.Port.CellsSet(w, at + 16, run);
+            emon.Port.CellsSet(w, at + 18, id);
+            i += 7;
+            j = 0;
+            while (j < size) {
+                cp = emon.Port.CellsAt(extra, i);
+                if ((cp < 0) || (cp > 1114111) || ((cp >= 55296) && (cp <= 57343))) {
+                    return 0;
+                }
+                emon.Port.CellsPush(s, cp);
+                j += 1;
+                i += 1;
+            }
+            id += 1;
+        }
+        return id;
+    }
+    public static int RcPrices(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids) {
+        int n = Reading.RdCount(w);
+        int size = emon.Port.CellsLen(s);
+        emon.Port.Cells plan = emon.Port.NewCells();
+        int i = 0;
+        int owner = 0;
+        int comma = 0;
+        emon.Port.CellsDrop(ids, 0);
+        emon.Port.CellsDrop(projected, 0);
+        if ((n < 1) || (n > 4096) || (emon.Port.CellsLen(extra) < 16) || (emon.Port.CellsLen(extra) > 1248)) {
+            return 0;
+        }
+        if ((RcStagePrices(w, s, run, extra) < 2) || (Physical.RdProjectPrices(w, s, n, height, plan, projected, ids) == 0)) {
+            emon.Port.CellsDrop(w, n * 19);
+            emon.Port.CellsDrop(s, size);
+            return 0;
+        }
+        RcEvidenceStart(t, n, ids);
+        while (i < n) {
+            owner = emon.Port.CellsAt(plan, i * 3);
+            if (owner >= 0) {
+                if (comma == 1) {
+                    emon.Port.TextAscii(t, ",");
+                }
+                comma = 1;
+                if (owner == i) {
+                    RcObservation(t, w, s, i, owner, 0);
+                    emon.Port.TextAscii(t, ",");
+                    RcObservation(t, w, s, emon.Port.CellsAt(plan, (i * 3) + 1), owner, 1);
+                    emon.Port.TextAscii(t, ",");
+                    RcObservation(t, w, s, emon.Port.CellsAt(plan, (i * 3) + 2), owner, 2);
+                } else {
+                    RcObservation(t, w, s, i, owner, 3);
+                }
+            }
+            i += 1;
+        }
+        emon.Port.TextAscii(t, "]}");
+        emon.Port.CellsDrop(w, n * 19);
+        return Reading.RdCount(projected);
+    }
     public static int RcAmount(emon.Port.Cells s, int at, int size, int tagged) {
         int end = at + size;
         int i = at;
