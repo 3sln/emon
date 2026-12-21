@@ -52,7 +52,7 @@
             [emon.pdfstruct :refer [tg-trust tg-read tg-join]]
             [emon.furniture :refer [fu-find fu-write]]
             [emon.table :refer [tb-build-mode tb-seam-gaps tb-borders]]
-            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-missing-summary-amounts pf-mark-receipt-change ls-receipt-separator ls-receipt-body]]
+            [emon.profile :refer [pf-receipt pf-mark-balanced-rows pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-missing-summary-amounts pf-mark-receipt-change ls-receipt-separator ls-receipt-body]]
             [emon.columns :refer [lc-copy lc-mark-asides]]
             [emon.initial :refer [in-detect]]
             [emon.heading :refer [hd-prior-outline hd-analyze hd-set-detail]]
@@ -507,7 +507,8 @@
     (tb-seam-gaps (fd s tb) (fd s seams))
     (pf-mark-financial-rows (fd d fw) (fd d fl) (fd d et))
     (if (== kind 1)
-      (do (pf-mark-raster-price-rows (fd d fw) (fd d fl) (fd d et))
+      (do (pf-mark-balanced-rows (fd d fw) (fd d fl) (fd d et) (fd s s10) (fd s s11) (fd s s12) (fd s s13))
+          (pf-mark-raster-price-rows (fd d fw) (fd d fl) (fd d et))
           (pf-mark-missing-summary-amounts (fd d fw) (fd d fl) (fd d et))))
     (if (== receipt 1) (pf-mark-receipt-change (fd d fw) (fd d fl) (fd d et)))
     ;; the tagged tables' verdicts join the evidence dump, as `tb` (P5.5), and the dump is closed

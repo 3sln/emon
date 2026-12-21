@@ -489,6 +489,7 @@ public final class Engine {
         Table.tbSeamGaps(s.tb, s.seams);
         Profile.pfMarkFinancialRows(d.fw, d.fl, d.et);
         if (kind == 1) {
+            Profile.pfMarkBalancedRows(d.fw, d.fl, d.et, s.s10, s.s11, s.s12, s.s13);
             Profile.pfMarkRasterPriceRows(d.fw, d.fl, d.et);
             Profile.pfMarkMissingSummaryAmounts(d.fw, d.fl, d.et);
         }

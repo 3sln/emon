@@ -1198,4 +1198,121 @@ public static class Profile {
         }
         return 1;
     }
+    public static int LsBalancedRow() {
+        // A price or quantity line in an arithmetically verified column.
+        return 134217728;
+    }
+    internal static bool PfSplitDecimal(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        if ((Evidence.LnGet(ln, l, Evidence.LhCount()) != 2) || !PfOpenOcrLine(ln, l)) {
+            return 0 == 1;
+        }
+        int a = Evidence.LnGet(ln, l, Evidence.LhFirst());
+        int b = a + 1;
+        int start = Evidence.WdGet(wd, a, Evidence.HdTstart());
+        int n = Evidence.WdGet(wd, a, Evidence.HdTlen());
+        int gap = Evidence.WdGet(wd, b, Evidence.HdX0()) - Evidence.WdGet(wd, a, Evidence.HdX1());
+        if ((n < 2) || (n > 8) || (start < 0) || (Evidence.WdGet(wd, b, Evidence.HdTstart()) < 0) || (Evidence.WdGet(wd, b, Evidence.HdTlen()) != 2) || (Evidence.WdGet(wd, b, Evidence.HdX0()) <= Evidence.WdGet(wd, a, Evidence.HdX0())) || (Evidence.WdGet(wd, a, Evidence.WfWbreak()) == Evidence.WbGap()) || (Evidence.WdGet(wd, a, Evidence.WfWbreak()) == Evidence.WbLineEnd()) || (gap < (0 - (PfLineHeight(ln, l) / 4))) || (gap > PfLineHeight(ln, l))) {
+            return 0 == 1;
+        }
+        int cp = emon.Port.CellsAt(et, (start + n) - 1);
+        return ((cp == 46) || (cp == 44)) && PfDigitsOnly(et, start, n - 1) && PfDigitsOnly(et, Evidence.WdGet(wd, b, Evidence.HdTstart()), 2);
+    }
+    internal static int PfQuantityBeside(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells order, int i) {
+        int price = emon.Port.CellsAt(order, i);
+        int h = PfLineHeight(ln, price);
+        int j = i - 4;
+        int found = -1;
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j <= (i + 4)) && (j < emon.Port.CellsLen(order))) {
+            int l = emon.Port.CellsAt(order, j);
+            if ((Evidence.LnGet(ln, l, Evidence.LhCount()) >= 3) && PfOpenOcrLine(ln, l) && PfSameRow(ln, price, l) && (PfDistance(Evidence.LnGet(ln, price, Evidence.LhY1()), Evidence.LnGet(ln, l, Evidence.LhY1())) <= (h / 2)) && ((Evidence.LnGet(ln, price, Evidence.LhX0()) - Evidence.LnGet(ln, l, Evidence.LhX1())) >= h)) {
+                int w = Evidence.LnGet(ln, l, Evidence.LhFirst());
+                int n = Evidence.WdGet(wd, w, Evidence.HdTlen());
+                if ((n <= 3) && (Evidence.WdGet(wd, w, Evidence.HdTstart()) >= 0) && PfDigitsOnly(et, Evidence.WdGet(wd, w, Evidence.HdTstart()), n)) {
+                    if (found >= 0) {
+                        return -1;
+                    }
+                    found = l;
+                }
+            }
+            j += 1;
+        }
+        return found;
+    }
+    internal static int PfProtectRow(emon.Port.Cells ln, int l) {
+        int src = Evidence.LnGet(ln, l, Evidence.LfSrc());
+        Evidence.LnSet(ln, l, Evidence.LfSrc(), src | LsBalancedRow());
+        return 1;
+    }
+    internal static int PfBalanceAt(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells order, int i, emon.Port.Cells refs, emon.Port.Cells rows) {
+        int total = emon.Port.CellsAt(order, i);
+        int w = Evidence.LnGet(ln, total, Evidence.LhFirst());
+        int sep = emon.Port.CellsAt(et, (Evidence.WdGet(wd, w, Evidence.HdTstart()) + Evidence.WdGet(wd, w, Evidence.HdTlen())) - 1);
+        int due = PfLineCents(wd, ln, et, total, 0 == 1, sep, refs);
+        int last = total;
+        int j = i - 1;
+        int single = 0;
+        emon.Port.CellsDrop(rows, 0);
+        while ((due > 0) && (j >= 0) && ((i - j) <= 48)) {
+            int l = emon.Port.CellsAt(order, j);
+            if (Evidence.LnGet(ln, l, Evidence.HdPage()) != Evidence.LnGet(ln, total, Evidence.HdPage())) {
+                return 0;
+            }
+            if (PfDistance(Evidence.LnGet(ln, total, Evidence.LhX1()), Evidence.LnGet(ln, l, Evidence.LhX1())) <= PfLineHeight(ln, total)) {
+                if (!PfOpenOcrLine(ln, l) || !PfFinancialNeighbors(ln, l, last, 1 == 1) || ((Evidence.LnGet(ln, l, Evidence.LhCount()) != 1) && !PfSplitDecimal(wd, ln, et, l))) {
+                    return 0;
+                }
+                int value = PfLineCents(wd, ln, et, l, 0 == 1, sep, refs);
+                if ((value <= 0) || (value > due)) {
+                    return 0;
+                }
+                if (Evidence.LnGet(ln, l, Evidence.LhCount()) == 1) {
+                    single = 1;
+                }
+                due -= value;
+                last = l;
+                emon.Port.CellsPush(rows, j);
+            }
+            j -= 1;
+        }
+        if ((due != 0) || (single == 0) || (emon.Port.CellsLen(rows) < 2)) {
+            return 0;
+        }
+        PfProtectRow(ln, total);
+        j = 0;
+        while (j < emon.Port.CellsLen(rows)) {
+            int index = emon.Port.CellsAt(rows, j);
+            int l = emon.Port.CellsAt(order, index);
+            int label = PfQuantityBeside(wd, ln, et, order, index);
+            PfProtectRow(ln, l);
+            if (label >= 0) {
+                PfProtectRow(ln, label);
+            }
+            j += 1;
+        }
+        return 1;
+    }
+    public static int PfMarkBalancedRows(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells order, emon.Port.Cells keys, emon.Port.Cells indices, emon.Port.Cells scratch) {
+        // Only sort when a bare decimal split could become a footnote. Reuse sort buffers for the bounded column search.
+        int i = 0;
+        int n = Evidence.LnCount(ln);
+        int count = 0;
+        while ((i < n) && !PfSplitDecimal(wd, ln, et, i)) {
+            i += 1;
+        }
+        if (i == n) {
+            return 0;
+        }
+        PfOrderLines(ln, order, keys, indices, scratch);
+        i = 2;
+        while (i < n) {
+            if (PfSplitDecimal(wd, ln, et, emon.Port.CellsAt(order, i))) {
+                count += PfBalanceAt(wd, ln, et, order, i, keys, indices);
+            }
+            i += 1;
+        }
+        return count;
+    }
 }

@@ -991,6 +991,9 @@ public final class Para {
         if (((Evidence.wdGet(wd, prev, Evidence.wfSrc()) & Evidence.wdGet(wd, w, Evidence.wfSrc())) & Model.srOcr()) == 0) {
             return 0 == 1;
         }
+        if ((Evidence.lnGet(ln, l, Evidence.lhCount()) == 2) && paLineFlag(ln, l, Profile.lsBalancedRow())) {
+            return 1 == 1;
+        }
         if (Profile.pfJoinCents(wd, et, prev, w)) {
             return 1 == 1;
         }

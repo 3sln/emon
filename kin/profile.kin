@@ -862,3 +862,82 @@
             (return 0))
           (set other (+ other 1))))
     (return 1)))
+
+(defn ^:pub ^I32 ls-balanced-row [] (comment "A price or quantity line in an arithmetically verified column.") (return 134217728))
+
+(defn ^Bool pf-split-decimal [^Cells wd ^Cells ln ^Cells et ^I32 l]
+  (if (or (!= (ln-get ln l (lh-count)) 2) (not (pf-open-ocr-line ln l))) (return (== 0 1)))
+  (let [^I32 a (ln-get ln l (lh-first)) ^I32 b (+ a 1)
+        ^I32 start (wd-get wd a (hd-tstart)) ^I32 n (wd-get wd a (hd-tlen))
+        ^I32 gap (- (wd-get wd b (hd-x0)) (wd-get wd a (hd-x1)))]
+    (if (or (< n 2) (> n 8) (< start 0) (< (wd-get wd b (hd-tstart)) 0) (!= (wd-get wd b (hd-tlen)) 2)
+            (<= (wd-get wd b (hd-x0)) (wd-get wd a (hd-x0)))
+            (== (wd-get wd a (wf-wbreak)) (wb-gap)) (== (wd-get wd a (wf-wbreak)) (wb-line-end))
+            (< gap (- 0 (quot (pf-line-height ln l) 4))) (> gap (pf-line-height ln l))) (return (== 0 1)))
+    (let [^I32 cp (cells-at et (- (+ start n) 1))]
+      (return (and (or (== cp 46) (== cp 44)) (pf-digits-only et start (- n 1))
+                   (pf-digits-only et (wd-get wd b (hd-tstart)) 2))))))
+
+(defn ^I32 pf-quantity-beside [^Cells wd ^Cells ln ^Cells et ^Cells order ^I32 i]
+  (let [^I32 price (cells-at order i) ^I32 h (pf-line-height ln price)
+        ^:mut ^I32 j (- i 4) ^:mut ^I32 found -1]
+    (if (< j 0) (set j 0))
+    (while (and (<= j (+ i 4)) (< j (cells-len order)))
+      (let [^I32 l (cells-at order j)]
+        (if (and (>= (ln-get ln l (lh-count)) 3) (pf-open-ocr-line ln l) (pf-same-row ln price l)
+                 (<= (pf-distance (ln-get ln price (lh-y1)) (ln-get ln l (lh-y1))) (quot h 2))
+                 (>= (- (ln-get ln price (lh-x0)) (ln-get ln l (lh-x1))) h))
+          (let [^I32 w (ln-get ln l (lh-first)) ^I32 n (wd-get wd w (hd-tlen))]
+            (if (and (<= n 3) (>= (wd-get wd w (hd-tstart)) 0) (pf-digits-only et (wd-get wd w (hd-tstart)) n))
+              (do (if (>= found 0) (return -1)) (set found l)))))
+        (set j (+ j 1))))
+    (return found)))
+
+(defn ^I32 pf-protect-row [^:mut ^Cells ln ^I32 l]
+  (let [^I32 src (ln-get ln l (lf-src))]
+    (ln-set ln l (lf-src) (bit-or src (ls-balanced-row))))
+  (return 1))
+
+(defn ^I32 pf-balance-at [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells order ^I32 i ^:mut ^Cells refs ^:mut ^Cells rows]
+  (let [^I32 total (cells-at order i) ^I32 w (ln-get ln total (lh-first))
+        ^I32 sep (cells-at et (- (+ (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen))) 1))
+        ^:mut ^I32 due (pf-line-cents wd ln et total (== 0 1) sep refs)
+        ^:mut ^I32 last total ^:mut ^I32 j (- i 1) ^:mut ^I32 single 0]
+    (cells-drop rows 0)
+    (while (and (> due 0) (>= j 0) (<= (- i j) 48))
+      (let [^I32 l (cells-at order j)]
+        (if (!= (ln-get ln l (hd-page)) (ln-get ln total (hd-page))) (return 0))
+        (if (<= (pf-distance (ln-get ln total (lh-x1)) (ln-get ln l (lh-x1))) (pf-line-height ln total))
+          (do (if (or (not (pf-open-ocr-line ln l)) (not (pf-financial-neighbors ln l last (== 1 1)))
+                      (and (!= (ln-get ln l (lh-count)) 1) (not (pf-split-decimal wd ln et l)))) (return 0))
+              (let [^I32 value (pf-line-cents wd ln et l (== 0 1) sep refs)]
+                (if (or (<= value 0) (> value due)) (return 0))
+                (if (== (ln-get ln l (lh-count)) 1) (set single 1))
+                (set due (- due value))
+                (set last l)
+                (cells-push rows j))))
+        (set j (- j 1))))
+    (if (or (!= due 0) (== single 0) (< (cells-len rows) 2)) (return 0))
+    (pf-protect-row ln total)
+    (set j 0)
+    (while (< j (cells-len rows))
+      (let [^I32 index (cells-at rows j) ^I32 l (cells-at order index)
+            ^I32 label (pf-quantity-beside wd ln et order index)]
+        (pf-protect-row ln l)
+        (if (>= label 0) (pf-protect-row ln label))
+        (set j (+ j 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 pf-mark-balanced-rows [^Cells wd ^:mut ^Cells ln ^Cells et ^:mut ^Cells order
+                                       ^:mut ^Cells keys ^:mut ^Cells indices ^:mut ^Cells scratch]
+  (comment "Only sort when a bare decimal split could become a footnote. Reuse sort buffers for the bounded column search.")
+  (let [^:mut ^I32 i 0 ^I32 n (ln-count ln) ^:mut ^I32 count 0]
+    (while (and (< i n) (not (pf-split-decimal wd ln et i))) (set i (+ i 1)))
+    (if (== i n) (return 0))
+    (pf-order-lines ln order keys indices scratch)
+    (set i 2)
+    (while (< i n)
+      (do (if (pf-split-decimal wd ln et (cells-at order i))
+            (set count (+ count (pf-balance-at wd ln et order i keys indices))))
+          (set i (+ i 1))))
+    (return count)))

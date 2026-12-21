@@ -7,6 +7,7 @@ import (
 	"emon/evidence"
 	"emon/heading"
 	"emon/port"
+	"emon/profile"
 	"emon/style"
 	"emon/table"
 )
@@ -790,7 +791,7 @@ func LsUpright(ln *port.Cells, l int32) bool {
 	// group in one would be in the cell's text). Every stage of this module and of `emon.notes` asks this, and only this,
 	// of a line before it looks at it.
 	var r int32 = evidence.LnGet(ln, l, evidence.LhRot())
-	if table.TbClaimed(ln, l) != 0 {
+	if (table.TbClaimed(ln, l) != 0) || ((evidence.LnGet(ln, l, evidence.LfSrc()) & profile.LsBalancedRow()) != 0) {
 		return 0 == 1
 	}
 	return (r < 100) || (r > 35900)

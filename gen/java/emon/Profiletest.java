@@ -445,4 +445,37 @@ public final class Profiletest {
         emon.Testport.assertEq(Evidence.lnGet(lines, 1, Evidence.lhCount()), 4, "two-word tax label with its two amount tokens");
         emon.Testport.assertEq(Evidence.lnGet(lines, 2, Evidence.lhCount()), 3, "total with its two amount tokens");
     }
+    public static void testBalancedSplitOcrColumn() {
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells lines = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells order = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells indices = emon.Port.newCells();
+        emon.Port.Cells scratch = emon.Port.newCells();
+        int total = pftLine(words, lines, text, 1, 4000, emon.Testport.textBlob("3. 00"));
+        int label = pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("1 Tea cup"));
+        int first = pftLine(words, lines, text, 1, 2000, emon.Testport.textBlob("1.00"));
+        int second = pftLine(words, lines, text, 1, 3000, emon.Testport.textBlob("2.00"));
+        int other = pftLine(words, lines, text, 1, 5000, emon.Testport.textBlob("4. 00"));
+        int i = 0;
+        while (i <= other) {
+            Evidence.lnSet(lines, i, Evidence.lfSrc(), Model.srOcr());
+            if ((i < label) || (i > label)) {
+                Evidence.lnSet(lines, i, Evidence.lhX0(), 6000);
+                Evidence.lnSet(lines, i, Evidence.lhX1(), 7500);
+            }
+            i += 1;
+        }
+        Evidence.lnSet(lines, first, Evidence.lhX1(), 4800);
+        emon.Testport.assertEq(Profile.pfMarkBalancedRows(words, lines, text, order, keys, indices, scratch), 0, "unrelated column");
+        Evidence.lnSet(lines, first, Evidence.lhX1(), 7500);
+        Evidence.lnSet(lines, second, Evidence.lfSrc(), 0);
+        emon.Testport.assertEq(Profile.pfMarkBalancedRows(words, lines, text, order, keys, indices, scratch), 0, "embedded operand");
+        Evidence.lnSet(lines, second, Evidence.lfSrc(), Model.srOcr());
+        emon.Testport.assertEq(Profile.pfMarkBalancedRows(words, lines, text, order, keys, indices, scratch), 1, "sum in geometric order");
+        emon.Testport.assertEq(Evidence.lnGet(lines, total, Evidence.lfSrc()) & Profile.lsBalancedRow(), Profile.lsBalancedRow(), "split subtotal");
+        emon.Testport.assertEq(Evidence.lnGet(lines, label, Evidence.lfSrc()) & Profile.lsBalancedRow(), Profile.lsBalancedRow(), "aligned quantity");
+        emon.Testport.assertEq(Evidence.lnGet(lines, other, Evidence.lfSrc()) & Profile.lsBalancedRow(), 0, "unconfirmed split");
+    }
 }

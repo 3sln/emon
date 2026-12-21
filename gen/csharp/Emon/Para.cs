@@ -991,6 +991,9 @@ public static class Para {
         if (((Evidence.WdGet(wd, prev, Evidence.WfSrc()) & Evidence.WdGet(wd, w, Evidence.WfSrc())) & Model.SrOcr()) == 0) {
             return 0 == 1;
         }
+        if ((Evidence.LnGet(ln, l, Evidence.LhCount()) == 2) && PaLineFlag(ln, l, Profile.LsBalancedRow())) {
+            return 1 == 1;
+        }
         if (Profile.PfJoinCents(wd, et, prev, w)) {
             return 1 == 1;
         }

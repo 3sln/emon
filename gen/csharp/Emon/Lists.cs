@@ -717,7 +717,7 @@ public static class Lists {
         // group in one would be in the cell's text). Every stage of this module and of `emon.notes` asks this, and only this,
         // of a line before it looks at it.
         int r = Evidence.LnGet(ln, l, Evidence.LhRot());
-        if (Table.TbClaimed(ln, l) != 0) {
+        if ((Table.TbClaimed(ln, l) != 0) || ((Evidence.LnGet(ln, l, Evidence.LfSrc()) & Profile.LsBalancedRow()) != 0)) {
             return 0 == 1;
         }
         return (r < 100) || (r > 35900);

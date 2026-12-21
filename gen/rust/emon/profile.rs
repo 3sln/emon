@@ -1199,3 +1199,120 @@ pub fn pf_receipt_separator(words: &mut crate::port::Cells, lines: &mut crate::p
     }
     return 1;
 }
+pub fn ls_balanced_row() -> i32 {
+    // A price or quantity line in an arithmetically verified column.
+    return 134217728;
+}
+pub(crate) fn pf_split_decimal(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> bool {
+    if (ln_get(ln, l, lh_count()) != 2) || !pf_open_ocr_line(ln, l) {
+        return 0 == 1;
+    }
+    let a: i32 = ln_get(ln, l, lh_first());
+    let b: i32 = a + 1;
+    let start: i32 = wd_get(wd, a, hd_tstart());
+    let n: i32 = wd_get(wd, a, hd_tlen());
+    let gap: i32 = wd_get(wd, b, hd_x0()) - wd_get(wd, a, hd_x1());
+    if (n < 2) || (n > 8) || (start < 0) || (wd_get(wd, b, hd_tstart()) < 0) || (wd_get(wd, b, hd_tlen()) != 2) || (wd_get(wd, b, hd_x0()) <= wd_get(wd, a, hd_x0())) || (wd_get(wd, a, wf_wbreak()) == wb_gap()) || (wd_get(wd, a, wf_wbreak()) == wb_line_end()) || (gap < (0 - (pf_line_height(ln, l) / 4))) || (gap > pf_line_height(ln, l)) {
+        return 0 == 1;
+    }
+    let cp: i32 = crate::port::cells_at(et, (start + n) - 1);
+    return ((cp == 46) || (cp == 44)) && pf_digits_only(et, start, n - 1) && pf_digits_only(et, wd_get(wd, b, hd_tstart()), 2);
+}
+pub(crate) fn pf_quantity_beside(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, order: &mut crate::port::Cells, i: i32) -> i32 {
+    let price: i32 = crate::port::cells_at(order, i);
+    let h: i32 = pf_line_height(ln, price);
+    let mut j: i32 = i - 4;
+    let mut found: i32 = -1;
+    if j < 0 {
+        j = 0;
+    }
+    while (j <= (i + 4)) && (j < crate::port::cells_len(order)) {
+        let l: i32 = crate::port::cells_at(order, j);
+        if (ln_get(ln, l, lh_count()) >= 3) && pf_open_ocr_line(ln, l) && pf_same_row(ln, price, l) && (pf_distance(ln_get(ln, price, lh_y1()), ln_get(ln, l, lh_y1())) <= (h / 2)) && ((ln_get(ln, price, lh_x0()) - ln_get(ln, l, lh_x1())) >= h) {
+            let w: i32 = ln_get(ln, l, lh_first());
+            let n: i32 = wd_get(wd, w, hd_tlen());
+            if (n <= 3) && (wd_get(wd, w, hd_tstart()) >= 0) && pf_digits_only(et, wd_get(wd, w, hd_tstart()), n) {
+                if found >= 0 {
+                    return -1;
+                }
+                found = l;
+            }
+        }
+        j += 1;
+    }
+    return found;
+}
+pub(crate) fn pf_protect_row(mut ln: &mut crate::port::Cells, l: i32) -> i32 {
+    let src: i32 = ln_get(ln, l, lf_src());
+    ln_set(ln, l, lf_src(), src | ls_balanced_row());
+    return 1;
+}
+pub(crate) fn pf_balance_at(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, order: &mut crate::port::Cells, i: i32, mut refs: &mut crate::port::Cells, mut rows: &mut crate::port::Cells) -> i32 {
+    let total: i32 = crate::port::cells_at(order, i);
+    let w: i32 = ln_get(ln, total, lh_first());
+    let sep: i32 = crate::port::cells_at(et, (wd_get(wd, w, hd_tstart()) + wd_get(wd, w, hd_tlen())) - 1);
+    let mut due: i32 = pf_line_cents(wd, ln, et, total, 0 == 1, sep, refs);
+    let mut last: i32 = total;
+    let mut j: i32 = i - 1;
+    let mut single: i32 = 0;
+    crate::port::cells_drop(rows, 0);
+    while (due > 0) && (j >= 0) && ((i - j) <= 48) {
+        let l: i32 = crate::port::cells_at(order, j);
+        if ln_get(ln, l, hd_page()) != ln_get(ln, total, hd_page()) {
+            return 0;
+        }
+        if pf_distance(ln_get(ln, total, lh_x1()), ln_get(ln, l, lh_x1())) <= pf_line_height(ln, total) {
+            if !pf_open_ocr_line(ln, l) || !pf_financial_neighbors(ln, l, last, 1 == 1) || ((ln_get(ln, l, lh_count()) != 1) && !pf_split_decimal(wd, ln, et, l)) {
+                return 0;
+            }
+            let value: i32 = pf_line_cents(wd, ln, et, l, 0 == 1, sep, refs);
+            if (value <= 0) || (value > due) {
+                return 0;
+            }
+            if ln_get(ln, l, lh_count()) == 1 {
+                single = 1;
+            }
+            due -= value;
+            last = l;
+            crate::port::cells_push(rows, j);
+        }
+        j -= 1;
+    }
+    if (due != 0) || (single == 0) || (crate::port::cells_len(rows) < 2) {
+        return 0;
+    }
+    pf_protect_row(ln, total);
+    j = 0;
+    while j < crate::port::cells_len(rows) {
+        let index: i32 = crate::port::cells_at(rows, j);
+        let l: i32 = crate::port::cells_at(order, index);
+        let label: i32 = pf_quantity_beside(wd, ln, et, order, index);
+        pf_protect_row(ln, l);
+        if label >= 0 {
+            pf_protect_row(ln, label);
+        }
+        j += 1;
+    }
+    return 1;
+}
+pub fn pf_mark_balanced_rows(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut order: &mut crate::port::Cells, mut keys: &mut crate::port::Cells, mut indices: &mut crate::port::Cells, mut scratch: &mut crate::port::Cells) -> i32 {
+    // Only sort when a bare decimal split could become a footnote. Reuse sort buffers for the bounded column search.
+    let mut i: i32 = 0;
+    let n: i32 = ln_count(ln);
+    let mut count: i32 = 0;
+    while (i < n) && !pf_split_decimal(wd, ln, et, i) {
+        i += 1;
+    }
+    if i == n {
+        return 0;
+    }
+    pf_order_lines(ln, order, keys, indices, scratch);
+    i = 2;
+    while i < n {
+        if pf_split_decimal(wd, ln, et, crate::port::cells_at(order, i)) {
+            count += pf_balance_at(wd, ln, et, order, i, keys, indices);
+        }
+        i += 1;
+    }
+    return count;
+}

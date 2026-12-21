@@ -3,6 +3,7 @@
 
 use crate::emon::evidence::*;
 use crate::emon::heading::*;
+use crate::emon::profile::*;
 use crate::emon::style::*;
 use crate::emon::table::*;
 
@@ -718,7 +719,7 @@ pub fn ls_upright(ln: &mut crate::port::Cells, l: i32) -> bool {
     // group in one would be in the cell's text). Every stage of this module and of `emon.notes` asks this, and only this,
     // of a line before it looks at it.
     let r: i32 = ln_get(ln, l, lh_rot());
-    if tb_claimed(ln, l) != 0 {
+    if (tb_claimed(ln, l) != 0) || ((ln_get(ln, l, lf_src()) & ls_balanced_row()) != 0) {
         return 0 == 1;
     }
     return (r < 100) || (r > 35900);

@@ -1263,3 +1263,126 @@ func PfReceiptSeparator(words *port.Cells, lines *port.Cells, text *port.Cells, 
 	}
 	return 1
 }
+
+func LsBalancedRow() int32 {
+	// A price or quantity line in an arithmetically verified column.
+	return 134217728
+}
+
+func pfSplitDecimal(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) bool {
+	if (evidence.LnGet(ln, l, evidence.LhCount()) != 2) || !pfOpenOcrLine(ln, l) {
+		return 0 == 1
+	}
+	var a int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var b int32 = a + 1
+	var start int32 = evidence.WdGet(wd, a, evidence.HdTstart())
+	var n int32 = evidence.WdGet(wd, a, evidence.HdTlen())
+	var gap int32 = evidence.WdGet(wd, b, evidence.HdX0()) - evidence.WdGet(wd, a, evidence.HdX1())
+	if (n < 2) || (n > 8) || (start < 0) || (evidence.WdGet(wd, b, evidence.HdTstart()) < 0) || (evidence.WdGet(wd, b, evidence.HdTlen()) != 2) || (evidence.WdGet(wd, b, evidence.HdX0()) <= evidence.WdGet(wd, a, evidence.HdX0())) || (evidence.WdGet(wd, a, evidence.WfWbreak()) == evidence.WbGap()) || (evidence.WdGet(wd, a, evidence.WfWbreak()) == evidence.WbLineEnd()) || (gap < (0 - (pfLineHeight(ln, l) / 4))) || (gap > pfLineHeight(ln, l)) {
+		return 0 == 1
+	}
+	var cp int32 = port.CellsAt(et, (start+n)-1)
+	return ((cp == 46) || (cp == 44)) && pfDigitsOnly(et, start, n-1) && pfDigitsOnly(et, evidence.WdGet(wd, b, evidence.HdTstart()), 2)
+}
+
+func pfQuantityBeside(wd *port.Cells, ln *port.Cells, et *port.Cells, order *port.Cells, i int32) int32 {
+	var price int32 = port.CellsAt(order, i)
+	var h int32 = pfLineHeight(ln, price)
+	var j int32 = i - 4
+	var found int32 = -1
+	if j < 0 {
+		j = 0
+	}
+	for (j <= (i + 4)) && (j < port.CellsLen(order)) {
+		var l int32 = port.CellsAt(order, j)
+		if (evidence.LnGet(ln, l, evidence.LhCount()) >= 3) && pfOpenOcrLine(ln, l) && pfSameRow(ln, price, l) && (pfDistance(evidence.LnGet(ln, price, evidence.LhY1()), evidence.LnGet(ln, l, evidence.LhY1())) <= (h / 2)) && ((evidence.LnGet(ln, price, evidence.LhX0()) - evidence.LnGet(ln, l, evidence.LhX1())) >= h) {
+			var w int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+			var n int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+			if (n <= 3) && (evidence.WdGet(wd, w, evidence.HdTstart()) >= 0) && pfDigitsOnly(et, evidence.WdGet(wd, w, evidence.HdTstart()), n) {
+				if found >= 0 {
+					return -1
+				}
+				found = l
+			}
+		}
+		j += 1
+	}
+	return found
+}
+
+func pfProtectRow(ln *port.Cells, l int32) int32 {
+	var src int32 = evidence.LnGet(ln, l, evidence.LfSrc())
+	evidence.LnSet(ln, l, evidence.LfSrc(), src|LsBalancedRow())
+	return 1
+}
+
+func pfBalanceAt(wd *port.Cells, ln *port.Cells, et *port.Cells, order *port.Cells, i int32, refs *port.Cells, rows *port.Cells) int32 {
+	var total int32 = port.CellsAt(order, i)
+	var w int32 = evidence.LnGet(ln, total, evidence.LhFirst())
+	var sep int32 = port.CellsAt(et, (evidence.WdGet(wd, w, evidence.HdTstart())+evidence.WdGet(wd, w, evidence.HdTlen()))-1)
+	var due int32 = pfLineCents(wd, ln, et, total, 0 == 1, sep, refs)
+	var last int32 = total
+	var j int32 = i - 1
+	var single int32 = 0
+	port.CellsDrop(rows, 0)
+	for (due > 0) && (j >= 0) && ((i - j) <= 48) {
+		var l int32 = port.CellsAt(order, j)
+		if evidence.LnGet(ln, l, evidence.HdPage()) != evidence.LnGet(ln, total, evidence.HdPage()) {
+			return 0
+		}
+		if pfDistance(evidence.LnGet(ln, total, evidence.LhX1()), evidence.LnGet(ln, l, evidence.LhX1())) <= pfLineHeight(ln, total) {
+			if !pfOpenOcrLine(ln, l) || !pfFinancialNeighbors(ln, l, last, 1 == 1) || ((evidence.LnGet(ln, l, evidence.LhCount()) != 1) && !pfSplitDecimal(wd, ln, et, l)) {
+				return 0
+			}
+			var value int32 = pfLineCents(wd, ln, et, l, 0 == 1, sep, refs)
+			if (value <= 0) || (value > due) {
+				return 0
+			}
+			if evidence.LnGet(ln, l, evidence.LhCount()) == 1 {
+				single = 1
+			}
+			due -= value
+			last = l
+			port.CellsPush(rows, j)
+		}
+		j -= 1
+	}
+	if (due != 0) || (single == 0) || (port.CellsLen(rows) < 2) {
+		return 0
+	}
+	pfProtectRow(ln, total)
+	j = 0
+	for j < port.CellsLen(rows) {
+		var index int32 = port.CellsAt(rows, j)
+		var l int32 = port.CellsAt(order, index)
+		var label int32 = pfQuantityBeside(wd, ln, et, order, index)
+		pfProtectRow(ln, l)
+		if label >= 0 {
+			pfProtectRow(ln, label)
+		}
+		j += 1
+	}
+	return 1
+}
+
+func PfMarkBalancedRows(wd *port.Cells, ln *port.Cells, et *port.Cells, order *port.Cells, keys *port.Cells, indices *port.Cells, scratch *port.Cells) int32 {
+	// Only sort when a bare decimal split could become a footnote. Reuse sort buffers for the bounded column search.
+	var i int32 = 0
+	var n int32 = evidence.LnCount(ln)
+	var count int32 = 0
+	for (i < n) && !pfSplitDecimal(wd, ln, et, i) {
+		i += 1
+	}
+	if i == n {
+		return 0
+	}
+	PfOrderLines(ln, order, keys, indices, scratch)
+	i = 2
+	for i < n {
+		if pfSplitDecimal(wd, ln, et, port.CellsAt(order, i)) {
+			count += pfBalanceAt(wd, ln, et, order, i, keys, indices)
+		}
+		i += 1
+	}
+	return count
+}

@@ -469,3 +469,37 @@ fn test_detached_invoice_summary_keeps_each_currency_value_with_its_label() {
     crate::testport::assert_eq(ln_get(lines, 1, lh_count()), 4, "two-word tax label with its two amount tokens");
     crate::testport::assert_eq(ln_get(lines, 2, lh_count()), 3, "total with its two amount tokens");
 }
+#[test]
+fn test_balanced_split_ocr_column() {
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lines: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let order: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let indices: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let scratch: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let total: i32 = pft_line(words, lines, text, 1, 4000, &crate::testport::text_blob("3. 00")[..]);
+    let label: i32 = pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("1 Tea cup")[..]);
+    let first: i32 = pft_line(words, lines, text, 1, 2000, &crate::testport::text_blob("1.00")[..]);
+    let second: i32 = pft_line(words, lines, text, 1, 3000, &crate::testport::text_blob("2.00")[..]);
+    let other: i32 = pft_line(words, lines, text, 1, 5000, &crate::testport::text_blob("4. 00")[..]);
+    let mut i: i32 = 0;
+    while i <= other {
+        ln_set(lines, i, lf_src(), sr_ocr());
+        if (i < label) || (i > label) {
+            ln_set(lines, i, lh_x0(), 6000);
+            ln_set(lines, i, lh_x1(), 7500);
+        }
+        i += 1;
+    }
+    ln_set(lines, first, lh_x1(), 4800);
+    crate::testport::assert_eq(pf_mark_balanced_rows(words, lines, text, order, keys, indices, scratch), 0, "unrelated column");
+    ln_set(lines, first, lh_x1(), 7500);
+    ln_set(lines, second, lf_src(), 0);
+    crate::testport::assert_eq(pf_mark_balanced_rows(words, lines, text, order, keys, indices, scratch), 0, "embedded operand");
+    ln_set(lines, second, lf_src(), sr_ocr());
+    crate::testport::assert_eq(pf_mark_balanced_rows(words, lines, text, order, keys, indices, scratch), 1, "sum in geometric order");
+    crate::testport::assert_eq(ln_get(lines, total, lf_src()) & ls_balanced_row(), ls_balanced_row(), "split subtotal");
+    crate::testport::assert_eq(ln_get(lines, label, lf_src()) & ls_balanced_row(), ls_balanced_row(), "aligned quantity");
+    crate::testport::assert_eq(ln_get(lines, other, lf_src()) & ls_balanced_row(), 0, "unconfirmed split");
+}

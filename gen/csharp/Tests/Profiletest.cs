@@ -469,4 +469,38 @@ public static class Profiletest {
         emon.Testport.AssertEq(Evidence.LnGet(lines, 1, Evidence.LhCount()), 4, "two-word tax label with its two amount tokens");
         emon.Testport.AssertEq(Evidence.LnGet(lines, 2, Evidence.LhCount()), 3, "total with its two amount tokens");
     }
+    [Xunit.Fact]
+    public static void TestBalancedSplitOcrColumn() {
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells lines = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells order = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells indices = emon.Port.NewCells();
+        emon.Port.Cells scratch = emon.Port.NewCells();
+        int total = PftLine(words, lines, text, 1, 4000, emon.Testport.TextBlob("3. 00"));
+        int label = PftLine(words, lines, text, 1, 2000, emon.Testport.TextBlob("1 Tea cup"));
+        int first = PftLine(words, lines, text, 1, 2000, emon.Testport.TextBlob("1.00"));
+        int second = PftLine(words, lines, text, 1, 3000, emon.Testport.TextBlob("2.00"));
+        int other = PftLine(words, lines, text, 1, 5000, emon.Testport.TextBlob("4. 00"));
+        int i = 0;
+        while (i <= other) {
+            Evidence.LnSet(lines, i, Evidence.LfSrc(), Model.SrOcr());
+            if ((i < label) || (i > label)) {
+                Evidence.LnSet(lines, i, Evidence.LhX0(), 6000);
+                Evidence.LnSet(lines, i, Evidence.LhX1(), 7500);
+            }
+            i += 1;
+        }
+        Evidence.LnSet(lines, first, Evidence.LhX1(), 4800);
+        emon.Testport.AssertEq(Profile.PfMarkBalancedRows(words, lines, text, order, keys, indices, scratch), 0, "unrelated column");
+        Evidence.LnSet(lines, first, Evidence.LhX1(), 7500);
+        Evidence.LnSet(lines, second, Evidence.LfSrc(), 0);
+        emon.Testport.AssertEq(Profile.PfMarkBalancedRows(words, lines, text, order, keys, indices, scratch), 0, "embedded operand");
+        Evidence.LnSet(lines, second, Evidence.LfSrc(), Model.SrOcr());
+        emon.Testport.AssertEq(Profile.PfMarkBalancedRows(words, lines, text, order, keys, indices, scratch), 1, "sum in geometric order");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, total, Evidence.LfSrc()) & Profile.LsBalancedRow(), Profile.LsBalancedRow(), "split subtotal");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, label, Evidence.LfSrc()) & Profile.LsBalancedRow(), Profile.LsBalancedRow(), "aligned quantity");
+        emon.Testport.AssertEq(Evidence.LnGet(lines, other, Evidence.LfSrc()) & Profile.LsBalancedRow(), 0, "unconfirmed split");
+    }
 }

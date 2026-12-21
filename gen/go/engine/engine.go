@@ -577,6 +577,7 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	table.TbSeamGaps(s.Tb, s.Seams)
 	profile.PfMarkFinancialRows(d.Fw, d.Fl, d.Et)
 	if kind == 1 {
+		profile.PfMarkBalancedRows(d.Fw, d.Fl, d.Et, s.S10, s.S11, s.S12, s.S13)
 		profile.PfMarkRasterPriceRows(d.Fw, d.Fl, d.Et)
 		profile.PfMarkMissingSummaryAmounts(d.Fw, d.Fl, d.Et)
 	}

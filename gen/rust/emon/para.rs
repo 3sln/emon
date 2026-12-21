@@ -1003,6 +1003,9 @@ pub(crate) fn pa_ocr_join(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     if ((wd_get(wd, prev, wf_src()) & wd_get(wd, w, wf_src())) & sr_ocr()) == 0 {
         return 0 == 1;
     }
+    if (ln_get(ln, l, lh_count()) == 2) && pa_line_flag(ln, l, ls_balanced_row()) {
+        return 1 == 1;
+    }
     if pf_join_cents(wd, et, prev, w) {
         return 1 == 1;
     }

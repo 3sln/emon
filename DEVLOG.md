@@ -18460,3 +18460,22 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   benchmark held at four of seven detected with no false positives
   on Rust and Go.
 - [ ] **Signed off** (maintainer)
+
+### D1094 — Keep balanced OCR amounts and item quantities out of footnotes (#58)
+
+- [x] On raster pages, look for a decimal split before its two cents
+  digits. Search up to 48 preceding lines in geometric order for at
+  least two aligned amounts that sum exactly in cents. Require one
+  intact price and a consistent decimal separator. Stop at intervening
+  embedded text or claimed cells on that edge.
+- [x] Keep the original word boxes and join the confirmed decimal in
+  paragraph text. Protect an unambiguous quantity prefix beside each
+  contributing price. Test shuffled input, a displaced operand, an
+  embedded operand and a false sum.
+- [x] Replayed 28 photos per engine against 3fcfcb75. Only ML Kit
+  rb-1_purchaseticket_1534 changed. The reconstructed body and HTML
+  retain all three quantities, 35.10 and 37.56 instead of five false
+  footnotes. The OCR spelling PULP0 remains. PP-OCR JSON and HTML
+  were unchanged. All 80 locked replays matched, 1,712 laws passed
+  per target on Rust, Go, Java and C#, and drift passed.
+- [ ] **Signed off** (maintainer)

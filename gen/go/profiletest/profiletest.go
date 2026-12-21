@@ -476,3 +476,37 @@ func TestDetachedInvoiceSummaryKeepsEachCurrencyValueWithItsLabel(emonT *testing
 	port.AssertEq(emonT, evidence.LnGet(lines, 1, evidence.LhCount()), 4, "two-word tax label with its two amount tokens")
 	port.AssertEq(emonT, evidence.LnGet(lines, 2, evidence.LhCount()), 3, "total with its two amount tokens")
 }
+
+func TestBalancedSplitOcrColumn(emonT *testing.T) {
+	var words *port.Cells = port.NewCells()
+	var lines *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var order *port.Cells = port.NewCells()
+	var keys *port.Cells = port.NewCells()
+	var indices *port.Cells = port.NewCells()
+	var scratch *port.Cells = port.NewCells()
+	var total int32 = pftLine(words, lines, text, 1, 4000, port.TextBlob("3. 00"))
+	var label int32 = pftLine(words, lines, text, 1, 2000, port.TextBlob("1 Tea cup"))
+	var first int32 = pftLine(words, lines, text, 1, 2000, port.TextBlob("1.00"))
+	var second int32 = pftLine(words, lines, text, 1, 3000, port.TextBlob("2.00"))
+	var other int32 = pftLine(words, lines, text, 1, 5000, port.TextBlob("4. 00"))
+	var i int32 = 0
+	for i <= other {
+		evidence.LnSet(lines, i, evidence.LfSrc(), model.SrOcr())
+		if (i < label) || (i > label) {
+			evidence.LnSet(lines, i, evidence.LhX0(), 6000)
+			evidence.LnSet(lines, i, evidence.LhX1(), 7500)
+		}
+		i += 1
+	}
+	evidence.LnSet(lines, first, evidence.LhX1(), 4800)
+	port.AssertEq(emonT, profile.PfMarkBalancedRows(words, lines, text, order, keys, indices, scratch), 0, "unrelated column")
+	evidence.LnSet(lines, first, evidence.LhX1(), 7500)
+	evidence.LnSet(lines, second, evidence.LfSrc(), 0)
+	port.AssertEq(emonT, profile.PfMarkBalancedRows(words, lines, text, order, keys, indices, scratch), 0, "embedded operand")
+	evidence.LnSet(lines, second, evidence.LfSrc(), model.SrOcr())
+	port.AssertEq(emonT, profile.PfMarkBalancedRows(words, lines, text, order, keys, indices, scratch), 1, "sum in geometric order")
+	port.AssertEq(emonT, evidence.LnGet(lines, total, evidence.LfSrc())&profile.LsBalancedRow(), profile.LsBalancedRow(), "split subtotal")
+	port.AssertEq(emonT, evidence.LnGet(lines, label, evidence.LfSrc())&profile.LsBalancedRow(), profile.LsBalancedRow(), "aligned quantity")
+	port.AssertEq(emonT, evidence.LnGet(lines, other, evidence.LfSrc())&profile.LsBalancedRow(), 0, "unconfirmed split")
+}

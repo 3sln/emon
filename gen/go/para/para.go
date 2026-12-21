@@ -1111,6 +1111,9 @@ func paOcrJoin(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, w int32,
 	if ((evidence.WdGet(wd, prev, evidence.WfSrc()) & evidence.WdGet(wd, w, evidence.WfSrc())) & model.SrOcr()) == 0 {
 		return 0 == 1
 	}
+	if (evidence.LnGet(ln, l, evidence.LhCount()) == 2) && paLineFlag(ln, l, profile.LsBalancedRow()) {
+		return 1 == 1
+	}
 	if profile.PfJoinCents(wd, et, prev, w) {
 		return 1 == 1
 	}

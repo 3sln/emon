@@ -5,7 +5,7 @@
             [emon.port :refer [blob-len blob-u8 cells-len]]
             [emon.evidence :refer [wd-new wd-count wd-set ln-new ln-get ln-set hd-x0 hd-x1 lh-first lh-count lh-x0 lh-x1 lf-src]]
             [emon.model :refer [text-append-utf8 sr-ocr]]
-            [emon.profile :refer [pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-receipt-change pf-join-financial-fields ls-financial-row ls-financial-absorbed ls-receipt-body]]
+            [emon.profile :refer [pf-mark-balanced-rows ls-balanced-row pf-receipt pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-receipt-change pf-join-financial-fields ls-financial-row ls-financial-absorbed ls-receipt-body]]
             [kin.lang :refer [defn return let set while if do + - * < <= > == or bit-and bit-or]]))
 
 (defn ^I32 pft-line [^:mut ^Cells words ^:mut ^Cells lines ^:mut ^Cells text ^I32 page ^I32 y ^Blob input]
@@ -372,3 +372,28 @@
     (assert-eq (ln-get lines 0 (lh-count)) 3 "subtotal with its two amount tokens")
     (assert-eq (ln-get lines 1 (lh-count)) 4 "two-word tax label with its two amount tokens")
     (assert-eq (ln-get lines 2 (lh-count)) 3 "total with its two amount tokens")))
+
+(deftest test-balanced-split-ocr-column
+  (let [^Cells words (new-cells) ^Cells lines (new-cells) ^Cells text (new-cells)
+        ^Cells order (new-cells) ^Cells keys (new-cells) ^Cells indices (new-cells) ^Cells scratch (new-cells)
+        ^I32 total (pft-line words lines text 1 4000 (text-blob "3. 00"))
+        ^I32 label (pft-line words lines text 1 2000 (text-blob "1 Tea cup"))
+        ^I32 first (pft-line words lines text 1 2000 (text-blob "1.00"))
+        ^I32 second (pft-line words lines text 1 3000 (text-blob "2.00"))
+        ^I32 other (pft-line words lines text 1 5000 (text-blob "4. 00"))
+        ^:mut ^I32 i 0]
+    (while (<= i other)
+      (do (ln-set lines i (lf-src) (sr-ocr))
+          (if (or (< i label) (> i label))
+            (do (ln-set lines i (lh-x0) 6000) (ln-set lines i (lh-x1) 7500)))
+          (set i (+ i 1))))
+    (ln-set lines first (lh-x1) 4800)
+    (assert-eq (pf-mark-balanced-rows words lines text order keys indices scratch) 0 "unrelated column")
+    (ln-set lines first (lh-x1) 7500)
+    (ln-set lines second (lf-src) 0)
+    (assert-eq (pf-mark-balanced-rows words lines text order keys indices scratch) 0 "embedded operand")
+    (ln-set lines second (lf-src) (sr-ocr))
+    (assert-eq (pf-mark-balanced-rows words lines text order keys indices scratch) 1 "sum in geometric order")
+    (assert-eq (bit-and (ln-get lines total (lf-src)) (ls-balanced-row)) (ls-balanced-row) "split subtotal")
+    (assert-eq (bit-and (ln-get lines label (lf-src)) (ls-balanced-row)) (ls-balanced-row) "aligned quantity")
+    (assert-eq (bit-and (ln-get lines other (lf-src)) (ls-balanced-row)) 0 "unconfirmed split")))

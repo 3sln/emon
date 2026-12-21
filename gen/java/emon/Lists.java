@@ -717,7 +717,7 @@ public final class Lists {
         // group in one would be in the cell's text). Every stage of this module and of `emon.notes` asks this, and only this,
         // of a line before it looks at it.
         int r = Evidence.lnGet(ln, l, Evidence.lhRot());
-        if (Table.tbClaimed(ln, l) != 0) {
+        if ((Table.tbClaimed(ln, l) != 0) || ((Evidence.lnGet(ln, l, Evidence.lfSrc()) & Profile.lsBalancedRow()) != 0)) {
             return 0 == 1;
         }
         return (r < 100) || (r > 35900);

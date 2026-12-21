@@ -532,6 +532,7 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     tb_seam_gaps(&mut s.tb, &mut s.seams);
     pf_mark_financial_rows(&mut d.fw, &mut d.fl, &mut d.et);
     if kind == 1 {
+        pf_mark_balanced_rows(&mut d.fw, &mut d.fl, &mut d.et, &mut s.s10, &mut s.s11, &mut s.s12, &mut s.s13);
         pf_mark_raster_price_rows(&mut d.fw, &mut d.fl, &mut d.et);
         pf_mark_missing_summary_amounts(&mut d.fw, &mut d.fl, &mut d.et);
     }

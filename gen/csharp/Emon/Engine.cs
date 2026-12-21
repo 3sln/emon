@@ -489,6 +489,7 @@ public static class Engine {
         Table.TbSeamGaps(s.Tb, s.Seams);
         Profile.PfMarkFinancialRows(d.Fw, d.Fl, d.Et);
         if (kind == 1) {
+            Profile.PfMarkBalancedRows(d.Fw, d.Fl, d.Et, s.S10, s.S11, s.S12, s.S13);
             Profile.PfMarkRasterPriceRows(d.Fw, d.Fl, d.Et);
             Profile.PfMarkMissingSummaryAmounts(d.Fw, d.Fl, d.Et);
         }

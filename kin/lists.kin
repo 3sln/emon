@@ -35,11 +35,12 @@
   (:require [emon.lang :refer [I32 Bool Cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
             [emon.evidence :refer [wd-get wd-set wd-count ln-get ln-set ln-count pa-get pa-count hd-line
-                                   lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-by0 lh-rot lh-first lh-count
+                                   lf-src lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-by0 lh-rot lh-first lh-count
                                    hd-tstart hd-tlen hd-x0 hd-x1
                                    pf-page pf-kind pf-x0 pf-y0 pf-x1 pf-y1 pf-flags pa-curve pa-rect]]
             [emon.style :refer [st-hget sfh-size st-get sfk-size sfk-below sfk-above sfk-gap-above sfk-gap-below sfk-upright sfk-height sfk-sibline sfk-nsib]]
             [emon.heading :refer [hd-level hd-rows-end]]
+            [emon.profile :refer [ls-balanced-row]]
             [emon.table :refer [tb-claimed]]
             [kin.lang :refer [defn defconst return let set while if do comment
                               + - * < > <= >= == != and or not quot rem bit-and bit-or]]))
@@ -515,7 +516,7 @@
   (comment "group in one would be in the cell's text). Every stage of this module and of `emon.notes` asks this, and only this,")
   (comment "of a line before it looks at it.")
   (let [^I32 r (ln-get ln l (lh-rot))]
-    (if (!= (tb-claimed ln l) 0) (return (== 0 1)))
+    (if (or (!= (tb-claimed ln l) 0) (!= (bit-and (ln-get ln l (lf-src)) (ls-balanced-row)) 0)) (return (== 0 1)))
     (return (or (< r 100) (> r 35900)))))
 
 (defn ^:pub ^I32 ls-line-size [^Cells sf ^Cells ln ^I32 l]
