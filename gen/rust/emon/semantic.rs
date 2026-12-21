@@ -5097,6 +5097,15 @@ pub(crate) fn si_later_decimals(w: &mut crate::port::Cells, s: &mut crate::port:
     }
     return 0;
 }
+pub(crate) fn si_item_header_number(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32) -> i32 {
+    let a: i32 = crate::port::cells_at(items, i);
+    let b: i32 = crate::port::cells_at(items, i + 1);
+    let p: i32 = crate::port::cells_at(items, i + 2);
+    if (crate::port::cells_at(items, i + 8) == (p + 1)) && (crate::port::cells_at(items, i + 3) < 0) && (crate::port::cells_at(items, i + 5) < 0) && ((crate::port::cells_at(items, i + 4) < 0) || ((rd_get(w, p, hd_tlen()) == 5) && ((rd_align(w, p, crate::port::cells_at(items, i + 4)) == 0) || (crate::port::cells_at(items, i + 4) < a)))) && (si_header_number(w, s, a, b, p) == 1) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn si_header_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
     // Classify leading metadata after assembling the basket. Removing candidates earlier can make a phone fragment replace a ZIP.
     let mut i: i32 = 0;
@@ -5106,15 +5115,13 @@ pub(crate) fn si_header_items(w: &mut crate::port::Cells, s: &mut crate::port::C
     let mut leading: i32 = 1;
     let mut decimal: i32 = 0;
     while i < crate::port::cells_len(items) {
-        let a: i32 = crate::port::cells_at(items, i);
-        let b: i32 = crate::port::cells_at(items, i + 1);
         let p: i32 = crate::port::cells_at(items, i + 2);
         if page != rd_get(w, p, hd_page()) {
             page = rd_get(w, p, hd_page());
             leading = 1;
             decimal = 0;
         }
-        if (leading == 1) && (crate::port::cells_at(items, i + 8) == (p + 1)) && (crate::port::cells_at(items, i + 3) < 0) && (crate::port::cells_at(items, i + 5) < 0) && ((crate::port::cells_at(items, i + 4) < 0) || ((rd_get(w, p, hd_tlen()) == 5) && ((rd_align(w, p, crate::port::cells_at(items, i + 4)) == 0) || (crate::port::cells_at(items, i + 4) < a)))) && (si_header_number(w, s, a, b, p) == 1) {
+        if (leading == 1) && (si_item_header_number(w, s, items, i) == 1) {
             j = 0;
             while (decimal == 0) && (j < crate::port::cells_len(rows)) {
                 let v: i32 = crate::port::cells_at(rows, j + 6);
@@ -5171,7 +5178,107 @@ pub(crate) fn si_item_subtotal_label(w: &mut crate::port::Cells, s: &mut crate::
     }
     return 0;
 }
-pub(crate) fn si_receipt(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, genre: i32, doc: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+pub(crate) fn si_printed_subtotal(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, skip: &mut crate::port::Cells, items: &mut crate::port::Cells, start: i32, pos: i32, amount: i32, mut raw: &mut crate::port::Cells) -> i32 {
+    // An exact subtotal caption can survive a broken field match. Require tax below it and either a balancing total or a complete basket when the total is missing.
+    let price: i32 = crate::port::cells_at(items, pos + 2);
+    let a: i32 = crate::port::cells_at(items, pos);
+    let b: i32 = crate::port::cells_at(items, pos + 1);
+    let money: i32 = si_local(w, s, price);
+    let mut marker: i32 = money;
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut role: i32 = 0;
+    let mut v: i32 = 0;
+    let mut tax: i32 = -1;
+    let mut gross: i32 = -1;
+    let mut other: i32 = 0;
+    let mut sum: i32 = 0;
+    let mut count: i32 = 0;
+    if (amount <= 0) || (money == -4) || (crate::port::cells_len(rows) > 704) || (crate::port::cells_at(items, pos + 8) != (price + 1)) || (crate::port::cells_at(skip, price) != 0) {
+        return 0;
+    }
+    while i < crate::port::cells_len(rows) {
+        j = crate::port::cells_at(rows, i + 6);
+        role = crate::port::cells_at(rows, i);
+        if (rd_get(w, j, hd_page()) == rd_get(w, price, hd_page())) && (rd_get(w, j, 16) == rd_get(w, price, 16)) {
+            if (j == price) || (role == si_subtotal()) {
+                return 0;
+            }
+            if si_close_row(w, price, j, 6) == 1 {
+                if (role == si_tip()) || (role == si_service()) || (role == si_discount()) || (role == si_rounding()) {
+                    return 0;
+                }
+                if (role == si_tax()) || (role == si_total()) || (role == si_due()) {
+                    other = crate::port::cells_at(rows, i + 7);
+                    if (other == -4) || ((marker != 0) && (other != 0) && (marker != other)) || (crate::port::cells_at(rows, i + 8) <= 0) || (crate::port::cells_at(skip, j) != 0) {
+                        return 0;
+                    }
+                    if other != 0 {
+                        marker = other;
+                    }
+                    if role == si_tax() {
+                        if tax >= 0 {
+                            return 0;
+                        }
+                        tax = i;
+                    } else {
+                        if gross >= 0 {
+                            return 0;
+                        }
+                        gross = i;
+                    }
+                }
+            }
+        }
+        i += 11;
+    }
+    if (tax < 0) || (si_close_row(w, price, crate::port::cells_at(rows, tax + 6), 3) == 0) {
+        return 0;
+    }
+    if gross >= 0 {
+        if (si_close_row(w, crate::port::cells_at(rows, tax + 6), crate::port::cells_at(rows, gross + 6), 4) == 0) || ((crate::port::cells_at(rows, gross + 8) - crate::port::cells_at(rows, tax + 8)) != amount) {
+            return 0;
+        }
+    } else {
+        if ((pos - start) < 20) || ((pos - start) > 1280) {
+            return 0;
+        }
+        i = start;
+        // Header pruning runs after item assembly. Apply the same leading reference test before checking the basket.
+        while (i < pos) && (si_item_header_number(w, s, items, i) == 1) && (si_later_decimals(w, s, items, i, crate::port::cells_at(items, i + 2)) == 1) {
+            i += 10;
+        }
+        while i < pos {
+            j = crate::port::cells_at(items, i + 2);
+            other = si_local(w, s, j);
+            if (rd_get(w, j, hd_y0()) >= rd_get(w, price, hd_y0())) || (crate::port::cells_at(skip, j) != 0) || (other == -4) || ((marker != 0) && (other != 0) && (marker != other)) {
+                return 0;
+            }
+            if other != 0 {
+                marker = other;
+            }
+            si_label(w, s, j, crate::port::cells_at(items, i + 8), 0, raw);
+            v = si_number(raw, si_total());
+            if (v < 0) || (v > (amount - sum)) {
+                return 0;
+            }
+            if v > 0 {
+                count += 1;
+            }
+            sum += v;
+            i += 10;
+        }
+        if (count < 2) || (sum != amount) {
+            return 0;
+        }
+    }
+    i = crate::port::cells_len(rows);
+    si_infer(rows, si_subtotal(), price, price + 1, 900, money, amount);
+    crate::port::cells_set(rows, i + 4, a);
+    crate::port::cells_set(rows, i + 5, b);
+    return 1;
+}
+pub(crate) fn si_receipt(skip: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, genre: i32, doc: i32, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // Bound the receipt block by a summary row. Never borrow words from another run or page.
     let mut first: i32 = 0;
     let mut end: i32 = 0;
@@ -5184,6 +5291,7 @@ pub(crate) fn si_receipt(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     let mut prev: i32 = -1;
     let mut run: i32 = 0;
     let mut stop: i32 = 0;
+    let mut printed: i32 = 0;
     let mut sub_y: i32 = -1;
     let mut has_subtotal: i32 = 0;
     let mut has_total: i32 = 0;
@@ -5303,8 +5411,12 @@ pub(crate) fn si_receipt(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
                             pos = crate::port::cells_len(items);
                             if si_item(w, s, first, end, i, items, raw) == 1 {
                                 role = si_part(w, s, crate::port::cells_at(items, pos), keys, idx, q, work, hits);
+                                printed = si_item_subtotal_label(w, s, items, pos, keys, idx, q, work, hits, raw);
+                                if (printed == 1) && (genre != 2) && (doc >= 0) && (has_subtotal == 0) {
+                                    si_printed_subtotal(w, s, rows, skip, items, n, pos, amount, raw);
+                                }
                                 // An isolated count heading beside the summary amount is not a product.
-                                if (role == si_discount()) || (role == si_receipt_title()) || (si_item_subtotal_label(w, s, items, pos, keys, idx, q, work, hits, raw) == 1) || ((role == si_count()) && ((crate::port::cells_at(items, pos) + 1) == crate::port::cells_at(items, pos + 1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == si_due()))) {
+                                if (role == si_discount()) || (role == si_receipt_title()) || (printed == 1) || ((role == si_count()) && ((crate::port::cells_at(items, pos) + 1) == crate::port::cells_at(items, pos + 1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == si_due()))) {
                                     crate::port::cells_drop(items, pos);
                                 } else {
                                     si_wrap(w, s, pos, end, summary, items);
@@ -9827,7 +9939,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     }
     si_heading(w, s, keys, idx, rows, q, work, hits);
     si_filter_tip_options(w, s, rows, columns);
-    si_receipt(w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
+    si_receipt(columns, w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
     if (genre != 2) && (si_reconciled_basket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1) {
         genre = 1;
     }

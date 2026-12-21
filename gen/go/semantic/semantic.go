@@ -5198,6 +5198,16 @@ func siLaterDecimals(w *port.Cells, s *port.Cells, items *port.Cells, at int32, 
 	return 0
 }
 
+func siItemHeaderNumber(w *port.Cells, s *port.Cells, items *port.Cells, i int32) int32 {
+	var a int32 = port.CellsAt(items, i)
+	var b int32 = port.CellsAt(items, i+1)
+	var p int32 = port.CellsAt(items, i+2)
+	if (port.CellsAt(items, i+8) == (p + 1)) && (port.CellsAt(items, i+3) < 0) && (port.CellsAt(items, i+5) < 0) && ((port.CellsAt(items, i+4) < 0) || ((reading.RdGet(w, p, evidence.HdTlen()) == 5) && ((physical.RdAlign(w, p, port.CellsAt(items, i+4)) == 0) || (port.CellsAt(items, i+4) < a)))) && (SiHeaderNumber(w, s, a, b, p) == 1) {
+		return 1
+	}
+	return 0
+}
+
 func siHeaderItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells) int32 {
 	// Classify leading metadata after assembling the basket. Removing candidates earlier can make a phone fragment replace a ZIP.
 	var i int32 = 0
@@ -5207,15 +5217,13 @@ func siHeaderItems(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.C
 	var leading int32 = 1
 	var decimal int32 = 0
 	for i < port.CellsLen(items) {
-		var a int32 = port.CellsAt(items, i)
-		var b int32 = port.CellsAt(items, i+1)
 		var p int32 = port.CellsAt(items, i+2)
 		if page != reading.RdGet(w, p, evidence.HdPage()) {
 			page = reading.RdGet(w, p, evidence.HdPage())
 			leading = 1
 			decimal = 0
 		}
-		if (leading == 1) && (port.CellsAt(items, i+8) == (p + 1)) && (port.CellsAt(items, i+3) < 0) && (port.CellsAt(items, i+5) < 0) && ((port.CellsAt(items, i+4) < 0) || ((reading.RdGet(w, p, evidence.HdTlen()) == 5) && ((physical.RdAlign(w, p, port.CellsAt(items, i+4)) == 0) || (port.CellsAt(items, i+4) < a)))) && (SiHeaderNumber(w, s, a, b, p) == 1) {
+		if (leading == 1) && (siItemHeaderNumber(w, s, items, i) == 1) {
 			j = 0
 			for (decimal == 0) && (j < port.CellsLen(rows)) {
 				var v int32 = port.CellsAt(rows, j+6)
@@ -5274,7 +5282,108 @@ func siItemSubtotalLabel(w *port.Cells, s *port.Cells, items *port.Cells, pos in
 	return 0
 }
 
-func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, genre int32, doc int32, items *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+func siPrintedSubtotal(w *port.Cells, s *port.Cells, rows *port.Cells, skip *port.Cells, items *port.Cells, start int32, pos int32, amount int32, raw *port.Cells) int32 {
+	// An exact subtotal caption can survive a broken field match. Require tax below it and either a balancing total or a complete basket when the total is missing.
+	var price int32 = port.CellsAt(items, pos+2)
+	var a int32 = port.CellsAt(items, pos)
+	var b int32 = port.CellsAt(items, pos+1)
+	var money int32 = siLocal(w, s, price)
+	var marker int32 = money
+	var i int32 = 0
+	var j int32 = 0
+	var role int32 = 0
+	var v int32 = 0
+	var tax int32 = -1
+	var gross int32 = -1
+	var other int32 = 0
+	var sum int32 = 0
+	var count int32 = 0
+	if (amount <= 0) || (money == -4) || (port.CellsLen(rows) > 704) || (port.CellsAt(items, pos+8) != (price + 1)) || (port.CellsAt(skip, price) != 0) {
+		return 0
+	}
+	for i < port.CellsLen(rows) {
+		j = port.CellsAt(rows, i+6)
+		role = port.CellsAt(rows, i)
+		if (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, price, evidence.HdPage())) && (reading.RdGet(w, j, 16) == reading.RdGet(w, price, 16)) {
+			if (j == price) || (role == SiSubtotal()) {
+				return 0
+			}
+			if siCloseRow(w, price, j, 6) == 1 {
+				if (role == SiTip()) || (role == SiService()) || (role == SiDiscount()) || (role == SiRounding()) {
+					return 0
+				}
+				if (role == SiTax()) || (role == SiTotal()) || (role == SiDue()) {
+					other = port.CellsAt(rows, i+7)
+					if (other == -4) || ((marker != 0) && (other != 0) && (marker != other)) || (port.CellsAt(rows, i+8) <= 0) || (port.CellsAt(skip, j) != 0) {
+						return 0
+					}
+					if other != 0 {
+						marker = other
+					}
+					if role == SiTax() {
+						if tax >= 0 {
+							return 0
+						}
+						tax = i
+					} else {
+						if gross >= 0 {
+							return 0
+						}
+						gross = i
+					}
+				}
+			}
+		}
+		i += 11
+	}
+	if (tax < 0) || (siCloseRow(w, price, port.CellsAt(rows, tax+6), 3) == 0) {
+		return 0
+	}
+	if gross >= 0 {
+		if (siCloseRow(w, port.CellsAt(rows, tax+6), port.CellsAt(rows, gross+6), 4) == 0) || ((port.CellsAt(rows, gross+8) - port.CellsAt(rows, tax+8)) != amount) {
+			return 0
+		}
+	} else {
+		if ((pos - start) < 20) || ((pos - start) > 1280) {
+			return 0
+		}
+		i = start
+		// Header pruning runs after item assembly. Apply the same leading reference test before checking the basket.
+		for (i < pos) && (siItemHeaderNumber(w, s, items, i) == 1) && (siLaterDecimals(w, s, items, i, port.CellsAt(items, i+2)) == 1) {
+			i += 10
+		}
+		for i < pos {
+			j = port.CellsAt(items, i+2)
+			other = siLocal(w, s, j)
+			if (reading.RdGet(w, j, evidence.HdY0()) >= reading.RdGet(w, price, evidence.HdY0())) || (port.CellsAt(skip, j) != 0) || (other == -4) || ((marker != 0) && (other != 0) && (marker != other)) {
+				return 0
+			}
+			if other != 0 {
+				marker = other
+			}
+			siLabel(w, s, j, port.CellsAt(items, i+8), 0, raw)
+			v = siNumber(raw, SiTotal())
+			if (v < 0) || (v > (amount - sum)) {
+				return 0
+			}
+			if v > 0 {
+				count += 1
+			}
+			sum += v
+			i += 10
+		}
+		if (count < 2) || (sum != amount) {
+			return 0
+		}
+	}
+	i = port.CellsLen(rows)
+	siInfer(rows, SiSubtotal(), price, price+1, 900, money, amount)
+	port.CellsSet(rows, i+4, a)
+	port.CellsSet(rows, i+5, b)
+	return 1
+}
+
+func siReceipt(skip *port.Cells, w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, genre int32, doc int32, items *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// Bound the receipt block by a summary row. Never borrow words from another run or page.
 	var first int32 = 0
 	var end int32 = 0
@@ -5287,6 +5396,7 @@ func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 	var prev int32 = -1
 	var run int32 = 0
 	var stop int32 = 0
+	var printed int32 = 0
 	var subY int32 = -1
 	var hasSubtotal int32 = 0
 	var hasTotal int32 = 0
@@ -5406,8 +5516,12 @@ func siReceipt(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 							pos = port.CellsLen(items)
 							if siItem(w, s, first, end, i, items, raw) == 1 {
 								role = siPart(w, s, port.CellsAt(items, pos), keys, idx, q, work, hits)
+								printed = siItemSubtotalLabel(w, s, items, pos, keys, idx, q, work, hits, raw)
+								if (printed == 1) && (genre != 2) && (doc >= 0) && (hasSubtotal == 0) {
+									siPrintedSubtotal(w, s, rows, skip, items, n, pos, amount, raw)
+								}
 								// An isolated count heading beside the summary amount is not a product.
-								if (role == SiDiscount()) || (role == SiReceiptTitle()) || (siItemSubtotalLabel(w, s, items, pos, keys, idx, q, work, hits, raw) == 1) || ((role == SiCount()) && ((port.CellsAt(items, pos) + 1) == port.CellsAt(items, pos+1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == SiDue()))) {
+								if (role == SiDiscount()) || (role == SiReceiptTitle()) || (printed == 1) || ((role == SiCount()) && ((port.CellsAt(items, pos) + 1) == port.CellsAt(items, pos+1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == SiDue()))) {
 									port.CellsDrop(items, pos)
 								} else {
 									siWrap(w, s, pos, end, summary, items)
@@ -10027,7 +10141,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	}
 	siHeading(w, s, keys, idx, rows, q, work, hits)
 	SiFilterTipOptions(w, s, rows, columns)
-	siReceipt(w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits)
+	siReceipt(columns, w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits)
 	if (genre != 2) && (siReconciledBasket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1) {
 		genre = 1
 	}

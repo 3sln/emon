@@ -469,8 +469,62 @@ func TestSuggestedGratuityTotalColumn(t *testing.T) {
 	}
 }
 
+func receiptRows(t *testing.T, lines string) []byte {
+	t.Helper()
+	const pack = "010en--\ttotal\n020en--\tsubtotal\n030en--\ttax\n061en--\ttip\n061en--\tgratuity\n621en--\treceipt\n"
+	var words []OcrObservation
+	for i, line := range strings.Split("RECEIPT|"+lines, "|") {
+		parts := strings.Fields(line)
+		for j, part := range parts {
+			x, y := int32(j*3600), int32(i*1700)
+			if j == len(parts)-1 {
+				x = 10000
+			}
+			words = append(words, OcrObservation{Text: part, Page: 1, Line: y, Left: x, Top: y, Right: x + 3100, Bottom: y + 1000, Confidence: 990})
+		}
+	}
+	got, err := InterpretOcr(words, pack, "en-US", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []byte(got.Annotations)
+}
+
+func TestPrintedSubtotal(t *testing.T) {
+	for _, tc := range []struct{ lines, want string }{
+		{"Cake 4.50|Coffee 2.30|Food Subtotal: 6.80|Tax 0.68", "6.80"},
+		{"Austin, TX 78704|Order #: 4876|Cake 4.50|Coffee 2.30|Food Subtotal: 6.80|Tax 0.68", "6.80"},
+		{"Cake 4.50|Coffee 2.30|Food Subtotal: 6.81|Tax 0.68", ""},
+		{"Cake 4.50|Coffee 2.30|Food Subtotal: 6.80|Tax 0.68|Total 7.49", ""},
+		{"Cake 4.50|Food Subtotal: 6.80|Tax 0.68|Total 7.48", "6.80"},
+		{"Cake 4.50|Food Subtotal: 6.80|Tax 0.68|Suggested Gratuity|Tip Total|18% 1.22 7.48", ""},
+	} {
+		var result struct {
+			Rows []struct {
+				Role, Label, Value string
+				Selected           bool
+				Sources            []json.RawMessage
+			}
+		}
+		if err := json.Unmarshal(receiptRows(t, tc.lines), &result); err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, r := range result.Rows {
+			if r.Role == "subtotal" {
+				if !r.Selected || r.Label != "Food Subtotal:" || len(r.Sources) != 1 {
+					t.Errorf("%q unexpected subtotal %+v", tc.lines, r)
+				}
+				got += r.Value
+			}
+		}
+		if got != tc.want {
+			t.Errorf("%q subtotal %q, want %q", tc.lines, got, tc.want)
+		}
+	}
+}
+
 func TestReceiptNonProductRows(t *testing.T) {
-	const pack = "010en--\ttotal\n020en--\tsubtotal\n030en--\ttax\n621en--\treceipt\n"
 	for _, tc := range []struct {
 		lines string
 		want  []string
@@ -483,21 +537,6 @@ func TestReceiptNonProductRows(t *testing.T) {
 		{"Subtotal Sandwich 5.19|Cake 4.50|Coffee 2.30", []string{"Subtotal Sandwich", "Cake", "Coffee"}},
 		{"Burger 519|Cake 4.50|Coffee 2.30", []string{"Burger", "Cake", "Coffee"}},
 	} {
-		var words []OcrObservation
-		for i, line := range strings.Split("RECEIPT|"+tc.lines, "|") {
-			parts := strings.Fields(line)
-			for j, part := range parts {
-				x, y := int32(j*3600), int32(i*1700)
-				if j == len(parts)-1 {
-					x = 10000
-				}
-				words = append(words, OcrObservation{Text: part, Page: 1, Line: y, Left: x, Top: y, Right: x + 3100, Bottom: y + 1000, Confidence: 990})
-			}
-		}
-		got, err := InterpretOcr(words, pack, "en-US", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
 		var result struct {
 			Sections []struct {
 				Tables []struct {
@@ -507,7 +546,7 @@ func TestReceiptNonProductRows(t *testing.T) {
 				}
 			}
 		}
-		if err := json.Unmarshal([]byte(got.Annotations), &result); err != nil {
+		if err := json.Unmarshal(receiptRows(t, tc.lines), &result); err != nil {
 			t.Fatal(err)
 		}
 		var descriptions []string

@@ -18598,3 +18598,23 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   All 80 locked replays matched and all 1,720 laws passed on each
   of Rust, Go, Java and C#. Generated bindings passed drift.
 - [ ] **Signed off** (maintainer)
+
+### D1100 — Recover printed subtotals with independent arithmetic (#58)
+
+- [x] In Kin, retain the label and source of an otherwise discarded
+  subtotal when a nearby tax and total reconcile exactly. If the
+  total is missing, require tax and a matching sum of at least two
+  positive purchases in the run. Reuse header detection and respect
+  the tip suggestion mask. A contradictory nearby total blocks recovery.
+- [x] Compared with 156e99f8 on frozen OCR. SRD 1160 recovered Food
+  Subtotal 31.45 from 2.55 + 8.95 + 19.95. SRD 1190 recovered 108.80
+  from 118.46 less 9.66 tax. These were the only changes in mode 6
+  across 200 scans. All purchase rows, the mode 4 outputs and 200
+  CORD/SROIE annotation replays were unchanged.
+- [x] The previous Go SDK failed all three positive cases. Eight
+  targeted tests passed, including mismatched sums, conflicting
+  totals and a tip guide. All 80 locked replays matched. Rust, Go,
+  Java and C# passed 1,720 laws each and drift passed.
+- [ ] Distinguish card suffixes from tender amounts. SRD 1085, 1094,
+  1136 and 1190 show four-digit payment candidates in both layouts.
+- [ ] **Signed off** (maintainer)

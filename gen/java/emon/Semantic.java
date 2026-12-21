@@ -5088,6 +5088,15 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siItemHeaderNumber(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i) {
+        int a = emon.Port.cellsAt(items, i);
+        int b = emon.Port.cellsAt(items, i + 1);
+        int p = emon.Port.cellsAt(items, i + 2);
+        if ((emon.Port.cellsAt(items, i + 8) == (p + 1)) && (emon.Port.cellsAt(items, i + 3) < 0) && (emon.Port.cellsAt(items, i + 5) < 0) && ((emon.Port.cellsAt(items, i + 4) < 0) || ((Reading.rdGet(w, p, Evidence.hdTlen()) == 5) && ((Physical.rdAlign(w, p, emon.Port.cellsAt(items, i + 4)) == 0) || (emon.Port.cellsAt(items, i + 4) < a)))) && (siHeaderNumber(w, s, a, b, p) == 1)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int siHeaderItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items) {
         // Classify leading metadata after assembling the basket. Removing candidates earlier can make a phone fragment replace a ZIP.
         int i = 0;
@@ -5097,15 +5106,13 @@ public final class Semantic {
         int leading = 1;
         int decimal = 0;
         while (i < emon.Port.cellsLen(items)) {
-            int a = emon.Port.cellsAt(items, i);
-            int b = emon.Port.cellsAt(items, i + 1);
             int p = emon.Port.cellsAt(items, i + 2);
             if (page != Reading.rdGet(w, p, Evidence.hdPage())) {
                 page = Reading.rdGet(w, p, Evidence.hdPage());
                 leading = 1;
                 decimal = 0;
             }
-            if ((leading == 1) && (emon.Port.cellsAt(items, i + 8) == (p + 1)) && (emon.Port.cellsAt(items, i + 3) < 0) && (emon.Port.cellsAt(items, i + 5) < 0) && ((emon.Port.cellsAt(items, i + 4) < 0) || ((Reading.rdGet(w, p, Evidence.hdTlen()) == 5) && ((Physical.rdAlign(w, p, emon.Port.cellsAt(items, i + 4)) == 0) || (emon.Port.cellsAt(items, i + 4) < a)))) && (siHeaderNumber(w, s, a, b, p) == 1)) {
+            if ((leading == 1) && (siItemHeaderNumber(w, s, items, i) == 1)) {
                 j = 0;
                 while ((decimal == 0) && (j < emon.Port.cellsLen(rows))) {
                     int v = emon.Port.cellsAt(rows, j + 6);
@@ -5162,7 +5169,107 @@ public final class Semantic {
         }
         return 0;
     }
-    public static int siReceipt(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int genre, int doc, emon.Port.Cells items, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+    public static int siPrintedSubtotal(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells skip, emon.Port.Cells items, int start, int pos, int amount, emon.Port.Cells raw) {
+        // An exact subtotal caption can survive a broken field match. Require tax below it and either a balancing total or a complete basket when the total is missing.
+        int price = emon.Port.cellsAt(items, pos + 2);
+        int a = emon.Port.cellsAt(items, pos);
+        int b = emon.Port.cellsAt(items, pos + 1);
+        int money = siLocal(w, s, price);
+        int marker = money;
+        int i = 0;
+        int j = 0;
+        int role = 0;
+        int v = 0;
+        int tax = -1;
+        int gross = -1;
+        int other = 0;
+        int sum = 0;
+        int count = 0;
+        if ((amount <= 0) || (money == -4) || (emon.Port.cellsLen(rows) > 704) || (emon.Port.cellsAt(items, pos + 8) != (price + 1)) || (emon.Port.cellsAt(skip, price) != 0)) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(rows)) {
+            j = emon.Port.cellsAt(rows, i + 6);
+            role = emon.Port.cellsAt(rows, i);
+            if ((Reading.rdGet(w, j, Evidence.hdPage()) == Reading.rdGet(w, price, Evidence.hdPage())) && (Reading.rdGet(w, j, 16) == Reading.rdGet(w, price, 16))) {
+                if ((j == price) || (role == siSubtotal())) {
+                    return 0;
+                }
+                if (siCloseRow(w, price, j, 6) == 1) {
+                    if ((role == siTip()) || (role == siService()) || (role == siDiscount()) || (role == siRounding())) {
+                        return 0;
+                    }
+                    if ((role == siTax()) || (role == siTotal()) || (role == siDue())) {
+                        other = emon.Port.cellsAt(rows, i + 7);
+                        if ((other == -4) || ((marker != 0) && (other != 0) && (marker != other)) || (emon.Port.cellsAt(rows, i + 8) <= 0) || (emon.Port.cellsAt(skip, j) != 0)) {
+                            return 0;
+                        }
+                        if (other != 0) {
+                            marker = other;
+                        }
+                        if (role == siTax()) {
+                            if (tax >= 0) {
+                                return 0;
+                            }
+                            tax = i;
+                        } else {
+                            if (gross >= 0) {
+                                return 0;
+                            }
+                            gross = i;
+                        }
+                    }
+                }
+            }
+            i += 11;
+        }
+        if ((tax < 0) || (siCloseRow(w, price, emon.Port.cellsAt(rows, tax + 6), 3) == 0)) {
+            return 0;
+        }
+        if (gross >= 0) {
+            if ((siCloseRow(w, emon.Port.cellsAt(rows, tax + 6), emon.Port.cellsAt(rows, gross + 6), 4) == 0) || ((emon.Port.cellsAt(rows, gross + 8) - emon.Port.cellsAt(rows, tax + 8)) != amount)) {
+                return 0;
+            }
+        } else {
+            if (((pos - start) < 20) || ((pos - start) > 1280)) {
+                return 0;
+            }
+            i = start;
+            // Header pruning runs after item assembly. Apply the same leading reference test before checking the basket.
+            while ((i < pos) && (siItemHeaderNumber(w, s, items, i) == 1) && (siLaterDecimals(w, s, items, i, emon.Port.cellsAt(items, i + 2)) == 1)) {
+                i += 10;
+            }
+            while (i < pos) {
+                j = emon.Port.cellsAt(items, i + 2);
+                other = siLocal(w, s, j);
+                if ((Reading.rdGet(w, j, Evidence.hdY0()) >= Reading.rdGet(w, price, Evidence.hdY0())) || (emon.Port.cellsAt(skip, j) != 0) || (other == -4) || ((marker != 0) && (other != 0) && (marker != other))) {
+                    return 0;
+                }
+                if (other != 0) {
+                    marker = other;
+                }
+                siLabel(w, s, j, emon.Port.cellsAt(items, i + 8), 0, raw);
+                v = siNumber(raw, siTotal());
+                if ((v < 0) || (v > (amount - sum))) {
+                    return 0;
+                }
+                if (v > 0) {
+                    count += 1;
+                }
+                sum += v;
+                i += 10;
+            }
+            if ((count < 2) || (sum != amount)) {
+                return 0;
+            }
+        }
+        i = emon.Port.cellsLen(rows);
+        siInfer(rows, siSubtotal(), price, price + 1, 900, money, amount);
+        emon.Port.cellsSet(rows, i + 4, a);
+        emon.Port.cellsSet(rows, i + 5, b);
+        return 1;
+    }
+    public static int siReceipt(emon.Port.Cells skip, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int genre, int doc, emon.Port.Cells items, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // Bound the receipt block by a summary row. Never borrow words from another run or page.
         int first = 0;
         int end = 0;
@@ -5175,6 +5282,7 @@ public final class Semantic {
         int prev = -1;
         int run = 0;
         int stop = 0;
+        int printed = 0;
         int subY = -1;
         int hasSubtotal = 0;
         int hasTotal = 0;
@@ -5294,8 +5402,12 @@ public final class Semantic {
                                 pos = emon.Port.cellsLen(items);
                                 if (siItem(w, s, first, end, i, items, raw) == 1) {
                                     role = siPart(w, s, emon.Port.cellsAt(items, pos), keys, idx, q, work, hits);
+                                    printed = siItemSubtotalLabel(w, s, items, pos, keys, idx, q, work, hits, raw);
+                                    if ((printed == 1) && (genre != 2) && (doc >= 0) && (hasSubtotal == 0)) {
+                                        siPrintedSubtotal(w, s, rows, skip, items, n, pos, amount, raw);
+                                    }
                                     // An isolated count heading beside the summary amount is not a product.
-                                    if ((role == siDiscount()) || (role == siReceiptTitle()) || (siItemSubtotalLabel(w, s, items, pos, keys, idx, q, work, hits, raw) == 1) || ((role == siCount()) && ((emon.Port.cellsAt(items, pos) + 1) == emon.Port.cellsAt(items, pos + 1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == siDue())))) {
+                                    if ((role == siDiscount()) || (role == siReceiptTitle()) || (printed == 1) || ((role == siCount()) && ((emon.Port.cellsAt(items, pos) + 1) == emon.Port.cellsAt(items, pos + 1))) || ((cutoff > 0) && (((role > 0) && (role <= 8)) || (role == siDue())))) {
                                         emon.Port.cellsDrop(items, pos);
                                     } else {
                                         siWrap(w, s, pos, end, summary, items);
@@ -9818,7 +9930,7 @@ public final class Semantic {
         }
         siHeading(w, s, keys, idx, rows, q, work, hits);
         siFilterTipOptions(w, s, rows, columns);
-        siReceipt(w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
+        siReceipt(columns, w, s, keys, idx, rows, genre, doc, votes, raw, q, work, hits);
         if ((genre != 2) && (siReconciledBasket(w, s, keys, idx, rows, votes, raw, q, work, hits) == 1)) {
             genre = 1;
         }
