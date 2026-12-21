@@ -5,7 +5,16 @@ namespace emon;
 
 
 public static class Reading {
+    public static int RdCropPass() {
+        return -2;
+    }
+    public static int RdSourceRun(emon.Port.Cells w, int i) {
+        return emon.Port.CellsAt(w, (i * 19) + 16);
+    }
     public static int RdGet(emon.Port.Cells w, int i, int f) {
+        if ((f == 16) && (emon.Port.CellsAt(w, (i * 19) + 17) < 0)) {
+            return 0;
+        }
         if ((f == Evidence.HdTlen()) && (emon.Port.CellsAt(w, (i * 19) + Evidence.HdFeat()) == -7)) {
             return 0;
         }
@@ -140,7 +149,7 @@ public static class Reading {
         }
         int n = emon.Port.CellsLen(trace);
         int page = RdGet(w, i, Evidence.HdPage());
-        int run = RdGet(w, i, 16);
+        int run = RdSourceRun(w, i);
         int a = 0;
         int b = 0;
         int k = 1;
@@ -279,7 +288,7 @@ public static class Reading {
             emon.Port.TextAscii(t, ",\"page\":");
             emon.Port.TextI32(t, RdGet(w, i, Evidence.HdPage()));
             emon.Port.TextAscii(t, ",\"run\":");
-            emon.Port.TextI32(t, RdGet(w, i, 16));
+            emon.Port.TextI32(t, RdSourceRun(w, i));
             emon.Port.TextAscii(t, ",\"line\":");
             emon.Port.TextI32(t, RdGet(w, i, Evidence.HdLine()));
             emon.Port.TextAscii(t, ",\"box\":[");

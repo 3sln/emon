@@ -336,6 +336,8 @@ public static class Recoverytest {
         emon.Testport.AssertText(t, "", "no evidence on failure");
         emon.Port.CellsSet(extra, 23, 48);
         emon.Testport.AssertEq(Recovery.RcPrices(t, w, s, 4, 100, extra, @out, ids), 2, "two projected words");
+        emon.Testport.AssertEq(Reading.RdGet(@out, 0, 16), 0, "primary layout");
+        emon.Testport.AssertEq(Reading.RdSourceRun(@out, 0), 4, "auxiliary evidence");
         emon.Testport.AssertEq(emon.Port.CellsAt(ids, 0), 2, "upper crop read last");
         emon.Testport.AssertEq(emon.Port.CellsAt(ids, 1), 1, "lower crop read first");
     }

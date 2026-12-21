@@ -3,7 +3,7 @@
   (:require [emon.lang :refer [I32 Cells new-cells i64 mul64]]
             [emon.port :refer [cells-len cells-at cells-push cells-set cells-drop]]
             [emon.bidi :refer [bd-strong]]
-            [emon.reading :refer [rd-get rd-count]]
+            [emon.reading :refer [rd-get rd-count rd-crop-pass]]
             [emon.temporal :refer [tm-value]]
             [emon.ofmt :refer [ofmt-valid]]
             [emon.money :refer [mn-code]]
@@ -416,7 +416,7 @@
                   (while (< k 19)
                     (do (cells-push projected (cells-at w (+ (* 19 src) k))) (set k (+ k 1))))
                   (if (== child 0) (set child 3)
-                    (do (cells-set projected (+ base 16) 0)
+                    (do (cells-set projected (+ base 17) (rd-crop-pass))
                         (if (== child 1) (cells-set projected (+ base (hd-line)) (rd-get w i (hd-line)))
                           (do (set line (+ line 1)) (cells-set projected (+ base (hd-line)) line)))
                         (set off (rd-get w src (hd-tstart))) (set end (+ off (rd-get w src (hd-tlen))))

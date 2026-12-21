@@ -10,9 +10,13 @@ import (
 	"emon/json"
 	"emon/lexicon"
 	"emon/model"
+	"emon/ocrengine"
+	"emon/oil"
 	"emon/physical"
+	"emon/plan"
 	"emon/port"
 	"emon/reading"
+	"emon/scan"
 	"emon/semantic"
 	"emon/trace"
 	"strings"
@@ -369,6 +373,138 @@ func RcLivePlan(image *port.Bitmap, pages *port.Cells, runs *port.Cells, w *port
 	return RcPlan(image, w, s, crops)
 }
 
+func rcCropId(line int32) int32 {
+	return plan.PuId(0, 120+line)
+}
+
+func RcOptionalCrop(id int32) int32 {
+	if (id >= rcCropId(0)) && (id <= rcCropId(7)) {
+		return 1
+	}
+	return 0
+}
+
+func rcRequestCrops(image *port.Bitmap, bms *port.BitmapSet, boxes *port.Cells, loc *port.Cells, engine int32, rq *port.Cells) int32 {
+	var ch int32 = port.BitmapChannels(image)
+	var hash *port.Cells = port.NewCells()
+	var j int32 = 0
+	var left int32 = 0
+	var top int32 = 0
+	var width int32 = 0
+	var height int32 = 0
+	var id int32 = 0
+	var view int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var k int32 = 0
+	var q int32 = 0
+	port.CellsGrow(hash, 2, 0)
+	for j < port.CellsLen(boxes) {
+		left = port.CellsAt(boxes, j)
+		top = port.CellsAt(boxes, j+1)
+		width = port.CellsAt(boxes, j+2) - left
+		height = port.CellsAt(boxes, j+3) - top
+		id = rcCropId(j / 4)
+		view = plan.PuViewId(0, 120+(j/4))
+		var crop *port.Bitmap = port.BmsPut(bms, view, width, height, ch)
+		y = 0
+		for y < height {
+			x = 0
+			for x < width {
+				k = 0
+				for k < ch {
+					port.BitmapSetU8(crop, x, y, k, port.BitmapU8(image, left+x, top+y, k))
+					k += 1
+				}
+				x += 1
+			}
+			y += 1
+		}
+		port.BitmapHash(crop, hash, 0)
+		q = scan.ScRequestViewPsm(rq, id, view, port.CellsAt(hash, 0), port.CellsAt(hash, 1), 7, 300, loc)
+		ocrengine.OeSelect(rq, q, engine)
+		j += 4
+	}
+	return 1
+}
+
+func rcCropAnswers(ans *port.Cells, boxes *port.Cells, engine int32, extra *port.Cells) int32 {
+	var scratch *port.Cells = port.NewCells()
+	var j int32 = 0
+	var at int32 = 0
+	var word int32 = 0
+	var left int32 = 0
+	var top int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var i int32 = 0
+	var k int32 = 0
+	var size int32 = 0
+	var count int32 = 0
+	for (j + 3) < port.CellsLen(boxes) {
+		at = plan.AnFind(ans, rcCropId(j/4))
+		left = port.CellsAt(boxes, j)
+		top = port.CellsAt(boxes, j+1)
+		if (at < 0) || (port.CellsAt(ans, at) > 65536) || (plan.AnOk(ans, at) == 0) || (oil.OilRecordCheckBitmap(ans, at, port.CellsAt(boxes, j+2)-left, port.CellsAt(boxes, j+3)-top, scratch) != 0) || (oil.OilGet(ans, at, oil.OhEngine()) != engine) {
+			return 0
+		}
+		count += oil.OilNwords(ans, at)
+		if count > 32 {
+			return 0
+		}
+		word = oil.OilFirstWord(ans, at)
+		i = 0
+		for i < oil.OilNwords(ans, at) {
+			size = oil.OilWlen(ans, at, word)
+			if (size < 1) || (size > 32) {
+				return 0
+			}
+			x = left + port.CellsAt(ans, word)
+			y = top + port.CellsAt(ans, word+1)
+			port.CellsPush(extra, 24*x)
+			port.CellsPush(extra, 24*y)
+			port.CellsPush(extra, 24*(x+port.CellsAt(ans, word+2)))
+			port.CellsPush(extra, 24*(y+port.CellsAt(ans, word+3)))
+			port.CellsPush(extra, rcMax(0, port.CellsAt(ans, word+5)))
+			port.CellsPush(extra, j/4)
+			port.CellsPush(extra, size)
+			k = 0
+			for k < size {
+				port.CellsPush(extra, oil.OilWcp(ans, at, word, k))
+				k += 1
+			}
+			word = oil.OilWordNext(ans, at, word)
+			i += 1
+		}
+		j += 4
+	}
+	return count
+}
+
+func RcPage(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, i int32, idx int32, nbytes int32, ans *port.Cells, rq *port.Cells, bms *port.BitmapSet, boxes *port.Cells, extra *port.Cells) int32 {
+	var status int32 = 0
+	var height int32 = 0
+	var id int32 = plan.PuId(0, plan.PiDecode())
+	if port.CellsLen(boxes) > 0 {
+		if rcCropAnswers(ans, boxes, evidence.OrGet(ev.Oruns, 0, evidence.OrfEngine()), extra) < 2 {
+			port.CellsDrop(extra, 0)
+		}
+		return 0
+	}
+	status = engine.EnPage(c, d, ev, i, idx, nbytes, ans, rq, bms)
+	if (status != 0) || (i != 0) || (d.Ipages != 1) || (c.Dry != 0) || (c.Oread == 1) || (c.Nort != 0) || (c.Ocr == 0) || ((d.Ifmt != engine.EnFmtPng()) && (d.Ifmt != engine.EnFmtJpeg())) || (port.BmsHas(bms, id) == 0) {
+		return status
+	}
+	var image *port.Bitmap = port.BmsGet(bms, id)
+	height = RcLivePlan(image, m.Pages, ev.Oruns, ev.Owords, d.Et, boxes)
+	if height == 0 {
+		return 0
+	}
+	rcRequestCrops(image, bms, boxes, d.Loc, evidence.OrGet(ev.Oruns, 0, evidence.OrfEngine()), rq)
+	port.CellsPush(boxes, height)
+	return 1
+}
+
 func rcObservation(t *strings.Builder, w *port.Cells, s *port.Cells, i int32, owner int32, kind int32) int32 {
 	var k int32 = 1
 	port.TextAscii(t, "{\"id\":")
@@ -496,7 +632,20 @@ func rcStagePrices(w *port.Cells, s *port.Cells, run int32, extra *port.Cells) i
 	return id
 }
 
-func RcPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, height int32, extra *port.Cells, projected *port.Cells, ids *port.Cells) int32 {
+func rcConfidentPairs(w *port.Cells, n int32, ids *port.Cells) int32 {
+	var i int32 = 0
+	var source int32 = 0
+	for i < port.CellsLen(ids) {
+		source = port.CellsAt(ids, i)
+		if (source >= n) && (reading.RdGet(w, source, evidence.HdConf()) < 900) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func rcApplyPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, height int32, extra *port.Cells, projected *port.Cells, ids *port.Cells, automatic int32) int32 {
 	var n int32 = reading.RdCount(w)
 	var size int32 = port.CellsLen(s)
 	var plan *port.Cells = port.NewCells()
@@ -508,10 +657,15 @@ func RcPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, heigh
 	if (n < 1) || (n > 4096) || (port.CellsLen(extra) < 16) || (port.CellsLen(extra) > 1248) {
 		return 0
 	}
-	if (rcStagePrices(w, s, run, extra) < 2) || (physical.RdProjectPrices(w, s, n, height, plan, projected, ids) == 0) {
+	if (rcStagePrices(w, s, run, extra) < 2) || (physical.RdProjectPrices(w, s, n, height, plan, projected, ids) == 0) || ((automatic == 1) && (rcConfidentPairs(w, n, ids) == 0)) {
 		port.CellsDrop(w, n*19)
 		port.CellsDrop(s, size)
+		port.CellsDrop(projected, 0)
+		port.CellsDrop(ids, 0)
 		return 0
+	}
+	if automatic == 1 {
+		port.TextAscii(t, "\"priceRows\":")
 	}
 	rcEvidenceStart(t, n, ids)
 	for i < n {
@@ -536,6 +690,10 @@ func RcPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, heigh
 	port.TextAscii(t, "]}")
 	port.CellsDrop(w, n*19)
 	return reading.RdCount(projected)
+}
+
+func RcPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, height int32, extra *port.Cells, projected *port.Cells, ids *port.Cells) int32 {
+	return rcApplyPrices(t, w, s, run, height, extra, projected, ids, 0)
 }
 
 func RcAmount(s *port.Cells, at int32, size int32, tagged int32) int32 {
@@ -737,10 +895,11 @@ func rcProject(w *port.Cells, s *port.Cells, n int32, sub int32, out *port.Cells
 					port.CellsPush(out, port.CellsAt(w, (id*19)+k))
 					k += 1
 				}
-				port.CellsSet(out, at+16, 0)
 				port.CellsSet(out, at+13, (line+1)+(j/2))
 				if j < (end - n) {
 					port.CellsSet(out, at+17, reading.RdPurchasePass())
+				} else if id >= n {
+					port.CellsSet(out, at+17, reading.RdCropPass())
 				}
 				port.CellsSet(out, at+12, rcLength(w, s, n, id))
 				j += 1
@@ -1648,7 +1807,7 @@ func rcIndex(t *strings.Builder, m *enctx.Arenas, refs *port.Cells, w *port.Cell
 	return k
 }
 
-func RcDocument(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, scratch *enctx.Scratch, pack *port.Cells, guess *port.Cells, t *strings.Builder) int32 {
+func RcDocument(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, scratch *enctx.Scratch, pack *port.Cells, guess *port.Cells, boxes *port.Cells, extra *port.Cells, t *strings.Builder) int32 {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()
 	var links *port.Cells = port.NewCells()
@@ -1679,8 +1838,17 @@ func RcDocument(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas,
 		mode = 2
 	}
 	RcMaskFused(w, d.Fw, scratch.Bh)
+	port.TextAscii(t, "{")
+	if (port.CellsLen(boxes) > 0) && (port.CellsLen(extra) > 0) {
+		var projected *port.Cells = port.NewCells()
+		var ids *port.Cells = port.NewCells()
+		if rcApplyPrices(t, w, s, evidence.OrCount(ev.Oruns), port.CellsAt(boxes, port.CellsLen(boxes)-1), extra, projected, ids, 1) > 0 {
+			port.CellsSwap(w, projected)
+			port.TextAscii(t, ",")
+		}
+	}
 	physical.RdLayout(w, s, links)
-	port.TextAscii(t, "{\"context\":")
+	port.TextAscii(t, "\"context\":")
 	semantic.SiProcess(t, w, s, links, keys, idx, c.Lcl, guess, m.Nodes, m.Attrs, m.Text, rows, port.NewCells(), port.NewCells(), tape, port.NewCells(), port.NewCells(), groups, d.Origins, m.Regions, m.Pages, m.Ledger, m.Layout, mode, refs)
 	rcIndex(t, m, refs, w, s, rows, groups, tape)
 	return status

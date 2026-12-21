@@ -2542,7 +2542,6 @@ pub mod processing {
     pub struct PriceRows {
         pub original_count: i32,
         pub(super) source_ids: Cells,
-        pub(super) reread_run: i32,
         pub(super) evidence: String,
     }
 
@@ -2577,7 +2576,7 @@ pub mod processing {
             return None;
         }
         *words = projected;
-        Some(PriceRows { original_count: n, source_ids, reread_run: run, evidence })
+        Some(PriceRows { original_count: n, source_ids, evidence })
     }
 
     impl Reading {
@@ -2674,7 +2673,7 @@ pub mod processing {
         assert_eq!(rows.source_id(2), None);
         assert_eq!(reading::word_text(&words, &text, 0).unwrap(), "54,000");
         let json = rows.to_json();
-        assert_eq!(rows.reread_run, 4);
+        assert_eq!(crate::emon::reading::rd_source_run(&mut words, 0), 4);
         assert!(json.contains(r#""box":[100,0,700,200],"text":"54,00000""#));
         assert!(json.contains(r#""box":[100,0,300,200],"text":"54""#));
         assert!(json.contains(r#""box":[100,0,700,100],"text":"54, 000""#));
@@ -4008,13 +4007,12 @@ pub mod interpretation {
             dictionary: &mut Dictionary,
             region: &processing::PurchaseReread<'_>,
         ) -> Result<Resolution, Error> {
-            use crate::emon::{evidence::or_count, physical::rd_layout};
+            use crate::emon::physical::rd_layout;
             let n = self.word_count();
             let Some(PurchaseProjection { words: projected, mut ids, mut displaced }) =
                 purchase_region(&mut self, dictionary, region) else {
                 return self.resolve_with_price_rows(dictionary, 0, &[]);
             };
-            let run = or_count(&mut self.unit.ev.oruns);
             let mut evidence = String::new();
             crate::emon::recovery::rc_purchase_evidence(&mut evidence, &mut self.words,
                 &mut self.unit.doc.et, n, &mut ids, &mut displaced);
@@ -4025,7 +4023,6 @@ pub mod interpretation {
             let rows = processing::PriceRows {
                 original_count: n,
                 source_ids: ids,
-                reread_run: run,
                 evidence,
             };
             Self::bind(layout, dictionary, Some(rows), None)
@@ -4209,13 +4206,6 @@ pub mod interpretation {
             for (word, used) in binding.used.into_iter().enumerate() {
                 if used {
                     if !sources.is_empty() { sources.push(','); }
-                    // The primary run was only a layout hint. Emit the actual
-                    // auxiliary run for rereads in the final source list.
-                    if let Some(rows) = &price_rows {
-                        if rows.source_id(word as i32).is_some_and(|id| id >= rows.original_count) {
-                            cells_set(&mut layout.words, word as i32 * 19 + 16, rows.reread_run);
-                        }
-                    }
                     crate::emon::reading::rd_source(&mut sources, &mut layout.words, &mut layout.origins, word as i32);
                 }
             }

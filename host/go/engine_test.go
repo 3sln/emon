@@ -637,6 +637,54 @@ func (fakeOcr) Fulfil(req port.PlanRequest, _ port.PlanBitmaps, _ bool) (port.Pl
 
 func (fakeOcr) Producer() [][2]string { return [][2]string{{"engine", "fake"}} }
 
+// Use a real PNG and the ordinary OCR port. The first pass merges two
+// prices. A later request sees just one band of ink in crop-local pixels.
+type pricePort struct {
+	fakeOcr
+	crops  int
+	refuse bool
+	weak   bool
+}
+
+func (p *pricePort) Fulfil(req port.PlanRequest, bm port.PlanBitmaps, keep bool) (port.PlanAnswer, error) {
+	b := bm[req.Field(plan.OcBitmap())]
+	width, height := port.BitmapW(b), port.BitmapH(b)
+	type token struct {
+		x, y, w, h int32
+		text       string
+	}
+	var tokens []token
+	confidence := int32(990)
+	if width == 200 && height == 120 && req.Field(plan.OcPsm()) == 3 {
+		tokens = []token{{10, 10, 40, 10, "Item"}, {135, 10, 45, 10, "12.00"}, {10, 30, 40, 10, "Total"}, {135, 28, 45, 30, "12.0000"}, {10, 45, 40, 10, "Cash"}}
+	} else if width == 60 && height == 11 && req.Field(plan.OcPsm()) == 7 {
+		p.crops++
+		if p.refuse && p.crops == 2 {
+			return port.PlanAnswer{}, errors.New("crop unavailable")
+		}
+		if p.weak && p.crops == 2 {
+			confidence = 899
+		}
+		tokens = []token{{10, 1, 39, 9, "12.00"}}
+	}
+	c := port.NewCells()
+	at := oil.OilTessBegin(c, req.ID(), req.Field(plan.OcPsm()), 0, 0, 0, 0, 0, -1, 0, -1, -1, 0)
+	if len(tokens) > 0 {
+		oil.OilTessBlock(c, at, 0, 0, width, height, -1, 0, 0, 0, 0)
+		for _, v := range tokens {
+			oil.OilLine(c, at, v.x, v.y, v.w, v.h, 0, 1, -1, 0, v.x, v.y+v.h, v.x+v.w, v.y+v.h, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+		}
+		for i, v := range tokens {
+			w := oil.OilWord(c, at, v.x, v.y, v.w, v.h, int32(i), confidence, 0, 0, -1, 1)
+			for _, ch := range v.text {
+				oil.OilWordCp(c, at, w, int32(ch))
+			}
+		}
+	}
+	oil.OilEnd(c, at)
+	return port.PlanAnswer{Rec: cellsVec(c)}, nil
+}
+
 func withOcr() *Engine {
 	c := DefaultConfig()
 	c.Ocr = fakeOcr{}

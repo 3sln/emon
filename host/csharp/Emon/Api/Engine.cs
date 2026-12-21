@@ -385,7 +385,7 @@ public sealed class Engine {
                     // a dry attempt writes nothing (`pu-dry`); a failure in one ends the chain and is dropped, the real unit meets what caused it in its own turn
                     pool.DryAttempt = (pg, answers, rq, bms, payload) => {
                         try {
-                            return Units.UnitPage(du, pg, idx, size, opts, true, answers, rq, bms) == 1 ? emon.Planrun.UnitRequests : emon.Planrun.UnitDone;
+                            return Units.UnitPage(du, pg, idx, size, opts, true, answers, rq, bms, null) == 1 ? emon.Planrun.UnitRequests : emon.Planrun.UnitDone;
                         } catch (System.Exception) {
                             return emon.Planrun.UnitDone;
                         }
@@ -393,7 +393,7 @@ public sealed class Engine {
                 }
                 emon.Planrun.Unit unitP = (answers, rq, bms, payload) => {
                     try {
-                        int s = Units.UnitPage(du, page, idx, size, opts, false, answers, rq, bms);
+                        int s = Units.UnitPage(du, page, idx, size, opts, false, answers, rq, bms, resolution);
                         if (s == 0) {
                             return emon.Planrun.UnitDone;
                         }

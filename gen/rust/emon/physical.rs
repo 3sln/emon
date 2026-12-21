@@ -699,7 +699,7 @@ pub fn rd_project_prices(w: &mut crate::port::Cells, mut s: &mut crate::port::Ce
                 if child == 0 {
                     child = 3;
                 } else {
-                    crate::port::cells_set(projected, base + 16, 0);
+                    crate::port::cells_set(projected, base + 17, rd_crop_pass());
                     if child == 1 {
                         crate::port::cells_set(projected, base + hd_line(), rd_get(w, i, hd_line()));
                     } else {

@@ -85,6 +85,7 @@ public static class Interpretation {
 
     internal sealed class Request {
         internal readonly Port.Cells Pack, Guess;
+        internal readonly Port.Cells Boxes = Port.NewCells(), Extra = Port.NewCells();
         internal readonly StringBuilder Index = new StringBuilder();
         internal Request(string pack, string guess) {
             Pack = Text(pack, 4194304);

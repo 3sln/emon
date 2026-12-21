@@ -6222,7 +6222,7 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     crate::port::text_ascii(t, "\",\"page\":");
     crate::port::text_i32(t, rd_get(w, value, hd_page()));
     crate::port::text_ascii(t, ",\"run\":");
-    crate::port::text_i32(t, rd_get(w, value, 16));
+    crate::port::text_i32(t, rd_source_run(w, value));
     crate::port::text_ascii(t, ",\"labelWords\":[");
     crate::port::text_i32(t, first);
     crate::port::text_cp(t, 44);
@@ -6506,7 +6506,7 @@ pub(crate) fn si_fields(mut t: &mut String, w: &mut crate::port::Cells, s: &mut 
         crate::port::text_ascii(t, "{\"page\":");
         crate::port::text_i32(t, rd_get(w, a, hd_page()));
         crate::port::text_ascii(t, ",\"run\":");
-        crate::port::text_i32(t, rd_get(w, a, 16));
+        crate::port::text_i32(t, rd_source_run(w, a));
         crate::port::text_ascii(t, ",\"labelWords\":[");
         crate::port::text_i32(t, first);
         crate::port::text_cp(t, 44);

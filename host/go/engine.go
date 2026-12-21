@@ -972,7 +972,13 @@ func ocrSafe(ocr Ocr, req port.PlanRequest, bm port.PlanBitmaps, keepBinary bool
 			a, err = failed(port.PlanStatusFailed)
 		}
 	}()
-	return ocr.Fulfil(req, bm, keepBinary)
+	a, err = ocr.Fulfil(req, bm, keepBinary)
+	// Provider failures on optional crops abstain. Preserve plan and limit errors.
+	var planErr *port.PlanError
+	if err != nil && recovery.RcOptionalCrop(req.ID()) == 1 && !errors.As(err, &planErr) {
+		return failed(port.PlanStatusFailed)
+	}
+	return a, err
 }
 
 // imgDecodeSafe is imgDecode, a panic of a codec on damage being a damaged image and not a crashed process.
@@ -1031,9 +1037,12 @@ func intakeOf(doc *enctx.Doc, n uint64) Intake {
 // unitPage is one page's (a raster input's frame's) unit (P7.U, D195): its own requests, answers and BitmapSet; it writes nothing until its
 // answers are in, and never reads the input. One call of kin's.
 // dry makes it a DRY attempt (P10.2, `pu-dry`): the part before the first write, which a parallel host runs for the pages ahead to learn what they will ask.
-func unitPage(d *unitDoc, i, idx int, n uint64, opts Options, dry bool, answers, rq *port.Cells, bms *port.BitmapSet) int32 {
+func unitPage(d *unitDoc, i, idx int, n uint64, opts Options, dry bool, answers, rq *port.Cells, bms *port.BitmapSet, req *resolutionRequest) int32 {
 	c := cfgOf(opts)
 	c.Dry = boolInt(dry)
+	if req != nil {
+		return recovery.RcPage(c, d.doc, d.ev, d.m, int32(i), int32(idx), int32(n), answers, rq, bms, &req.boxes, &req.extra)
+	}
 	return engine.EnPage(c, d.doc, d.ev, int32(i), int32(idx), int32(n), answers, rq, bms)
 }
 
@@ -1041,7 +1050,7 @@ func unitPage(d *unitDoc, i, idx int, n uint64, opts Options, dry bool, answers,
 // tables, headings, paragraphs and columns, the Model. All of it is kin's (`emon.engine`), whatever the kind of the input.
 func finishDoc(d *unitDoc, opts Options, req *resolutionRequest) outcome {
 	if req != nil {
-		r := recovery.RcDocument(cfgOf(opts), d.doc, d.ev, d.m, enctx.NewScratch(), req.pack, req.guess, &req.index)
+		r := recovery.RcDocument(cfgOf(opts), d.doc, d.ev, d.m, enctx.NewScratch(), req.pack, req.guess, &req.boxes, &req.extra, &req.index)
 		if r == -2 {
 			return outcome{err: &Error{Kind: ErrUnsupported, Message: "invalid dictionary"}}
 		}
@@ -1657,7 +1666,7 @@ phases:
 							st = port.PlanUnitDone
 						}
 					}()
-					if unitPage(docU, page, idx, uint64(size), opts, true, answers, rq, bms) == 1 {
+					if unitPage(docU, page, idx, uint64(size), opts, true, answers, rq, bms, nil) == 1 {
 						return port.PlanUnitRequests
 					}
 					return port.PlanUnitDone
@@ -1670,7 +1679,7 @@ phases:
 						st = port.PlanUnitDone
 					}
 				}()
-				switch s := unitPage(docU, i, idx, uint64(size), opts, false, answers, rq, bms); s {
+				switch s := unitPage(docU, i, idx, uint64(size), opts, false, answers, rq, bms, req); s {
 				case 0:
 					return port.PlanUnitDone
 				case 1:

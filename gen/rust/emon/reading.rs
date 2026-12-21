@@ -6,7 +6,16 @@ use crate::emon::json::*;
 use crate::emon::model::*;
 use crate::emon::pdfdoc::*;
 
+pub fn rd_crop_pass() -> i32 {
+    return -2;
+}
+pub fn rd_source_run(w: &mut crate::port::Cells, i: i32) -> i32 {
+    return crate::port::cells_at(w, (i * 19) + 16);
+}
 pub fn rd_get(w: &mut crate::port::Cells, i: i32, f: i32) -> i32 {
+    if (f == 16) && (crate::port::cells_at(w, (i * 19) + 17) < 0) {
+        return 0;
+    }
     if (f == hd_tlen()) && (crate::port::cells_at(w, (i * 19) + hd_feat()) == -7) {
         return 0;
     }
@@ -141,7 +150,7 @@ pub fn rd_source(mut t: &mut String, w: &mut crate::port::Cells, trace: &mut cra
     }
     let n: i32 = crate::port::cells_len(trace);
     let page: i32 = rd_get(w, i, hd_page());
-    let run: i32 = rd_get(w, i, 16);
+    let run: i32 = rd_source_run(w, i);
     let mut a: i32 = 0;
     let mut b: i32 = 0;
     let mut k: i32 = 1;
@@ -280,7 +289,7 @@ pub fn rd_emit(mut t: &mut String, w: &mut crate::port::Cells, text: &mut crate:
         crate::port::text_ascii(t, ",\"page\":");
         crate::port::text_i32(t, rd_get(w, i, hd_page()));
         crate::port::text_ascii(t, ",\"run\":");
-        crate::port::text_i32(t, rd_get(w, i, 16));
+        crate::port::text_i32(t, rd_source_run(w, i));
         crate::port::text_ascii(t, ",\"line\":");
         crate::port::text_i32(t, rd_get(w, i, hd_line()));
         crate::port::text_ascii(t, ",\"box\":[");

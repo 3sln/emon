@@ -6,8 +6,12 @@ use crate::emon::evidence::*;
 use crate::emon::json::*;
 use crate::emon::lexicon::*;
 use crate::emon::model::*;
+use crate::emon::ocrengine::*;
+use crate::emon::oil::*;
 use crate::emon::physical::*;
+use crate::emon::plan::*;
 use crate::emon::reading::*;
+use crate::emon::scan::*;
 use crate::emon::semantic::*;
 use crate::emon::trace::*;
 
@@ -345,6 +349,133 @@ pub fn rc_live_plan(image: &crate::port::Bitmap, pages: &mut crate::port::Cells,
     }
     return rc_plan(image, w, s, crops);
 }
+pub(crate) fn rc_crop_id(line: i32) -> i32 {
+    return pu_id(0, 120 + line);
+}
+pub fn rc_optional_crop(id: i32) -> i32 {
+    if (id >= rc_crop_id(0)) && (id <= rc_crop_id(7)) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn rc_request_crops(image: &crate::port::Bitmap, bms: &crate::port::BitmapSet, boxes: &mut crate::port::Cells, loc: &mut crate::port::Cells, engine: i32, mut rq: &mut crate::port::Cells) -> i32 {
+    let ch: i32 = crate::port::bitmap_channels(image);
+    let hash: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut j: i32 = 0;
+    let mut left: i32 = 0;
+    let mut top: i32 = 0;
+    let mut width: i32 = 0;
+    let mut height: i32 = 0;
+    let mut id: i32 = 0;
+    let mut view: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut k: i32 = 0;
+    let mut q: i32 = 0;
+    crate::port::cells_grow(hash, 2, 0);
+    while j < crate::port::cells_len(boxes) {
+        left = crate::port::cells_at(boxes, j);
+        top = crate::port::cells_at(boxes, j + 1);
+        width = crate::port::cells_at(boxes, j + 2) - left;
+        height = crate::port::cells_at(boxes, j + 3) - top;
+        id = rc_crop_id(j / 4);
+        view = pu_view_id(0, 120 + (j / 4));
+        let crop: &crate::port::Bitmap = crate::port::bms_put(bms, view, width, height, ch);
+        y = 0;
+        while y < height {
+            x = 0;
+            while x < width {
+                k = 0;
+                while k < ch {
+                    crate::port::bitmap_set_u8(crop, x, y, k, crate::port::bitmap_u8(image, left + x, top + y, k));
+                    k += 1;
+                }
+                x += 1;
+            }
+            y += 1;
+        }
+        crate::port::bitmap_hash(crop, hash, 0);
+        q = sc_request_view_psm(rq, id, view, crate::port::cells_at(hash, 0), crate::port::cells_at(hash, 1), 7, 300, loc);
+        oe_select(rq, q, engine);
+        j += 4;
+    }
+    return 1;
+}
+pub(crate) fn rc_crop_answers(ans: &mut crate::port::Cells, boxes: &mut crate::port::Cells, engine: i32, mut extra: &mut crate::port::Cells) -> i32 {
+    let scratch: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut j: i32 = 0;
+    let mut at: i32 = 0;
+    let mut word: i32 = 0;
+    let mut left: i32 = 0;
+    let mut top: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut i: i32 = 0;
+    let mut k: i32 = 0;
+    let mut size: i32 = 0;
+    let mut count: i32 = 0;
+    while (j + 3) < crate::port::cells_len(boxes) {
+        at = an_find(ans, rc_crop_id(j / 4));
+        left = crate::port::cells_at(boxes, j);
+        top = crate::port::cells_at(boxes, j + 1);
+        if (at < 0) || (crate::port::cells_at(ans, at) > 65536) || (an_ok(ans, at) == 0) || (oil_record_check_bitmap(ans, at, crate::port::cells_at(boxes, j + 2) - left, crate::port::cells_at(boxes, j + 3) - top, scratch) != 0) || (oil_get(ans, at, oh_engine()) != engine) {
+            return 0;
+        }
+        count += oil_nwords(ans, at);
+        if count > 32 {
+            return 0;
+        }
+        word = oil_first_word(ans, at);
+        i = 0;
+        while i < oil_nwords(ans, at) {
+            size = oil_wlen(ans, at, word);
+            if (size < 1) || (size > 32) {
+                return 0;
+            }
+            x = left + crate::port::cells_at(ans, word);
+            y = top + crate::port::cells_at(ans, word + 1);
+            crate::port::cells_push(extra, 24 * x);
+            crate::port::cells_push(extra, 24 * y);
+            crate::port::cells_push(extra, 24 * (x + crate::port::cells_at(ans, word + 2)));
+            crate::port::cells_push(extra, 24 * (y + crate::port::cells_at(ans, word + 3)));
+            crate::port::cells_push(extra, rc_max(0, crate::port::cells_at(ans, word + 5)));
+            crate::port::cells_push(extra, j / 4);
+            crate::port::cells_push(extra, size);
+            k = 0;
+            while k < size {
+                crate::port::cells_push(extra, oil_wcp(ans, at, word, k));
+                k += 1;
+            }
+            word = oil_word_next(ans, at, word);
+            i += 1;
+        }
+        j += 4;
+    }
+    return count;
+}
+pub fn rc_page(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc, ev: &mut crate::emon::enctx::EvArenas, m: &mut crate::emon::enctx::Arenas, i: i32, idx: i32, nbytes: i32, ans: &mut crate::port::Cells, mut rq: &mut crate::port::Cells, bms: &crate::port::BitmapSet, mut boxes: &mut crate::port::Cells, mut extra: &mut crate::port::Cells) -> i32 {
+    let mut status: i32 = 0;
+    let mut height: i32 = 0;
+    let id: i32 = pu_id(0, pi_decode());
+    if crate::port::cells_len(boxes) > 0 {
+        if rc_crop_answers(ans, boxes, or_get(&mut ev.oruns, 0, orf_engine()), extra) < 2 {
+            crate::port::cells_drop(extra, 0);
+        }
+        return 0;
+    }
+    status = en_page(c, d, ev, i, idx, nbytes, ans, rq, bms);
+    if (status != 0) || (i != 0) || (d.ipages != 1) || (c.dry != 0) || (c.oread == 1) || (c.nort != 0) || (c.ocr == 0) || ((d.ifmt != en_fmt_png()) && (d.ifmt != en_fmt_jpeg())) || (crate::port::bms_has(bms, id) == 0) {
+        return status;
+    }
+    let image: &crate::port::Bitmap = crate::port::bms_get(bms, id);
+    height = rc_live_plan(image, &mut m.pages, &mut ev.oruns, &mut ev.owords, &mut d.et, boxes);
+    if height == 0 {
+        return 0;
+    }
+    rc_request_crops(image, bms, boxes, &mut d.loc, or_get(&mut ev.oruns, 0, orf_engine()), rq);
+    crate::port::cells_push(boxes, height);
+    return 1;
+}
 pub(crate) fn rc_observation(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, owner: i32, kind: i32) -> i32 {
     let mut k: i32 = 1;
     crate::port::text_ascii(t, "{\"id\":");
@@ -468,7 +599,19 @@ pub(crate) fn rc_stage_prices(mut w: &mut crate::port::Cells, mut s: &mut crate:
     }
     return id;
 }
-pub fn rc_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, height: i32, extra: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells) -> i32 {
+pub(crate) fn rc_confident_pairs(w: &mut crate::port::Cells, n: i32, ids: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut source: i32 = 0;
+    while i < crate::port::cells_len(ids) {
+        source = crate::port::cells_at(ids, i);
+        if (source >= n) && (rd_get(w, source, hd_conf()) < 900) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub(crate) fn rc_apply_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, height: i32, extra: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells, automatic: i32) -> i32 {
     let n: i32 = rd_count(w);
     let size: i32 = crate::port::cells_len(s);
     let plan: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -480,10 +623,15 @@ pub fn rc_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut
     if (n < 1) || (n > 4096) || (crate::port::cells_len(extra) < 16) || (crate::port::cells_len(extra) > 1248) {
         return 0;
     }
-    if (rc_stage_prices(w, s, run, extra) < 2) || (rd_project_prices(w, s, n, height, plan, projected, ids) == 0) {
+    if (rc_stage_prices(w, s, run, extra) < 2) || (rd_project_prices(w, s, n, height, plan, projected, ids) == 0) || ((automatic == 1) && (rc_confident_pairs(w, n, ids) == 0)) {
         crate::port::cells_drop(w, n * 19);
         crate::port::cells_drop(s, size);
+        crate::port::cells_drop(projected, 0);
+        crate::port::cells_drop(ids, 0);
         return 0;
+    }
+    if automatic == 1 {
+        crate::port::text_ascii(t, "\"priceRows\":");
     }
     rc_evidence_start(t, n, ids);
     while i < n {
@@ -508,6 +656,9 @@ pub fn rc_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut
     crate::port::text_ascii(t, "]}");
     crate::port::cells_drop(w, n * 19);
     return rd_count(projected);
+}
+pub fn rc_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, height: i32, extra: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells) -> i32 {
+    return rc_apply_prices(t, w, s, run, height, extra, projected, ids, 0);
 }
 pub fn rc_amount(s: &mut crate::port::Cells, at: i32, size: i32, tagged: i32) -> i32 {
     let mut end: i32 = at + size;
@@ -698,10 +849,11 @@ pub(crate) fn rc_project(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
                     crate::port::cells_push(out, crate::port::cells_at(w, (id * 19) + k));
                     k += 1;
                 }
-                crate::port::cells_set(out, at + 16, 0);
                 crate::port::cells_set(out, at + 13, (line + 1) + (j / 2));
                 if j < (end - n) {
                     crate::port::cells_set(out, at + 17, rd_purchase_pass());
+                } else if id >= n {
+                    crate::port::cells_set(out, at + 17, rd_crop_pass());
                 }
                 crate::port::cells_set(out, at + 12, rc_length(w, s, n, id));
                 j += 1;
@@ -1579,7 +1731,7 @@ pub(crate) fn rc_index(mut t: &mut String, m: &mut crate::emon::enctx::Arenas, r
     crate::port::text_ascii(t, "]}");
     return k;
 }
-pub fn rc_document(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc, ev: &mut crate::emon::enctx::EvArenas, m: &mut crate::emon::enctx::Arenas, scratch: &mut crate::emon::enctx::Scratch, pack: &mut crate::port::Cells, guess: &mut crate::port::Cells, mut t: &mut String) -> i32 {
+pub fn rc_document(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc, ev: &mut crate::emon::enctx::EvArenas, m: &mut crate::emon::enctx::Arenas, scratch: &mut crate::emon::enctx::Scratch, pack: &mut crate::port::Cells, guess: &mut crate::port::Cells, boxes: &mut crate::port::Cells, extra: &mut crate::port::Cells, mut t: &mut String) -> i32 {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -1610,8 +1762,17 @@ pub fn rc_document(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::
         mode = 2;
     }
     rc_mask_fused(w, &mut d.fw, &mut scratch.bh);
+    crate::port::text_ascii(t, "{");
+    if (crate::port::cells_len(boxes) > 0) && (crate::port::cells_len(extra) > 0) {
+        let projected: &mut crate::port::Cells = &mut crate::port::Cells::new();
+        let ids: &mut crate::port::Cells = &mut crate::port::Cells::new();
+        if rc_apply_prices(t, w, s, or_count(&mut ev.oruns), crate::port::cells_at(boxes, crate::port::cells_len(boxes) - 1), extra, projected, ids, 1) > 0 {
+            crate::port::cells_swap(w, projected);
+            crate::port::text_ascii(t, ",");
+        }
+    }
     rd_layout(w, s, links);
-    crate::port::text_ascii(t, "{\"context\":");
+    crate::port::text_ascii(t, "\"context\":");
     si_process(t, w, s, links, keys, idx, &mut c.lcl, guess, &mut m.nodes, &mut m.attrs, &mut m.text, rows, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), tape, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), groups, &mut d.origins, &mut m.regions, &mut m.pages, &mut m.ledger, &mut m.layout, mode, refs);
     rc_index(t, m, refs, w, s, rows, groups, tape);
     return status;

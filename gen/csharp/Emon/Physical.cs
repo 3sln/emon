@@ -696,7 +696,7 @@ public static class Physical {
                     if (child == 0) {
                         child = 3;
                     } else {
-                        emon.Port.CellsSet(projected, @base + 16, 0);
+                        emon.Port.CellsSet(projected, @base + 17, Reading.RdCropPass());
                         if (child == 1) {
                             emon.Port.CellsSet(projected, @base + Evidence.HdLine(), Reading.RdGet(w, i, Evidence.HdLine()));
                         } else {

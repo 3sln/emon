@@ -17913,3 +17913,43 @@ tools/context/SDK.md.
 - [ ] Connect other live OCR adapters to Kin crop requests. Only the
   Rust Vision path currently schedules automatic price splits.
 - [ ] **Signed off** (maintainer)
+
+### D1074 — Request bounded price crops from the Go, Java and C# OCR ports
+
+Run one extra request round in single PNG or JPEG resolution when Kin
+finds uncovered price bands. A second visit consumes answers without
+committing the primary page twice. Copy up to eight hashed views totaling
+at most 1 MiB. Reject malformed responses and fall back after a provider
+failure. Keep plan errors visible. Ordinary conversion, replay and OCR
+readings off skip the extra requests. No new public options.
+
+Retain the source run in projected words. Negative processing passes
+keep the prices in primary layout. Source links, fields and alternatives
+emit the actual run. The 23 known live Vision splits still split. On 22
+the context run IDs changed. Other resolved data matched the previous
+build on all 23. Three joint replays checked six bound values each
+against their auxiliary observations, including the context sources.
+
+- [x] Compare Go, Java and C# on a synthetic PNG with a scripted provider.
+  Complete JSON matched on success, second-crop failure and readings
+  off. Failure and off matched each other. Go also covers confidence 899,
+  coordinates, source IDs and ordinary conversion. Fourteen comparison
+  PDFs matched across all three targets.
+- [x] Probe the Go port with saved primary words from the 23 known
+  splits and 67 fresh Tesseract line reads. Geometry alone accepted eight
+  pairs. Five differed in digits from recorded Vision. Require at least
+  900/1000 on both selected words after ambiguity checks. Two pairs
+  remained, both exact matches. These are development comparisons, not
+  independent labels. Keep the separately validated Vision rule.
+- [x] In a local Go harness with Tesseract CLI for the first pass and
+  price crops, 11 of those 23 scans requested 51 crops. One of 23 other
+  controls requested two. No split was accepted. Other OCR retries in
+  this harness returned empty readings. No end-to-end Tesseract accuracy
+  gain established. Budget the extra calls for remote providers.
+- [x] Run 1,694 laws on each generated target, native Go, Java and C#
+  suites, 57 Rust engine tests, the installed JS consumer and repository
+  checks. Optional JS PDFium and Tesseract smoke tests were unavailable.
+- [ ] Evaluate other providers against independently transcribed splits.
+  Browser live crop requests and automatic whole purchase blocks remain
+  separate work.
+- [ ] **Signed off** (maintainer)

@@ -147,8 +147,21 @@ are detached from the underlying document.
 An indexed record also contains the zero-based `facet` position in
 `index.facets`. The facet's `row` or `section` selects the complete
 annotation in context. `index.wordNodes[word]` gives each word's block ID or -1 for no
-unique match. These adapters use the configured OCR provider. They do not
-automatically request purchase crops.
+unique match.
+
+When resolving a single PNG or JPEG, Go, Java and C# may ask the
+configured OCR provider to reread a merged price column. A request
+contains a cropped bitmap. Return coordinates relative to that bitmap.
+The SDK translates them to the original page. At most eight crops
+totaling 1 MiB are requested. Both prices must have a reported confidence
+of at least 900 out of 1000. Turning OCR readings off disables this
+pass. Ordinary conversion and transcript replay never request it.
+
+A successful split includes `index.priceRows` with the original and
+replacement observations. The corrected value and its source identify
+the auxiliary OCR run. An unsupported crop or a failed provider read
+discards the optional pass. Plan errors and resource limits still apply.
+Whole purchase blocks require a separate caller-supplied proposal.
 
 On statements with a recognized transaction table, an account number
 introduces an `account` group. The group's row identifies the account

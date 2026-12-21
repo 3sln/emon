@@ -767,9 +767,19 @@ image and OCR service can fulfill requests.
 
 For live calls use `rc-live-plan` with the page and run tapes. It rejects
 a missing or transformed primary run and a mismatch between the page
-size and the bitmap at 24 centipoints per pixel. The engine adapter
-chooses whether it can service the request. Only Rust with Apple Vision
-does so automatically today.
+size and the bitmap at 24 centipoints per pixel. Rust with Apple Vision retains
+the crops until resolution. Go, Java and C# use `rc-page` during resolution.
+After committing the primary page it schedules one round of single-line
+OCR requests in slots 120–127. Each view has its own pixel hash. Keep
+the box and observation tapes on the resolution request until
+`rc-document` runs. Missing, failed or out-of-bounds responses discard
+the auxiliary pass. The next round consumes only the crop responses.
+Every selected crop word needs at least 900/1000 confidence on this
+path. Pairing sees all words first so ambiguous readings stay ambiguous.
+The separate Vision and explicit observation paths keep their previous
+acceptance rules. Negative processing pass codes preserve the actual
+source run for JSON while treating the price as part of the primary
+reading for layout.
 
 For each price observation append left, top, right, bottom in page
 centipoints, confidence, line, scalar count and Unicode scalars to the

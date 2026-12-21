@@ -40,6 +40,20 @@ for (let i = 0; i < cases.length; i += 11) {
     assert.equal(source.run,raw.run)
     assert.deepEqual(source.box,raw.box)
   }
+  // Layout groups prices with primary labels. Source links still name
+  // the auxiliary run in the semantic rows and table cells.
+  const cells = index.context.sections.flatMap(section =>
+    section.tables.flatMap(table => table.rows.flatMap(row => row.cells)))
+  const referenced = new Set()
+  for (const record of [...index.context.rows, ...cells]) {
+    const j = sourceIds[record.valueWord] - originalCount
+    if (j < 0) continue
+    const source = record.sources.find(s => s.word === record.valueWord)
+    assert.equal(source.run, crops[j].run)
+    if (record.role) assert.equal(record.run, source.run)
+    referenced.add(j)
+  }
+  assert.equal(referenced.size, 6)
   const bound = new Set()
   function visit(node) {
     for (const m of node.metadata || []) {

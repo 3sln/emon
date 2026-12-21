@@ -1,15 +1,19 @@
 ;; A price crop request is [left top right bottom] in source pixels.
 ;; The adapter owns the bitmap and the OCR engine. No pixels escape the pass.
 (ns emon.recovery
-  (:require [emon.lang :refer [I32 Cells Bitmap Text fd new-cells emit-ascii put-ascii]]
-            [emon.port :refer [text-i32 cells-grow cells-at cells-push cells-set cells-len cells-drop cells-copy-into bitmap-w bitmap-h bitmap-channels bitmap-u8]]
-            [emon.evidence :refer [hd-line or-count or-get orf-view hd-page hd-feat op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
-            [emon.reading :refer [rd-index-pdf rd-copy rd-get rd-count rd-purchase-pass]]
+  (:require [emon.lang :refer [I32 Cells Bitmap BitmapSet Text fd new-cells emit-ascii put-ascii]]
+            [emon.port :refer [text-i32 bms-has bms-get bms-put bitmap-set-u8 bitmap-hash cells-swap cells-grow cells-at cells-push cells-set cells-len cells-drop cells-copy-into bitmap-w bitmap-h bitmap-channels bitmap-u8]]
+            [emon.evidence :refer [orf-engine hd-line or-count or-get orf-view hd-page hd-feat op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
+            [emon.reading :refer [rd-index-pdf rd-copy rd-get rd-count rd-crop-pass rd-purchase-pass]]
             [emon.json :refer [js-str]]
             [emon.physical :refer [rd-project-prices rd-mask-pdf rd-scope rd-layout]]
             [emon.lexicon :refer [lx-build lx-clean lx-component]]
             [emon.trace :refer [tr-sort-keys]]
-            [emon.engine :refer [en-kind-pdf en-finish]]
+            [emon.engine :refer [en-kind-pdf en-finish en-page en-fmt-png en-fmt-jpeg]]
+            [emon.plan :refer [an-find an-ok pu-id pu-view-id pi-decode]]
+            [emon.scan :refer [sc-request-view-psm]]
+            [emon.ocrengine :refer [oe-select]]
+            [emon.oil :refer [oil-record-check-bitmap oil-get oh-engine oil-first-word oil-nwords oil-word-next oil-wcp oil-wlen]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
             [emon.model :refer [page-w page-h model-init node-prev node-attr-int-or fk-colspan nk-cell node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
             [emon.semantic :refer [si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
@@ -201,6 +205,93 @@
     (return 0))
   (return (rc-plan image w s crops)))
 
+;; The last eight OCR slots on the single input page are optional.
+(defn ^I32 rc-crop-id [^I32 line] (return (pu-id 0 (+ 120 line))))
+(defn ^:pub ^I32 rc-optional-crop [^I32 id]
+  (if (and (>= id (rc-crop-id 0)) (<= id (rc-crop-id 7))) (return 1))
+  (return 0))
+
+;; Resolution only. The ordinary page unit has committed its evidence by
+;; the time we can inspect the price column. On the next round consume
+;; only the crop answers, never repeat the page unit's writes.
+(defn ^I32 rc-request-crops [^Bitmap image ^BitmapSet bms ^Cells boxes ^Cells loc ^I32 engine ^:mut ^Cells rq]
+  (let [^I32 ch (bitmap-channels image) ^Cells hash (new-cells)
+        ^:mut ^I32 j 0 ^:mut ^I32 left 0 ^:mut ^I32 top 0 ^:mut ^I32 width 0 ^:mut ^I32 height 0
+        ^:mut ^I32 id 0 ^:mut ^I32 view 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 k 0 ^:mut ^I32 q 0]
+    (cells-grow hash 2 0)
+    (while (< j (cells-len boxes))
+      (do (set left (cells-at boxes j)) (set top (cells-at boxes (+ j 1)))
+          (set width (- (cells-at boxes (+ j 2)) left)) (set height (- (cells-at boxes (+ j 3)) top))
+          (set id (rc-crop-id (quot j 4))) (set view (pu-view-id 0 (+ 120 (quot j 4))))
+          (let [^Bitmap crop (bms-put bms view width height ch)]
+            (set y 0)
+            (while (< y height)
+              (do (set x 0)
+                  (while (< x width)
+                    (do (set k 0)
+                        (while (< k ch)
+                          (do (bitmap-set-u8 crop x y k (bitmap-u8 image (+ left x) (+ top y) k))
+                              (set k (+ k 1))))
+                        (set x (+ x 1))))
+                  (set y (+ y 1))))
+            (bitmap-hash crop hash 0))
+          (set q (sc-request-view-psm rq id view (cells-at hash 0) (cells-at hash 1) 7 300 loc))
+          (oe-select rq q engine)
+          (set j (+ j 4))))
+    (return 1)))
+
+;; A failed or malformed crop invalidates the auxiliary pass. Bound the
+;; OIL record before validation copies it. All returned boxes are local
+;; to their view, independent of the provider's region conventions.
+(defn ^I32 rc-crop-answers [^Cells ans ^Cells boxes ^I32 engine ^:mut ^Cells extra]
+  (let [^Cells scratch (new-cells) ^:mut ^I32 j 0 ^:mut ^I32 at 0 ^:mut ^I32 word 0
+        ^:mut ^I32 left 0 ^:mut ^I32 top 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0
+        ^:mut ^I32 i 0 ^:mut ^I32 k 0 ^:mut ^I32 size 0 ^:mut ^I32 count 0]
+    (while (< (+ j 3) (cells-len boxes))
+      (do (set at (an-find ans (rc-crop-id (quot j 4))))
+          (set left (cells-at boxes j)) (set top (cells-at boxes (+ j 1)))
+          (if (or (< at 0) (> (cells-at ans at) 65536) (== (an-ok ans at) 0)
+                  (!= (oil-record-check-bitmap ans at (- (cells-at boxes (+ j 2)) left)
+                           (- (cells-at boxes (+ j 3)) top) scratch) 0)
+                  (!= (oil-get ans at (oh-engine)) engine)) (return 0))
+          (set count (+ count (oil-nwords ans at)))
+          (if (> count 32) (return 0))
+          (set word (oil-first-word ans at)) (set i 0)
+          (while (< i (oil-nwords ans at))
+            (do (set size (oil-wlen ans at word))
+                (if (or (< size 1) (> size 32)) (return 0))
+                (set x (+ left (cells-at ans word))) (set y (+ top (cells-at ans (+ word 1))))
+                (cells-push extra (* 24 x)) (cells-push extra (* 24 y))
+                (cells-push extra (* 24 (+ x (cells-at ans (+ word 2)))))
+                (cells-push extra (* 24 (+ y (cells-at ans (+ word 3)))))
+                (cells-push extra (rc-max 0 (cells-at ans (+ word 5))))
+                (cells-push extra (quot j 4)) (cells-push extra size)
+                (set k 0)
+                (while (< k size)
+                  (do (cells-push extra (oil-wcp ans at word k)) (set k (+ k 1))))
+                (set word (oil-word-next ans at word)) (set i (+ i 1))))
+          (set j (+ j 4))))
+    (return count)))
+
+(defn ^:pub ^I32 rc-page [^Cfg c ^Doc d ^EvArenas ev ^Arenas m ^I32 i ^I32 idx ^I32 nbytes
+                         ^Cells ans ^:mut ^Cells rq ^BitmapSet bms ^:mut ^Cells boxes ^:mut ^Cells extra]
+  (let [^:mut ^I32 status 0 ^:mut ^I32 height 0 ^I32 id (pu-id 0 (pi-decode))]
+    (if (> (cells-len boxes) 0)
+      (do (if (< (rc-crop-answers ans boxes (or-get (fd ev oruns) 0 (orf-engine)) extra) 2)
+            (cells-drop extra 0))
+          (return 0)))
+    (set status (en-page c d ev i idx nbytes ans rq bms))
+    (if (or (!= status 0) (!= i 0) (!= (fd d ipages) 1) (!= (fd c dry) 0)
+            (== (fd c oread) 1) (!= (fd c nort) 0) (== (fd c ocr) 0)
+            (and (!= (fd d ifmt) (en-fmt-png)) (!= (fd d ifmt) (en-fmt-jpeg)))
+            (== (bms-has bms id) 0)) (return status))
+    (let [^Bitmap image (bms-get bms id)]
+      (set height (rc-live-plan image (fd m pages) (fd ev oruns) (fd ev owords) (fd d et) boxes))
+      (if (== height 0) (return 0))
+      (rc-request-crops image bms boxes (fd d loc) (or-get (fd ev oruns) 0 (orf-engine)) rq)
+      (cells-push boxes height)
+      (return 1))))
+
 ;; Emit evidence before replacing the original reading. Kinds 0..2 are
 ;; a merged word and its two replacements, 3 displaced, 4 purchase crop.
 (defn ^I32 rc-observation [^:mut ^Text t ^Cells w ^Cells s ^I32 i ^I32 owner ^I32 kind]
@@ -271,16 +362,30 @@
           (set id (+ id 1))))
     (return id)))
 
+;; Preserve all observations during pairing so a weak third reading
+;; can still make a split ambiguous. Require high confidence from both
+;; selected words when automatically calling a general OCR port.
+(defn ^I32 rc-confident-pairs [^Cells w ^I32 n ^Cells ids]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 source 0]
+    (while (< i (cells-len ids))
+      (do (set source (cells-at ids i))
+          (if (and (>= source n) (< (rd-get w source (hd-conf)) 900)) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
 ;; A rejected request leaves both arenas and the JSON stream unchanged.
-(defn ^:pub ^I32 rc-prices [^:mut ^Text t ^:mut ^Cells w ^:mut ^Cells s ^I32 run ^I32 height
-                            ^Cells extra ^:mut ^Cells projected ^:mut ^Cells ids]
+(defn ^I32 rc-apply-prices [^:mut ^Text t ^:mut ^Cells w ^:mut ^Cells s ^I32 run ^I32 height
+                            ^Cells extra ^:mut ^Cells projected ^:mut ^Cells ids ^I32 automatic]
   (let [^I32 n (rd-count w) ^I32 size (cells-len s) ^Cells plan (new-cells)
         ^:mut ^I32 i 0 ^:mut ^I32 owner 0 ^:mut ^I32 comma 0]
     (cells-drop ids 0) (cells-drop projected 0)
     (if (or (< n 1) (> n 4096) (< (cells-len extra) 16) (> (cells-len extra) 1248)) (return 0))
     (if (or (< (rc-stage-prices w s run extra) 2)
-            (== (rd-project-prices w s n height plan projected ids) 0))
-      (do (cells-drop w (* n 19)) (cells-drop s size) (return 0)))
+            (== (rd-project-prices w s n height plan projected ids) 0)
+            (and (== automatic 1) (== (rc-confident-pairs w n ids) 0)))
+      (do (cells-drop w (* n 19)) (cells-drop s size)
+          (cells-drop projected 0) (cells-drop ids 0) (return 0)))
+    (if (== automatic 1) (emit-ascii t "\"priceRows\":"))
     (rc-evidence-start t n ids)
     (while (< i n)
       (do (set owner (cells-at plan (* i 3)))
@@ -295,6 +400,10 @@
     (emit-ascii t "]}")
     (cells-drop w (* n 19))
     (return (rd-count projected))))
+
+(defn ^:pub ^I32 rc-prices [^:mut ^Text t ^:mut ^Cells w ^:mut ^Cells s ^I32 run ^I32 height
+                            ^Cells extra ^:mut ^Cells projected ^:mut ^Cells ids]
+  (return (rc-apply-prices t w s run height extra projected ids 0)))
 
 ;; Purchase evidence is the primary reading followed by description/price
 ;; pairs and three summary crops. The subtotal label reuses a primary ID.
@@ -411,8 +520,9 @@
               (do (set id (rc-cell n sub end j)) (cells-push ids id) (set at (cells-len out))
                   (set k 0)
                   (while (< k 19) (do (cells-push out (cells-at w (+ (* id 19) k))) (set k (+ k 1))))
-                  (cells-set out (+ at 16) 0) (cells-set out (+ at 13) (+ (+ line 1) (quot j 2)))
-                  (if (< j (- end n)) (cells-set out (+ at 17) (rd-purchase-pass)))
+                  (cells-set out (+ at 13) (+ (+ line 1) (quot j 2)))
+                  (if (< j (- end n)) (cells-set out (+ at 17) (rd-purchase-pass))
+                    (if (>= id n) (cells-set out (+ at 17) (rd-crop-pass))))
                   (cells-set out (+ at 12) (rc-length w s n id)) (set j (+ j 1)))))
           (if (and (< i n) (!= i sub))
             (if (!= (rd-scope boxes (rd-get w i 1) (rd-get w i 2) (rd-get w i 3) (rd-get w i 4)) 0)
@@ -926,7 +1036,7 @@
 ;; Resolve while the page evidence is still owned by the document unit.
 ;; Model construction runs once. No source bytes or bitmap are retained.
 (defn ^:pub ^I32 rc-document [^Cfg c ^Doc d ^EvArenas ev ^Arenas m ^Scratch scratch
-                             ^Cells pack ^Cells guess ^:mut ^Text t]
+                             ^Cells pack ^Cells guess ^Cells boxes ^Cells extra ^:mut ^Text t]
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells links (new-cells)
         ^Cells keys (new-cells) ^Cells idx (new-cells) ^Cells refs (new-cells)
         ^Cells rows (new-cells) ^Cells groups (new-cells) ^Cells tape (new-cells)
@@ -942,8 +1052,14 @@
     ;; Preserve node addresses while assets are being resolved.
     (if (or (== status 1) (> (cells-len (fd m uses)) 0)) (set mode 2))
     (rc-mask-fused w (fd d fw) (fd scratch bh))
+    (emit-ascii t "{")
+    (if (and (> (cells-len boxes) 0) (> (cells-len extra) 0))
+      (let [^Cells projected (new-cells) ^Cells ids (new-cells)]
+        (if (> (rc-apply-prices t w s (or-count (fd ev oruns)) (cells-at boxes (- (cells-len boxes) 1))
+                               extra projected ids 1) 0)
+          (do (cells-swap w projected) (emit-ascii t ",")))))
     (rd-layout w s links)
-    (emit-ascii t "{\"context\":")
+    (emit-ascii t "\"context\":")
     (si-process t w s links keys idx (fd c lcl) guess (fd m nodes) (fd m attrs) (fd m text)
                 rows (new-cells) (new-cells) tape (new-cells) (new-cells) groups
                 (fd d origins) (fd m regions) (fd m pages) (fd m ledger) (fd m layout) mode refs)

@@ -728,7 +728,7 @@ func RdProjectPrices(w *port.Cells, s *port.Cells, n int32, h int32, plan *port.
 				if child == 0 {
 					child = 3
 				} else {
-					port.CellsSet(projected, base+16, 0)
+					port.CellsSet(projected, base+17, reading.RdCropPass())
 					if child == 1 {
 						port.CellsSet(projected, base+evidence.HdLine(), reading.RdGet(w, i, evidence.HdLine()))
 					} else {

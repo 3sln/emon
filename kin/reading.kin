@@ -11,9 +11,15 @@
                                    hd-feat hd-page hd-line hd-x0 hd-x1 hd-y0 hd-y1 hd-tstart hd-tlen hd-conf]]
             [kin.lang :refer [defn return let set if do while comment + - * < > <= >= == != or and quot]]))
 
+;; Negative passes are processing-only. Projected words participate in
+;; primary layout, but the underlying run remains the source of the text.
+(defn ^:pub ^I32 rd-crop-pass [] (return -2))
+(defn ^:pub ^I32 rd-source-run [^Cells w ^I32 i] (return (cells-at w (+ (* i 19) 16))))
+
 ;; Reconstruction may mark a processing copy's feature slot -7. Preserve
 ;; original word IDs, ranges and boxes for the raw reading and source queries.
 (defn ^:pub ^I32 rd-get [^Cells w ^I32 i ^I32 f]
+  (if (and (== f 16) (< (cells-at w (+ (* i 19) 17)) 0)) (return 0))
   (if (and (== f (hd-tlen)) (== (cells-at w (+ (* i 19) (hd-feat))) -7)) (return 0))
   (return (cells-at w (+ (* i 19) f))))
 (defn ^:pub ^I32 rd-count [^Cells w] (return (quot (cells-len w) 19)))
@@ -88,7 +94,7 @@
 
 (defn ^:pub ^I32 rd-source [^:mut ^Text t ^Cells w ^Cells trace ^I32 i]
   (if (or (< i 0) (>= i (rd-count w))) (return 0))
-  (let [^I32 n (cells-len trace) ^I32 page (rd-get w i (hd-page)) ^I32 run (rd-get w i 16)
+  (let [^I32 n (cells-len trace) ^I32 page (rd-get w i (hd-page)) ^I32 run (rd-source-run w i)
         ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 k 1 ^:mut ^I32 first 0]
     (emit-ascii t "{\"word\":") (text-i32 t i) (emit-ascii t ",\"page\":") (text-i32 t page)
     (emit-ascii t ",\"box\":[")
@@ -155,7 +161,7 @@
       (do (if (> i 0) (text-cp t 44))
           (emit-ascii t "{\"id\":") (text-i32 t i)
           (emit-ascii t ",\"page\":") (text-i32 t (rd-get w i (hd-page)))
-          (emit-ascii t ",\"run\":") (text-i32 t (rd-get w i 16))
+          (emit-ascii t ",\"run\":") (text-i32 t (rd-source-run w i))
           (emit-ascii t ",\"line\":") (text-i32 t (rd-get w i (hd-line)))
           (emit-ascii t ",\"box\":[")
           (set j 1)

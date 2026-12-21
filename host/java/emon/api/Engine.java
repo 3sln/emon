@@ -363,7 +363,7 @@ public final class Engine {
                     // a dry attempt writes nothing (`pu-dry`); a failure in one ends the chain and is dropped, the real unit meets what caused it in its own turn
                     poolF.dry = (pg, answers, rq, bms, payload) -> {
                         try {
-                            return Units.unitPage(du, pg, idx, size, opts, true, answers, rq, bms) == 1 ? Planrun.UNIT_REQUESTS : Planrun.UNIT_DONE;
+                            return Units.unitPage(du, pg, idx, size, opts, true, answers, rq, bms, null) == 1 ? Planrun.UNIT_REQUESTS : Planrun.UNIT_DONE;
                         } catch (RuntimeException | StackOverflowError | OutOfMemoryError p) {
                             return Planrun.UNIT_DONE;
                         }
@@ -371,7 +371,7 @@ public final class Engine {
                 }
                 Planrun.Unit unitP = (answers, rq, bms, payload) -> {
                     try {
-                        int s = Units.unitPage(du, page, idx, size, opts, false, answers, rq, bms);
+                        int s = Units.unitPage(du, page, idx, size, opts, false, answers, rq, bms, resolution);
                         if (s == 0) {
                             return Planrun.UNIT_DONE;
                         }

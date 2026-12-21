@@ -339,6 +339,133 @@ public final class Recovery {
         }
         return rcPlan(image, w, s, crops);
     }
+    public static int rcCropId(int line) {
+        return Plan.puId(0, 120 + line);
+    }
+    public static int rcOptionalCrop(int id) {
+        if ((id >= rcCropId(0)) && (id <= rcCropId(7))) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int rcRequestCrops(emon.Port.Bitmap image, emon.Port.BitmapSet bms, emon.Port.Cells boxes, emon.Port.Cells loc, int engine, emon.Port.Cells rq) {
+        int ch = emon.Port.bitmapChannels(image);
+        emon.Port.Cells hash = emon.Port.newCells();
+        int j = 0;
+        int left = 0;
+        int top = 0;
+        int width = 0;
+        int height = 0;
+        int id = 0;
+        int view = 0;
+        int x = 0;
+        int y = 0;
+        int k = 0;
+        int q = 0;
+        emon.Port.cellsGrow(hash, 2, 0);
+        while (j < emon.Port.cellsLen(boxes)) {
+            left = emon.Port.cellsAt(boxes, j);
+            top = emon.Port.cellsAt(boxes, j + 1);
+            width = emon.Port.cellsAt(boxes, j + 2) - left;
+            height = emon.Port.cellsAt(boxes, j + 3) - top;
+            id = rcCropId(j / 4);
+            view = Plan.puViewId(0, 120 + (j / 4));
+            emon.Port.Bitmap crop = emon.Port.bmsPut(bms, view, width, height, ch);
+            y = 0;
+            while (y < height) {
+                x = 0;
+                while (x < width) {
+                    k = 0;
+                    while (k < ch) {
+                        emon.Port.bitmapSetU8(crop, x, y, k, emon.Port.bitmapU8(image, left + x, top + y, k));
+                        k += 1;
+                    }
+                    x += 1;
+                }
+                y += 1;
+            }
+            emon.Port.bitmapHash(crop, hash, 0);
+            q = Scan.scRequestViewPsm(rq, id, view, emon.Port.cellsAt(hash, 0), emon.Port.cellsAt(hash, 1), 7, 300, loc);
+            Ocrengine.oeSelect(rq, q, engine);
+            j += 4;
+        }
+        return 1;
+    }
+    public static int rcCropAnswers(emon.Port.Cells ans, emon.Port.Cells boxes, int engine, emon.Port.Cells extra) {
+        emon.Port.Cells scratch = emon.Port.newCells();
+        int j = 0;
+        int at = 0;
+        int word = 0;
+        int left = 0;
+        int top = 0;
+        int x = 0;
+        int y = 0;
+        int i = 0;
+        int k = 0;
+        int size = 0;
+        int count = 0;
+        while ((j + 3) < emon.Port.cellsLen(boxes)) {
+            at = Plan.anFind(ans, rcCropId(j / 4));
+            left = emon.Port.cellsAt(boxes, j);
+            top = emon.Port.cellsAt(boxes, j + 1);
+            if ((at < 0) || (emon.Port.cellsAt(ans, at) > 65536) || (Plan.anOk(ans, at) == 0) || (Oil.oilRecordCheckBitmap(ans, at, emon.Port.cellsAt(boxes, j + 2) - left, emon.Port.cellsAt(boxes, j + 3) - top, scratch) != 0) || (Oil.oilGet(ans, at, Oil.ohEngine()) != engine)) {
+                return 0;
+            }
+            count += Oil.oilNwords(ans, at);
+            if (count > 32) {
+                return 0;
+            }
+            word = Oil.oilFirstWord(ans, at);
+            i = 0;
+            while (i < Oil.oilNwords(ans, at)) {
+                size = Oil.oilWlen(ans, at, word);
+                if ((size < 1) || (size > 32)) {
+                    return 0;
+                }
+                x = left + emon.Port.cellsAt(ans, word);
+                y = top + emon.Port.cellsAt(ans, word + 1);
+                emon.Port.cellsPush(extra, 24 * x);
+                emon.Port.cellsPush(extra, 24 * y);
+                emon.Port.cellsPush(extra, 24 * (x + emon.Port.cellsAt(ans, word + 2)));
+                emon.Port.cellsPush(extra, 24 * (y + emon.Port.cellsAt(ans, word + 3)));
+                emon.Port.cellsPush(extra, rcMax(0, emon.Port.cellsAt(ans, word + 5)));
+                emon.Port.cellsPush(extra, j / 4);
+                emon.Port.cellsPush(extra, size);
+                k = 0;
+                while (k < size) {
+                    emon.Port.cellsPush(extra, Oil.oilWcp(ans, at, word, k));
+                    k += 1;
+                }
+                word = Oil.oilWordNext(ans, at, word);
+                i += 1;
+            }
+            j += 4;
+        }
+        return count;
+    }
+    public static int rcPage(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Arenas m, int i, int idx, int nbytes, emon.Port.Cells ans, emon.Port.Cells rq, emon.Port.BitmapSet bms, emon.Port.Cells boxes, emon.Port.Cells extra) {
+        int status = 0;
+        int height = 0;
+        int id = Plan.puId(0, Plan.piDecode());
+        if (emon.Port.cellsLen(boxes) > 0) {
+            if (rcCropAnswers(ans, boxes, Evidence.orGet(ev.oruns, 0, Evidence.orfEngine()), extra) < 2) {
+                emon.Port.cellsDrop(extra, 0);
+            }
+            return 0;
+        }
+        status = Engine.enPage(c, d, ev, i, idx, nbytes, ans, rq, bms);
+        if ((status != 0) || (i != 0) || (d.ipages != 1) || (c.dry != 0) || (c.oread == 1) || (c.nort != 0) || (c.ocr == 0) || ((d.ifmt != Engine.enFmtPng()) && (d.ifmt != Engine.enFmtJpeg())) || (emon.Port.bmsHas(bms, id) == 0)) {
+            return status;
+        }
+        emon.Port.Bitmap image = emon.Port.bmsGet(bms, id);
+        height = rcLivePlan(image, m.pages, ev.oruns, ev.owords, d.et, boxes);
+        if (height == 0) {
+            return 0;
+        }
+        rcRequestCrops(image, bms, boxes, d.loc, Evidence.orGet(ev.oruns, 0, Evidence.orfEngine()), rq);
+        emon.Port.cellsPush(boxes, height);
+        return 1;
+    }
     public static int rcObservation(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int i, int owner, int kind) {
         int k = 1;
         emon.Port.textAscii(t, "{\"id\":");
@@ -462,7 +589,19 @@ public final class Recovery {
         }
         return id;
     }
-    public static int rcPrices(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids) {
+    public static int rcConfidentPairs(emon.Port.Cells w, int n, emon.Port.Cells ids) {
+        int i = 0;
+        int source = 0;
+        while (i < emon.Port.cellsLen(ids)) {
+            source = emon.Port.cellsAt(ids, i);
+            if ((source >= n) && (Reading.rdGet(w, source, Evidence.hdConf()) < 900)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int rcApplyPrices(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids, int automatic) {
         int n = Reading.rdCount(w);
         int size = emon.Port.cellsLen(s);
         emon.Port.Cells plan = emon.Port.newCells();
@@ -474,10 +613,15 @@ public final class Recovery {
         if ((n < 1) || (n > 4096) || (emon.Port.cellsLen(extra) < 16) || (emon.Port.cellsLen(extra) > 1248)) {
             return 0;
         }
-        if ((rcStagePrices(w, s, run, extra) < 2) || (Physical.rdProjectPrices(w, s, n, height, plan, projected, ids) == 0)) {
+        if ((rcStagePrices(w, s, run, extra) < 2) || (Physical.rdProjectPrices(w, s, n, height, plan, projected, ids) == 0) || ((automatic == 1) && (rcConfidentPairs(w, n, ids) == 0))) {
             emon.Port.cellsDrop(w, n * 19);
             emon.Port.cellsDrop(s, size);
+            emon.Port.cellsDrop(projected, 0);
+            emon.Port.cellsDrop(ids, 0);
             return 0;
+        }
+        if (automatic == 1) {
+            emon.Port.textAscii(t, "\"priceRows\":");
         }
         rcEvidenceStart(t, n, ids);
         while (i < n) {
@@ -502,6 +646,9 @@ public final class Recovery {
         emon.Port.textAscii(t, "]}");
         emon.Port.cellsDrop(w, n * 19);
         return Reading.rdCount(projected);
+    }
+    public static int rcPrices(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, int run, int height, emon.Port.Cells extra, emon.Port.Cells projected, emon.Port.Cells ids) {
+        return rcApplyPrices(t, w, s, run, height, extra, projected, ids, 0);
     }
     public static int rcAmount(emon.Port.Cells s, int at, int size, int tagged) {
         int end = at + size;
@@ -692,10 +839,11 @@ public final class Recovery {
                         emon.Port.cellsPush(out, emon.Port.cellsAt(w, (id * 19) + k));
                         k += 1;
                     }
-                    emon.Port.cellsSet(out, at + 16, 0);
                     emon.Port.cellsSet(out, at + 13, (line + 1) + (j / 2));
                     if (j < (end - n)) {
                         emon.Port.cellsSet(out, at + 17, Reading.rdPurchasePass());
+                    } else if (id >= n) {
+                        emon.Port.cellsSet(out, at + 17, Reading.rdCropPass());
                     }
                     emon.Port.cellsSet(out, at + 12, rcLength(w, s, n, id));
                     j += 1;
@@ -1573,7 +1721,7 @@ public final class Recovery {
         emon.Port.textAscii(t, "]}");
         return k;
     }
-    public static int rcDocument(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Arenas m, emon.Enctx.Scratch scratch, emon.Port.Cells pack, emon.Port.Cells guess, StringBuilder t) {
+    public static int rcDocument(emon.Enctx.Cfg c, emon.Enctx.Doc d, emon.Enctx.EvArenas ev, emon.Enctx.Arenas m, emon.Enctx.Scratch scratch, emon.Port.Cells pack, emon.Port.Cells guess, emon.Port.Cells boxes, emon.Port.Cells extra, StringBuilder t) {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();
         emon.Port.Cells links = emon.Port.newCells();
@@ -1604,8 +1752,17 @@ public final class Recovery {
             mode = 2;
         }
         rcMaskFused(w, d.fw, scratch.bh);
+        emon.Port.textAscii(t, "{");
+        if ((emon.Port.cellsLen(boxes) > 0) && (emon.Port.cellsLen(extra) > 0)) {
+            emon.Port.Cells projected = emon.Port.newCells();
+            emon.Port.Cells ids = emon.Port.newCells();
+            if (rcApplyPrices(t, w, s, Evidence.orCount(ev.oruns), emon.Port.cellsAt(boxes, emon.Port.cellsLen(boxes) - 1), extra, projected, ids, 1) > 0) {
+                emon.Port.cellsSwap(w, projected);
+                emon.Port.textAscii(t, ",");
+            }
+        }
         Physical.rdLayout(w, s, links);
-        emon.Port.textAscii(t, "{\"context\":");
+        emon.Port.textAscii(t, "\"context\":");
         Semantic.siProcess(t, w, s, links, keys, idx, c.lcl, guess, m.nodes, m.attrs, m.text, rows, emon.Port.newCells(), emon.Port.newCells(), tape, emon.Port.newCells(), emon.Port.newCells(), groups, d.origins, m.regions, m.pages, m.ledger, m.layout, mode, refs);
         rcIndex(t, m, refs, w, s, rows, groups, tape);
         return status;

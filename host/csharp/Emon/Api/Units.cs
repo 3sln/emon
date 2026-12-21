@@ -280,9 +280,10 @@ internal static class Units {
     /// layer made it. It writes nothing until its answers are in, and never reads the input. One call of kin's. `dry` makes it a DRY attempt (P10.2,
     /// `pu-dry`): the part before the first write, which a parallel host runs for the pages ahead to learn what they will ask.
     /// </summary>
-    internal static int UnitPage(UnitDoc d, int i, int idx, long n, Options opts, bool dry, emon.Port.Cells answers, emon.Port.Cells rq, emon.Port.BitmapSet bms) {
+    internal static int UnitPage(UnitDoc d, int i, int idx, long n, Options opts, bool dry, emon.Port.Cells answers, emon.Port.Cells rq, emon.Port.BitmapSet bms, Interpretation.Request req) {
         emon.Enctx.Cfg c = CfgOf(opts);
         c.Dry = BoolInt(dry);
+        if (req != null) return emon.Recovery.RcPage(c, d.Doc, d.Ev, d.M, i, idx, (int) n, answers, rq, bms, req.Boxes, req.Extra);
         return emon.Engine.EnPage(c, d.Doc, d.Ev, i, idx, (int) n, answers, rq, bms);
     }
 
@@ -292,7 +293,7 @@ internal static class Units {
     /// </summary>
     internal static Outcome FinishDoc(UnitDoc d, Options opts, Interpretation.Request req) {
         int r = req == null ? emon.Engine.EnFinish(CfgOf(opts), d.Doc, d.Ev, d.M, new emon.Enctx.Scratch())
-                : emon.Recovery.RcDocument(CfgOf(opts), d.Doc, d.Ev, d.M, new emon.Enctx.Scratch(), req.Pack, req.Guess, req.Index);
+                : emon.Recovery.RcDocument(CfgOf(opts), d.Doc, d.Ev, d.M, new emon.Enctx.Scratch(), req.Pack, req.Guess, req.Boxes, req.Extra, req.Index);
         if (r == -2) return Outcome.Error(EmonError.Unsupported("invalid dictionary"));
         return Finished(r, d.Doc, d.M, d.Info, opts);
     }

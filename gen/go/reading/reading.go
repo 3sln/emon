@@ -12,7 +12,18 @@ import (
 	"strings"
 )
 
+func RdCropPass() int32 {
+	return -2
+}
+
+func RdSourceRun(w *port.Cells, i int32) int32 {
+	return port.CellsAt(w, (i*19)+16)
+}
+
 func RdGet(w *port.Cells, i int32, f int32) int32 {
+	if (f == 16) && (port.CellsAt(w, (i*19)+17) < 0) {
+		return 0
+	}
 	if (f == evidence.HdTlen()) && (port.CellsAt(w, (i*19)+evidence.HdFeat()) == -7) {
 		return 0
 	}
@@ -153,7 +164,7 @@ func RdSource(t *strings.Builder, w *port.Cells, trace *port.Cells, i int32) int
 	}
 	var n int32 = port.CellsLen(trace)
 	var page int32 = RdGet(w, i, evidence.HdPage())
-	var run int32 = RdGet(w, i, 16)
+	var run int32 = RdSourceRun(w, i)
 	var a int32 = 0
 	var b int32 = 0
 	var k int32 = 1
@@ -295,7 +306,7 @@ func RdEmit(t *strings.Builder, w *port.Cells, text *port.Cells, runs *port.Cell
 		port.TextAscii(t, ",\"page\":")
 		port.TextI32(t, RdGet(w, i, evidence.HdPage()))
 		port.TextAscii(t, ",\"run\":")
-		port.TextI32(t, RdGet(w, i, 16))
+		port.TextI32(t, RdSourceRun(w, i))
 		port.TextAscii(t, ",\"line\":")
 		port.TextI32(t, RdGet(w, i, evidence.HdLine()))
 		port.TextAscii(t, ",\"box\":[")

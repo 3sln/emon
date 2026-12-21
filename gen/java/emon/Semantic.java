@@ -6214,7 +6214,7 @@ public final class Semantic {
         emon.Port.textAscii(t, "\",\"page\":");
         emon.Port.textI32(t, Reading.rdGet(w, value, Evidence.hdPage()));
         emon.Port.textAscii(t, ",\"run\":");
-        emon.Port.textI32(t, Reading.rdGet(w, value, 16));
+        emon.Port.textI32(t, Reading.rdSourceRun(w, value));
         emon.Port.textAscii(t, ",\"labelWords\":[");
         emon.Port.textI32(t, first);
         emon.Port.textCp(t, 44);
@@ -6498,7 +6498,7 @@ public final class Semantic {
             emon.Port.textAscii(t, "{\"page\":");
             emon.Port.textI32(t, Reading.rdGet(w, a, Evidence.hdPage()));
             emon.Port.textAscii(t, ",\"run\":");
-            emon.Port.textI32(t, Reading.rdGet(w, a, 16));
+            emon.Port.textI32(t, Reading.rdSourceRun(w, a));
             emon.Port.textAscii(t, ",\"labelWords\":[");
             emon.Port.textI32(t, first);
             emon.Port.textCp(t, 44);

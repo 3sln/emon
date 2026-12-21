@@ -10,6 +10,7 @@ import (
 	"emon/lexicon"
 	"emon/model"
 	"emon/port"
+	"emon/reading"
 	"emon/recovery"
 	"emon/semantic"
 	"strings"
@@ -347,6 +348,8 @@ func TestPriceProjectionRollsBackInvalidObservations(emonT *testing.T) {
 	port.AssertText(emonT, t, "", "no evidence on failure")
 	port.CellsSet(extra, 23, 48)
 	port.AssertEq(emonT, recovery.RcPrices(t, w, s, 4, 100, extra, out, ids), 2, "two projected words")
+	port.AssertEq(emonT, reading.RdGet(out, 0, 16), 0, "primary layout")
+	port.AssertEq(emonT, reading.RdSourceRun(out, 0), 4, "auxiliary evidence")
 	port.AssertEq(emonT, port.CellsAt(ids, 0), 2, "upper crop read last")
 	port.AssertEq(emonT, port.CellsAt(ids, 1), 1, "lower crop read first")
 }

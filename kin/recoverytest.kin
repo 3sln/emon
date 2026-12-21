@@ -5,6 +5,7 @@
             [emon.model :refer [text-append-utf8 model-init node-new nk-table nk-rowgroup nk-row nk-cell nk-paragraph fk-metadata node-attr attr-find-next attr-value]]
             [emon.enctx :refer [Arenas]]
             [emon.continuity :refer [ct-amount ct-fraction]]
+            [emon.reading :refer [rd-get rd-source-run]]
             [emon.lexicon :refer [lx-build]]
             [emon.evidence :refer [or-new ln-count wd-count]]
             [emon.semantic :refer [si-line-items si-description si-line-total si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
@@ -232,5 +233,7 @@
     (assert-text t "" "no evidence on failure")
     (cells-set extra 23 48)
     (assert-eq (rc-prices t w s 4 100 extra out ids) 2 "two projected words")
+    (assert-eq (rd-get out 0 16) 0 "primary layout")
+    (assert-eq (rd-source-run out 0) 4 "auxiliary evidence")
     (assert-eq (cells-at ids 0) 2 "upper crop read last")
     (assert-eq (cells-at ids 1) 1 "lower crop read first")))

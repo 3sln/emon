@@ -5,6 +5,7 @@ use crate::emon::continuity::*;
 use crate::emon::evidence::*;
 use crate::emon::lexicon::*;
 use crate::emon::model::*;
+use crate::emon::reading::*;
 use crate::emon::recovery::*;
 use crate::emon::semantic::*;
 
@@ -339,6 +340,8 @@ fn test_price_projection_rolls_back_invalid_observations() {
     crate::testport::assert_text(t, "", "no evidence on failure");
     crate::port::cells_set(extra, 23, 48);
     crate::testport::assert_eq(rc_prices(t, w, s, 4, 100, extra, out, ids), 2, "two projected words");
+    crate::testport::assert_eq(rd_get(out, 0, 16), 0, "primary layout");
+    crate::testport::assert_eq(rd_source_run(out, 0), 4, "auxiliary evidence");
     crate::testport::assert_eq(crate::port::cells_at(ids, 0), 2, "upper crop read last");
     crate::testport::assert_eq(crate::port::cells_at(ids, 1), 1, "lower crop read first");
 }

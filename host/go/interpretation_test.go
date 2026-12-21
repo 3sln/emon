@@ -1,6 +1,10 @@
 package emon
 
 import (
+	"bytes"
+	"image"
+	"image/png"
+
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -285,5 +289,91 @@ func TestStatementFacets(t *testing.T) {
 	}
 	if tables != 3 || rows != 110 {
 		t.Fatal("ledger sections and rows", tables, rows)
+	}
+}
+
+func TestLivePriceCrops(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 200, 120))
+	for i := range img.Pix {
+		img.Pix[i] = 255
+	}
+	for _, top := range []int{30, 45} {
+		for y := top; y < top+9; y++ {
+			for x := 140; x < 179; x++ {
+				img.Pix[y*200+x] = 0
+			}
+		}
+	}
+	var pngBytes bytes.Buffer
+	if err := png.Encode(&pngBytes, img); err != nil {
+		t.Fatal(err)
+	}
+	cfg := DefaultConfig()
+	primary := &pricePort{}
+	cfg.Ocr = primary
+	if _, err := NewEngine(cfg).Convert(one(BytesInput(pngBytes.Bytes())), DefaultOptions()); err != nil || primary.crops != 0 {
+		t.Fatalf("ordinary conversion requested price crops or failed: %d, %v", primary.crops, err)
+	}
+	resolve := func(p *pricePort, off bool) string {
+		cfg := DefaultConfig()
+		cfg.Ocr = p
+		opts := DefaultOptions()
+		if off {
+			opts.OcrReadings = OcrReadingsOff
+		}
+		r, err := NewEngine(cfg).Resolve(BytesInput(pngBytes.Bytes()), opts, "010en--\ttotal\n", "en-US")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 2
+		if off {
+			want = 0
+		}
+		if p.crops != want {
+			t.Fatalf("got %d crops, want %d, index %s", p.crops, want, r.Index)
+		}
+		return r.Index
+	}
+	var result struct {
+		Context struct {
+			Rows []struct {
+				Value   string
+				Run     int
+				Sources []struct{ Word, Run int }
+			}
+		}
+		PriceRows struct {
+			OriginalCount int
+			SourceIDs     []int
+			Observations  []struct {
+				Kind, Text string
+				Box        [4]int
+			}
+		}
+	}
+	raw := resolve(&pricePort{}, false)
+	if err := json.Unmarshal([]byte(raw), &result); err != nil {
+		t.Fatal(err)
+	}
+	rows := result.Context.Rows
+	if len(rows) != 1 || rows[0].Value != "12.00" || rows[0].Run != 1 || len(rows[0].Sources) != 1 || rows[0].Sources[0].Word != 3 || rows[0].Sources[0].Run != 1 {
+		t.Fatalf("corrected total must point to the crop run: %+v", rows)
+	}
+	prices := result.PriceRows
+	if prices.OriginalCount != 5 || len(prices.Observations) != 3 || !reflect.DeepEqual(prices.SourceIDs, []int{0, 1, 2, 5, 6, 4}) {
+		t.Fatal(raw)
+	}
+	for i, top := range []int{30, 45} {
+		obs := prices.Observations[i+1]
+		if obs.Text != "12.00" || obs.Box != [4]int{140 * 24, top * 24, 179 * 24, (top + 9) * 24} {
+			t.Fatal(obs)
+		}
+	}
+	original := resolve(&pricePort{}, true)
+	if resolve(&pricePort{weak: true}, false) != original {
+		t.Fatal("weak price changed the index")
+	}
+	if resolve(&pricePort{refuse: true}, false) != original {
+		t.Fatal("partial crop failure changed the index")
 	}
 }

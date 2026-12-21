@@ -278,9 +278,10 @@ final class Units {
      * layer made it. It writes nothing until its answers are in, and never reads the input. One call of kin's. {@code dry} makes it a DRY attempt (P10.2,
      * `pu-dry`): the part before the first write, which a parallel host runs for the pages ahead to learn what they will ask.
      */
-    static int unitPage(UnitDoc d, int i, int idx, long n, Options opts, boolean dry, Port.Cells answers, Port.Cells rq, Port.BitmapSet bms) {
+    static int unitPage(UnitDoc d, int i, int idx, long n, Options opts, boolean dry, Port.Cells answers, Port.Cells rq, Port.BitmapSet bms, Interpretation.Request req) {
         Enctx.Cfg c = cfgOf(opts);
         c.dry = boolInt(dry);
+        if (req != null) return emon.Recovery.rcPage(c, d.doc, d.ev, d.m, i, idx, (int) n, answers, rq, bms, req.boxes, req.extra);
         return Engine.enPage(c, d.doc, d.ev, i, idx, (int) n, answers, rq, bms);
     }
 
@@ -290,7 +291,7 @@ final class Units {
      */
     static Outcome finishDoc(UnitDoc d, Options opts, Interpretation.Request req) {
         int r = req == null ? Engine.enFinish(cfgOf(opts), d.doc, d.ev, d.m, new Enctx.Scratch())
-                : emon.Recovery.rcDocument(cfgOf(opts), d.doc, d.ev, d.m, new Enctx.Scratch(), req.pack, req.guess, req.index);
+                : emon.Recovery.rcDocument(cfgOf(opts), d.doc, d.ev, d.m, new Enctx.Scratch(), req.pack, req.guess, req.boxes, req.extra, req.index);
         if (r == -2) return Outcome.error(EmonError.unsupported("invalid dictionary"));
         return finished(r, d.doc, d.m, d.info, opts);
     }

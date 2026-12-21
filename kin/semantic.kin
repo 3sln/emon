@@ -2,7 +2,7 @@
 (ns emon.semantic
   (:require [emon.lang :refer [I32 I64 i32 i64 add64 mul64 Cells Text new-cells defenum emit-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
-            [emon.reading :refer [rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
+            [emon.reading :refer [rd-source-run rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
             [emon.ordinal :refer [ord-number ord-ending]]
             [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
             [emon.lexicon :refer [lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
@@ -2977,7 +2977,7 @@
     (emit-ascii t ",\"section\":\"")
     (si-section t role)
     (emit-ascii t "\",\"page\":") (text-i32 t (rd-get w value (hd-page)))
-    (emit-ascii t ",\"run\":") (text-i32 t (rd-get w value 16))
+    (emit-ascii t ",\"run\":") (text-i32 t (rd-source-run w value))
     (emit-ascii t ",\"labelWords\":[") (text-i32 t first) (text-cp t 44) (text-i32 t end)
     (emit-ascii t "],\"label\":")
     (js-str t raw offset (- (cells-len raw) offset))
@@ -3115,7 +3115,7 @@
           (set first (cells-at links i)) (set end (cells-at links (+ i 1)))
           (set a (cells-at links (+ i 2))) (set b (cells-at links (+ i 3)))
           (emit-ascii t "{\"page\":") (text-i32 t (rd-get w a (hd-page)))
-          (emit-ascii t ",\"run\":") (text-i32 t (rd-get w a 16))
+          (emit-ascii t ",\"run\":") (text-i32 t (rd-source-run w a))
           (emit-ascii t ",\"labelWords\":[") (text-i32 t first) (text-cp t 44) (text-i32 t end)
           (emit-ascii t "],\"valueWords\":[") (text-i32 t a) (text-cp t 44) (text-i32 t b)
           (emit-ascii t "],\"fieldKey\":null,\"sensitivity\":\"unassessed\",\"label\":") (si-label w s first end 2 raw)

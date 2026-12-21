@@ -5,7 +5,16 @@ package emon;
 
 
 public final class Reading {
+    public static int rdCropPass() {
+        return -2;
+    }
+    public static int rdSourceRun(emon.Port.Cells w, int i) {
+        return emon.Port.cellsAt(w, (i * 19) + 16);
+    }
     public static int rdGet(emon.Port.Cells w, int i, int f) {
+        if ((f == 16) && (emon.Port.cellsAt(w, (i * 19) + 17) < 0)) {
+            return 0;
+        }
         if ((f == Evidence.hdTlen()) && (emon.Port.cellsAt(w, (i * 19) + Evidence.hdFeat()) == -7)) {
             return 0;
         }
@@ -140,7 +149,7 @@ public final class Reading {
         }
         int n = emon.Port.cellsLen(trace);
         int page = rdGet(w, i, Evidence.hdPage());
-        int run = rdGet(w, i, 16);
+        int run = rdSourceRun(w, i);
         int a = 0;
         int b = 0;
         int k = 1;
@@ -279,7 +288,7 @@ public final class Reading {
             emon.Port.textAscii(t, ",\"page\":");
             emon.Port.textI32(t, rdGet(w, i, Evidence.hdPage()));
             emon.Port.textAscii(t, ",\"run\":");
-            emon.Port.textI32(t, rdGet(w, i, 16));
+            emon.Port.textI32(t, rdSourceRun(w, i));
             emon.Port.textAscii(t, ",\"line\":");
             emon.Port.textI32(t, rdGet(w, i, Evidence.hdLine()));
             emon.Port.textAscii(t, ",\"box\":[");

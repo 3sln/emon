@@ -93,8 +93,9 @@ func InterpretOcr(words []OcrObservation, pack, localeGuess string, proposal *Pu
 }
 
 type resolutionRequest struct {
-	pack, guess *port.Cells
-	index       strings.Builder
+	pack, guess  *port.Cells
+	boxes, extra port.Cells
+	index        strings.Builder
 }
 
 // Resolution links semantic annotations to their reconstructed document.

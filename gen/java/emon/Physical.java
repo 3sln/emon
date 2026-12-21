@@ -696,7 +696,7 @@ public final class Physical {
                     if (child == 0) {
                         child = 3;
                     } else {
-                        emon.Port.cellsSet(projected, base + 16, 0);
+                        emon.Port.cellsSet(projected, base + 17, Reading.rdCropPass());
                         if (child == 1) {
                             emon.Port.cellsSet(projected, base + Evidence.hdLine(), Reading.rdGet(w, i, Evidence.hdLine()));
                         } else {

@@ -329,6 +329,8 @@ public final class Recoverytest {
         emon.Testport.assertText(t, "", "no evidence on failure");
         emon.Port.cellsSet(extra, 23, 48);
         emon.Testport.assertEq(Recovery.rcPrices(t, w, s, 4, 100, extra, out, ids), 2, "two projected words");
+        emon.Testport.assertEq(Reading.rdGet(out, 0, 16), 0, "primary layout");
+        emon.Testport.assertEq(Reading.rdSourceRun(out, 0), 4, "auxiliary evidence");
         emon.Testport.assertEq(emon.Port.cellsAt(ids, 0), 2, "upper crop read last");
         emon.Testport.assertEq(emon.Port.cellsAt(ids, 1), 1, "lower crop read first");
     }

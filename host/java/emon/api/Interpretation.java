@@ -90,6 +90,7 @@ public final class Interpretation {
 
     static final class Request {
         final Port.Cells pack, guess;
+        final Port.Cells boxes = Port.newCells(), extra = Port.newCells();
         final StringBuilder index = new StringBuilder();
         Request(String pack, String guess) {
             this.pack = text(pack, 4194304);

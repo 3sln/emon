@@ -6214,7 +6214,7 @@ public static class Semantic {
         emon.Port.TextAscii(t, "\",\"page\":");
         emon.Port.TextI32(t, Reading.RdGet(w, value, Evidence.HdPage()));
         emon.Port.TextAscii(t, ",\"run\":");
-        emon.Port.TextI32(t, Reading.RdGet(w, value, 16));
+        emon.Port.TextI32(t, Reading.RdSourceRun(w, value));
         emon.Port.TextAscii(t, ",\"labelWords\":[");
         emon.Port.TextI32(t, first);
         emon.Port.TextCp(t, 44);
@@ -6498,7 +6498,7 @@ public static class Semantic {
             emon.Port.TextAscii(t, "{\"page\":");
             emon.Port.TextI32(t, Reading.RdGet(w, a, Evidence.HdPage()));
             emon.Port.TextAscii(t, ",\"run\":");
-            emon.Port.TextI32(t, Reading.RdGet(w, a, 16));
+            emon.Port.TextI32(t, Reading.RdSourceRun(w, a));
             emon.Port.TextAscii(t, ",\"labelWords\":[");
             emon.Port.TextI32(t, first);
             emon.Port.TextCp(t, 44);
