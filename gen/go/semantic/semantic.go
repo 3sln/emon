@@ -12304,6 +12304,118 @@ func siFormKey(raw *port.Cells, typed int32) int32 {
 	return 1
 }
 
+func siCodedCaption(text *port.Cells, at int32, size int32, raw *port.Cells) int32 {
+	var n int32 = size - port.CellsLen(raw) - 1
+	var i int32 = 0
+	var c int32 = 0
+	var digit int32 = 0
+	if n < 0 {
+		return siExactRun(text, at, size, raw)
+	}
+	if (n < 1) || (n > 5) || (port.CellsAt(text, at+n) != 32) {
+		return 0
+	}
+	for i < n {
+		c = port.CellsAt(text, at+i)
+		if (c >= 48) && (c <= 57) {
+			digit = 1
+		} else if (c < 65) || (c > 90) {
+			return 0
+		}
+		i += 1
+	}
+	if digit == 0 {
+		return 0
+	}
+	return siExactRun(text, at+n+1, port.CellsLen(raw), raw)
+}
+
+func siSparsePair(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, l int32, v int32, slots *port.Cells) int32 {
+	var a int32 = model.NodeParent(nodes, l)
+	var b int32 = model.NodeParent(nodes, v)
+	var g int32 = model.NodeParent(nodes, a)
+	var table int32 = model.NodeParent(nodes, g)
+	var width int32 = model.NodeAttrIntOr(nodes, attrs, table, model.FkColumns(), 0)
+	var profile int32 = model.NodeAttr(nodes, attrs, table, model.FkProfile())
+	var i int32 = 0
+	var j int32 = 0
+	var c int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var start int32 = 0
+	var end int32 = 0
+	var h int32 = 0
+	var other int32 = 0
+	if (a == b) || (g != model.NodeParent(nodes, b)) || (model.NodeSub(nodes, g) != model.RlBody()) || (port.CellsAt(slots, a) != 0) || (port.CellsAt(slots, b) != 0) || (width < 2) || (width > 24) || (profile < 0) || (model.AttrLen(attrs, profile) != 10) {
+		return 0
+	}
+	for i < 10 {
+		if port.CellsAt(text, model.AttrValue(attrs, profile)+i) != siGridProfile[i] {
+			return 0
+		}
+		i += 1
+	}
+	if a > b {
+		i = a
+		a = b
+		b = i
+	}
+	if (model.NodeNext(nodes, a) != b) || (model.NodeChildCount(nodes, a) != width) || (model.NodeChildCount(nodes, b) != width) || (model.NodeAttrHead(nodes, a) >= 0) || (model.NodeAttrHead(nodes, b) >= 0) || (model.NodeRegionCount(nodes, a) > 0) || (model.NodeRegionCount(nodes, b) > 0) {
+		return 0
+	}
+	i = model.NodeFirstChild(nodes, a)
+	j = model.NodeFirstChild(nodes, b)
+	for i >= 0 {
+		c = i
+		for c >= 0 {
+			if (model.NodeKind(nodes, c) != model.NkCell()) || (model.NodeFirstChild(nodes, c) >= 0) || (model.NodeRegionCount(nodes, c) != 1) || (model.NodeSub(nodes, c) > 0) || (port.CellsAt(slots, c) != 0) || ((c != l) && (c != v) && ((model.NodeTextLen(nodes, c) > 0) || (model.NodeAux(nodes, c) != 1))) {
+				return 0
+			}
+			x = model.NodeAttrHead(nodes, c)
+			for x >= 0 {
+				if model.AttrKey(attrs, x) != model.FkAlign() {
+					return 0
+				}
+				x = model.AttrNext(attrs, x)
+			}
+			if c == i {
+				c = j
+			} else {
+				c = -1
+			}
+		}
+		if (model.NodeTextLen(nodes, i) > 0) && (model.NodeTextLen(nodes, j) > 0) {
+			return 0
+		}
+		x = model.NodeRegionHead(nodes, i)
+		y = model.NodeRegionHead(nodes, j)
+		if (model.RegionPage(regions, x) != model.RegionPage(regions, y)) || (model.RegionX0(regions, x) != model.RegionX0(regions, y)) || (model.RegionX1(regions, x) != model.RegionX1(regions, y)) {
+			return 0
+		}
+		start = model.RegionY0(regions, x)
+		end = model.RegionY1(regions, x)
+		h = end - start
+		other = model.RegionY1(regions, y) - model.RegionY0(regions, y)
+		if other < h {
+			h = other
+		}
+		if model.RegionY0(regions, y) > start {
+			start = model.RegionY0(regions, y)
+		}
+		if model.RegionY1(regions, y) < end {
+			end = model.RegionY1(regions, y)
+		}
+		if (h <= 0) || ((end - start) < ((h + 1) / 2)) {
+			return 0
+		}
+		i = model.NodeNext(nodes, i)
+		j = model.NodeNext(nodes, j)
+	}
+	port.CellsSet(slots, a, -3)
+	port.CellsSet(slots, b, -4)
+	return 1
+}
+
 func siFieldPlan(w *port.Cells, s *port.Cells, refs *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, a int32, b int32, v int32, e int32, typed int32, slots *port.Cells, plans *port.Cells, raw *port.Cells) int32 {
 	var l int32 = siSpanNode(refs, a, b)
 	var r int32 = siSpanNode(refs, v, e)
@@ -12315,6 +12427,17 @@ func siFieldPlan(w *port.Cells, s *port.Cells, refs *port.Cells, nodes *port.Cel
 	var start int32 = 0
 	var len0 int32 = 0
 	var offset int32 = 0
+	if (typed == 1) && (l > 0) && (r > 0) && (l != r) && (model.NodeKind(nodes, l) == model.NkCell()) && (model.NodeKind(nodes, r) == model.NkCell()) && (model.NodeParent(nodes, l) != model.NodeParent(nodes, r)) {
+		siLabel(w, s, a, b, 1, raw)
+		if siCodedCaption(text, model.NodeTextStart(nodes, l), model.NodeTextLen(nodes, l), raw) == 0 {
+			return 0
+		}
+		siLabel(w, s, v, e, 1, raw)
+		if siExactRun(text, model.NodeTextStart(nodes, r), model.NodeTextLen(nodes, r), raw) == 0 {
+			return 0
+		}
+		return siSparsePair(nodes, attrs, regions, text, l, r, slots)
+	}
 	if (l <= 0) || (r <= 0) || (port.CellsAt(slots, l) != 0) || (port.CellsAt(slots, r) != 0) || (siPlainBlock(nodes, attrs, l) == 0) || (siPlainBlock(nodes, attrs, r) == 0) || ((typed == 0) && ((physical.RdColon(w, s, b-1) == 0) || ((b - a) > 4) || ((e - v) > 3) || (siLetters(w, s, a) == 0))) || ((a < e) && (v < b)) {
 		return 0
 	}
@@ -12657,6 +12780,12 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, links *port.Cell
 	port.CellsGrow(slots, nn, 0)
 	port.CellsGrow(owners, nn, 0)
 	siTableSlots(tape, refs, on, slots, owners)
+	for n < nn {
+		if model.NodeKind(on, n) == model.NkRowgroup() {
+			changed += siBodyPlan(on, oa, orr, text, n, scope, owners, slots, schema)
+		}
+		n += 1
+	}
 	for i < port.CellsLen(rows) {
 		if (port.CellsAt(groups, 5*(i/11)) == i) && (port.CellsAt(rows, i+2) != 1) {
 			changed += siFieldPlan(w, s, refs, on, oa, orr, text, port.CellsAt(rows, i+4), port.CellsAt(rows, i+5), port.CellsAt(rows, i+6), port.CellsAt(rows, i+10), 1, slots, plans, raw)
@@ -12679,12 +12808,6 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, links *port.Cell
 	for i < port.CellsLen(links) {
 		changed += siFieldPlan(w, s, refs, on, oa, orr, text, port.CellsAt(links, i), port.CellsAt(links, i+1), port.CellsAt(links, i+2), port.CellsAt(links, i+3), 0, slots, plans, raw)
 		i += 4
-	}
-	for n < nn {
-		if model.NodeKind(on, n) == model.NkRowgroup() {
-			changed += siBodyPlan(on, oa, orr, text, n, scope, owners, slots, schema)
-		}
-		n += 1
 	}
 	if changed == 0 {
 		return 0
@@ -12748,6 +12871,28 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, links *port.Cell
 				return 0
 			}
 			model.NodeSetEngine(nodes, c, model.NodeEngine(on, n))
+			if k == -3 {
+				r = model.NodeNext(on, n)
+				port.CellsSet(nm, r, c)
+				l = model.NodeFirstChild(on, n)
+				v = model.NodeFirstChild(on, r)
+				for l >= 0 {
+					i = l
+					if model.NodeTextLen(on, v) > 0 {
+						i = v
+					}
+					h = restruct.RsNode(on, oa, orr, nodes, attrs, regions, nm, i, c)
+					if h < 0 {
+						return 0
+					}
+					model.NodeSetEngine(nodes, h, model.NodeEngine(on, i))
+					port.CellsSet(nm, l, h)
+					port.CellsSet(nm, v, h)
+					n = v
+					l = model.NodeNext(on, l)
+					v = model.NodeNext(on, v)
+				}
+			}
 		}
 		n += 1
 	}

@@ -1,5 +1,30 @@
 # Does interpretation change the reconstructed document?
 
+## Complementary field rows · D1124
+
+Of the 19 cross-row links outside the usual header-to-body pattern in
+D1123, three had complementary cells on the same printed line. CORD
+test 51 and 99 put the rounding amount above its label. Replay 31
+(PP-OCR) put the discount below its coded label. A selected field can
+now combine such rows in a whitespace grid. The rows must be adjacent,
+in the same body, and overlap by at least half the shorter height.
+Corresponding column edges must agree. Each row must be otherwise
+empty and free of spans, competing table evidence or complex content.
+The original printed cells survive, including an optional short
+alphanumeric code before the label. All three repairs agree with
+resolved HTML.
+
+Compared with `d86fc7de`, only those three cases changed among 935
+inputs. Fields in distinct cells of one row increased from 2,824 to
+2,827. Cross-row fields fell from 93 to 90, including 74 ordinary
+header references. All 332 additional outputs stayed byte-identical.
+
+The other 16 include 14 body pairs with additional printed content
+and two body-to-header references. In some rows the proposed value
+would displace an existing amount. For example, the cash and change
+rows in replay 49 (CORD 072) already have printed amounts. The selection needs
+review before moving either value.
+
 ## How interpretation repairs the tree · D1123
 
 The [Kin resolver](../../kin/semantic.kin) now finishes selecting

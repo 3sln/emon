@@ -19139,8 +19139,22 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   three and unbound fields from 62 to 47 without raising that budget.
 - [x] Separate 74 header-to-body references from the 93 cross-row
   fields. Of these, 68 use shared debit, credit and balance headers.
-- [ ] Review the other 19 cross-row fields and the remaining binding
-  limits. Preserve shared headers and avoid moving unrelated cells.
+- [x] Review the other 19 cross-row fields in D1124.
+- [ ] Investigate the remaining binding limits.
 - [x] 1,753 native laws passed on each of Go, Rust, Java and C#.
   All 57 Rust engine tests and seven audit tests passed.
+- [ ] **Signed off** (maintainer)
+
+### D1124 — Restore fields split between overlapping table rows
+
+- [x] [Inspect the 19 remaining cross-row cases](tools/context/STRUCTURE.md).
+  Recover two rounding fields and one coded discount without moving
+  populated neighboring cells. Check all three in resolved HTML.
+- [x] Across the 935 paired inputs, only those three outputs changed
+  from d86fc7de. Same-row fields rose from 2,824 to 2,827. All 332
+  additional results stayed byte-identical. All 1,754 native laws
+  passed on each target. The digital holdout report stayed identical.
+- [ ] Review selection conflicts before moving any of the 14 remaining
+  body pairs or two body-to-header fields. Some already have distinct
+  printed amounts in place.
 - [ ] **Signed off** (maintainer)

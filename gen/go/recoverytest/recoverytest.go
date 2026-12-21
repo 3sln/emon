@@ -749,3 +749,58 @@ func TestDenseBindingRevisitsWordsAndCrossingRegions(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(refs, 2), 1, "wrap to earlier text")
 	port.AssertEq(emonT, port.CellsAt(refs, 4095), 1, "no stale cursor")
 }
+
+func rctSparse(m *enctx.Arenas, refs *port.Cells, y int32, occupied int32) int32 {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var groups *port.Cells = port.NewCells()
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.PageNew(m.Pages, 1, 200, 200, 0, 1)
+	model.TextAppendUtf8(s, port.TextBlob("WardICU"), 0, 7)
+	model.TextAppendUtf8(m.Text, port.TextBlob("WardICUwhitespace"), 0, 17)
+	rctWord(w, 19, 10, y, 40, y+10, 0, 4)
+	rctWord(w, 19, 40, 10, 70, 20, 4, 3)
+	port.CellsDrop(refs, 0)
+	port.CellsPush(refs, 7)
+	port.CellsPush(refs, 5)
+	port.CellsGrow(rows, 11, 0)
+	port.CellsGrow(groups, 5, 0)
+	port.CellsSet(rows, 0, 77)
+	port.CellsSet(rows, 5, 1)
+	port.CellsSet(rows, 6, 1)
+	port.CellsSet(rows, 10, 2)
+	model.NodeNew(m.Nodes, model.NkTable(), 0)
+	model.NodeSetAttrInt(m.Nodes, m.Attrs, 1, model.FkColumns(), 2)
+	model.NodeSetAttrText(m.Nodes, m.Attrs, 1, model.FkProfile(), 7, 10)
+	model.NodeNew(m.Nodes, model.NkRowgroup(), 1)
+	model.NodeSetSub(m.Nodes, 2, model.RlBody())
+	model.NodeNew(m.Nodes, model.NkRow(), 2)
+	rctLeaf(m, model.NkCell(), 3, 0, occupied, 10, 10, 20)
+	if occupied < 1 {
+		model.NodeSetAux(m.Nodes, 4, 1)
+	}
+	rctLeaf(m, model.NkCell(), 3, 4, 3, 40, 10, 20)
+	model.NodeNew(m.Nodes, model.NkRow(), 2)
+	rctLeaf(m, model.NkCell(), 6, 0, 4, 10, y, y+10)
+	if y < 10 {
+		model.TextAppendUtf8(m.Text, port.TextBlob("A2 Ward"), 0, 7)
+		model.NodeSetText(m.Nodes, 7, 17, 7)
+	}
+	rctLeaf(m, model.NkCell(), 6, 0, 0, 40, y, y+10)
+	model.NodeSetAux(m.Nodes, 8, 1)
+	return semantic.SiFeedback(w, s, port.NewCells(), port.NewCells(), rows, groups, port.NewCells(), refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+}
+
+func TestComplementaryFieldRows(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var refs *port.Cells = port.NewCells()
+	port.AssertEq(emonT, rctSparse(m, refs, 20, 0), 0, "separate lines")
+	port.AssertEq(emonT, rctSparse(m, refs, 11, 4), 0, "occupied column")
+	port.AssertEq(emonT, rctSparse(m, refs, 9, 0), 1, "coded caption")
+	port.AssertEq(emonT, model.NodeTextStart(m.Nodes, 4), 17, "retain prefix")
+	port.AssertEq(emonT, rctSparse(m, refs, 11, 0), 1, "one printed baseline")
+	port.AssertEq(emonT, model.NodeCount(m.Nodes), 6, "one row with two cells")
+	port.AssertEq(emonT, port.CellsAt(refs, 0), 4, "term in first cell")
+	port.AssertEq(emonT, port.CellsAt(refs, 1), 5, "value in second cell")
+}

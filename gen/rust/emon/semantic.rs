@@ -12045,6 +12045,116 @@ pub(crate) fn si_form_key(raw: &mut crate::port::Cells, typed: i32) -> i32 {
     }
     return 1;
 }
+pub(crate) fn si_coded_caption(text: &mut crate::port::Cells, at: i32, size: i32, raw: &mut crate::port::Cells) -> i32 {
+    let n: i32 = size - crate::port::cells_len(raw) - 1;
+    let mut i: i32 = 0;
+    let mut c: i32 = 0;
+    let mut digit: i32 = 0;
+    if n < 0 {
+        return si_exact_run(text, at, size, raw);
+    }
+    if (n < 1) || (n > 5) || (crate::port::cells_at(text, at + n) != 32) {
+        return 0;
+    }
+    while i < n {
+        c = crate::port::cells_at(text, at + i);
+        if (c >= 48) && (c <= 57) {
+            digit = 1;
+        } else if (c < 65) || (c > 90) {
+            return 0;
+        }
+        i += 1;
+    }
+    if digit == 0 {
+        return 0;
+    }
+    return si_exact_run(text, at + n + 1, crate::port::cells_len(raw), raw);
+}
+pub(crate) fn si_sparse_pair(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, l: i32, v: i32, mut slots: &mut crate::port::Cells) -> i32 {
+    let mut a: i32 = node_parent(nodes, l);
+    let mut b: i32 = node_parent(nodes, v);
+    let g: i32 = node_parent(nodes, a);
+    let table: i32 = node_parent(nodes, g);
+    let width: i32 = node_attr_int_or(nodes, attrs, table, fk_columns(), 0);
+    let profile: i32 = node_attr(nodes, attrs, table, fk_profile());
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut start: i32 = 0;
+    let mut end: i32 = 0;
+    let mut h: i32 = 0;
+    let mut other: i32 = 0;
+    if (a == b) || (g != node_parent(nodes, b)) || (node_sub(nodes, g) != rl_body()) || (crate::port::cells_at(slots, a) != 0) || (crate::port::cells_at(slots, b) != 0) || (width < 2) || (width > 24) || (profile < 0) || (attr_len(attrs, profile) != 10) {
+        return 0;
+    }
+    while i < 10 {
+        if crate::port::cells_at(text, attr_value(attrs, profile) + i) != SI_GRID_PROFILE[(i) as usize] {
+            return 0;
+        }
+        i += 1;
+    }
+    if a > b {
+        i = a;
+        a = b;
+        b = i;
+    }
+    if (node_next(nodes, a) != b) || (node_child_count(nodes, a) != width) || (node_child_count(nodes, b) != width) || (node_attr_head(nodes, a) >= 0) || (node_attr_head(nodes, b) >= 0) || (node_region_count(nodes, a) > 0) || (node_region_count(nodes, b) > 0) {
+        return 0;
+    }
+    i = node_first_child(nodes, a);
+    j = node_first_child(nodes, b);
+    while i >= 0 {
+        c = i;
+        while c >= 0 {
+            if (node_kind(nodes, c) != nk_cell()) || (node_first_child(nodes, c) >= 0) || (node_region_count(nodes, c) != 1) || (node_sub(nodes, c) > 0) || (crate::port::cells_at(slots, c) != 0) || ((c != l) && (c != v) && ((node_text_len(nodes, c) > 0) || (node_aux(nodes, c) != 1))) {
+                return 0;
+            }
+            x = node_attr_head(nodes, c);
+            while x >= 0 {
+                if attr_key(attrs, x) != fk_align() {
+                    return 0;
+                }
+                x = attr_next(attrs, x);
+            }
+            if c == i {
+                c = j;
+            } else {
+                c = -1;
+            }
+        }
+        if (node_text_len(nodes, i) > 0) && (node_text_len(nodes, j) > 0) {
+            return 0;
+        }
+        x = node_region_head(nodes, i);
+        y = node_region_head(nodes, j);
+        if (region_page(regions, x) != region_page(regions, y)) || (region_x0(regions, x) != region_x0(regions, y)) || (region_x1(regions, x) != region_x1(regions, y)) {
+            return 0;
+        }
+        start = region_y0(regions, x);
+        end = region_y1(regions, x);
+        h = end - start;
+        other = region_y1(regions, y) - region_y0(regions, y);
+        if other < h {
+            h = other;
+        }
+        if region_y0(regions, y) > start {
+            start = region_y0(regions, y);
+        }
+        if region_y1(regions, y) < end {
+            end = region_y1(regions, y);
+        }
+        if (h <= 0) || ((end - start) < ((h + 1) / 2)) {
+            return 0;
+        }
+        i = node_next(nodes, i);
+        j = node_next(nodes, j);
+    }
+    crate::port::cells_set(slots, a, -3);
+    crate::port::cells_set(slots, b, -4);
+    return 1;
+}
 pub(crate) fn si_field_plan(w: &mut crate::port::Cells, s: &mut crate::port::Cells, refs: &mut crate::port::Cells, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32, b: i32, v: i32, e: i32, typed: i32, mut slots: &mut crate::port::Cells, mut plans: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     let l: i32 = si_span_node(refs, a, b);
     let r: i32 = si_span_node(refs, v, e);
@@ -12056,6 +12166,17 @@ pub(crate) fn si_field_plan(w: &mut crate::port::Cells, s: &mut crate::port::Cel
     let mut start: i32 = 0;
     let mut len0: i32 = 0;
     let mut offset: i32 = 0;
+    if (typed == 1) && (l > 0) && (r > 0) && (l != r) && (node_kind(nodes, l) == nk_cell()) && (node_kind(nodes, r) == nk_cell()) && (node_parent(nodes, l) != node_parent(nodes, r)) {
+        si_label(w, s, a, b, 1, raw);
+        if si_coded_caption(text, node_text_start(nodes, l), node_text_len(nodes, l), raw) == 0 {
+            return 0;
+        }
+        si_label(w, s, v, e, 1, raw);
+        if si_exact_run(text, node_text_start(nodes, r), node_text_len(nodes, r), raw) == 0 {
+            return 0;
+        }
+        return si_sparse_pair(nodes, attrs, regions, text, l, r, slots);
+    }
     if (l <= 0) || (r <= 0) || (crate::port::cells_at(slots, l) != 0) || (crate::port::cells_at(slots, r) != 0) || (si_plain_block(nodes, attrs, l) == 0) || (si_plain_block(nodes, attrs, r) == 0) || ((typed == 0) && ((rd_colon(w, s, b - 1) == 0) || ((b - a) > 4) || ((e - v) > 3) || (si_letters(w, s, a) == 0))) || ((a < e) && (v < b)) {
         return 0;
     }
@@ -12390,6 +12511,12 @@ pub fn si_feedback(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys:
     crate::port::cells_grow(slots, nn, 0);
     crate::port::cells_grow(owners, nn, 0);
     si_table_slots(tape, refs, on, slots, owners);
+    while n < nn {
+        if node_kind(on, n) == nk_rowgroup() {
+            changed += si_body_plan(on, oa, orr, text, n, scope, owners, slots, schema);
+        }
+        n += 1;
+    }
     while i < crate::port::cells_len(rows) {
         if (crate::port::cells_at(groups, 5 * (i / 11)) == i) && (crate::port::cells_at(rows, i + 2) != 1) {
             changed += si_field_plan(w, s, refs, on, oa, orr, text, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, i + 5), crate::port::cells_at(rows, i + 6), crate::port::cells_at(rows, i + 10), 1, slots, plans, raw);
@@ -12412,12 +12539,6 @@ pub fn si_feedback(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys:
     while i < crate::port::cells_len(links) {
         changed += si_field_plan(w, s, refs, on, oa, orr, text, crate::port::cells_at(links, i), crate::port::cells_at(links, i + 1), crate::port::cells_at(links, i + 2), crate::port::cells_at(links, i + 3), 0, slots, plans, raw);
         i += 4;
-    }
-    while n < nn {
-        if node_kind(on, n) == nk_rowgroup() {
-            changed += si_body_plan(on, oa, orr, text, n, scope, owners, slots, schema);
-        }
-        n += 1;
     }
     if changed == 0 {
         return 0;
@@ -12481,6 +12602,28 @@ pub fn si_feedback(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys:
                 return 0;
             }
             node_set_engine(nodes, c, node_engine(on, n));
+            if k == -3 {
+                r = node_next(on, n);
+                crate::port::cells_set(nm, r, c);
+                l = node_first_child(on, n);
+                v = node_first_child(on, r);
+                while l >= 0 {
+                    i = l;
+                    if node_text_len(on, v) > 0 {
+                        i = v;
+                    }
+                    h = rs_node(on, oa, orr, nodes, attrs, regions, nm, i, c);
+                    if h < 0 {
+                        return 0;
+                    }
+                    node_set_engine(nodes, h, node_engine(on, i));
+                    crate::port::cells_set(nm, l, h);
+                    crate::port::cells_set(nm, v, h);
+                    n = v;
+                    l = node_next(on, l);
+                    v = node_next(on, v);
+                }
+            }
         }
         n += 1;
     }

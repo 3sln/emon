@@ -719,4 +719,57 @@ public final class Recoverytest {
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 2), 1, "wrap to earlier text");
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 4095), 1, "no stale cursor");
     }
+    public static int rctSparse(emon.Enctx.Arenas m, emon.Port.Cells refs, int y, int occupied) {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.pageNew(m.pages, 1, 200, 200, 0, 1);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("WardICU"), 0, 7);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("WardICUwhitespace"), 0, 17);
+        rctWord(w, 19, 10, y, 40, y + 10, 0, 4);
+        rctWord(w, 19, 40, 10, 70, 20, 4, 3);
+        emon.Port.cellsDrop(refs, 0);
+        emon.Port.cellsPush(refs, 7);
+        emon.Port.cellsPush(refs, 5);
+        emon.Port.cellsGrow(rows, 11, 0);
+        emon.Port.cellsGrow(groups, 5, 0);
+        emon.Port.cellsSet(rows, 0, 77);
+        emon.Port.cellsSet(rows, 5, 1);
+        emon.Port.cellsSet(rows, 6, 1);
+        emon.Port.cellsSet(rows, 10, 2);
+        Model.nodeNew(m.nodes, Model.nkTable(), 0);
+        Model.nodeSetAttrInt(m.nodes, m.attrs, 1, Model.fkColumns(), 2);
+        Model.nodeSetAttrText(m.nodes, m.attrs, 1, Model.fkProfile(), 7, 10);
+        Model.nodeNew(m.nodes, Model.nkRowgroup(), 1);
+        Model.nodeSetSub(m.nodes, 2, Model.rlBody());
+        Model.nodeNew(m.nodes, Model.nkRow(), 2);
+        rctLeaf(m, Model.nkCell(), 3, 0, occupied, 10, 10, 20);
+        if (occupied < 1) {
+            Model.nodeSetAux(m.nodes, 4, 1);
+        }
+        rctLeaf(m, Model.nkCell(), 3, 4, 3, 40, 10, 20);
+        Model.nodeNew(m.nodes, Model.nkRow(), 2);
+        rctLeaf(m, Model.nkCell(), 6, 0, 4, 10, y, y + 10);
+        if (y < 10) {
+            Model.textAppendUtf8(m.text, emon.Testport.textBlob("A2 Ward"), 0, 7);
+            Model.nodeSetText(m.nodes, 7, 17, 7);
+        }
+        rctLeaf(m, Model.nkCell(), 6, 0, 0, 40, y, y + 10);
+        Model.nodeSetAux(m.nodes, 8, 1);
+        return Semantic.siFeedback(w, s, emon.Port.newCells(), emon.Port.newCells(), rows, groups, emon.Port.newCells(), refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+    }
+    public static void testComplementaryFieldRows() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Testport.assertEq(rctSparse(m, refs, 20, 0), 0, "separate lines");
+        emon.Testport.assertEq(rctSparse(m, refs, 11, 4), 0, "occupied column");
+        emon.Testport.assertEq(rctSparse(m, refs, 9, 0), 1, "coded caption");
+        emon.Testport.assertEq(Model.nodeTextStart(m.nodes, 4), 17, "retain prefix");
+        emon.Testport.assertEq(rctSparse(m, refs, 11, 0), 1, "one printed baseline");
+        emon.Testport.assertEq(Model.nodeCount(m.nodes), 6, "one row with two cells");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 0), 4, "term in first cell");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 1), 5, "value in second cell");
+    }
 }

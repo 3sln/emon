@@ -2,7 +2,7 @@
   (:require [emon.lang :refer [I32 Text Cells Bitmap BitmapSet fd]]
             [emon.test :refer [deftest new-text assert-text new-ctx assert-eq new-cells new-bitmap-set text-blob]]
             [emon.port :refer [bms-put bitmap-set-u8 cells-grow cells-at cells-push cells-set cells-len cells-drop]]
-            [emon.model :refer [text-append-utf8 model-init node-new node-set-text node-add-region node-set-attr-int node-set-attr-text node-set-sub node-text-start node-kind fk-columns fk-profile rl-body page-new nk-table nk-rowgroup nk-row nk-cell nk-paragraph nk-term nk-definition nk-deflist fk-metadata node-attr attr-find-next attr-value]]
+            [emon.model :refer [text-append-utf8 model-init node-count node-set-aux node-new node-set-text node-add-region node-set-attr-int node-set-attr-text node-set-sub node-text-start node-kind fk-columns fk-profile rl-body page-new nk-table nk-rowgroup nk-row nk-cell nk-paragraph nk-term nk-definition nk-deflist fk-metadata node-attr attr-find-next attr-value]]
             [emon.enctx :refer [Arenas]]
             [emon.continuity :refer [ct-amount ct-fraction]]
             [emon.reading :refer [rd-get rd-source-run]]
@@ -503,3 +503,43 @@
     (assert-eq (cells-at refs 1) -1 "overlap across band boundary")
     (assert-eq (cells-at refs 2) 1 "wrap to earlier text")
     (assert-eq (cells-at refs 4095) 1 "no stale cursor")))
+
+(defn ^I32 rct-sparse [^Arenas m ^Cells refs ^I32 y ^I32 occupied]
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells groups (new-cells)]
+    (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
+    (page-new (fd m pages) 1 200 200 0 1)
+    (text-append-utf8 s (text-blob "WardICU") 0 7)
+    (text-append-utf8 (fd m text) (text-blob "WardICUwhitespace") 0 17)
+    (rct-word w 19 10 y 40 (+ y 10) 0 4)
+    (rct-word w 19 40 10 70 20 4 3)
+    (cells-drop refs 0) (cells-push refs 7) (cells-push refs 5)
+    (cells-grow rows 11 0) (cells-grow groups 5 0)
+    (cells-set rows 0 77) (cells-set rows 5 1) (cells-set rows 6 1) (cells-set rows 10 2)
+    (node-new (fd m nodes) (nk-table) 0)
+    (node-set-attr-int (fd m nodes) (fd m attrs) 1 (fk-columns) 2)
+    (node-set-attr-text (fd m nodes) (fd m attrs) 1 (fk-profile) 7 10)
+    (node-new (fd m nodes) (nk-rowgroup) 1) (node-set-sub (fd m nodes) 2 (rl-body))
+    (node-new (fd m nodes) (nk-row) 2)
+    (rct-leaf m (nk-cell) 3 0 occupied 10 10 20)
+    (if (< occupied 1) (node-set-aux (fd m nodes) 4 1))
+    (rct-leaf m (nk-cell) 3 4 3 40 10 20)
+    (node-new (fd m nodes) (nk-row) 2)
+    (rct-leaf m (nk-cell) 6 0 4 10 y (+ y 10))
+    (if (< y 10)
+      (do (text-append-utf8 (fd m text) (text-blob "A2 Ward") 0 7)
+          (node-set-text (fd m nodes) 7 17 7)))
+    (rct-leaf m (nk-cell) 6 0 0 40 y (+ y 10))
+    (node-set-aux (fd m nodes) 8 1)
+    (return (si-feedback w s (new-cells) (new-cells) rows groups (new-cells) refs (new-cells)
+               (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout)))))
+
+(deftest test-complementary-field-rows
+  (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells)]
+    (assert-eq (rct-sparse m refs 20 0) 0 "separate lines")
+    (assert-eq (rct-sparse m refs 11 4) 0 "occupied column")
+    (assert-eq (rct-sparse m refs 9 0) 1 "coded caption")
+    (assert-eq (node-text-start (fd m nodes) 4) 17 "retain prefix")
+    (assert-eq (rct-sparse m refs 11 0) 1 "one printed baseline")
+    (assert-eq (node-count (fd m nodes)) 6 "one row with two cells")
+    (assert-eq (cells-at refs 0) 4 "term in first cell")
+    (assert-eq (cells-at refs 1) 5 "value in second cell")))

@@ -738,3 +738,57 @@ fn test_dense_binding_revisits_words_and_crossing_regions() {
     crate::testport::assert_eq(crate::port::cells_at(refs, 2), 1, "wrap to earlier text");
     crate::testport::assert_eq(crate::port::cells_at(refs, 4095), 1, "no stale cursor");
 }
+pub(crate) fn rct_sparse(m: &mut crate::emon::enctx::Arenas, refs: &mut crate::port::Cells, y: i32, occupied: i32) -> i32 {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+    page_new(&mut m.pages, 1, 200, 200, 0, 1);
+    text_append_utf8(s, &crate::testport::text_blob("WardICU")[..], 0, 7);
+    text_append_utf8(&mut m.text, &crate::testport::text_blob("WardICUwhitespace")[..], 0, 17);
+    rct_word(w, 19, 10, y, 40, y + 10, 0, 4);
+    rct_word(w, 19, 40, 10, 70, 20, 4, 3);
+    crate::port::cells_drop(refs, 0);
+    crate::port::cells_push(refs, 7);
+    crate::port::cells_push(refs, 5);
+    crate::port::cells_grow(rows, 11, 0);
+    crate::port::cells_grow(groups, 5, 0);
+    crate::port::cells_set(rows, 0, 77);
+    crate::port::cells_set(rows, 5, 1);
+    crate::port::cells_set(rows, 6, 1);
+    crate::port::cells_set(rows, 10, 2);
+    node_new(&mut m.nodes, nk_table(), 0);
+    node_set_attr_int(&mut m.nodes, &mut m.attrs, 1, fk_columns(), 2);
+    node_set_attr_text(&mut m.nodes, &mut m.attrs, 1, fk_profile(), 7, 10);
+    node_new(&mut m.nodes, nk_rowgroup(), 1);
+    node_set_sub(&mut m.nodes, 2, rl_body());
+    node_new(&mut m.nodes, nk_row(), 2);
+    rct_leaf(m, nk_cell(), 3, 0, occupied, 10, 10, 20);
+    if occupied < 1 {
+        node_set_aux(&mut m.nodes, 4, 1);
+    }
+    rct_leaf(m, nk_cell(), 3, 4, 3, 40, 10, 20);
+    node_new(&mut m.nodes, nk_row(), 2);
+    rct_leaf(m, nk_cell(), 6, 0, 4, 10, y, y + 10);
+    if y < 10 {
+        text_append_utf8(&mut m.text, &crate::testport::text_blob("A2 Ward")[..], 0, 7);
+        node_set_text(&mut m.nodes, 7, 17, 7);
+    }
+    rct_leaf(m, nk_cell(), 6, 0, 0, 40, y, y + 10);
+    node_set_aux(&mut m.nodes, 8, 1);
+    return si_feedback(w, s, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), rows, groups, &mut crate::port::Cells::new(), refs, &mut crate::port::Cells::new(), &mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+}
+#[test]
+fn test_complementary_field_rows() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::testport::assert_eq(rct_sparse(m, refs, 20, 0), 0, "separate lines");
+    crate::testport::assert_eq(rct_sparse(m, refs, 11, 4), 0, "occupied column");
+    crate::testport::assert_eq(rct_sparse(m, refs, 9, 0), 1, "coded caption");
+    crate::testport::assert_eq(node_text_start(&mut m.nodes, 4), 17, "retain prefix");
+    crate::testport::assert_eq(rct_sparse(m, refs, 11, 0), 1, "one printed baseline");
+    crate::testport::assert_eq(node_count(&mut m.nodes), 6, "one row with two cells");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 0), 4, "term in first cell");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 1), 5, "value in second cell");
+}
