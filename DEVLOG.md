@@ -18382,3 +18382,33 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   fixtures passed. Published both #37 JSON and HTML references with
   the original scans and transcripts unchanged.
 - [ ] **Signed off** (maintainer)
+
+### D1091 — Distinguish receipt columns from stamps on Android and PP-OCR
+
+- [x] Consolidated #49 into #58. Keep all 20 frozen #49 ML Kit
+  transcripts. Captured all 28 supplied #58 images locally using
+  Android API 35 on ARM64, bundled Latin ML Kit 16.0.1, OCR level
+  4, line detail and no locale. All 161 OCR requests replayed on Go.
+  These are development examples. Bundled models can differ from
+  the reporter’s Play services installation.
+- [x] Keep a weak left-edge curve over five aligned labels in evidence.
+  Let uncalibrated engines contribute longer words on a weak curve
+  when three stronger words support it. The broad five-line cutoff
+  still loses SVC and misreads 12.85 on sg-066 with PP-OCR. Suppress a
+  duplicate stamp after fusion when at least four prices match the
+  body at their own positions and cover at least two thirds of the
+  crop with at most one non-price token.
+- [x] Against 57200cd3, the Android replays changed six outputs and
+  reduced seal nodes from six to one. The body gained 78 distinct
+  tokens summed per document and lost none after case folding and
+  splitting on punctuation. The taxi fare 88.60 returned to the
+  body. A spurious seal remains over the taxi footer. Token counts
+  do not measure field accuracy.
+- [x] PP-OCR changed sg-044 and sg-066 only. Both lost their extra
+  stamp. GST returned to the body on sg-044 and both SVC and 12.85
+  survived on sg-066.
+- [x] The second live Android run matched all 28 Go replay models.
+  The two runs produced identical transcripts. All 1,708 laws passed
+  on four targets and drift passed. Rust and Go held the scanned
+  seal benchmark at 4 of 7 with no false positives.
+- [ ] **Signed off** (maintainer)

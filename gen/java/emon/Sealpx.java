@@ -1212,12 +1212,16 @@ public final class Sealpx {
         return 0;
     }
     public static int sxBodyRows(emon.Port.Cells cand, int c, emon.Port.Cells olines, emon.Port.Cells owords, int l0, int nl) {
-        // A weak curve may enclose a whole printed column. Count confident lines once, regardless of OCR element order.
+        // A weak curve can enclose a printed column. Five lines suffice at the left page edge when their leading words align within half a mean line height.
+        // Uncalibrated engines can vote with longer words. Require at least three stronger hits in the column.
         int l = l0;
         int rows = 0;
+        int strong = 0;
         int top = 2000000000;
         int bottom = 0;
         long heights = (long) 0;
+        int left = 2000000000;
+        int right = 0;
         while (l < (l0 + nl)) {
             int w = Evidence.olGet(olines, l, Evidence.lhFirst());
             int end = w + Evidence.olGet(olines, l, Evidence.lhCount());
@@ -1225,8 +1229,13 @@ public final class Sealpx {
             int y1 = Evidence.olGet(olines, l, Evidence.lhY1());
             int y = (y0 + y1) / 2;
             while ((w < end) && (y1 > y0)) {
-                if ((Evidence.owGet(owords, w, Evidence.hdConf()) >= 800) && (sxInside(cand, c, (Evidence.owGet(owords, w, Evidence.hdX0()) + Evidence.owGet(owords, w, Evidence.hdX1())) / 2, y) == 1)) {
+                if (((Evidence.owGet(owords, w, Evidence.hdConf()) >= 800) || (((Evidence.owGet(owords, w, Evidence.owfFlags()) & Evidence.oeUncalibrated()) != 0) && (Evidence.owGet(owords, w, Evidence.hdConf()) >= 400) && (Evidence.owGet(owords, w, Evidence.hdTlen()) >= 3))) && (sxInside(cand, c, (Evidence.owGet(owords, w, Evidence.hdX0()) + Evidence.owGet(owords, w, Evidence.hdX1())) / 2, y) == 1)) {
                     rows += 1;
+                    if (Evidence.owGet(owords, w, Evidence.hdConf()) >= 600) {
+                        strong += 1;
+                    }
+                    left = sxMin(left, Evidence.owGet(owords, w, Evidence.hdX0()));
+                    right = sxMax2(right, Evidence.owGet(owords, w, Evidence.hdX0()));
                     heights = heights + ((long) (y1 - y0));
                     top = sxMin(top, y);
                     bottom = sxMax2(bottom, y);
@@ -1237,7 +1246,7 @@ public final class Sealpx {
             }
             l += 1;
         }
-        if ((rows >= 6) && ((((long) (bottom - top)) * ((long) rows)) >= (heights * ((long) 3)))) {
+        if ((strong >= 3) && ((rows >= 6) || ((rows == 5) && (emon.Port.cellsAt(cand, c + 8) == 0) && ((((long) (right - left)) * ((long) 10)) <= heights))) && ((((long) (bottom - top)) * ((long) rows)) >= (heights * ((long) 3)))) {
             return 1;
         }
         return 0;

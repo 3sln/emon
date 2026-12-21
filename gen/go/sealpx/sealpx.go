@@ -1288,12 +1288,16 @@ func sxPhotoBody(cand *port.Cells, c int32, pale int32, olines *port.Cells, owor
 }
 
 func sxBodyRows(cand *port.Cells, c int32, olines *port.Cells, owords *port.Cells, l0 int32, nl int32) int32 {
-	// A weak curve may enclose a whole printed column. Count confident lines once, regardless of OCR element order.
+	// A weak curve can enclose a printed column. Five lines suffice at the left page edge when their leading words align within half a mean line height.
+	// Uncalibrated engines can vote with longer words. Require at least three stronger hits in the column.
 	var l int32 = l0
 	var rows int32 = 0
+	var strong int32 = 0
 	var top int32 = 2000000000
 	var bottom int32 = 0
 	var heights int64 = int64(0)
+	var left int32 = 2000000000
+	var right int32 = 0
 	for l < (l0 + nl) {
 		var w int32 = evidence.OlGet(olines, l, evidence.LhFirst())
 		var end int32 = w + evidence.OlGet(olines, l, evidence.LhCount())
@@ -1301,8 +1305,13 @@ func sxBodyRows(cand *port.Cells, c int32, olines *port.Cells, owords *port.Cell
 		var y1 int32 = evidence.OlGet(olines, l, evidence.LhY1())
 		var y int32 = (y0 + y1) / 2
 		for (w < end) && (y1 > y0) {
-			if (evidence.OwGet(owords, w, evidence.HdConf()) >= 800) && (sxInside(cand, c, (evidence.OwGet(owords, w, evidence.HdX0())+evidence.OwGet(owords, w, evidence.HdX1()))/2, y) == 1) {
+			if ((evidence.OwGet(owords, w, evidence.HdConf()) >= 800) || (((evidence.OwGet(owords, w, evidence.OwfFlags()) & evidence.OeUncalibrated()) != 0) && (evidence.OwGet(owords, w, evidence.HdConf()) >= 400) && (evidence.OwGet(owords, w, evidence.HdTlen()) >= 3))) && (sxInside(cand, c, (evidence.OwGet(owords, w, evidence.HdX0())+evidence.OwGet(owords, w, evidence.HdX1()))/2, y) == 1) {
 				rows += 1
+				if evidence.OwGet(owords, w, evidence.HdConf()) >= 600 {
+					strong += 1
+				}
+				left = sxMin(left, evidence.OwGet(owords, w, evidence.HdX0()))
+				right = sxMax2(right, evidence.OwGet(owords, w, evidence.HdX0()))
 				heights = heights + int64(y1-y0)
 				top = sxMin(top, y)
 				bottom = sxMax2(bottom, y)
@@ -1313,7 +1322,7 @@ func sxBodyRows(cand *port.Cells, c int32, olines *port.Cells, owords *port.Cell
 		}
 		l += 1
 	}
-	if (rows >= 6) && ((int64(bottom-top) * int64(rows)) >= (heights * int64(3))) {
+	if (strong >= 3) && ((rows >= 6) || ((rows == 5) && (port.CellsAt(cand, c+8) == 0) && ((int64(right-left) * int64(10)) <= heights))) && ((int64(bottom-top) * int64(rows)) >= (heights * int64(3))) {
 		return 1
 	}
 	return 0

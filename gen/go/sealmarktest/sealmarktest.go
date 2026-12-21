@@ -699,3 +699,26 @@ func TestTheNodeOfASealHasItsNameAndItsDate(emonT *testing.T) {
 	port.AssertEq(emonT, model.AttrLen(na, c), 4, "and the colour, blue")
 	port.AssertEq(emonT, model.NodeTextLen(nn, 2), 26, "the text is the words of the reading: the ring's lone dash is out of it (it cut the name)")
 }
+
+func TestStampRepeatingAFusedPriceColumn(emonT *testing.T) {
+	var fw *port.Cells = port.NewCells()
+	var ow *port.Cells = port.NewCells()
+	var refs *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var i int32 = 0
+	port.CellsPush(et, 50)
+	port.CellsPush(et, 46)
+	port.CellsPush(et, 48)
+	port.CellsPush(et, 48)
+	for i < 4 {
+		var y int32 = i * 300
+		evidence.WdNew(fw, 1, 100, y, 500, y+200, 100, y, 500, y, 0, 0, 0, 4, i, 900, -1)
+		evidence.OwNew(ow, 1, 100, y, 500, y+200, 100, y, 500, y, 0, 0, 0, 4, i, 900, -1)
+		evidence.RfAdd(refs, evidence.EaOwords(), i)
+		i += 1
+	}
+	port.AssertEq(emonT, sealmark.SmDuplicatePrices(fw, et, refs, ow, 1, 0, 4), 1, "each crop reading is represented in the body")
+	port.AssertEq(emonT, sealmark.SmDuplicatePrices(fw, et, refs, ow, 2, 0, 4), 0, "same text on another page is irrelevant")
+	port.CellsSet(refs, 7, 2)
+	port.AssertEq(emonT, sealmark.SmDuplicatePrices(fw, et, refs, ow, 1, 0, 4), 0, "duplicate references cannot supply another row")
+}

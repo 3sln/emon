@@ -1218,12 +1218,16 @@ pub(crate) fn sx_photo_body(cand: &mut crate::port::Cells, c: i32, pale: i32, ol
     return 0;
 }
 pub(crate) fn sx_body_rows(cand: &mut crate::port::Cells, c: i32, olines: &mut crate::port::Cells, owords: &mut crate::port::Cells, l0: i32, nl: i32) -> i32 {
-    // A weak curve may enclose a whole printed column. Count confident lines once, regardless of OCR element order.
+    // A weak curve can enclose a printed column. Five lines suffice at the left page edge when their leading words align within half a mean line height.
+    // Uncalibrated engines can vote with longer words. Require at least three stronger hits in the column.
     let mut l: i32 = l0;
     let mut rows: i32 = 0;
+    let mut strong: i32 = 0;
     let mut top: i32 = 2000000000;
     let mut bottom: i32 = 0;
     let mut heights: i64 = 0 as i64;
+    let mut left: i32 = 2000000000;
+    let mut right: i32 = 0;
     while l < (l0 + nl) {
         let mut w: i32 = ol_get(olines, l, lh_first());
         let end: i32 = w + ol_get(olines, l, lh_count());
@@ -1231,8 +1235,13 @@ pub(crate) fn sx_body_rows(cand: &mut crate::port::Cells, c: i32, olines: &mut c
         let y1: i32 = ol_get(olines, l, lh_y1());
         let y: i32 = (y0 + y1) / 2;
         while (w < end) && (y1 > y0) {
-            if (ow_get(owords, w, hd_conf()) >= 800) && (sx_inside(cand, c, (ow_get(owords, w, hd_x0()) + ow_get(owords, w, hd_x1())) / 2, y) == 1) {
+            if ((ow_get(owords, w, hd_conf()) >= 800) || (((ow_get(owords, w, owf_flags()) & oe_uncalibrated()) != 0) && (ow_get(owords, w, hd_conf()) >= 400) && (ow_get(owords, w, hd_tlen()) >= 3))) && (sx_inside(cand, c, (ow_get(owords, w, hd_x0()) + ow_get(owords, w, hd_x1())) / 2, y) == 1) {
                 rows += 1;
+                if ow_get(owords, w, hd_conf()) >= 600 {
+                    strong += 1;
+                }
+                left = sx_min(left, ow_get(owords, w, hd_x0()));
+                right = sx_max2(right, ow_get(owords, w, hd_x0()));
                 heights = (heights).wrapping_add((y1 - y0) as i64);
                 top = sx_min(top, y);
                 bottom = sx_max2(bottom, y);
@@ -1243,7 +1252,7 @@ pub(crate) fn sx_body_rows(cand: &mut crate::port::Cells, c: i32, olines: &mut c
         }
         l += 1;
     }
-    if (rows >= 6) && (((bottom - top) as i64).wrapping_mul(rows as i64) >= (heights).wrapping_mul(3 as i64)) {
+    if (strong >= 3) && ((rows >= 6) || ((rows == 5) && (crate::port::cells_at(cand, c + 8) == 0) && (((right - left) as i64).wrapping_mul(10 as i64) <= heights))) && (((bottom - top) as i64).wrapping_mul(rows as i64) >= (heights).wrapping_mul(3 as i64)) {
         return 1;
     }
     return 0;

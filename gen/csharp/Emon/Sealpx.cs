@@ -1212,12 +1212,16 @@ public static class Sealpx {
         return 0;
     }
     internal static int SxBodyRows(emon.Port.Cells cand, int c, emon.Port.Cells olines, emon.Port.Cells owords, int l0, int nl) {
-        // A weak curve may enclose a whole printed column. Count confident lines once, regardless of OCR element order.
+        // A weak curve can enclose a printed column. Five lines suffice at the left page edge when their leading words align within half a mean line height.
+        // Uncalibrated engines can vote with longer words. Require at least three stronger hits in the column.
         int l = l0;
         int rows = 0;
+        int strong = 0;
         int top = 2000000000;
         int bottom = 0;
         long heights = (long) 0;
+        int left = 2000000000;
+        int right = 0;
         while (l < (l0 + nl)) {
             int w = Evidence.OlGet(olines, l, Evidence.LhFirst());
             int end = w + Evidence.OlGet(olines, l, Evidence.LhCount());
@@ -1225,8 +1229,13 @@ public static class Sealpx {
             int y1 = Evidence.OlGet(olines, l, Evidence.LhY1());
             int y = (y0 + y1) / 2;
             while ((w < end) && (y1 > y0)) {
-                if ((Evidence.OwGet(owords, w, Evidence.HdConf()) >= 800) && (SxInside(cand, c, (Evidence.OwGet(owords, w, Evidence.HdX0()) + Evidence.OwGet(owords, w, Evidence.HdX1())) / 2, y) == 1)) {
+                if (((Evidence.OwGet(owords, w, Evidence.HdConf()) >= 800) || (((Evidence.OwGet(owords, w, Evidence.OwfFlags()) & Evidence.OeUncalibrated()) != 0) && (Evidence.OwGet(owords, w, Evidence.HdConf()) >= 400) && (Evidence.OwGet(owords, w, Evidence.HdTlen()) >= 3))) && (SxInside(cand, c, (Evidence.OwGet(owords, w, Evidence.HdX0()) + Evidence.OwGet(owords, w, Evidence.HdX1())) / 2, y) == 1)) {
                     rows += 1;
+                    if (Evidence.OwGet(owords, w, Evidence.HdConf()) >= 600) {
+                        strong += 1;
+                    }
+                    left = SxMin(left, Evidence.OwGet(owords, w, Evidence.HdX0()));
+                    right = SxMax2(right, Evidence.OwGet(owords, w, Evidence.HdX0()));
                     heights = unchecked(heights + ((long) (y1 - y0)));
                     top = SxMin(top, y);
                     bottom = SxMax2(bottom, y);
@@ -1237,7 +1246,7 @@ public static class Sealpx {
             }
             l += 1;
         }
-        if ((rows >= 6) && (unchecked(((long) (bottom - top)) * ((long) rows)) >= unchecked(heights * ((long) 3)))) {
+        if ((strong >= 3) && ((rows >= 6) || ((rows == 5) && (emon.Port.CellsAt(cand, c + 8) == 0) && (unchecked(((long) (right - left)) * ((long) 10)) <= heights))) && (unchecked(((long) (bottom - top)) * ((long) rows)) >= unchecked(heights * ((long) 3)))) {
             return 1;
         }
         return 0;

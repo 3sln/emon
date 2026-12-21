@@ -679,3 +679,26 @@ fn test_the_node_of_a_seal_has_its_name_and_its_date() {
     crate::testport::assert_eq(attr_len(na, c), 4, "and the colour, blue");
     crate::testport::assert_eq(node_text_len(nn, 2), 26, "the text is the words of the reading: the ring's lone dash is out of it (it cut the name)");
 }
+#[test]
+fn test_stamp_repeating_a_fused_price_column() {
+    let fw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ow: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    crate::port::cells_push(et, 50);
+    crate::port::cells_push(et, 46);
+    crate::port::cells_push(et, 48);
+    crate::port::cells_push(et, 48);
+    while i < 4 {
+        let y: i32 = i * 300;
+        wd_new(fw, 1, 100, y, 500, y + 200, 100, y, 500, y, 0, 0, 0, 4, i, 900, -1);
+        ow_new(ow, 1, 100, y, 500, y + 200, 100, y, 500, y, 0, 0, 0, 4, i, 900, -1);
+        rf_add(refs, ea_owords(), i);
+        i += 1;
+    }
+    crate::testport::assert_eq(sm_duplicate_prices(fw, et, refs, ow, 1, 0, 4), 1, "each crop reading is represented in the body");
+    crate::testport::assert_eq(sm_duplicate_prices(fw, et, refs, ow, 2, 0, 4), 0, "same text on another page is irrelevant");
+    crate::port::cells_set(refs, 7, 2);
+    crate::testport::assert_eq(sm_duplicate_prices(fw, et, refs, ow, 1, 0, 4), 0, "duplicate references cannot supply another row");
+}

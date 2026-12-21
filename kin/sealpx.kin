@@ -26,7 +26,7 @@
                                    pm-count pm-get pmf-page pmf-x0 pmf-y0 pmf-x1 pmf-y1 pmf-kind pmf-cx pmf-cy pmf-rx pmf-ry pmf-rot pmf-stroke pmf-color pmf-ink
                                    pmf-conf pmf-flags pmf-fill pm-rect pm-ellipse pm-circle pm-curve pm-ring
                                    ik-get ikf-role ikf-light ir-body ir-color fe-get xo-ink-gray
-                                   ow-get ow-set hd-feat hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-by0 hd-bx1 hd-by1 hd-rot hd-line hd-tstart hd-tlen hd-conf owf-px owf-py owf-pw owf-ph
+                                   ow-get ow-set owf-flags oe-uncalibrated hd-feat hd-x0 hd-y0 hd-x1 hd-y1 hd-bx0 hd-by0 hd-bx1 hd-by1 hd-rot hd-line hd-tstart hd-tlen hd-conf owf-px owf-py owf-pw owf-ph
                                    ol-get ol-set lh-x0 lh-y0 lh-x1 lh-y1 lh-first lh-count
                                    or-get orf-wfirst orf-wcount orf-lfirst orf-lcount
                                    op-seal-strip rf-add ea-owords]]
@@ -976,24 +976,33 @@
     (return 0)))
 
 (defn ^I32 sx-body-rows [^Cells cand ^I32 c ^Cells olines ^Cells owords ^I32 l0 ^I32 nl]
-  (comment "A weak curve may enclose a whole printed column. Count confident lines once, regardless of OCR element order.")
-  (let [^:mut ^I32 l l0 ^:mut ^I32 rows 0 ^:mut ^I32 top 2000000000 ^:mut ^I32 bottom 0
-        ^:mut ^I64 heights (i64 0)]
+  (comment "A weak curve can enclose a printed column. Five lines suffice at the left page edge when their leading words align within half a mean line height.")
+  (comment "Uncalibrated engines can vote with longer words. Require at least three stronger hits in the column.")
+  (let [^:mut ^I32 l l0 ^:mut ^I32 rows 0 ^:mut ^I32 strong 0 ^:mut ^I32 top 2000000000 ^:mut ^I32 bottom 0
+        ^:mut ^I64 heights (i64 0) ^:mut ^I32 left 2000000000 ^:mut ^I32 right 0]
     (while (< l (+ l0 nl))
       (do (let [^:mut ^I32 w (ol-get olines l (lh-first))
                 ^I32 end (+ w (ol-get olines l (lh-count)))
                 ^I32 y0 (ol-get olines l (lh-y0)) ^I32 y1 (ol-get olines l (lh-y1))
                 ^I32 y (quot (+ y0 y1) 2)]
             (while (and (< w end) (> y1 y0))
-              (do (if (and (>= (ow-get owords w (hd-conf)) 800)
+              (do (if (and (or (>= (ow-get owords w (hd-conf)) 800)
+                               (and (!= (bit-and (ow-get owords w (owf-flags)) (oe-uncalibrated)) 0)
+                                    (>= (ow-get owords w (hd-conf)) 400) (>= (ow-get owords w (hd-tlen)) 3)))
                            (== (sx-inside cand c (quot (+ (ow-get owords w (hd-x0)) (ow-get owords w (hd-x1))) 2) y) 1))
                     (do (set rows (+ rows 1))
+                        (if (>= (ow-get owords w (hd-conf)) 600) (set strong (+ strong 1)))
+                        (set left (sx-min left (ow-get owords w (hd-x0))))
+                        (set right (sx-max2 right (ow-get owords w (hd-x0))))
                         (set heights (add64 heights (i64 (- y1 y0))))
                         (set top (sx-min top y)) (set bottom (sx-max2 bottom y))
                         (set w end))
                     (set w (+ w 1))))))
           (set l (+ l 1))))
-    (if (and (>= rows 6) (>= (mul64 (i64 (- bottom top)) (i64 rows)) (mul64 heights (i64 3)))) (return 1))
+    (if (and (>= strong 3) (or (>= rows 6)
+                 (and (== rows 5) (== (cells-at cand (+ c 8)) 0)
+                      (<= (mul64 (i64 (- right left)) (i64 10)) heights)))
+             (>= (mul64 (i64 (- bottom top)) (i64 rows)) (mul64 heights (i64 3)))) (return 1))
     (return 0)))
 
 (defn ^:pub ^I32 sx-protect-photo-body [^:mut ^Cells cand ^Cells prims ^Cells inks ^Cells olines ^Cells owords

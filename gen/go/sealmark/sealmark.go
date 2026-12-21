@@ -8,6 +8,7 @@ import (
 	"emon/model"
 	"emon/player"
 	"emon/port"
+	"emon/profile"
 	"emon/restruct"
 	"emon/sealfield"
 	"emon/sigmark"
@@ -1210,6 +1211,50 @@ func smBoxGroup(cg *port.Cells, refs *port.Cells, owords *port.Cells, g int32, x
 	return 1
 }
 
+func SmDuplicatePrices(fw *port.Cells, et *port.Cells, refs *port.Cells, ow *port.Cells, page int32, first int32, count int32) int32 {
+	// A stamp crop can repeat a column already recovered by fusion. Require four prices at their own positions, in distinct rows. Require at least two thirds coverage and at most one non-price token.
+	if (count < 4) || (count > 32) || (player.FwCount(fw) > 8192) {
+		return 0
+	}
+	var i int32 = 0
+	var hits int32 = 0
+	var noise int32 = 0
+	var bottom int32 = -1
+	for i < count {
+		var row int32 = port.CellsAt(refs, ((first+i)*2)+1)
+		var start int32 = evidence.OwGet(ow, row, evidence.HdTstart())
+		var n int32 = evidence.OwGet(ow, row, evidence.HdTlen())
+		var w int32 = 0
+		if (n <= 16) && profile.PfMoneyWord(et, start, n, 0 == 1) {
+			for w < player.FwCount(fw) {
+				if (evidence.WdGet(fw, w, evidence.HdPage()) == page) && (n == evidence.WdGet(fw, w, evidence.HdTlen())) && (evidence.WdGet(fw, w, evidence.HdY0()) > bottom) && (evidence.EvOverlapSmall(evidence.OwGet(ow, row, evidence.HdX0()), evidence.OwGet(ow, row, evidence.HdY0()), evidence.OwGet(ow, row, evidence.HdX1()), evidence.OwGet(ow, row, evidence.HdY1()), evidence.WdGet(fw, w, evidence.HdX0()), evidence.WdGet(fw, w, evidence.HdY0()), evidence.WdGet(fw, w, evidence.HdX1()), evidence.WdGet(fw, w, evidence.HdY1())) >= 650) {
+					var other int32 = evidence.WdGet(fw, w, evidence.HdTstart())
+					var j int32 = 0
+					for (j < n) && (port.CellsAt(et, start+j) == port.CellsAt(et, other+j)) {
+						j += 1
+					}
+					if j == n {
+						hits += 1
+						bottom = (evidence.WdGet(fw, w, evidence.HdY0()) + evidence.WdGet(fw, w, evidence.HdY1())) / 2
+						w = player.FwCount(fw)
+					}
+				}
+				w += 1
+			}
+		} else {
+			noise += 1
+		}
+		i += 1
+		if (noise > 1) || ((3 * (i - hits)) > count) {
+			return 0
+		}
+	}
+	if hits >= 4 {
+		return 1
+	}
+	return 0
+}
+
 func smRaster(page int32, et *port.Cells, cg *port.Cells, refs *port.Cells, owords *port.Cells, fw *port.Cells, tmp *port.Cells, sm *port.Cells) int32 {
 	// The `sl` rows of the seals, stamps, signatures and initials that page units found in pixels (`emon.sealpx`, `emon.sigpx`): one for every group of `page` flagged `seal-px`, unless a candidate
 	// that is already there (found in the vector paths) has its box (half of the smaller). A seal's or stamp's text is `sm-px-text`'s; a signature's or initials' is none, but the typed name
@@ -1245,6 +1290,9 @@ func smRaster(page int32, et *port.Cells, cg *port.Cells, refs *port.Cells, owor
 					}
 				}
 				o += 1
+			}
+			if (dup == 0) && ((player.CgGet(cg, g, player.CgfFlags()) & player.PlgSealStamp()) != 0) {
+				dup = SmDuplicatePrices(fw, et, refs, owords, page, player.CgGet(cg, g, player.CgfOfirst()), player.CgGet(cg, g, player.CgfOcount()))
 			}
 			if dup == 0 {
 				fl = player.CgGet(cg, g, player.CgfFlags())

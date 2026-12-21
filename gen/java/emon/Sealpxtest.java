@@ -363,9 +363,28 @@ public final class Sealpxtest {
         Evidence.owSet(ow, 2, Evidence.hdConf(), 300);
         Sealpx.sxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
         emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 300, "five clear lines alone are insufficient");
+        emon.Port.cellsSet(cand, 8, 0);
+        Sealpx.sxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), -3, "five aligned labels under a clipped left edge");
+        Sealpx.sxFind(1, views, 0, prims, inks, 24000, 32000, cand);
         Evidence.owSet(ow, 2, Evidence.hdConf(), 900);
         Sealpx.sxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
         emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), -3, "protect a column even when lines arrive bottom first");
+        Sealpx.sxFind(1, views, 0, prims, inks, 24000, 32000, cand);
+        i = 0;
+        while (i < 6) {
+            Evidence.owSet(ow, i, Evidence.hdConf(), 450);
+            Evidence.owSet(ow, i, Evidence.hdTlen(), 4);
+            Evidence.owSet(ow, i, Evidence.owfFlags(), Evidence.oeUncalibrated());
+            i += 1;
+        }
+        Sealpx.sxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), 300, "weak readings alone cannot veto a seal");
+        Evidence.owSet(ow, 0, Evidence.hdConf(), 650);
+        Evidence.owSet(ow, 2, Evidence.hdConf(), 750);
+        Evidence.owSet(ow, 4, Evidence.hdConf(), 700);
+        Sealpx.sxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+        emon.Testport.assertEq(emon.Port.cellsAt(cand, 15), -3, "uncalibrated words with three stronger anchors support the column");
     }
     public static int sptSummaryRow(emon.Port.Cells words, emon.Port.Cells lines, int row, int y, int right) {
         int start = row * 2;

@@ -4,6 +4,7 @@
 use crate::emon::evidence::*;
 use crate::emon::model::*;
 use crate::emon::player::*;
+use crate::emon::profile::*;
 use crate::emon::restruct::*;
 use crate::emon::sealfield::*;
 use crate::emon::sigmark::*;
@@ -1154,6 +1155,49 @@ pub(crate) fn sm_box_group(cg: &mut crate::port::Cells, refs: &mut crate::port::
     }
     return 1;
 }
+pub fn sm_duplicate_prices(fw: &mut crate::port::Cells, et: &mut crate::port::Cells, refs: &mut crate::port::Cells, ow: &mut crate::port::Cells, page: i32, first: i32, count: i32) -> i32 {
+    // A stamp crop can repeat a column already recovered by fusion. Require four prices at their own positions, in distinct rows. Require at least two thirds coverage and at most one non-price token.
+    if (count < 4) || (count > 32) || (fw_count(fw) > 8192) {
+        return 0;
+    }
+    let mut i: i32 = 0;
+    let mut hits: i32 = 0;
+    let mut noise: i32 = 0;
+    let mut bottom: i32 = -1;
+    while i < count {
+        let row: i32 = crate::port::cells_at(refs, ((first + i) * 2) + 1);
+        let start: i32 = ow_get(ow, row, hd_tstart());
+        let n: i32 = ow_get(ow, row, hd_tlen());
+        let mut w: i32 = 0;
+        if (n <= 16) && pf_money_word(et, start, n, 0 == 1) {
+            while w < fw_count(fw) {
+                if (wd_get(fw, w, hd_page()) == page) && (n == wd_get(fw, w, hd_tlen())) && (wd_get(fw, w, hd_y0()) > bottom) && (ev_overlap_small(ow_get(ow, row, hd_x0()), ow_get(ow, row, hd_y0()), ow_get(ow, row, hd_x1()), ow_get(ow, row, hd_y1()), wd_get(fw, w, hd_x0()), wd_get(fw, w, hd_y0()), wd_get(fw, w, hd_x1()), wd_get(fw, w, hd_y1())) >= 650) {
+                    let other: i32 = wd_get(fw, w, hd_tstart());
+                    let mut j: i32 = 0;
+                    while (j < n) && (crate::port::cells_at(et, start + j) == crate::port::cells_at(et, other + j)) {
+                        j += 1;
+                    }
+                    if j == n {
+                        hits += 1;
+                        bottom = (wd_get(fw, w, hd_y0()) + wd_get(fw, w, hd_y1())) / 2;
+                        w = fw_count(fw);
+                    }
+                }
+                w += 1;
+            }
+        } else {
+            noise += 1;
+        }
+        i += 1;
+        if (noise > 1) || ((3 * (i - hits)) > count) {
+            return 0;
+        }
+    }
+    if hits >= 4 {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn sm_raster(page: i32, mut et: &mut crate::port::Cells, mut cg: &mut crate::port::Cells, refs: &mut crate::port::Cells, owords: &mut crate::port::Cells, fw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut sm: &mut crate::port::Cells) -> i32 {
     // The `sl` rows of the seals, stamps, signatures and initials that page units found in pixels (`emon.sealpx`, `emon.sigpx`): one for every group of `page` flagged `seal-px`, unless a candidate
     // that is already there (found in the vector paths) has its box (half of the smaller). A seal's or stamp's text is `sm-px-text`'s; a signature's or initials' is none, but the typed name
@@ -1189,6 +1233,9 @@ pub(crate) fn sm_raster(page: i32, mut et: &mut crate::port::Cells, mut cg: &mut
                     }
                 }
                 o += 1;
+            }
+            if (dup == 0) && ((cg_get(cg, g, cgf_flags()) & plg_seal_stamp()) != 0) {
+                dup = sm_duplicate_prices(fw, et, refs, owords, page, cg_get(cg, g, cgf_ofirst()), cg_get(cg, g, cgf_ocount()));
             }
             if dup == 0 {
                 fl = cg_get(cg, g, cgf_flags());

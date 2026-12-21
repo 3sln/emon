@@ -376,9 +376,28 @@ public static class Sealpxtest {
         Evidence.OwSet(ow, 2, Evidence.HdConf(), 300);
         Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
         emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 300, "five clear lines alone are insufficient");
+        emon.Port.CellsSet(cand, 8, 0);
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), -3, "five aligned labels under a clipped left edge");
+        Sealpx.SxFind(1, views, 0, prims, inks, 24000, 32000, cand);
         Evidence.OwSet(ow, 2, Evidence.HdConf(), 900);
         Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
         emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), -3, "protect a column even when lines arrive bottom first");
+        Sealpx.SxFind(1, views, 0, prims, inks, 24000, 32000, cand);
+        i = 0;
+        while (i < 6) {
+            Evidence.OwSet(ow, i, Evidence.HdConf(), 450);
+            Evidence.OwSet(ow, i, Evidence.HdTlen(), 4);
+            Evidence.OwSet(ow, i, Evidence.OwfFlags(), Evidence.OeUncalibrated());
+            i += 1;
+        }
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), 300, "weak readings alone cannot veto a seal");
+        Evidence.OwSet(ow, 0, Evidence.HdConf(), 650);
+        Evidence.OwSet(ow, 2, Evidence.HdConf(), 750);
+        Evidence.OwSet(ow, 4, Evidence.HdConf(), 700);
+        Sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+        emon.Testport.AssertEq(emon.Port.CellsAt(cand, 15), -3, "uncalibrated words with three stronger anchors support the column");
     }
     internal static int SptSummaryRow(emon.Port.Cells words, emon.Port.Cells lines, int row, int y, int right) {
         int start = row * 2;

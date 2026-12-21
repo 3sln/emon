@@ -376,9 +376,28 @@ fn test_weak_receipt_curve_covering_a_column_keeps_printed_lines() {
     ow_set(ow, 2, hd_conf(), 300);
     sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
     crate::testport::assert_eq(crate::port::cells_at(cand, 15), 300, "five clear lines alone are insufficient");
+    crate::port::cells_set(cand, 8, 0);
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), -3, "five aligned labels under a clipped left edge");
+    sx_find(1, views, 0, prims, inks, 24000, 32000, cand);
     ow_set(ow, 2, hd_conf(), 900);
     sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
     crate::testport::assert_eq(crate::port::cells_at(cand, 15), -3, "protect a column even when lines arrive bottom first");
+    sx_find(1, views, 0, prims, inks, 24000, 32000, cand);
+    i = 0;
+    while i < 6 {
+        ow_set(ow, i, hd_conf(), 450);
+        ow_set(ow, i, hd_tlen(), 4);
+        ow_set(ow, i, owf_flags(), oe_uncalibrated());
+        i += 1;
+    }
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), 300, "weak readings alone cannot veto a seal");
+    ow_set(ow, 0, hd_conf(), 650);
+    ow_set(ow, 2, hd_conf(), 750);
+    ow_set(ow, 4, hd_conf(), 700);
+    sx_protect_photo_body(cand, prims, inks, ol, ow, feats, 0, 6, 32000);
+    crate::testport::assert_eq(crate::port::cells_at(cand, 15), -3, "uncalibrated words with three stronger anchors support the column");
 }
 pub(crate) fn spt_summary_row(mut words: &mut crate::port::Cells, mut lines: &mut crate::port::Cells, row: i32, y: i32, right: i32) -> i32 {
     let start: i32 = row * 2;

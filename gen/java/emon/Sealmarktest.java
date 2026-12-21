@@ -663,4 +663,26 @@ public final class Sealmarktest {
         emon.Testport.assertEq(Model.attrLen(na, c), 4, "and the colour, blue");
         emon.Testport.assertEq(Model.nodeTextLen(nn, 2), 26, "the text is the words of the reading: the ring's lone dash is out of it (it cut the name)");
     }
+    public static void testStampRepeatingAFusedPriceColumn() {
+        emon.Port.Cells fw = emon.Port.newCells();
+        emon.Port.Cells ow = emon.Port.newCells();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        int i = 0;
+        emon.Port.cellsPush(et, 50);
+        emon.Port.cellsPush(et, 46);
+        emon.Port.cellsPush(et, 48);
+        emon.Port.cellsPush(et, 48);
+        while (i < 4) {
+            int y = i * 300;
+            Evidence.wdNew(fw, 1, 100, y, 500, y + 200, 100, y, 500, y, 0, 0, 0, 4, i, 900, -1);
+            Evidence.owNew(ow, 1, 100, y, 500, y + 200, 100, y, 500, y, 0, 0, 0, 4, i, 900, -1);
+            Evidence.rfAdd(refs, Evidence.eaOwords(), i);
+            i += 1;
+        }
+        emon.Testport.assertEq(Sealmark.smDuplicatePrices(fw, et, refs, ow, 1, 0, 4), 1, "each crop reading is represented in the body");
+        emon.Testport.assertEq(Sealmark.smDuplicatePrices(fw, et, refs, ow, 2, 0, 4), 0, "same text on another page is irrelevant");
+        emon.Port.cellsSet(refs, 7, 2);
+        emon.Testport.assertEq(Sealmark.smDuplicatePrices(fw, et, refs, ow, 1, 0, 4), 0, "duplicate references cannot supply another row");
+    }
 }

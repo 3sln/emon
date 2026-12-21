@@ -22,7 +22,7 @@
             [emon.model :refer [model-init model-check node-new node-count node-kind node-sub node-parent node-add-region node-region-head region-page
                                 node-attr attr-value attr-len node-text-start node-text-len fk-name fk-date fk-color
                                 nk-document nk-section nk-paragraph nk-seal sl-seal sl-stamp]]
-            [emon.sealmark :refer [sm-hue sm-name-len sm-name-off sm-name-at sm-spread sm-ink-near sm-turned sm-ring-test sm-find sm-write sm-seal-min]]
+            [emon.sealmark :refer [sm-duplicate-prices sm-hue sm-name-len sm-name-off sm-name-at sm-spread sm-ink-near sm-turned sm-ring-test sm-find sm-write sm-seal-min]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem bit-and]]))
 
@@ -641,3 +641,18 @@
         (assert-eq (cells-at text (+ (attr-value na d) 5)) 48 "the month's tens digit")
         (assert-eq (attr-len na c) 4 "and the colour, blue")
         (assert-eq (node-text-len nn 2) 26 "the text is the words of the reading: the ring's lone dash is out of it (it cut the name)")))))
+
+(deftest test-stamp-repeating-a-fused-price-column
+  (let [^Cells fw (new-cells) ^Cells ow (new-cells) ^Cells refs (new-cells) ^Cells et (new-cells)
+        ^:mut ^I32 i 0]
+    (cells-push et 50) (cells-push et 46) (cells-push et 48) (cells-push et 48)
+    (while (< i 4)
+      (let [^I32 y (* i 300)]
+        (wd-new fw 1 100 y 500 (+ y 200) 100 y 500 y 0 0 0 4 i 900 -1)
+        (ow-new ow 1 100 y 500 (+ y 200) 100 y 500 y 0 0 0 4 i 900 -1)
+        (rf-add refs (ea-owords) i)
+        (set i (+ i 1))))
+    (assert-eq (sm-duplicate-prices fw et refs ow 1 0 4) 1 "each crop reading is represented in the body")
+    (assert-eq (sm-duplicate-prices fw et refs ow 2 0 4) 0 "same text on another page is irrelevant")
+    (cells-set refs 7 2)
+    (assert-eq (sm-duplicate-prices fw et refs ow 1 0 4) 0 "duplicate references cannot supply another row")))

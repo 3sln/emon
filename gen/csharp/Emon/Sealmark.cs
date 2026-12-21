@@ -1151,6 +1151,49 @@ public static class Sealmark {
         }
         return 1;
     }
+    public static int SmDuplicatePrices(emon.Port.Cells fw, emon.Port.Cells et, emon.Port.Cells refs, emon.Port.Cells ow, int page, int first, int count) {
+        // A stamp crop can repeat a column already recovered by fusion. Require four prices at their own positions, in distinct rows. Require at least two thirds coverage and at most one non-price token.
+        if ((count < 4) || (count > 32) || (Player.FwCount(fw) > 8192)) {
+            return 0;
+        }
+        int i = 0;
+        int hits = 0;
+        int noise = 0;
+        int bottom = -1;
+        while (i < count) {
+            int row = emon.Port.CellsAt(refs, ((first + i) * 2) + 1);
+            int start = Evidence.OwGet(ow, row, Evidence.HdTstart());
+            int n = Evidence.OwGet(ow, row, Evidence.HdTlen());
+            int w = 0;
+            if ((n <= 16) && Profile.PfMoneyWord(et, start, n, 0 == 1)) {
+                while (w < Player.FwCount(fw)) {
+                    if ((Evidence.WdGet(fw, w, Evidence.HdPage()) == page) && (n == Evidence.WdGet(fw, w, Evidence.HdTlen())) && (Evidence.WdGet(fw, w, Evidence.HdY0()) > bottom) && (Evidence.EvOverlapSmall(Evidence.OwGet(ow, row, Evidence.HdX0()), Evidence.OwGet(ow, row, Evidence.HdY0()), Evidence.OwGet(ow, row, Evidence.HdX1()), Evidence.OwGet(ow, row, Evidence.HdY1()), Evidence.WdGet(fw, w, Evidence.HdX0()), Evidence.WdGet(fw, w, Evidence.HdY0()), Evidence.WdGet(fw, w, Evidence.HdX1()), Evidence.WdGet(fw, w, Evidence.HdY1())) >= 650)) {
+                        int other = Evidence.WdGet(fw, w, Evidence.HdTstart());
+                        int j = 0;
+                        while ((j < n) && (emon.Port.CellsAt(et, start + j) == emon.Port.CellsAt(et, other + j))) {
+                            j += 1;
+                        }
+                        if (j == n) {
+                            hits += 1;
+                            bottom = (Evidence.WdGet(fw, w, Evidence.HdY0()) + Evidence.WdGet(fw, w, Evidence.HdY1())) / 2;
+                            w = Player.FwCount(fw);
+                        }
+                    }
+                    w += 1;
+                }
+            } else {
+                noise += 1;
+            }
+            i += 1;
+            if ((noise > 1) || ((3 * (i - hits)) > count)) {
+                return 0;
+            }
+        }
+        if (hits >= 4) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int SmRaster(int page, emon.Port.Cells et, emon.Port.Cells cg, emon.Port.Cells refs, emon.Port.Cells owords, emon.Port.Cells fw, emon.Port.Cells tmp, emon.Port.Cells sm) {
         // The `sl` rows of the seals, stamps, signatures and initials that page units found in pixels (`emon.sealpx`, `emon.sigpx`): one for every group of `page` flagged `seal-px`, unless a candidate
         // that is already there (found in the vector paths) has its box (half of the smaller). A seal's or stamp's text is `sm-px-text`'s; a signature's or initials' is none, but the typed name
@@ -1186,6 +1229,9 @@ public static class Sealmark {
                         }
                     }
                     o += 1;
+                }
+                if ((dup == 0) && ((Player.CgGet(cg, g, Player.CgfFlags()) & Player.PlgSealStamp()) != 0)) {
+                    dup = SmDuplicatePrices(fw, et, refs, owords, page, Player.CgGet(cg, g, Player.CgfOfirst()), Player.CgGet(cg, g, Player.CgfOcount()));
                 }
                 if (dup == 0) {
                     fl = Player.CgGet(cg, g, Player.CgfFlags());

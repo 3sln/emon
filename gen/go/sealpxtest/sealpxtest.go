@@ -389,9 +389,28 @@ func TestWeakReceiptCurveCoveringAColumnKeepsPrintedLines(emonT *testing.T) {
 	evidence.OwSet(ow, 2, evidence.HdConf(), 300)
 	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000)
 	port.AssertEq(emonT, port.CellsAt(cand, 15), 300, "five clear lines alone are insufficient")
+	port.CellsSet(cand, 8, 0)
+	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000)
+	port.AssertEq(emonT, port.CellsAt(cand, 15), -3, "five aligned labels under a clipped left edge")
+	sealpx.SxFind(1, views, 0, prims, inks, 24000, 32000, cand)
 	evidence.OwSet(ow, 2, evidence.HdConf(), 900)
 	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000)
 	port.AssertEq(emonT, port.CellsAt(cand, 15), -3, "protect a column even when lines arrive bottom first")
+	sealpx.SxFind(1, views, 0, prims, inks, 24000, 32000, cand)
+	i = 0
+	for i < 6 {
+		evidence.OwSet(ow, i, evidence.HdConf(), 450)
+		evidence.OwSet(ow, i, evidence.HdTlen(), 4)
+		evidence.OwSet(ow, i, evidence.OwfFlags(), evidence.OeUncalibrated())
+		i += 1
+	}
+	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000)
+	port.AssertEq(emonT, port.CellsAt(cand, 15), 300, "weak readings alone cannot veto a seal")
+	evidence.OwSet(ow, 0, evidence.HdConf(), 650)
+	evidence.OwSet(ow, 2, evidence.HdConf(), 750)
+	evidence.OwSet(ow, 4, evidence.HdConf(), 700)
+	sealpx.SxProtectPhotoBody(cand, prims, inks, ol, ow, feats, 0, 6, 32000)
+	port.AssertEq(emonT, port.CellsAt(cand, 15), -3, "uncalibrated words with three stronger anchors support the column")
 }
 
 func sptSummaryRow(words *port.Cells, lines *port.Cells, row int32, y int32, right int32) int32 {
