@@ -8,7 +8,7 @@
             [emon.semantic :refer [si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
-            [kin.lang :refer [defn return let +]]))
+            [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
 
 (defn ^I32 sit-load [^:mut ^Cells s ^Blob b]
   (cells-drop s 0)
@@ -949,3 +949,35 @@
     (assert-eq (si-spaced-price a 0 7 b) 1 "matching sign")
     (cells-set a 0 43)
     (assert-eq (si-spaced-price a 0 7 b) 0 "opposite sign")))
+
+(defn ^I32 sit-settlement [^I32 paid ^I32 back ^I32 score]
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells groups (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 a 0 ^:mut ^I32 k 0]
+    (sit-load s (text-blob "ABC123"))
+    (while (< i 2)
+      (do (set j 0) (set a (* i 6)) (set k (* i 33))
+          (while (< j 6)
+            (do (sit-basket-word w (+ 100 (* 1300 (quot j 3))) (+ 100 (* 140 (rem j 3))) (rem j 3) j 1)
+                (cells-set w (+ (* (+ a j) 19) 16) i)
+                (set j (+ j 1))))
+          (sit-tip rows a (+ a 3) 2300000)
+          (cells-set rows k 11) (cells-set rows (+ k 5) (+ a 1))
+          (sit-tip rows (+ a 1) (+ a 4) 5000000)
+          (cells-set rows (+ k 11) 4) (cells-set rows (+ k 16) (+ a 2))
+          (sit-tip rows (+ a 2) (+ a 5) 2700)
+          (cells-set rows (+ k 22) 5) (cells-set rows (+ k 27) (+ a 3))
+          (set i (+ i 1))))
+    (cells-set rows 52 paid) (cells-set rows 63 back) (cells-set rows 58 score)
+    (si-select w s rows (new-cells) -1 groups (new-cells) (new-cells) 1 (new-cells))
+    (if (== (cells-at groups 10) 55)
+      (do (if (!= (cells-at groups 26) 22) (return -1))
+          (if (!= (cells-at groups 11) -1) (return -1))
+          (if (!= (cells-at groups 27) 0) (return -1))
+          (if (!= (cells-at groups 29) 1) (return -1))))
+    (return (cells-at groups 10))))
+
+(deftest test-observed-change-tie
+  (assert-eq (sit-settlement 5000000 2700000 900) 55 "one observed settlement")
+  (assert-eq (sit-settlement 8000000 2700000 900) 22 "cannot mix readings")
+  (assert-eq (sit-settlement 5000000 2700000 890) 22 "no tie")
+  (assert-eq (sit-settlement 5000000 2700001 900) 22 "no balanced reading"))

@@ -19368,5 +19368,36 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   resolution check, payment and scan checks, 57 engine tests,
   11 audit tests, generated drift and 1,775 laws per native target
   passed with no pin changes.
-- [ ] Investigate a tie between observed change amounts on test 49.
+- [x] Investigate a tie between observed change amounts on test 49.
+- [ ] **Signed off** (maintainer)
+
+### D1133 — Use observed settlement evidence to break a change tie
+
+- [x] [Retain both readings and expose the conflict](tools/context/STRUCTURE.md).
+  On CORD test 49, 50,000 cash minus 23,000 due supports 27,000
+  change in one OCR pass. The former pick of 27,00 remains an
+  alternative. The margin stays zero. Negative tests reject a
+  cross-pass equation, a one-cent mismatch and a lower score.
+- [x] Bind a single ambiguous caption to the whole matching cell
+  beside a selected price. On sloped test 95, the subtotal label
+  now points back to the printed TOTAL cell in the same row.
+- [x] Only tests 49 and 95 changed across 935 documents compared
+  with D1132. Correct payment fields rose from 529 to 530 of 660.
+  Correct fields with an indexed source rose from 506 to 507.
+  Complete payment sets held at 120 of 199. No scored losses.
+  Missing label links fell from 260 to 259 with no changes to
+  text or intact purchase pairs. Payment and scan checks and all
+  11 audit tests passed.
+- [x] All 136 replays passed without pin changes. The 332-layout
+  comparison and the 180-statement holdout report were unchanged.
+  The 110-document resolution check, 57 engine tests, generated
+  drift and 1,776 laws per native target passed.
+- [ ] Review final payable semantics on tests 19, 49 and 86 and
+  validations 61 and 90. The reference total is present as
+  `amount_due` in these five cases. Keep scoring exact roles.
+  Consider invoices with deposits, prior balances and partial
+  payments before treating the fields as interchangeable.
+- [ ] Investigate wrong change amounts when no pass reads the
+  correct value on test 35 and validation 63. Keep discrepancies
+  visible when the equation conflicts with all printed readings.
 - [ ] **Signed off** (maintainer)

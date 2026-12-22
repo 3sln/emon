@@ -6557,6 +6557,112 @@ func SiCaptionRival(w *port.Cells, s *port.Cells, rows *port.Cells, prev int32, 
 	return 0
 }
 
+func siChangeTie(w *port.Cells, rows *port.Cells, groups *port.Cells, at int32) int32 {
+	// Only break an actual tie. Find one selected payable and cash above change, then require the same equation in a single reading. Never calculate an unobserved amount.
+	var v int32 = port.CellsAt(rows, at+6)
+	var unit int32 = port.CellsAt(rows, at+7)
+	var cash int32 = -1
+	var due int32 = -1
+	var i int32 = 0
+	var role int32 = 0
+	var p int32 = 0
+	var j int32 = 0
+	var g int32 = 0
+	var want int32 = 0
+	var upper int32 = -1
+	var paid int32 = -1
+	if (unit < 0) || (port.CellsAt(rows, at+1) != 0) || (port.CellsLen(rows) > 704) {
+		return -1
+	}
+	for i < port.CellsLen(rows) {
+		role = port.CellsAt(rows, i)
+		p = port.CellsAt(rows, i+6)
+		if (port.CellsAt(groups, 5*(i/11)) == i) && ((role == SiTotal()) || (role == SiDue()) || (role == SiCash())) && (reading.RdGet(w, p, evidence.HdPage()) == reading.RdGet(w, v, evidence.HdPage())) && (siUnder(w, p, v) == 1) && (reading.RdGet(w, p, evidence.HdY0()) < reading.RdGet(w, v, evidence.HdY0())) {
+			if (unit != port.CellsAt(rows, i+7)) || (port.CellsAt(rows, i+1) != 0) || (port.CellsAt(rows, i+8) <= 0) {
+				return -1
+			}
+			if role == SiCash() {
+				if cash >= 0 {
+					return -1
+				}
+				cash = i
+			} else {
+				if due >= 0 {
+					return -1
+				}
+				due = i
+			}
+		}
+		i += 11
+	}
+	if (cash < 0) || (due < 0) {
+		return -1
+	}
+	want = port.CellsAt(rows, cash+8) - port.CellsAt(rows, due+8)
+	if (want <= 0) || (want == port.CellsAt(rows, at+8)) {
+		return -1
+	}
+	j = port.CellsAt(groups, (5*(at/11))+1)
+	for j >= 0 {
+		v = port.CellsAt(rows, j+6)
+		if (port.CellsAt(rows, j) == SiChange()) && (port.CellsAt(rows, j+8) == want) && (port.CellsAt(rows, j+3) == port.CellsAt(rows, at+3)) && (port.CellsAt(rows, j+1) == 0) && (port.CellsAt(rows, j+7) == unit) && (port.CellsAt(rows, j+4) < port.CellsAt(rows, j+5)) {
+			i = 0
+			upper = -1
+			paid = -1
+			for i < port.CellsLen(rows) {
+				g = port.CellsAt(groups, 5*(i/11))
+				if ((g == due) || (g == cash)) && (port.CellsAt(rows, i) == port.CellsAt(rows, g)) && (port.CellsAt(rows, i+8) == port.CellsAt(rows, g+8)) && (port.CellsAt(rows, i+7) == unit) && (port.CellsAt(rows, i+1) == 0) && (port.CellsAt(rows, i+4) < port.CellsAt(rows, i+5)) && (siCloseRow(w, port.CellsAt(rows, i+6), v, 4) == 1) {
+					if g == due {
+						upper = i
+					} else {
+						paid = i
+					}
+				}
+				i += 11
+			}
+			if (upper >= 0) && (paid >= 0) && (port.CellsAt(rows, upper+5) == port.CellsAt(rows, paid+4)) && (port.CellsAt(rows, paid+5) == port.CellsAt(rows, j+4)) && (siCloseRow(w, port.CellsAt(rows, upper+6), port.CellsAt(rows, paid+6), 2) == 1) {
+				return j
+			}
+		}
+		j = port.CellsAt(groups, (5*(j/11))+1)
+	}
+	return -1
+}
+
+func siSettleTies(w *port.Cells, rows *port.Cells, groups *port.Cells) int32 {
+	// Keep the zero margin and conflict visible. Move the former winner to the front of the alternatives.
+	var i int32 = 0
+	var g int32 = 0
+	var choice int32 = 0
+	var h int32 = 0
+	var j int32 = 0
+	for i < port.CellsLen(rows) {
+		g = 5 * (i / 11)
+		if (port.CellsAt(rows, i) == SiChange()) && (port.CellsAt(groups, g) == i) && (port.CellsAt(groups, g+2) == 0) && (port.CellsAt(groups, g+4) == 1) {
+			choice = siChangeTie(w, rows, groups, i)
+			if choice >= 0 {
+				h = 5 * (choice / 11)
+				j = g
+				for port.CellsAt(groups, j+1) != choice {
+					j = 5 * (port.CellsAt(groups, j+1) / 11)
+				}
+				port.CellsSet(groups, j+1, port.CellsAt(groups, h+1))
+				port.CellsSet(groups, h+1, i)
+				port.CellsSet(groups, h+2, 0)
+				port.CellsSet(groups, h+4, 1)
+				j = choice
+				for j >= 0 {
+					h = 5 * (j / 11)
+					port.CellsSet(groups, h, choice)
+					j = port.CellsAt(groups, h+1)
+				}
+			}
+		}
+		i += 11
+	}
+	return 0
+}
+
 func siChooseRepairs(groups *port.Cells, repairs *port.Cells) int32 {
 	var i int32 = 0
 	var out int32 = 0
@@ -6756,6 +6862,7 @@ func SiSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 		}
 		i += 11
 	}
+	siSettleTies(w, rows, groups)
 	siChooseRepairs(groups, repairs)
 	return 0
 }
@@ -9158,6 +9265,52 @@ func siBindPriceReadings(w *port.Cells, s *port.Cells, nodes *port.Cells, region
 					}
 				}
 				j = port.CellsAt(groups, (5*(j/11))+1)
+			}
+			if found > 0 {
+				port.CellsSet(refs, a, found)
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
+func siBindCaptions(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells, text *port.Cells, rows *port.Cells, repairs *port.Cells, refs *port.Cells, raw *port.Cells) int32 {
+	// The same caption can overlap two rows. Require its entire cell beside the selected price and a unique horizontal match.
+	var i int32 = 0
+	var k int32 = 0
+	var a int32 = 0
+	var v int32 = 0
+	var n int32 = 0
+	var r int32 = 0
+	var found int32 = -1
+	var x int32 = 0
+	var y int32 = 0
+	var h int32 = 0
+	for i < port.CellsLen(repairs) {
+		k = port.CellsAt(repairs, i)
+		a = port.CellsAt(rows, k+4)
+		v = siSpanNode(refs, port.CellsAt(rows, k+6), port.CellsAt(rows, k+10))
+		if (v > 0) && (model.NodeKind(nodes, v) == model.NkCell()) && (siClipRole(port.CellsAt(rows, k)) == 1) && (port.CellsAt(rows, k+5) == (a + 1)) && (port.CellsAt(refs, a) < 0) {
+			n = model.NodeParent(nodes, v)
+			n = model.NodeFirstChild(nodes, n)
+			found = -1
+			x = (reading.RdGet(w, a, evidence.HdX0()) + reading.RdGet(w, a, evidence.HdX1())) / 2
+			y = (reading.RdGet(w, a, evidence.HdY0()) + reading.RdGet(w, a, evidence.HdY1())) / 2
+			h = (reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())) / 2
+			siLabel(w, s, a, a+1, 0, raw)
+			for (n >= 0) && (n < v) && ((v - n) <= 24) {
+				if (model.NodeKind(nodes, n) == model.NkCell()) && (model.NodeRegionCount(nodes, n) == 1) && (siExactRun(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), raw) == 1) {
+					r = model.NodeRegionHead(nodes, n)
+					if (reading.RdGet(w, a, evidence.HdPage()) == model.RegionPage(regions, r)) && (x >= model.RegionX0(regions, r)) && (x < model.RegionX1(regions, r)) && ((y + h) > model.RegionY0(regions, r)) && ((y - h) < model.RegionY1(regions, r)) {
+						if found == -1 {
+							found = n
+						} else {
+							found = -2
+						}
+					}
+				}
+				n = model.NodeNext(nodes, n)
 			}
 			if found > 0 {
 				port.CellsSet(refs, a, found)
@@ -15251,6 +15404,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 			SiFeedback(w, s, keys, forms, rows, repairs, q, parts, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
 			siBindTax(w, s, nodes, regions, text, rows, repairs, refs, raw)
 			siBindPriceReadings(w, s, nodes, regions, rows, columns, repairs, refs)
+			siBindCaptions(w, s, nodes, regions, text, rows, repairs, refs, raw)
 		}
 		port.TextAscii(t, ",\"bindingLimited\":")
 		if i == 0 {

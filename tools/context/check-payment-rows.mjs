@@ -266,7 +266,7 @@ for (const [id, net, tax, gross] of [
     assert(row != null && !used.has(row), id)
     used.add(row)
     if (key !== 'tax') assert.equal(field.label, key === 'subtotal' ? 'TOTAL' : 'GRAND TOTAL', id)
-    if (field.labelNode != null) assert.equal(nodes.get(field.labelNode).row, row, id)
+    assert.equal(nodes.get(field.labelNode)?.row, row, id)
   }
 }
 
@@ -291,3 +291,17 @@ for (const [id, key, picked, printed] of [
     m.fieldId === field.fieldId && m.value === printed && m.sourceNode === node.id), id)
 }
 summary('cordvalidation_62', { change: 38000 }, 'table')
+
+// The score tie stays visible, including the formerly selected reading.
+summary('cordtest_49', { change: 27000 }, 'table')
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordtest_49.resolved.json')))
+  const change = index.context.rows.find(r => r.selected && r.role === 'change')
+  assert.equal(change.conflict, true)
+  assert.equal(change.scoreMargin, 0)
+  assert.equal(change.value, '27,000')
+  assert(change.alternatives.some(a => a.value === '27,00' && a.amount === '27.00'))
+  const { node } = collectNodes(document).get(index.facets.find(f => f.key === 'change').node)
+  assert(node.metadata.some(m => m.kind === 'alternative' && m.fieldId === change.fieldId &&
+    m.value === '27,00' && m.amount === '27.00'))
+}

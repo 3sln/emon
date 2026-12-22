@@ -1250,4 +1250,60 @@ public final class Semantictest {
         emon.Port.cellsSet(a, 0, 43);
         emon.Testport.assertEq(Semantic.siSpacedPrice(a, 0, 7, b), 0, "opposite sign");
     }
+    public static int sitSettlement(int paid, int back, int score) {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        int i = 0;
+        int j = 0;
+        int a = 0;
+        int k = 0;
+        sitLoad(s, emon.Testport.textBlob("ABC123"));
+        while (i < 2) {
+            j = 0;
+            a = i * 6;
+            k = i * 33;
+            while (j < 6) {
+                sitBasketWord(w, 100 + (1300 * (j / 3)), 100 + (140 * (j % 3)), j % 3, j, 1);
+                emon.Port.cellsSet(w, ((a + j) * 19) + 16, i);
+                j += 1;
+            }
+            sitTip(rows, a, a + 3, 2300000);
+            emon.Port.cellsSet(rows, k, 11);
+            emon.Port.cellsSet(rows, k + 5, a + 1);
+            sitTip(rows, a + 1, a + 4, 5000000);
+            emon.Port.cellsSet(rows, k + 11, 4);
+            emon.Port.cellsSet(rows, k + 16, a + 2);
+            sitTip(rows, a + 2, a + 5, 2700);
+            emon.Port.cellsSet(rows, k + 22, 5);
+            emon.Port.cellsSet(rows, k + 27, a + 3);
+            i += 1;
+        }
+        emon.Port.cellsSet(rows, 52, paid);
+        emon.Port.cellsSet(rows, 63, back);
+        emon.Port.cellsSet(rows, 58, score);
+        Semantic.siSelect(w, s, rows, emon.Port.newCells(), -1, groups, emon.Port.newCells(), emon.Port.newCells(), 1, emon.Port.newCells());
+        if (emon.Port.cellsAt(groups, 10) == 55) {
+            if (emon.Port.cellsAt(groups, 26) != 22) {
+                return -1;
+            }
+            if (emon.Port.cellsAt(groups, 11) != -1) {
+                return -1;
+            }
+            if (emon.Port.cellsAt(groups, 27) != 0) {
+                return -1;
+            }
+            if (emon.Port.cellsAt(groups, 29) != 1) {
+                return -1;
+            }
+        }
+        return emon.Port.cellsAt(groups, 10);
+    }
+    public static void testObservedChangeTie() {
+        emon.Testport.assertEq(sitSettlement(5000000, 2700000, 900), 55, "one observed settlement");
+        emon.Testport.assertEq(sitSettlement(8000000, 2700000, 900), 22, "cannot mix readings");
+        emon.Testport.assertEq(sitSettlement(5000000, 2700000, 890), 22, "no tie");
+        emon.Testport.assertEq(sitSettlement(5000000, 2700001, 900), 22, "no balanced reading");
+    }
 }

@@ -1,5 +1,26 @@
 # Does interpretation change the reconstructed document?
 
+## Tied change amounts and missing captions · D1133
+
+After scoring OCR candidates and before accepting repair requests,
+check tied change readings. Require a single selected positive cash
+payment and one positive total or amount due above change in the
+same price column. The candidate must have the same score as the
+original pick. Its pass must include the selected amounts beside
+consecutive explicit captions in the same currency. Require the
+printed change to equal cash minus the payable. A calculated amount
+without a matching reading is never a candidate.
+
+Promote the matching reading and retain the earlier choice in
+the alternatives. Keep a zero score margin and the conflict flag.
+The new winner participates in the ordinary repair pass. CORD
+test 49 checks the exported reading, document cell and alternative.
+
+For an unbound single-word caption next to a selected price, allow
+one whole matching cell to its left in the same row. Require
+horizontal containment and vertical overlap. This handles labels
+on sloped scans whose centers fall just outside the cell.
+
 ## Intermediate totals and payment sources · D1132
 
 Some receipts have a short total caption followed by a tax caption

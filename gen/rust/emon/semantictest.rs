@@ -1303,3 +1303,60 @@ fn test_spacing_after_grouping_mark() {
     crate::port::cells_set(a, 0, 43);
     crate::testport::assert_eq(si_spaced_price(a, 0, 7, b), 0, "opposite sign");
 }
+pub(crate) fn sit_settlement(paid: i32, back: i32, score: i32) -> i32 {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut a: i32 = 0;
+    let mut k: i32 = 0;
+    sit_load(s, &crate::testport::text_blob("ABC123")[..]);
+    while i < 2 {
+        j = 0;
+        a = i * 6;
+        k = i * 33;
+        while j < 6 {
+            sit_basket_word(w, 100 + (1300 * (j / 3)), 100 + (140 * (j % 3)), j % 3, j, 1);
+            crate::port::cells_set(w, ((a + j) * 19) + 16, i);
+            j += 1;
+        }
+        sit_tip(rows, a, a + 3, 2300000);
+        crate::port::cells_set(rows, k, 11);
+        crate::port::cells_set(rows, k + 5, a + 1);
+        sit_tip(rows, a + 1, a + 4, 5000000);
+        crate::port::cells_set(rows, k + 11, 4);
+        crate::port::cells_set(rows, k + 16, a + 2);
+        sit_tip(rows, a + 2, a + 5, 2700);
+        crate::port::cells_set(rows, k + 22, 5);
+        crate::port::cells_set(rows, k + 27, a + 3);
+        i += 1;
+    }
+    crate::port::cells_set(rows, 52, paid);
+    crate::port::cells_set(rows, 63, back);
+    crate::port::cells_set(rows, 58, score);
+    si_select(w, s, rows, &mut crate::port::Cells::new(), -1, groups, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), 1, &mut crate::port::Cells::new());
+    if crate::port::cells_at(groups, 10) == 55 {
+        if crate::port::cells_at(groups, 26) != 22 {
+            return -1;
+        }
+        if crate::port::cells_at(groups, 11) != -1 {
+            return -1;
+        }
+        if crate::port::cells_at(groups, 27) != 0 {
+            return -1;
+        }
+        if crate::port::cells_at(groups, 29) != 1 {
+            return -1;
+        }
+    }
+    return crate::port::cells_at(groups, 10);
+}
+#[test]
+fn test_observed_change_tie() {
+    crate::testport::assert_eq(sit_settlement(5000000, 2700000, 900), 55, "one observed settlement");
+    crate::testport::assert_eq(sit_settlement(8000000, 2700000, 900), 22, "cannot mix readings");
+    crate::testport::assert_eq(sit_settlement(5000000, 2700000, 890), 22, "no tie");
+    crate::testport::assert_eq(sit_settlement(5000000, 2700001, 900), 22, "no balanced reading");
+}

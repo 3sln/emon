@@ -1313,3 +1313,61 @@ func TestSpacingAfterGroupingMark(emonT *testing.T) {
 	port.CellsSet(a, 0, 43)
 	port.AssertEq(emonT, semantic.SiSpacedPrice(a, 0, 7, b), 0, "opposite sign")
 }
+
+func sitSettlement(paid int32, back int32, score int32) int32 {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var groups *port.Cells = port.NewCells()
+	var i int32 = 0
+	var j int32 = 0
+	var a int32 = 0
+	var k int32 = 0
+	sitLoad(s, port.TextBlob("ABC123"))
+	for i < 2 {
+		j = 0
+		a = i * 6
+		k = i * 33
+		for j < 6 {
+			sitBasketWord(w, 100+(1300*(j/3)), 100+(140*(j%3)), j%3, j, 1)
+			port.CellsSet(w, ((a+j)*19)+16, i)
+			j += 1
+		}
+		sitTip(rows, a, a+3, 2300000)
+		port.CellsSet(rows, k, 11)
+		port.CellsSet(rows, k+5, a+1)
+		sitTip(rows, a+1, a+4, 5000000)
+		port.CellsSet(rows, k+11, 4)
+		port.CellsSet(rows, k+16, a+2)
+		sitTip(rows, a+2, a+5, 2700)
+		port.CellsSet(rows, k+22, 5)
+		port.CellsSet(rows, k+27, a+3)
+		i += 1
+	}
+	port.CellsSet(rows, 52, paid)
+	port.CellsSet(rows, 63, back)
+	port.CellsSet(rows, 58, score)
+	semantic.SiSelect(w, s, rows, port.NewCells(), -1, groups, port.NewCells(), port.NewCells(), 1, port.NewCells())
+	if port.CellsAt(groups, 10) == 55 {
+		if port.CellsAt(groups, 26) != 22 {
+			return -1
+		}
+		if port.CellsAt(groups, 11) != -1 {
+			return -1
+		}
+		if port.CellsAt(groups, 27) != 0 {
+			return -1
+		}
+		if port.CellsAt(groups, 29) != 1 {
+			return -1
+		}
+	}
+	return port.CellsAt(groups, 10)
+}
+
+func TestObservedChangeTie(emonT *testing.T) {
+	port.AssertEq(emonT, sitSettlement(5000000, 2700000, 900), 55, "one observed settlement")
+	port.AssertEq(emonT, sitSettlement(8000000, 2700000, 900), 22, "cannot mix readings")
+	port.AssertEq(emonT, sitSettlement(5000000, 2700000, 890), 22, "no tie")
+	port.AssertEq(emonT, sitSettlement(5000000, 2700001, 900), 22, "no balanced reading")
+}
