@@ -281,6 +281,9 @@ pub fn si_authorization_marker() -> i32 {
 pub fn si_card_entry_marker() -> i32 {
     return 88;
 }
+pub fn si_product_count() -> i32 {
+    return 89;
+}
 pub fn si_role_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 0 {
         crate::port::text_ascii(t, "unknown");
@@ -636,6 +639,10 @@ pub fn si_role_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 88 {
         crate::port::text_ascii(t, "card_entry_marker");
+        return 1;
+    }
+    if code == 89 {
+        crate::port::text_ascii(t, "product_count");
         return 1;
     }
     return 0;
@@ -997,9 +1004,16 @@ pub fn si_role_put_name(mut t: &mut crate::port::Cells, code: i32) -> i32 {
         crate::port::cells_ascii(t, "card_entry_marker");
         return 1;
     }
+    if code == 89 {
+        crate::port::cells_ascii(t, "product_count");
+        return 1;
+    }
     return 0;
 }
 pub fn si_sensitivity(role: i32) -> i32 {
+    if role == si_product_count() {
+        return 0;
+    }
     // A label is evidence, never a clearance that a field is safe to share.
     if (role == si_account_number()) || ((role >= si_government_id()) && (role <= si_passport_number())) {
         return 2;
@@ -7260,9 +7274,15 @@ pub(crate) fn si_tables(mut t: &mut String, mut tape: &mut crate::port::Cells, w
     crate::port::text_cp(t, 93);
     return 0;
 }
+pub(crate) fn si_monetary(role: i32) -> i32 {
+    if (role < 8) || ((role > 10) && (role < 15)) || ((role >= si_rounding()) && (role != si_product_count())) {
+        return 1;
+    }
+    return 0;
+}
 pub fn si_decimal(mut t: &mut String, role: i32, encoded: i32) -> i32 {
     let mut value: i32 = encoded;
-    if (value < 0) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < si_rounding()) && (role != si_interest_rate())) {
+    if (value < 0) || (role == si_product_count()) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < si_rounding()) && (role != si_interest_rate())) {
         return 0;
     }
     if role == si_rounding() {
@@ -7415,7 +7435,7 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     if selected == 2 {
         crate::port::text_ascii(t, ",\"check\":\"subtotal+tax+tip-discount\"");
     }
-    if (role < 8) || ((role > 10) && ((role < 15) || (role >= si_rounding()))) {
+    if si_monetary(role) == 1 {
         si_money(t, crate::port::cells_at(rows, i + 7), doc, fallback, guessed);
     }
     if crate::port::cells_at(rows, i + 2) == -2 {
@@ -7433,7 +7453,7 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     if (role == si_bank_name()) && (first == end) {
         crate::port::text_ascii(t, ",\"inference\":\"bank-heading\"");
     }
-    if (crate::port::cells_at(rows, i + 8) >= 0) && ((role < 8) || ((role > 10) && (role < 15)) || (role == si_interest_rate()) || (role >= si_rounding())) {
+    if (crate::port::cells_at(rows, i + 8) >= 0) && ((si_monetary(role) == 1) || (role == si_interest_rate())) {
         value = crate::port::cells_at(rows, i + 8);
         if role == si_interest_rate() {
             crate::port::text_ascii(t, ",\"percent\":\"");
@@ -10174,7 +10194,7 @@ pub(crate) fn si_index_values(mut rows: &mut crate::port::Cells, doc: i32, fallb
     let mut role: i32 = 0;
     while i < crate::port::cells_len(rows) {
         role = crate::port::cells_at(rows, i);
-        if (role < 8) || ((role > 10) && ((role < 15) || (role >= si_rounding()))) {
+        if si_monetary(role) == 1 {
             crate::port::cells_set(rows, i + 7, si_iso(crate::port::cells_at(rows, i + 7), doc, fallback, guessed));
         } else {
             crate::port::cells_set(rows, i + 7, 0);
@@ -10864,6 +10884,162 @@ pub(crate) fn si_packed_count(w: &mut crate::port::Cells, s: &mut crate::port::C
     }
     // Slot 2 below -100 encodes the exclusive end of a numeric prefix, in Unicode scalars.
     crate::port::cells_set(rows, at + 2, -100 - (i - start));
+    return 1;
+}
+pub(crate) fn si_count_kind(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, i: i32, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells) -> i32 {
+    // Only refine captions already recognized as counts by the active dictionary. Ignore trailing punctuation.
+    let first: i32 = crate::port::cells_at(rows, i + 4);
+    let mut j: i32 = crate::port::cells_at(rows, i + 5);
+    let mut n: i32 = 0;
+    while (j > first) && (n == 0) {
+        j -= 1;
+        crate::port::cells_drop(q, 0);
+        n = lx_clean(s, rd_get(w, j, hd_tstart()), rd_get(w, j, hd_tlen()), q, work);
+    }
+    crate::port::cells_drop(work, 0);
+    if n == 3 {
+        crate::port::cells_ascii(work, "qty");
+        if si_exact_run(work, 1, n, q) == 1 {
+            return 1;
+        }
+        // Allow a rounded OCR initial only in a longer, dictionary-matched quantity caption.
+        if (j > first) && (crate::port::cells_at(rows, i + 1) == 1) && ((crate::port::cells_at(q, 0) == 100) || (crate::port::cells_at(q, 0) == 111)) && (crate::port::cells_at(q, 1) == 116) && (crate::port::cells_at(q, 2) == 121) {
+            return 3;
+        }
+    }
+    if n == 8 {
+        crate::port::cells_ascii(work, "quantity");
+        return si_exact_run(work, 1, n, q);
+    }
+    if (n == 4) || (n == 5) {
+        if n == 4 {
+            crate::port::cells_ascii(work, "item");
+        } else {
+            crate::port::cells_ascii(work, "items");
+        }
+        if si_exact_run(work, 1, n, q) == 1 {
+            return 2;
+        }
+    }
+    return 0;
+}
+pub(crate) fn si_count_suffix(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, row: i32, left: i32, right: i32, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells) -> i32 {
+    // TOTAL QTY 2 ITEM 11 PCS has two suffixes. Require both on one reading, at the two winning value positions.
+    let mut i: i32 = row;
+    let mut v: i32 = 0;
+    let mut p: i32 = 0;
+    while i >= 0 {
+        v = crate::port::cells_at(rows, i + 6);
+        p = v + 1;
+        if (v >= 2) && (si_same(w, v, right) == 1) && (si_same(w, v - 2, left) == 1) && (rd_neighbor(w, v - 2, v - 1) == 1) && (rd_neighbor(w, v - 1, v) == 1) && (rd_neighbor(w, v, p) == 1) && (si_digits(w, s, v, 4) == si_digits(w, s, right, 4)) && (si_digits(w, s, v - 2, 4) == si_digits(w, s, left, 4)) {
+            crate::port::cells_drop(q, 0);
+            lx_clean(s, rd_get(w, v - 1, hd_tstart()), rd_get(w, v - 1, hd_tlen()), q, work);
+            crate::port::cells_drop(work, 0);
+            if crate::port::cells_len(q) == 5 {
+                crate::port::cells_ascii(work, "items");
+            } else {
+                crate::port::cells_ascii(work, "item");
+            }
+            if si_exact_run(work, 1, crate::port::cells_at(work, 0), q) == 1 {
+                crate::port::cells_drop(q, 0);
+                lx_clean(s, rd_get(w, p, hd_tstart()), rd_get(w, p, hd_tlen()), q, work);
+                crate::port::cells_drop(work, 0);
+                crate::port::cells_ascii(work, "pcs");
+                if si_exact_run(work, 1, 3, q) == 1 {
+                    return p;
+                }
+            }
+        }
+        i = crate::port::cells_at(groups, (5 * (i / 11)) + 1);
+    }
+    return -1;
+}
+pub fn si_paired_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, mut repairs: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells) -> i32 {
+    // A pair of distinct captions separates product lines from purchased units, even when their numbers agree. Never guess from the larger number.
+    let mut i: i32 = 0;
+    let mut g: i32 = 0;
+    let mut a: i32 = -1;
+    let mut b: i32 = -1;
+    let mut kind: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut units: i32 = 0;
+    let mut products: i32 = 0;
+    let mut suffix: i32 = -1;
+    while i < crate::port::cells_len(rows) {
+        if (crate::port::cells_at(rows, i) == si_count()) && (crate::port::cells_at(groups, g) == i) {
+            if (crate::port::cells_at(groups, g + 4) > 0) || (crate::port::cells_at(rows, i + 10) != (1 + crate::port::cells_at(rows, i + 6))) {
+                return 0;
+            }
+            if a < 0 {
+                a = i;
+            } else if b < 0 {
+                b = i;
+            } else {
+                return 0;
+            }
+        }
+        i += 11;
+        g += 5;
+    }
+    if b < 0 {
+        return 0;
+    }
+    if si_count_kind(w, s, rows, b, q, work) == 2 {
+        i = a;
+        a = b;
+        b = i;
+    }
+    if si_count_kind(w, s, rows, a, q, work) != 2 {
+        return 0;
+    }
+    kind = si_count_kind(w, s, rows, b, q, work);
+    if (kind != 1) && (kind != 3) {
+        return 0;
+    }
+    x = crate::port::cells_at(rows, a + 6);
+    y = crate::port::cells_at(rows, b + 6);
+    if (rd_get(w, x, hd_page()) != rd_get(w, y, hd_page())) || (rd_align(w, crate::port::cells_at(rows, a + 4), x) != 1) || (rd_align(w, crate::port::cells_at(rows, b + 4), y) != 1) {
+        return 0;
+    }
+    if rd_align(w, x, y) == 1 {
+        if (si_same(w, x, y) == 1) || ((rd_get(w, x, hd_x1()) > rd_get(w, y, hd_x0())) && (rd_get(w, y, hd_x1()) > rd_get(w, x, hd_x0()))) {
+            return 0;
+        }
+    } else if (si_under(w, x, y) == 0) || ((si_close_row(w, x, y, 2) == 0) && (si_close_row(w, y, x, 2) == 0)) {
+        return 0;
+    }
+    if (rd_align(w, x, y) == 1) && (rd_get(w, y, hd_x1()) < rd_get(w, x, hd_x0())) && (crate::port::cells_at(rows, a + 4) == (x - 1)) && (crate::port::cells_at(rows, a + 5) == x) && (rd_neighbor(w, x, x + 1) == 1) {
+        suffix = si_count_suffix(w, s, rows, groups, a, y, x, q, work);
+        if suffix < 0 {
+            return 0;
+        }
+        i = a;
+        a = b;
+        b = i;
+    }
+    products = si_digits(w, s, crate::port::cells_at(rows, a + 6), 4);
+    units = si_digits(w, s, crate::port::cells_at(rows, b + 6), 4);
+    if (products < 1) || (units < products) || ((kind == 3) && (units <= products)) || (crate::port::cells_at(rows, a + 9) == 5) || (crate::port::cells_at(rows, b + 9) == 6) {
+        return 0;
+    }
+    if suffix >= 0 {
+        crate::port::cells_set(rows, a + 4, suffix - 2);
+        crate::port::cells_set(rows, a + 5, suffix - 1);
+        crate::port::cells_set(rows, b + 4, suffix);
+        crate::port::cells_set(rows, b + 5, suffix + 1);
+        crate::port::cells_set(rows, a + 1, 0);
+        crate::port::cells_set(rows, b + 1, 0);
+    }
+    crate::port::cells_set(rows, a, si_product_count());
+    i = 0;
+    while i < crate::port::cells_len(repairs) {
+        if crate::port::cells_at(repairs, i) == a {
+            return 1;
+        }
+        i += 1;
+    }
+    crate::port::cells_push(repairs, a);
     return 1;
 }
 pub(crate) fn si_count_support(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, items: &mut crate::port::Cells) -> i32 {
@@ -15265,7 +15441,7 @@ pub fn si_feedback(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys:
     i = 0;
     while i < crate::port::cells_len(repairs) {
         k = crate::port::cells_at(repairs, i);
-        if ((crate::port::cells_at(rows, k + 9) == si_settled_request()) || ((crate::port::cells_at(rows, k + 9) == si_card_request()) && (crate::port::cells_at(rows, k) == si_change()))) && (si_missing_price(w, s, refs, on, oa, orr, text, rows, k, slots, plans, raw) == 1) {
+        if ((crate::port::cells_at(rows, k) == si_product_count()) || (crate::port::cells_at(rows, k + 9) == si_settled_request()) || ((crate::port::cells_at(rows, k + 9) == si_card_request()) && (crate::port::cells_at(rows, k) == si_change()))) && (si_missing_price(w, s, refs, on, oa, orr, text, rows, k, slots, plans, raw) == 1) {
             required = crate::port::cells_at(rows, k + 6);
             changed += 1;
         }
@@ -15725,6 +15901,9 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     crate::port::cells_drop(q, 0);
     si_purchases(w, s, rows, votes, hits, q, raw, mode, parts);
     si_ledgers(w, rows, columns, q, mode, parts);
+    if genre != 2 {
+        si_paired_counts(w, s, rows, columns, repairs, raw, work);
+    }
     if mode > 0 {
         i = si_bind(w, s, nodes, regions, text, pages, refs);
         if (mode == 1) && (i == 0) {

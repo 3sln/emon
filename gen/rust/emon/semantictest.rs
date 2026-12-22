@@ -1626,3 +1626,65 @@ fn test_count_row_before_charges() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 50), 5, "price beside count");
     crate::testport::assert_eq(si_count_charges(w, s, keys, rows, raw), 0, "no duplicate");
 }
+#[test]
+fn test_paired_counts() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let repairs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Items2QTY1")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 600, 100, 0, 5, 1);
+    sit_basket_word(w, 1200, 100, 0, 6, 3);
+    sit_basket_word(w, 1700, 100, 0, 9, 1);
+    sit_tip(rows, 0, 1, 200);
+    crate::port::cells_set(rows, 0, 8);
+    sit_tip(rows, 2, 3, 100);
+    crate::port::cells_set(rows, 11, 8);
+    si_select(w, s, rows, &mut crate::port::Cells::new(), -1, groups, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), 1, &mut crate::port::Cells::new());
+    crate::testport::assert_eq(si_paired_counts(w, s, rows, groups, repairs, q, work), 0, "fewer units than products");
+    crate::port::cells_set(s, 9, 50);
+    crate::port::cells_set(rows, 19, 200);
+    crate::port::cells_set(groups, 9, 1);
+    crate::testport::assert_eq(si_paired_counts(w, s, rows, groups, repairs, q, work), 0, "conflicting quantity");
+    crate::port::cells_set(groups, 9, 0);
+    crate::port::cells_set(s, 6, 68);
+    crate::testport::assert_eq(si_paired_counts(w, s, rows, groups, repairs, q, work), 0, "bare damaged label");
+    crate::port::cells_set(s, 6, 81);
+    crate::testport::assert_eq(si_paired_counts(w, s, rows, groups, repairs, q, work), 1, "distinct captions with equal counts");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 0), si_product_count(), "products");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 11), 8, "units");
+    crate::testport::assert_eq(crate::port::cells_len(repairs), 1, "request document repair");
+    crate::testport::assert_eq(si_paired_counts(w, s, rows, groups, repairs, q, work), 0, "idempotent");
+}
+#[test]
+fn test_suffix_counts() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let repairs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("QTY2ITEM11PCS")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 600, 100, 0, 3, 1);
+    sit_basket_word(w, 1100, 100, 0, 4, 4);
+    sit_basket_word(w, 1600, 100, 0, 8, 2);
+    sit_basket_word(w, 2100, 100, 0, 10, 3);
+    sit_tip(rows, 0, 1, 200);
+    crate::port::cells_set(rows, 0, 8);
+    sit_tip(rows, 2, 3, 1100);
+    crate::port::cells_set(rows, 11, 8);
+    si_select(w, s, rows, &mut crate::port::Cells::new(), -1, groups, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), 1, &mut crate::port::Cells::new());
+    crate::port::cells_set(s, 11, 69);
+    crate::testport::assert_eq(si_paired_counts(w, s, rows, groups, repairs, q, work), 0, "uncertain pieces suffix");
+    crate::port::cells_set(s, 11, 67);
+    crate::testport::assert_eq(si_paired_counts(w, s, rows, groups, repairs, q, work), 1, "two suffixes");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 0), si_product_count(), "first value counts products");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 4), 2, "ITEM labels two");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 15), 4, "PCS labels eleven");
+}

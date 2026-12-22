@@ -16,7 +16,7 @@
             [emon.oil :refer [oil-record-check-bitmap oil-get oh-engine oil-first-word oil-nwords oil-word-next oil-wcp oil-wlen]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
             [emon.model :refer [page-w page-h model-init node-prev node-attr-int-or fk-colspan nk-cell node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
-            [emon.semantic :refer [si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
+            [emon.semantic :refer [si-product-count si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
 (defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
@@ -763,7 +763,7 @@
 (defn ^I32 rc-amount-record [^:mut ^Cells text ^I32 role ^I32 encoded ^I32 currency ^I32 minus]
   (let [^:mut ^I32 v encoded ^:mut ^I32 scale 100 ^:mut ^I32 at 0]
     (rc-currency text currency)
-    (if (or (< v 0) (and (>= role 8) (<= role 10))
+    (if (or (< v 0) (== role (si-product-count)) (and (>= role 8) (<= role 10))
             (and (>= role 15) (< role (si-rounding)) (!= role (si-interest-rate)))) (return 0))
     (if (== role (si-interest-rate)) (put-ascii text "percent") (put-ascii text "amount"))
     (set at (cells-push text 0))

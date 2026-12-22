@@ -287,6 +287,9 @@ func SiAuthorizationMarker() int32 {
 func SiCardEntryMarker() int32 {
 	return 88
 }
+func SiProductCount() int32 {
+	return 89
+}
 func SiRoleEmitName(t *strings.Builder, code int32) int32 {
 	if code == 0 {
 		port.TextAscii(t, "unknown")
@@ -642,6 +645,10 @@ func SiRoleEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 88 {
 		port.TextAscii(t, "card_entry_marker")
+		return 1
+	}
+	if code == 89 {
+		port.TextAscii(t, "product_count")
 		return 1
 	}
 	return 0
@@ -1003,10 +1010,17 @@ func SiRolePutName(t *port.Cells, code int32) int32 {
 		port.CellsAscii(t, "card_entry_marker")
 		return 1
 	}
+	if code == 89 {
+		port.CellsAscii(t, "product_count")
+		return 1
+	}
 	return 0
 }
 
 func SiSensitivity(role int32) int32 {
+	if role == SiProductCount() {
+		return 0
+	}
 	// A label is evidence, never a clearance that a field is safe to share.
 	if (role == SiAccountNumber()) || ((role >= SiGovernmentId()) && (role <= SiPassportNumber())) {
 		return 2
@@ -7421,9 +7435,16 @@ func siTables(t *strings.Builder, tape *port.Cells, w *port.Cells, s *port.Cells
 	return 0
 }
 
+func siMonetary(role int32) int32 {
+	if (role < 8) || ((role > 10) && (role < 15)) || ((role >= SiRounding()) && (role != SiProductCount())) {
+		return 1
+	}
+	return 0
+}
+
 func SiDecimal(t *strings.Builder, role int32, encoded int32) int32 {
 	var value int32 = encoded
-	if (value < 0) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < SiRounding()) && (role != SiInterestRate())) {
+	if (value < 0) || (role == SiProductCount()) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < SiRounding()) && (role != SiInterestRate())) {
 		return 0
 	}
 	if role == SiRounding() {
@@ -7578,7 +7599,7 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	if selected == 2 {
 		port.TextAscii(t, ",\"check\":\"subtotal+tax+tip-discount\"")
 	}
-	if (role < 8) || ((role > 10) && ((role < 15) || (role >= SiRounding()))) {
+	if siMonetary(role) == 1 {
 		siMoney(t, port.CellsAt(rows, i+7), doc, fallback, guessed)
 	}
 	if port.CellsAt(rows, i+2) == -2 {
@@ -7596,7 +7617,7 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	if (role == SiBankName()) && (first == end) {
 		port.TextAscii(t, ",\"inference\":\"bank-heading\"")
 	}
-	if (port.CellsAt(rows, i+8) >= 0) && ((role < 8) || ((role > 10) && (role < 15)) || (role == SiInterestRate()) || (role >= SiRounding())) {
+	if (port.CellsAt(rows, i+8) >= 0) && ((siMonetary(role) == 1) || (role == SiInterestRate())) {
 		value = port.CellsAt(rows, i+8)
 		if role == SiInterestRate() {
 			port.TextAscii(t, ",\"percent\":\"")
@@ -10405,7 +10426,7 @@ func siIndexValues(rows *port.Cells, doc int32, fallback int32, guessed int32) i
 	var role int32 = 0
 	for i < port.CellsLen(rows) {
 		role = port.CellsAt(rows, i)
-		if (role < 8) || ((role > 10) && ((role < 15) || (role >= SiRounding()))) {
+		if siMonetary(role) == 1 {
 			port.CellsSet(rows, i+7, siIso(port.CellsAt(rows, i+7), doc, fallback, guessed))
 		} else {
 			port.CellsSet(rows, i+7, 0)
@@ -11111,6 +11132,165 @@ func siPackedCount(w *port.Cells, s *port.Cells, word int32, keys *port.Cells, i
 	}
 	// Slot 2 below -100 encodes the exclusive end of a numeric prefix, in Unicode scalars.
 	port.CellsSet(rows, at+2, -100-(i-start))
+	return 1
+}
+
+func siCountKind(w *port.Cells, s *port.Cells, rows *port.Cells, i int32, q *port.Cells, work *port.Cells) int32 {
+	// Only refine captions already recognized as counts by the active dictionary. Ignore trailing punctuation.
+	var first int32 = port.CellsAt(rows, i+4)
+	var j int32 = port.CellsAt(rows, i+5)
+	var n int32 = 0
+	for (j > first) && (n == 0) {
+		j -= 1
+		port.CellsDrop(q, 0)
+		n = lexicon.LxClean(s, reading.RdGet(w, j, evidence.HdTstart()), reading.RdGet(w, j, evidence.HdTlen()), q, work)
+	}
+	port.CellsDrop(work, 0)
+	if n == 3 {
+		port.CellsAscii(work, "qty")
+		if siExactRun(work, 1, n, q) == 1 {
+			return 1
+		}
+		// Allow a rounded OCR initial only in a longer, dictionary-matched quantity caption.
+		if (j > first) && (port.CellsAt(rows, i+1) == 1) && ((port.CellsAt(q, 0) == 100) || (port.CellsAt(q, 0) == 111)) && (port.CellsAt(q, 1) == 116) && (port.CellsAt(q, 2) == 121) {
+			return 3
+		}
+	}
+	if n == 8 {
+		port.CellsAscii(work, "quantity")
+		return siExactRun(work, 1, n, q)
+	}
+	if (n == 4) || (n == 5) {
+		if n == 4 {
+			port.CellsAscii(work, "item")
+		} else {
+			port.CellsAscii(work, "items")
+		}
+		if siExactRun(work, 1, n, q) == 1 {
+			return 2
+		}
+	}
+	return 0
+}
+
+func siCountSuffix(w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, row int32, left int32, right int32, q *port.Cells, work *port.Cells) int32 {
+	// TOTAL QTY 2 ITEM 11 PCS has two suffixes. Require both on one reading, at the two winning value positions.
+	var i int32 = row
+	var v int32 = 0
+	var p int32 = 0
+	for i >= 0 {
+		v = port.CellsAt(rows, i+6)
+		p = v + 1
+		if (v >= 2) && (siSame(w, v, right) == 1) && (siSame(w, v-2, left) == 1) && (physical.RdNeighbor(w, v-2, v-1) == 1) && (physical.RdNeighbor(w, v-1, v) == 1) && (physical.RdNeighbor(w, v, p) == 1) && (siDigits(w, s, v, 4) == siDigits(w, s, right, 4)) && (siDigits(w, s, v-2, 4) == siDigits(w, s, left, 4)) {
+			port.CellsDrop(q, 0)
+			lexicon.LxClean(s, reading.RdGet(w, v-1, evidence.HdTstart()), reading.RdGet(w, v-1, evidence.HdTlen()), q, work)
+			port.CellsDrop(work, 0)
+			if port.CellsLen(q) == 5 {
+				port.CellsAscii(work, "items")
+			} else {
+				port.CellsAscii(work, "item")
+			}
+			if siExactRun(work, 1, port.CellsAt(work, 0), q) == 1 {
+				port.CellsDrop(q, 0)
+				lexicon.LxClean(s, reading.RdGet(w, p, evidence.HdTstart()), reading.RdGet(w, p, evidence.HdTlen()), q, work)
+				port.CellsDrop(work, 0)
+				port.CellsAscii(work, "pcs")
+				if siExactRun(work, 1, 3, q) == 1 {
+					return p
+				}
+			}
+		}
+		i = port.CellsAt(groups, (5*(i/11))+1)
+	}
+	return -1
+}
+
+func SiPairedCounts(w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, repairs *port.Cells, q *port.Cells, work *port.Cells) int32 {
+	// A pair of distinct captions separates product lines from purchased units, even when their numbers agree. Never guess from the larger number.
+	var i int32 = 0
+	var g int32 = 0
+	var a int32 = -1
+	var b int32 = -1
+	var kind int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var units int32 = 0
+	var products int32 = 0
+	var suffix int32 = -1
+	for i < port.CellsLen(rows) {
+		if (port.CellsAt(rows, i) == SiCount()) && (port.CellsAt(groups, g) == i) {
+			if (port.CellsAt(groups, g+4) > 0) || (port.CellsAt(rows, i+10) != (1 + port.CellsAt(rows, i+6))) {
+				return 0
+			}
+			if a < 0 {
+				a = i
+			} else if b < 0 {
+				b = i
+			} else {
+				return 0
+			}
+		}
+		i += 11
+		g += 5
+	}
+	if b < 0 {
+		return 0
+	}
+	if siCountKind(w, s, rows, b, q, work) == 2 {
+		i = a
+		a = b
+		b = i
+	}
+	if siCountKind(w, s, rows, a, q, work) != 2 {
+		return 0
+	}
+	kind = siCountKind(w, s, rows, b, q, work)
+	if (kind != 1) && (kind != 3) {
+		return 0
+	}
+	x = port.CellsAt(rows, a+6)
+	y = port.CellsAt(rows, b+6)
+	if (reading.RdGet(w, x, evidence.HdPage()) != reading.RdGet(w, y, evidence.HdPage())) || (physical.RdAlign(w, port.CellsAt(rows, a+4), x) != 1) || (physical.RdAlign(w, port.CellsAt(rows, b+4), y) != 1) {
+		return 0
+	}
+	if physical.RdAlign(w, x, y) == 1 {
+		if (siSame(w, x, y) == 1) || ((reading.RdGet(w, x, evidence.HdX1()) > reading.RdGet(w, y, evidence.HdX0())) && (reading.RdGet(w, y, evidence.HdX1()) > reading.RdGet(w, x, evidence.HdX0()))) {
+			return 0
+		}
+	} else if (siUnder(w, x, y) == 0) || ((siCloseRow(w, x, y, 2) == 0) && (siCloseRow(w, y, x, 2) == 0)) {
+		return 0
+	}
+	if (physical.RdAlign(w, x, y) == 1) && (reading.RdGet(w, y, evidence.HdX1()) < reading.RdGet(w, x, evidence.HdX0())) && (port.CellsAt(rows, a+4) == (x - 1)) && (port.CellsAt(rows, a+5) == x) && (physical.RdNeighbor(w, x, x+1) == 1) {
+		suffix = siCountSuffix(w, s, rows, groups, a, y, x, q, work)
+		if suffix < 0 {
+			return 0
+		}
+		i = a
+		a = b
+		b = i
+	}
+	products = siDigits(w, s, port.CellsAt(rows, a+6), 4)
+	units = siDigits(w, s, port.CellsAt(rows, b+6), 4)
+	if (products < 1) || (units < products) || ((kind == 3) && (units <= products)) || (port.CellsAt(rows, a+9) == 5) || (port.CellsAt(rows, b+9) == 6) {
+		return 0
+	}
+	if suffix >= 0 {
+		port.CellsSet(rows, a+4, suffix-2)
+		port.CellsSet(rows, a+5, suffix-1)
+		port.CellsSet(rows, b+4, suffix)
+		port.CellsSet(rows, b+5, suffix+1)
+		port.CellsSet(rows, a+1, 0)
+		port.CellsSet(rows, b+1, 0)
+	}
+	port.CellsSet(rows, a, SiProductCount())
+	i = 0
+	for i < port.CellsLen(repairs) {
+		if port.CellsAt(repairs, i) == a {
+			return 1
+		}
+		i += 1
+	}
+	port.CellsPush(repairs, a)
 	return 1
 }
 
@@ -15607,7 +15787,7 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, forms *port.Cell
 	i = 0
 	for i < port.CellsLen(repairs) {
 		k = port.CellsAt(repairs, i)
-		if ((port.CellsAt(rows, k+9) == siSettledRequest()) || ((port.CellsAt(rows, k+9) == siCardRequest()) && (port.CellsAt(rows, k) == SiChange()))) && (siMissingPrice(w, s, refs, on, oa, orr, text, rows, k, slots, plans, raw) == 1) {
+		if ((port.CellsAt(rows, k) == SiProductCount()) || (port.CellsAt(rows, k+9) == siSettledRequest()) || ((port.CellsAt(rows, k+9) == siCardRequest()) && (port.CellsAt(rows, k) == SiChange()))) && (siMissingPrice(w, s, refs, on, oa, orr, text, rows, k, slots, plans, raw) == 1) {
 			required = port.CellsAt(rows, k+6)
 			changed += 1
 		}
@@ -16068,6 +16248,9 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	port.CellsDrop(q, 0)
 	siPurchases(w, s, rows, votes, hits, q, raw, mode, parts)
 	siLedgers(w, rows, columns, q, mode, parts)
+	if genre != 2 {
+		SiPairedCounts(w, s, rows, columns, repairs, raw, work)
+	}
 	if mode > 0 {
 		i = SiBind(w, s, nodes, regions, text, pages, refs)
 		if (mode == 1) && (i == 0) {

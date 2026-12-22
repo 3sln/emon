@@ -1234,7 +1234,7 @@ pub(crate) fn rc_amount_record(mut text: &mut crate::port::Cells, role: i32, enc
     let mut scale: i32 = 100;
     let mut at: i32 = 0;
     rc_currency(text, currency);
-    if (v < 0) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < si_rounding()) && (role != si_interest_rate())) {
+    if (v < 0) || (role == si_product_count()) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < si_rounding()) && (role != si_interest_rate())) {
         return 0;
     }
     if role == si_interest_rate() {

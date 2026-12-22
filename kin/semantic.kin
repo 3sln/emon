@@ -1,6 +1,6 @@
 ;; Keep raw occurrences, source ranges and competing values through structural refinement.
 (ns emon.semantic
-  (:require [emon.lang :refer [I32 I64 i32 i64 shl32 add64 mul64 Cells Text new-cells defenum emit-ascii]]
+  (:require [emon.lang :refer [I32 I64 i32 i64 shl32 add64 mul64 Cells Text new-cells defenum emit-ascii put-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
             [emon.profile :refer [pf-damaged-reference pf-word-term]]
             [emon.reading :refer [rd-crop-pass rd-source-run rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
@@ -72,9 +72,11 @@
    [si-item-code 83 "item_code"]
    [si-item-discount 84 "item_discount"]
    [si-item-subtotal 85 "item_subtotal"] [si-failed-marker 86 "failed_marker"]
-   [si-authorization-marker 87 "authorization_marker"] [si-card-entry-marker 88 "card_entry_marker"]])
+   [si-authorization-marker 87 "authorization_marker"] [si-card-entry-marker 88 "card_entry_marker"]
+   [si-product-count 89 "product_count"]])
 
 (defn ^:pub ^I32 si-sensitivity [^I32 role]
+  (if (== role (si-product-count)) (return 0))
   (comment "A label is evidence, never a clearance that a field is safe to share.")
   (if (or (== role (si-account-number)) (and (>= role (si-government-id)) (<= role (si-passport-number)))) (return 2))
   (if (or (>= role (si-rounding)) (and (> role 0) (< role 8)) (and (>= role 11) (<= role 19))
@@ -3660,9 +3662,13 @@
     (text-cp t 93)
     (return 0)))
 
+(defn ^I32 si-monetary [^I32 role]
+  (if (or (< role 8) (and (> role 10) (< role 15)) (and (>= role (si-rounding)) (!= role (si-product-count)))) (return 1))
+  (return 0))
+
 (defn ^:pub ^I32 si-decimal [^:mut ^Text t ^I32 role ^I32 encoded]
   (let [^:mut ^I32 value encoded]
-    (if (or (< value 0) (and (>= role 8) (<= role 10))
+    (if (or (< value 0) (== role (si-product-count)) (and (>= role 8) (<= role 10))
             (and (>= role 15) (< role (si-rounding)) (!= role (si-interest-rate)))) (return 0))
     (if (== role (si-rounding)) (set value (- value 100)))
     (if (< value 0) (do (text-cp t 45) (set value (- 0 value))))
@@ -3735,14 +3741,14 @@
     (if (== selected 1) (emit-ascii t ",\"check\":\"cash-change\""))
     (if (== selected 3) (emit-ascii t ",\"corroboration\":\"matches-cash\""))
     (if (== selected 2) (emit-ascii t ",\"check\":\"subtotal+tax+tip-discount\""))
-    (if (or (< role 8) (and (> role 10) (or (< role 15) (>= role (si-rounding))))) (si-money t (cells-at rows (+ i 7)) doc fallback guessed))
+    (if (== (si-monetary role) 1) (si-money t (cells-at rows (+ i 7)) doc fallback guessed))
     (if (== (cells-at rows (+ i 2)) -2) (emit-ascii t ",\"inference\":\"tilted-row\""))
     (if (and (== role (si-subtotal)) (== first end) (!= selected (si-grouped-request))) (emit-ascii t ",\"inference\":\"item-sum-and-tax\""))
     (if (and (== role (si-due)) (== first end)) (emit-ascii t ",\"inference\":\"rounded-payable\""))
     (if (and (== role (si-total)) (== first end)) (emit-ascii t ",\"inference\":\"tender-match\""))
     (if (and (== role (si-bank-name)) (== first end)) (emit-ascii t ",\"inference\":\"bank-heading\""))
     (if (and (>= (cells-at rows (+ i 8)) 0)
-             (or (< role 8) (and (> role 10) (< role 15)) (== role (si-interest-rate)) (>= role (si-rounding))))
+             (or (== (si-monetary role) 1) (== role (si-interest-rate))))
       (do (set value (cells-at rows (+ i 8)))
           (if (== role (si-interest-rate)) (emit-ascii t ",\"percent\":\"") (emit-ascii t ",\"amount\":\""))
           (if (and (> value 0) (== (si-change-minus raw offset role) 1)) (text-cp t 45))
@@ -5376,7 +5382,7 @@
   (let [^:mut ^I32 i 0 ^:mut ^I32 role 0]
     (while (< i (cells-len rows))
       (do (set role (cells-at rows i))
-          (if (or (< role 8) (and (> role 10) (or (< role 15) (>= role (si-rounding)))))
+          (if (== (si-monetary role) 1)
             (cells-set rows (+ i 7) (si-iso (cells-at rows (+ i 7)) doc fallback guessed))
             (cells-set rows (+ i 7) 0))
           (set i (+ i 11))))
@@ -5800,6 +5806,89 @@
     (if (== (si-footer-count w rows word n word (si-count)) 0) (return 0))
     (comment "Slot 2 below -100 encodes the exclusive end of a numeric prefix, in Unicode scalars.")
     (cells-set rows (+ at 2) (- -100 (- i start)))
+    (return 1)))
+
+(defn ^I32 si-count-kind [^Cells w ^Cells s ^Cells rows ^I32 i ^:mut ^Cells q ^:mut ^Cells work]
+  (comment "Only refine captions already recognized as counts by the active dictionary. Ignore trailing punctuation.")
+  (let [^I32 first (cells-at rows (+ i 4)) ^:mut ^I32 j (cells-at rows (+ i 5)) ^:mut ^I32 n 0]
+    (while (and (> j first) (== n 0))
+      (do (set j (- j 1)) (cells-drop q 0)
+          (set n (lx-clean s (rd-get w j (hd-tstart)) (rd-get w j (hd-tlen)) q work))))
+    (cells-drop work 0)
+    (if (== n 3)
+      (do (put-ascii work "qty")
+          (if (== (si-exact-run work 1 n q) 1) (return 1))
+          (comment "Allow a rounded OCR initial only in a longer, dictionary-matched quantity caption.")
+          (if (and (> j first) (== (cells-at rows (+ i 1)) 1)
+                   (or (== (cells-at q 0) 100) (== (cells-at q 0) 111))
+                   (== (cells-at q 1) 116) (== (cells-at q 2) 121)) (return 3))))
+    (if (== n 8) (do (put-ascii work "quantity") (return (si-exact-run work 1 n q))))
+    (if (or (== n 4) (== n 5))
+      (do (if (== n 4) (put-ascii work "item") (put-ascii work "items"))
+          (if (== (si-exact-run work 1 n q) 1) (return 2))))
+    (return 0)))
+
+(defn ^I32 si-count-suffix [^Cells w ^Cells s ^Cells rows ^Cells groups ^I32 row ^I32 left ^I32 right ^:mut ^Cells q ^:mut ^Cells work]
+  (comment "TOTAL QTY 2 ITEM 11 PCS has two suffixes. Require both on one reading, at the two winning value positions.")
+  (let [^:mut ^I32 i row ^:mut ^I32 v 0 ^:mut ^I32 p 0]
+    (while (>= i 0)
+      (do (set v (cells-at rows (+ i 6))) (set p (+ v 1))
+          (if (and (>= v 2) (== (si-same w v right) 1) (== (si-same w (- v 2) left) 1)
+                   (== (rd-neighbor w (- v 2) (- v 1)) 1) (== (rd-neighbor w (- v 1) v) 1)
+                   (== (rd-neighbor w v p) 1) (== (si-digits w s v 4) (si-digits w s right 4))
+                   (== (si-digits w s (- v 2) 4) (si-digits w s left 4)))
+            (do (cells-drop q 0)
+                (lx-clean s (rd-get w (- v 1) (hd-tstart)) (rd-get w (- v 1) (hd-tlen)) q work)
+                (cells-drop work 0) (if (== (cells-len q) 5) (put-ascii work "items") (put-ascii work "item"))
+                (if (== (si-exact-run work 1 (cells-at work 0) q) 1)
+                  (do (cells-drop q 0) (lx-clean s (rd-get w p (hd-tstart)) (rd-get w p (hd-tlen)) q work)
+                      (cells-drop work 0) (put-ascii work "pcs")
+                      (if (== (si-exact-run work 1 3 q) 1) (return p))))))
+          (set i (cells-at groups (+ (* 5 (quot i 11)) 1)))))
+    (return -1)))
+
+(defn ^:pub ^I32 si-paired-counts [^Cells w ^Cells s ^:mut ^Cells rows ^Cells groups ^:mut ^Cells repairs ^:mut ^Cells q ^:mut ^Cells work]
+  (comment "A pair of distinct captions separates product lines from purchased units, even when their numbers agree. Never guess from the larger number.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 g 0 ^:mut ^I32 a -1 ^:mut ^I32 b -1 ^:mut ^I32 kind 0
+        ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 units 0 ^:mut ^I32 products 0 ^:mut ^I32 suffix -1]
+    (while (< i (cells-len rows))
+      (do (if (and (== (cells-at rows i) (si-count)) (== (cells-at groups g) i))
+            (do (if (or (> (cells-at groups (+ g 4)) 0) (!= (cells-at rows (+ i 10)) (+ 1 (cells-at rows (+ i 6))))) (return 0))
+                (if (< a 0) (set a i) (if (< b 0) (set b i) (return 0)))))
+          (set i (+ i 11)) (set g (+ g 5))))
+    (if (< b 0) (return 0))
+    (if (== (si-count-kind w s rows b q work) 2)
+      (do (set i a) (set a b) (set b i)))
+    (if (!= (si-count-kind w s rows a q work) 2) (return 0))
+    (set kind (si-count-kind w s rows b q work))
+    (if (and (!= kind 1) (!= kind 3)) (return 0))
+    (set x (cells-at rows (+ a 6))) (set y (cells-at rows (+ b 6)))
+    (if (or (!= (rd-get w x (hd-page)) (rd-get w y (hd-page)))
+            (!= (rd-align w (cells-at rows (+ a 4)) x) 1) (!= (rd-align w (cells-at rows (+ b 4)) y) 1)) (return 0))
+    (if (== (rd-align w x y) 1)
+      (do (if (or (== (si-same w x y) 1)
+                  (and (> (rd-get w x (hd-x1)) (rd-get w y (hd-x0))) (> (rd-get w y (hd-x1)) (rd-get w x (hd-x0))))) (return 0)))
+      (if (or (== (si-under w x y) 0)
+              (and (== (si-close-row w x y 2) 0) (== (si-close-row w y x 2) 0))) (return 0)))
+    (if (and (== (rd-align w x y) 1) (< (rd-get w y (hd-x1)) (rd-get w x (hd-x0)))
+             (== (cells-at rows (+ a 4)) (- x 1)) (== (cells-at rows (+ a 5)) x)
+             (== (rd-neighbor w x (+ x 1)) 1))
+      (do (set suffix (si-count-suffix w s rows groups a y x q work))
+          (if (< suffix 0) (return 0))
+          (set i a) (set a b) (set b i)))
+    (set products (si-digits w s (cells-at rows (+ a 6)) 4))
+    (set units (si-digits w s (cells-at rows (+ b 6)) 4))
+    (if (or (< products 1) (< units products) (and (== kind 3) (<= units products))
+            (== (cells-at rows (+ a 9)) 5) (== (cells-at rows (+ b 9)) 6)) (return 0))
+    (if (>= suffix 0)
+      (do (cells-set rows (+ a 4) (- suffix 2)) (cells-set rows (+ a 5) (- suffix 1))
+          (cells-set rows (+ b 4) suffix) (cells-set rows (+ b 5) (+ suffix 1))
+          (cells-set rows (+ a 1) 0) (cells-set rows (+ b 1) 0)))
+    (cells-set rows a (si-product-count))
+    (set i 0)
+    (while (< i (cells-len repairs))
+      (do (if (== (cells-at repairs i) a) (return 1)) (set i (+ i 1))))
+    (cells-push repairs a)
     (return 1)))
 
 (defn ^I32 si-count-support [^Cells w ^Cells s ^:mut ^Cells rows ^Cells items]
@@ -8566,7 +8655,7 @@
     (set i 0)
     (while (< i (cells-len repairs))
       (do (set k (cells-at repairs i))
-          (if (and (or (== (cells-at rows (+ k 9)) (si-settled-request))
+          (if (and (or (== (cells-at rows k) (si-product-count)) (== (cells-at rows (+ k 9)) (si-settled-request))
                        (and (== (cells-at rows (+ k 9)) (si-card-request)) (== (cells-at rows k) (si-change))))
                    (== (si-missing-price w s refs on oa orr text rows k slots plans raw) 1))
             (do (set required (cells-at rows (+ k 6))) (set changed (+ changed 1))))
@@ -8810,6 +8899,7 @@
     (cells-drop q 0)
     (si-purchases w s rows votes hits q raw mode parts)
     (si-ledgers w rows columns q mode parts)
+    (if (!= genre 2) (si-paired-counts w s rows columns repairs raw work))
     (if (> mode 0)
       (do (set i (si-bind w s nodes regions text pages refs))
           (if (and (== mode 1) (== i 0))

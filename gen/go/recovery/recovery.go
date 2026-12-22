@@ -1295,7 +1295,7 @@ func rcAmountRecord(text *port.Cells, role int32, encoded int32, currency int32,
 	var scale int32 = 100
 	var at int32 = 0
 	rcCurrency(text, currency)
-	if (v < 0) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < semantic.SiRounding()) && (role != semantic.SiInterestRate())) {
+	if (v < 0) || (role == semantic.SiProductCount()) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < semantic.SiRounding()) && (role != semantic.SiInterestRate())) {
 		return 0
 	}
 	if role == semantic.SiInterestRate() {

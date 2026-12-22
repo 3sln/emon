@@ -481,3 +481,47 @@ for (const id of ['cordtest_38', 'cordvalidation_59']) {
   assert.notEqual(count.node, node.id, id)
   assert.equal(nodes.get(count.node).node.metadata[count.metadata].value, '13', id)
 }
+
+// Equal counts still require the right source. A numeric comparison alone
+// cannot distinguish the two occurrences in "TOTAL QTY 2 ITEM 2 PCS".
+for (const [id, products, units, suffix] of [
+  ['cordtest_49', '2', '2', true],
+  ['cordtest_59', '9', '21'],
+  ['cordtest_86', '2', '2', true],
+  ['cordtest_90', '1', '1'],
+  ['cordvalidation_76', '2', '11']
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const sources = new Set()
+  for (const [role, expected] of [['product_count', products], ['item_count', units]]) {
+    const facets = index.facets.filter(f => f.key === role)
+    assert.equal(facets.length, 1, id)
+    const { node } = nodes.get(facets[0].node)
+    const field = node.metadata[facets[0].metadata]
+    const row = index.context.rows.find(r => r.selected && r.fieldId === field.fieldId)
+    assert.equal(field.sourceNode, node.id, id)
+    sources.add(node.id)
+    assert.equal(row.role, role, id)
+    assert.equal(row.fieldKey, role, id)
+    assert.equal(field.key, role, id)
+    for (const value of [field, row]) {
+      assert.equal(value.value, expected, id)
+      assert.equal(value.amount, undefined, id)
+      assert.equal(value.currency, undefined, id)
+    }
+    if (suffix) {
+      const label = role === 'product_count' ? 'ITEM' : 'PCS'
+      assert.equal(node.text, expected + ' ' + label, id)
+      assert.equal(field.label, label, id)
+    } else {
+      assert.equal(node.text, expected, id)
+    }
+  }
+  assert.equal(sources.size, 2, id)
+}
+
+{
+  const { index } = JSON.parse(readFileSync(join(root, 'cordvalidation_70.resolved.json')))
+  assert(!index.facets.some(f => f.key === 'product_count'), 'conflicting captions')
+}

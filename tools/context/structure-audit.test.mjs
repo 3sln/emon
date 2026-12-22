@@ -18,7 +18,10 @@ test('quantity labels and prices have distinct comparisons', () => {
   assert.equal(quantity('0'), '0')
   for (const value of ['4.50', '1,260.00', '4%', ['4'], '-4']) assert.equal(quantity(value), null)
   const row = { role: 'item_count', selected: true, value: '04', fieldId: 7 }
-  assert(matches([row], 'item_count', '4'))
+  const products = { ...row, role: 'product_count', value: '2' }
+  assert(matches([row, products], 'item_count', '4'))
+  assert(matches([row, products], 'product_count', '2'))
+  assert.equal(reason([products], 'item_count', '2'), 'missing')
   assert(!matches([row, row], 'item_count', '4'))
   assert.equal(reason([row], 'total', '4.00'), 'missing')
   const field = { kind: 'field', key: row.role, fieldId: 7, sourceNode: 1, value: '04' }

@@ -1224,7 +1224,7 @@ public static class Recovery {
         int scale = 100;
         int at = 0;
         RcCurrency(text, currency);
-        if ((v < 0) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < Semantic.SiRounding()) && (role != Semantic.SiInterestRate()))) {
+        if ((v < 0) || (role == Semantic.SiProductCount()) || ((role >= 8) && (role <= 10)) || ((role >= 15) && (role < Semantic.SiRounding()) && (role != Semantic.SiInterestRate()))) {
             return 0;
         }
         if (role == Semantic.SiInterestRate()) {

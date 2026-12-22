@@ -19496,11 +19496,39 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   57 engine tests, 13 audit tests, payment and scan checks, generated
   drift and 1,786 laws per native target passed. All 332 layout
   comparisons and the 180-statement holdout were unchanged.
-- [ ] Distinguish counts of products from units when both captions
+- [x] Distinguish counts of products from units when both captions
   are present. Test 59 shows nine products and 21 units. Validation
   76 shows two and 11. Both currently emit two item_count fields.
-  Keep ambiguous quantities visible in the additional score.
+  Keep ambiguous quantities visible in the additional score. See D1137.
 - [ ] Review fused quantities and prices on test 92 and incomplete
   total captions on test 0. Recheck the displaced service charge
   and partial total on validation 70.
+- [ ] **Signed off** (maintainer)
+
+### D1137 — Distinguish products from purchased units
+
+- [x] [Resolve paired count captions in shared Kin](tools/context/STRUCTURE.md).
+  Keep item_count for units and emit product_count for the merchant's
+  product count. Preserve lone or conflicting counts. This first pass
+  recognizes English item and quantity terms on multilingual receipts.
+- [x] Restore the printed nine beside Total Item on test 59. Check
+  each indexed source on tests 49 and 86. Their two equal numbers
+  hid reversed labels in the first experiment. Require both ITEM
+  and PCS suffixes in one aligned reading before assigning them.
+- [x] Five of 935 outputs changed. Unbound fields fell from 144 to
+  143 and missing labels from 258 to 257. Only the recovered nine
+  changed text inventory. No broken links or lost purchase pairs.
+- [x] Correct unit counts rose from 35 to 40 of 55 and complete
+  additional field sets from 56 to 61 of 98. Score product counts
+  separately with `--products`. Five of nine numeric references now
+  match with indexed text. The previous build had no such role.
+  The five payment roles stayed at 548 of 660 and 128 complete sets.
+  No scored losses. These are CORD development results.
+- [x] All 136 archived replays, 110 resolution cases, 88 SDK tests,
+  57 engine tests, 13 audit tests, payment and scan checks, generated
+  drift and 1,788 laws per native target passed. All 332 layout
+  comparisons and the 180-statement holdout were unchanged.
+- [ ] Review missing paired labels on test 39 and validation 25,
+  conflicting values on validation 70 and the lone count on test 96.
+  Check other languages before extending caption recognition.
 - [ ] **Signed off** (maintainer)

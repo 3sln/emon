@@ -29,8 +29,12 @@ export function quantity(raw) {
   return parts ? String(Number(parts[1])) : null
 }
 
+function isCount(role) {
+  return role === 'item_count' || role === 'product_count'
+}
+
 function comparable(row) {
-  return row.role === 'item_count' ? quantity(row.value) : row.amount
+  return isCount(row.role) ? quantity(row.value) : row.amount
 }
 
 export function rupiah(raw) {
@@ -52,7 +56,7 @@ export function reason(rows, role, amount) {
   const selected = rows.filter(r => r.selected)
   if (selected.some(r => r.role === role && comparable(r) === amount)) return 'duplicate'
   if (selected.some(r => r.alternatives?.some(a => a.role === role && comparable(a) === amount))) return 'alternative'
-  if (selected.some(r => r.role !== role && role !== 'item_count' && r.role !== 'item_count' && comparable(r) === amount)) return 'otherRole'
+  if (selected.some(r => r.role !== role && !isCount(role) && !isCount(r.role) && comparable(r) === amount)) return 'otherRole'
   return selected.some(r => r.role === role) ? 'wrong' : 'missing'
 }
 
@@ -123,7 +127,7 @@ function compare(labels, current, baseline, fields) {
         const raw = truth[group]?.[key]
         if (raw == null) continue
         const stat = stats[role] ??= { numeric: 0, skipped: 0, correct: 0, sourced: 0, ...(old && { previous: 0, previousSourced: 0 }) }
-        const amount = role === 'item_count' ? quantity(raw) : rupiah(raw)
+        const amount = isCount(role) ? quantity(raw) : rupiah(raw)
         if (amount === null) {
           stat.skipped++
           continue
@@ -138,7 +142,7 @@ function compare(labels, current, baseline, fields) {
         } else {
           const counts = misses[role] ??= { duplicate: 0, alternative: 0, otherRole: 0, wrong: 0, missing: 0 }
           counts[reason(rows, role, amount)]++
-          if (role !== 'item_count' && now.body.has(amount)) (visibleMisses[role] ??= []).push(name)
+          if (!isCount(role) && now.body.has(amount)) (visibleMisses[role] ??= []).push(name)
         }
         if (old) {
           const before = matches(old.rows, role, amount)
@@ -169,9 +173,11 @@ function compare(labels, current, baseline, fields) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2)
-  const additional = args[0] === '--additional'
-  if (additional) args.shift()
+  let fields = roles
+  if (args[0] === '--additional') fields = additionalRoles
+  if (args[0] === '--products') fields = { product_count: ['total', 'menutype_cnt'] }
+  if (fields !== roles) args.shift()
   const [labels, current, baseline] = args
-  if (!current) throw new Error('Pass [--additional] CORD_ROOT AUDIT_DIR [BASELINE_DIR]')
-  compare(labels, current, baseline, additional ? additionalRoles : roles)
+  if (!current) throw new Error('Pass [--additional|--products] CORD_ROOT AUDIT_DIR [BASELINE_DIR]')
+  compare(labels, current, baseline, fields)
 }

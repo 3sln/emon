@@ -1,5 +1,29 @@
 # Does interpretation change the reconstructed document?
 
+## Paired product and unit counts · D1137
+
+A receipt can report how many products and how many units were
+purchased. After selecting the winning readings, look for exactly
+two unambiguous counts on the same page. Require distinct recognized
+captions and a shared baseline with separate numbers or two nearby
+rows with aligned values. Decline contradictory quantity or row
+evidence. The product count must be positive and cannot exceed the
+unit count. Preserve a lone `item_count` as originally read.
+
+Test 59 has nine products and 21 units. The quantity label is read
+as `Total Dty`. Accept a rounded initial in a longer quantity label
+only after the dictionary matched it at one edit, the other label
+identifies products and the units exceed the products. Restore the
+missing printed nine from its OCR box only if the matching caption
+has room beside it. Validation 76 has two products and 11 units.
+
+Test 49 and test 86 show why numeric checks alone are insufficient.
+In `TOTAL QTY 2 ITEM 2 PCS`, both counts are two. Require a reading
+with both suffixes and both winning values at their respective
+positions. Check the text of each indexed node to catch reversal.
+Test 90 checks equal counts on separate rows. Validation 70 retains
+competing readings because three selected counts remain.
+
 ## Counts, card payments and subtotals without labels · D1136
 
 A total caption can contain a second field. For a layout such as
@@ -268,7 +292,9 @@ electronic payment and quantity. Quantity uses `menuqty_cnt`
 integer counts with optional .00, parentheses or the quantity
 markers found in CORD. Require the exact selected text in the
 indexed metadata even when the reference uses a different format.
-The two reports have different denominators and overlap in receipts.
+Use `--products` separately for the merchant’s product count
+(`menutype_cnt`). Keep these reports separate because their
+denominators differ and some receipts occur in all three.
 
 Each numeric subtotal, tax, total, cash or change reference requires
 exactly one selected reading of that role with the same amount. Keep

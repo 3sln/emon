@@ -379,7 +379,7 @@ and addresses even when processing financial documents.
 | Identity | `government_id`, `birth_date`, `ssn`, `curp`, `tax_id`, `passport_number`, `employee_id` |
 | Dates and periods | `date`, `time`, `period`, `period_start`, `period_end`, `due_date`, `issue_date` |
 | References | `document_number`, `reference_number`, `customer_id`, `invoice_number`, `order_number`, `transaction_id` |
-| Amounts and counts | `total`, `subtotal`, `tax`, `cash`, `change`, `tip`, `discount`, `item_count`, `amount_due`, `balance`, `credit`, `debit`, `currency`, `interest_rate`, `rounding`, `service_charge`, `card_payment`, `electronic_payment` |
+| Amounts and counts | `total`, `subtotal`, `tax`, `cash`, `change`, `tip`, `discount`, `item_count`, `product_count`, `amount_due`, `balance`, `credit`, `debit`, `currency`, `interest_rate`, `rounding`, `service_charge`, `card_payment`, `electronic_payment` |
 | Accounts and institutions | `account_number`, `card_number`, `bank_name`, `branch_name`, `branch_code`, `routing_number`, `account_type`, `ifsc_code`, `micr_code` |
 
 Custom entries add vocabulary for these roles. Adding a new role or rule requires a Kin change.
@@ -588,6 +588,19 @@ For `4.00xItems`, the value is `4.00` and the label is `Items`.
 Both refer to the original OCR word and box. `valueEndScalar` is the
 exclusive end of the value in that word. The suffix must match an
 item count label in the supplied dictionary.
+
+On receipts with two clearly paired counts, `product_count` is the
+number of products reported by the merchant and `item_count` is
+the number of units. For example, `ITEMS 2   QTY 11` reports two
+products and eleven units. The printed counts may also be equal.
+Both fields carry their original labels and values. Neither carries
+an amount or currency. Use `item_count` entries in the dictionary
+for both captions. Emon derives `product_count` from the pair.
+
+This distinction currently requires recognized item and quantity
+captions ending in English terms such as `Items` and `Qty`. These
+also occur on multilingual receipts. A lone `item_count` can still
+refer to either measure. Check its label and supporting evidence.
 
 An `item_count` can carry `corroboration` when the page has a single
 purchase table with at least two parent rows, each with a plain

@@ -1562,4 +1562,64 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 50), 5, "price beside count");
         emon.Testport.assertEq(Semantic.siCountCharges(w, s, keys, rows, raw), 0, "no duplicate");
     }
+    public static void testPairedCounts() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells repairs = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("Items2QTY1"));
+        sitBasketWord(w, 100, 100, 0, 0, 5);
+        sitBasketWord(w, 600, 100, 0, 5, 1);
+        sitBasketWord(w, 1200, 100, 0, 6, 3);
+        sitBasketWord(w, 1700, 100, 0, 9, 1);
+        sitTip(rows, 0, 1, 200);
+        emon.Port.cellsSet(rows, 0, 8);
+        sitTip(rows, 2, 3, 100);
+        emon.Port.cellsSet(rows, 11, 8);
+        Semantic.siSelect(w, s, rows, emon.Port.newCells(), -1, groups, emon.Port.newCells(), emon.Port.newCells(), 1, emon.Port.newCells());
+        emon.Testport.assertEq(Semantic.siPairedCounts(w, s, rows, groups, repairs, q, work), 0, "fewer units than products");
+        emon.Port.cellsSet(s, 9, 50);
+        emon.Port.cellsSet(rows, 19, 200);
+        emon.Port.cellsSet(groups, 9, 1);
+        emon.Testport.assertEq(Semantic.siPairedCounts(w, s, rows, groups, repairs, q, work), 0, "conflicting quantity");
+        emon.Port.cellsSet(groups, 9, 0);
+        emon.Port.cellsSet(s, 6, 68);
+        emon.Testport.assertEq(Semantic.siPairedCounts(w, s, rows, groups, repairs, q, work), 0, "bare damaged label");
+        emon.Port.cellsSet(s, 6, 81);
+        emon.Testport.assertEq(Semantic.siPairedCounts(w, s, rows, groups, repairs, q, work), 1, "distinct captions with equal counts");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 0), Semantic.siProductCount(), "products");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 11), 8, "units");
+        emon.Testport.assertEq(emon.Port.cellsLen(repairs), 1, "request document repair");
+        emon.Testport.assertEq(Semantic.siPairedCounts(w, s, rows, groups, repairs, q, work), 0, "idempotent");
+    }
+    public static void testSuffixCounts() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells repairs = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("QTY2ITEM11PCS"));
+        sitBasketWord(w, 100, 100, 0, 0, 3);
+        sitBasketWord(w, 600, 100, 0, 3, 1);
+        sitBasketWord(w, 1100, 100, 0, 4, 4);
+        sitBasketWord(w, 1600, 100, 0, 8, 2);
+        sitBasketWord(w, 2100, 100, 0, 10, 3);
+        sitTip(rows, 0, 1, 200);
+        emon.Port.cellsSet(rows, 0, 8);
+        sitTip(rows, 2, 3, 1100);
+        emon.Port.cellsSet(rows, 11, 8);
+        Semantic.siSelect(w, s, rows, emon.Port.newCells(), -1, groups, emon.Port.newCells(), emon.Port.newCells(), 1, emon.Port.newCells());
+        emon.Port.cellsSet(s, 11, 69);
+        emon.Testport.assertEq(Semantic.siPairedCounts(w, s, rows, groups, repairs, q, work), 0, "uncertain pieces suffix");
+        emon.Port.cellsSet(s, 11, 67);
+        emon.Testport.assertEq(Semantic.siPairedCounts(w, s, rows, groups, repairs, q, work), 1, "two suffixes");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 0), Semantic.siProductCount(), "first value counts products");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 4), 2, "ITEM labels two");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 15), 4, "PCS labels eleven");
+    }
 }

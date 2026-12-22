@@ -1623,4 +1623,66 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 50), 5, "price beside count");
         emon.Testport.AssertEq(Semantic.SiCountCharges(w, s, keys, rows, raw), 0, "no duplicate");
     }
+    [Xunit.Fact]
+    public static void TestPairedCounts() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells groups = emon.Port.NewCells();
+        emon.Port.Cells repairs = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Items2QTY1"));
+        SitBasketWord(w, 100, 100, 0, 0, 5);
+        SitBasketWord(w, 600, 100, 0, 5, 1);
+        SitBasketWord(w, 1200, 100, 0, 6, 3);
+        SitBasketWord(w, 1700, 100, 0, 9, 1);
+        SitTip(rows, 0, 1, 200);
+        emon.Port.CellsSet(rows, 0, 8);
+        SitTip(rows, 2, 3, 100);
+        emon.Port.CellsSet(rows, 11, 8);
+        Semantic.SiSelect(w, s, rows, emon.Port.NewCells(), -1, groups, emon.Port.NewCells(), emon.Port.NewCells(), 1, emon.Port.NewCells());
+        emon.Testport.AssertEq(Semantic.SiPairedCounts(w, s, rows, groups, repairs, q, work), 0, "fewer units than products");
+        emon.Port.CellsSet(s, 9, 50);
+        emon.Port.CellsSet(rows, 19, 200);
+        emon.Port.CellsSet(groups, 9, 1);
+        emon.Testport.AssertEq(Semantic.SiPairedCounts(w, s, rows, groups, repairs, q, work), 0, "conflicting quantity");
+        emon.Port.CellsSet(groups, 9, 0);
+        emon.Port.CellsSet(s, 6, 68);
+        emon.Testport.AssertEq(Semantic.SiPairedCounts(w, s, rows, groups, repairs, q, work), 0, "bare damaged label");
+        emon.Port.CellsSet(s, 6, 81);
+        emon.Testport.AssertEq(Semantic.SiPairedCounts(w, s, rows, groups, repairs, q, work), 1, "distinct captions with equal counts");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 0), Semantic.SiProductCount(), "products");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 11), 8, "units");
+        emon.Testport.AssertEq(emon.Port.CellsLen(repairs), 1, "request document repair");
+        emon.Testport.AssertEq(Semantic.SiPairedCounts(w, s, rows, groups, repairs, q, work), 0, "idempotent");
+    }
+    [Xunit.Fact]
+    public static void TestSuffixCounts() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells groups = emon.Port.NewCells();
+        emon.Port.Cells repairs = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("QTY2ITEM11PCS"));
+        SitBasketWord(w, 100, 100, 0, 0, 3);
+        SitBasketWord(w, 600, 100, 0, 3, 1);
+        SitBasketWord(w, 1100, 100, 0, 4, 4);
+        SitBasketWord(w, 1600, 100, 0, 8, 2);
+        SitBasketWord(w, 2100, 100, 0, 10, 3);
+        SitTip(rows, 0, 1, 200);
+        emon.Port.CellsSet(rows, 0, 8);
+        SitTip(rows, 2, 3, 1100);
+        emon.Port.CellsSet(rows, 11, 8);
+        Semantic.SiSelect(w, s, rows, emon.Port.NewCells(), -1, groups, emon.Port.NewCells(), emon.Port.NewCells(), 1, emon.Port.NewCells());
+        emon.Port.CellsSet(s, 11, 69);
+        emon.Testport.AssertEq(Semantic.SiPairedCounts(w, s, rows, groups, repairs, q, work), 0, "uncertain pieces suffix");
+        emon.Port.CellsSet(s, 11, 67);
+        emon.Testport.AssertEq(Semantic.SiPairedCounts(w, s, rows, groups, repairs, q, work), 1, "two suffixes");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 0), Semantic.SiProductCount(), "first value counts products");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 4), 2, "ITEM labels two");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 15), 4, "PCS labels eleven");
+    }
 }
