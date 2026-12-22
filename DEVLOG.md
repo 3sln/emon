@@ -19299,6 +19299,44 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   payment checks, 57 engine tests, 11 audit tests, generated drift
   and 1,769 laws per native target passed.
 - [x] All 136 issue replays passed with unchanged pins.
-- [ ] Investigate clipped prices and percentages selected alongside
+- [x] Investigate clipped prices and percentages selected alongside
   their full monetary readings on the same row.
+- [ ] **Signed off** (maintainer)
+
+### D1131 — Keep clipped prices and misread tax rates as alternatives
+
+- [x] [Compare the price prefix and caption positions across OCR passes](tools/context/STRUCTURE.md).
+  Group clipped readings with the full price. Check a tax rate
+  mistaken for a payment against another reading with the same
+  caption, rate prefix, percent sign and separate printed price.
+  All ten displaced selections survive as alternatives. Test 85
+  changed only the score of clipped alternatives.
+- [x] Compare with D1130 on the same CORD development scans.
+  Correct payment fields rose from 517 to 523 of 660 and those
+  with an indexed text source from 482 to 488. Three taxes, two
+  totals and one cash payment improved. No scored losses. Complete
+  payment sets rose from 115 to 118 of 199. Line-item matches
+  remained 325 of 466 with 184 preserved in the document.
+- [x] Eleven of 935 documents changed. No token changes or lost
+  purchase pairs. Shared amount cells fell from 12 to 8 and
+  unbound fields from 166 to 164. Three same-row fields disappeared
+  because competing readings no longer count as separate fields.
+  No broken links. The 332 additional layouts and 180-statement
+  holdout report were unchanged. The resolution and scan checks,
+  payment checks, 57 engine tests, 11 audit tests, generated-source
+  drift and 1,771 laws on each of four native targets passed.
+- [x] Review the changed #58 annotation pins. SG-018 PP retains
+  62.70 with 62 as an alternative. SG-044 ML Kit retains GST 5.54
+  alongside the second pass reading of the rate as 8X. SG-066 ML
+  Kit retains GST 12.85 with 12 as an alternative. Preserve all
+  archived bytes and model digests. The 133 unchanged replay cases
+  passed along with targeted reruns of these three under their
+  reviewed pins. Verified the complete set of 136 IDs.
+- [ ] Check remaining duplicate totals where a printed intermediate
+  total and grand total have distinct captions and positions. Test
+  95 and validations 63 and 65 need a role decision, independent of
+  OCR conflict handling. Check multiple sections and accounts.
+- [ ] Investigate source binding for correctly selected payments
+  still attached to the document root. Test 35 has two independent
+  crop readings with different amounts but neither has a text leaf.
 - [ ] **Signed off** (maintainer)

@@ -6252,7 +6252,52 @@ pub(crate) fn si_corroboration(w: &mut crate::port::Cells, s: &mut crate::port::
     }
     return score;
 }
-pub(crate) fn si_clipped_price(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, i: i32, j: i32) -> i32 {
+pub(crate) fn si_clip_role(role: i32) -> i32 {
+    if (role == si_subtotal()) || (role == si_total()) || (role == si_cash()) || (role == si_change()) || (role == si_tax()) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_tax_rate_rival(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, i: i32, j: i32) -> i32 {
+    // Another OCR pass may read the rate itself as the tax amount. Require the same caption and rate prefix, an explicit percent sign and a separate price to its right.
+    let a: i32 = crate::port::cells_at(rows, i + 4);
+    let p: i32 = crate::port::cells_at(rows, i + 6);
+    let b: i32 = crate::port::cells_at(rows, j + 4);
+    let end: i32 = crate::port::cells_at(rows, j + 5);
+    let price: i32 = crate::port::cells_at(rows, j + 6);
+    let n: i32 = p - a;
+    let rate: i32 = b + n;
+    let mut size: i32 = 0;
+    let mut k: i32 = 0;
+    let mut c: i32 = 0;
+    if (n < 1) || (n > 4) || (crate::port::cells_at(rows, i + 5) != p) || (crate::port::cells_at(rows, i + 10) != (p + 1)) || (end <= rate) || (end > (rate + 2)) || (rate >= price) || (crate::port::cells_at(rows, j + 8) <= 0) || (crate::port::cells_at(rows, i + 7) != 0) || (rd_get(w, p, 16) == rd_get(w, price, 16)) || (si_same(w, a, b) == 0) || (si_same(w, p, rate) == 0) || (rd_align(w, rate, price) == 0) || (rd_get(w, end - 1, hd_x1()) >= rd_get(w, price, hd_x0())) || (si_same_name(w, s, a, b, n) == 0) {
+        return 0;
+    }
+    size = rd_get(w, rate, hd_tlen());
+    if end == (rate + 1) {
+        if (size < 2) || (crate::port::cells_at(s, rd_get(w, rate, hd_tstart()) + size + -1) != 37) {
+            return 0;
+        }
+        size -= 1;
+    } else if (rd_get(w, rate + 1, hd_tlen()) != 1) || (crate::port::cells_at(s, rd_get(w, rate + 1, hd_tstart())) != 37) {
+        return 0;
+    }
+    if (size < 1) || (size > 6) || (rd_get(w, p, hd_tlen()) < size) || (rd_get(w, p, hd_tlen()) > (size + 2)) {
+        return 0;
+    }
+    while k < size {
+        c = crate::port::cells_at(s, rd_get(w, rate, hd_tstart()) + k);
+        if (c != crate::port::cells_at(s, rd_get(w, p, hd_tstart()) + k)) || (((c < 48) || (c > 57)) && ((k == 0) || ((c != 44) && (c != 46)))) {
+            return 0;
+        }
+        k += 1;
+    }
+    return 1;
+}
+pub fn si_clipped_price(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, i: i32, j: i32) -> i32 {
+    if (crate::port::cells_at(rows, i) == si_tax()) && (crate::port::cells_at(rows, j) == si_tax()) && (si_tax_rate_rival(w, s, rows, i, j) == 1) {
+        return 1;
+    }
     // A second pass can stop at the separator. Match both label and left price edge across runs.
     let a: i32 = crate::port::cells_at(rows, i + 6);
     let b: i32 = crate::port::cells_at(rows, j + 6);
@@ -6262,7 +6307,7 @@ pub(crate) fn si_clipped_price(w: &mut crate::port::Cells, s: &mut crate::port::
     let dx: i32 = rd_get(w, a, hd_x0()) - rd_get(w, b, hd_x0());
     let mut k: i32 = 0;
     let mut c: i32 = 0;
-    if (crate::port::cells_at(rows, i) != si_subtotal()) || (crate::port::cells_at(rows, j) != si_subtotal()) || (rd_get(w, a, 16) == rd_get(w, b, 16)) || (rd_align(w, a, b) == 0) || (crate::port::cells_at(rows, i + 10) != (a + 1)) || (crate::port::cells_at(rows, j + 10) != (b + 1)) || (n < 1) || (n > 8) || ((m - n) < 3) || ((m - n) > 4) || (dx < (0 - (h / 3))) || (dx > (h / 3)) || (rd_get(w, a, hd_x1()) >= rd_get(w, b, hd_x1())) || (si_same(w, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, j + 4)) == 0) {
+    if (crate::port::cells_at(rows, i) != crate::port::cells_at(rows, j)) || (si_clip_role(crate::port::cells_at(rows, i)) == 0) || (rd_get(w, a, 16) == rd_get(w, b, 16)) || (rd_align(w, a, b) == 0) || (crate::port::cells_at(rows, i + 10) != (a + 1)) || (crate::port::cells_at(rows, j + 10) != (b + 1)) || (n < 1) || (n > 8) || ((m - n) < 3) || ((m - n) > 4) || (dx < (0 - (h / 3))) || (dx > (h / 3)) || (rd_get(w, a, hd_x1()) >= rd_get(w, b, hd_x1())) || ((crate::port::cells_at(rows, i) != si_subtotal()) && ((crate::port::cells_at(rows, i + 4) >= crate::port::cells_at(rows, i + 5)) || (crate::port::cells_at(rows, j + 4) >= crate::port::cells_at(rows, j + 5)) || (crate::port::cells_at(rows, i + 7) != crate::port::cells_at(rows, j + 7)) || (crate::port::cells_at(rows, j + 8) <= 0))) || ((si_same(w, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, j + 4)) == 0) && ((crate::port::cells_at(rows, i) == si_subtotal()) || (si_same(w, crate::port::cells_at(rows, i + 5) - 1, crate::port::cells_at(rows, j + 5) - 1) == 0))) {
         return 0;
     }
     while k < m {
@@ -6418,14 +6463,18 @@ pub fn si_select(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut row
         }
         crate::port::cells_push(anchors, crate::port::cells_at(rows, i + 10) - 1);
         score = crate::port::cells_at(rows, i + 3) + (rd_get(w, value, hd_conf()) / 10);
-        if crate::port::cells_at(rows, i) == si_subtotal() {
+        if si_clip_role(crate::port::cells_at(rows, i)) == 1 {
             j = i - 704;
             if j < 0 {
                 j = 0;
             }
             while (j < crate::port::cells_len(rows)) && (j <= (i + 704)) {
                 if si_clipped_price(w, s, rows, i, j) == 1 {
-                    score -= 180;
+                    if crate::port::cells_at(rows, i) == si_subtotal() {
+                        score -= 180;
+                    } else {
+                        score -= 250;
+                    }
                     j = crate::port::cells_len(rows);
                 }
                 j += 11;
@@ -6527,7 +6576,7 @@ pub fn si_select(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut row
             while (j < crate::port::cells_len(rows)) && (j <= (i + 704)) {
                 h = 5 * (j / 11);
                 // Keep the printed subtotal alongside its derived total.
-                if (crate::port::cells_at(groups, h) < 0) && ((crate::port::cells_at(rows, i) != si_subtotal()) || (crate::port::cells_at(rows, j) != si_total()) || (crate::port::cells_at(rows, j + 4) != crate::port::cells_at(rows, j + 5))) && (((si_same(w, crate::port::cells_at(rows, i + 10) - 1, crate::port::cells_at(rows, j + 10) - 1) == 1) && (si_separate_tender(w, rows, i, j) == 0)) || ((crate::port::cells_at(rows, i) == crate::port::cells_at(rows, j)) && ((crate::port::cells_at(rows, i + 9) == 9) || (crate::port::cells_at(rows, j + 9) == 9)) && (si_same(w, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, j + 4)) == 1) && (si_same(w, crate::port::cells_at(rows, i + 6), crate::port::cells_at(rows, j + 6)) == 1)) || (((crate::port::cells_at(rows, i) == si_total()) || (crate::port::cells_at(rows, i) == si_subtotal())) && (crate::port::cells_at(rows, i) == crate::port::cells_at(rows, j)) && (si_same(w, crate::port::cells_at(anchors, i / 11), crate::port::cells_at(anchors, j / 11)) == 1)) || (((crate::port::cells_at(rows, i + 9) == si_tax_request()) || (crate::port::cells_at(rows, i + 9) == (0 - si_tax_request()))) && ((crate::port::cells_at(rows, j + 9) == si_tax_request()) || (crate::port::cells_at(rows, j + 9) == (0 - si_tax_request())))) || ((crate::port::cells_at(rows, i) == si_tip()) && (crate::port::cells_at(rows, j) == si_tip()) && (crate::port::cells_at(rows, i + 8) == crate::port::cells_at(rows, j + 8)) && (si_same(w, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, j + 4)) == 1)) || (((crate::port::cells_at(rows, i) == si_card_payment()) || (crate::port::cells_at(rows, i) == si_electronic_payment())) && (si_payment_alternative(w, s, rows, i, j) == 1)) || ((crate::port::cells_at(rows, i) == si_subtotal()) && (((crate::port::cells_at(rows, j) == si_subtotal()) && (crate::port::cells_at(rows, j + 9) == 8) && (si_same(w, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, j + 4)) == 1)) || (si_clipped_price(w, s, rows, i, j) == 1) || (si_clipped_price(w, s, rows, j, i) == 1)))) {
+                if (crate::port::cells_at(groups, h) < 0) && ((crate::port::cells_at(rows, i) != si_subtotal()) || (crate::port::cells_at(rows, j) != si_total()) || (crate::port::cells_at(rows, j + 4) != crate::port::cells_at(rows, j + 5))) && (((si_same(w, crate::port::cells_at(rows, i + 10) - 1, crate::port::cells_at(rows, j + 10) - 1) == 1) && (si_separate_tender(w, rows, i, j) == 0)) || ((crate::port::cells_at(rows, i) == crate::port::cells_at(rows, j)) && ((crate::port::cells_at(rows, i + 9) == 9) || (crate::port::cells_at(rows, j + 9) == 9)) && (si_same(w, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, j + 4)) == 1) && (si_same(w, crate::port::cells_at(rows, i + 6), crate::port::cells_at(rows, j + 6)) == 1)) || (((crate::port::cells_at(rows, i) == si_total()) || (crate::port::cells_at(rows, i) == si_subtotal())) && (crate::port::cells_at(rows, i) == crate::port::cells_at(rows, j)) && (si_same(w, crate::port::cells_at(anchors, i / 11), crate::port::cells_at(anchors, j / 11)) == 1)) || (((crate::port::cells_at(rows, i + 9) == si_tax_request()) || (crate::port::cells_at(rows, i + 9) == (0 - si_tax_request()))) && ((crate::port::cells_at(rows, j + 9) == si_tax_request()) || (crate::port::cells_at(rows, j + 9) == (0 - si_tax_request())))) || ((crate::port::cells_at(rows, i) == si_tip()) && (crate::port::cells_at(rows, j) == si_tip()) && (crate::port::cells_at(rows, i + 8) == crate::port::cells_at(rows, j + 8)) && (si_same(w, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, j + 4)) == 1)) || (((crate::port::cells_at(rows, i) == si_card_payment()) || (crate::port::cells_at(rows, i) == si_electronic_payment())) && (si_payment_alternative(w, s, rows, i, j) == 1)) || ((crate::port::cells_at(rows, i) == si_subtotal()) && (crate::port::cells_at(rows, j) == si_subtotal()) && (crate::port::cells_at(rows, j + 9) == 8) && (si_same(w, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, j + 4)) == 1)) || ((crate::port::cells_at(rows, i) == crate::port::cells_at(rows, j)) && (si_clip_role(crate::port::cells_at(rows, i)) == 1) && ((si_clipped_price(w, s, rows, i, j) == 1) || (si_clipped_price(w, s, rows, j, i) == 1)))) {
                     crate::port::cells_set(groups, h, i);
                     hy_add(graph, i, j, crate::port::cells_at(rows, j + 3), 0);
                 }

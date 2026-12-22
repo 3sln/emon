@@ -1150,3 +1150,66 @@ fn test_separated_tax_column() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 30), 1000, "printed tax");
     crate::testport::assert_eq(si_tax_gap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "no duplicates");
 }
+#[test]
+fn test_truncated_payments() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("CASH31CASH31.000")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 4);
+    sit_basket_word(w, 1500, 100, 0, 4, 2);
+    sit_basket_word(w, 100, 100, 1, 6, 4);
+    sit_basket_word(w, 1500, 100, 1, 10, 6);
+    crate::port::cells_set(w, 22, 1620);
+    sit_tip(rows, 0, 1, 3100);
+    crate::port::cells_set(rows, 0, 4);
+    sit_tip(rows, 2, 3, 3100000);
+    crate::port::cells_set(rows, 11, 4);
+    crate::testport::assert_eq(si_clipped_price(w, s, rows, 0, 11), 0, "same pass");
+    crate::port::cells_set(w, 54, 1);
+    crate::port::cells_set(w, 73, 1);
+    crate::port::cells_set(s, 11, 50);
+    crate::testport::assert_eq(si_clipped_price(w, s, rows, 0, 11), 0, "different digits");
+    crate::port::cells_set(s, 11, 49);
+    crate::port::cells_set(rows, 18, 1);
+    crate::testport::assert_eq(si_clipped_price(w, s, rows, 0, 11), 0, "incompatible currencies");
+    crate::port::cells_set(rows, 18, 0);
+    crate::port::cells_set(w, 57, 2);
+    crate::testport::assert_eq(si_clipped_price(w, s, rows, 0, 11), 0, "another page");
+    crate::port::cells_set(w, 57, 1);
+    crate::port::cells_set(w, 41, 700);
+    crate::testport::assert_eq(si_clipped_price(w, s, rows, 0, 11), 0, "another caption");
+    crate::port::cells_set(w, 41, 500);
+    crate::testport::assert_eq(si_clipped_price(w, s, rows, 0, 11), 1, "clipped cash");
+    si_select(w, s, rows, &mut crate::port::Cells::new(), -1, groups, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), 1, &mut crate::port::Cells::new());
+    crate::testport::assert_eq(crate::port::cells_at(groups, 0), 11, "full price wins");
+    crate::testport::assert_eq(crate::port::cells_at(groups, 6), 0, "short reading retained");
+}
+#[test]
+fn test_rate_is_not_a_payment() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("TAX10TAX10%25.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 550, 100, 0, 3, 2);
+    sit_basket_word(w, 100, 100, 1, 5, 3);
+    sit_basket_word(w, 550, 100, 1, 8, 2);
+    sit_basket_word(w, 960, 100, 1, 10, 1);
+    sit_basket_word(w, 1500, 100, 1, 11, 5);
+    crate::port::cells_set(w, 54, 1);
+    crate::port::cells_set(w, 73, 1);
+    crate::port::cells_set(w, 92, 1);
+    crate::port::cells_set(w, 111, 1);
+    sit_tip(rows, 0, 1, 1000);
+    crate::port::cells_set(rows, 0, 3);
+    sit_tip(rows, 2, 5, 2500);
+    crate::port::cells_set(rows, 11, 3);
+    crate::testport::assert_eq(si_clipped_price(w, s, rows, 0, 11), 1, "tax rate misread as money");
+    crate::port::cells_set(s, 10, 58);
+    crate::testport::assert_eq(si_clipped_price(w, s, rows, 0, 11), 0, "no percent sign");
+    crate::port::cells_set(s, 10, 37);
+    crate::port::cells_set(s, 4, 49);
+    crate::testport::assert_eq(si_clipped_price(w, s, rows, 0, 11), 0, "different price");
+}

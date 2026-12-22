@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -844,3 +844,46 @@
     (assert-eq (si-tax-gap w s keys idx rows 0 11 raw q work hits) 1 "tax caption split across two words")
     (assert-eq (cells-at rows 30) 1000 "printed tax")
     (assert-eq (si-tax-gap w s keys idx rows 0 11 raw q work hits) 0 "no duplicates")))
+
+(deftest test-truncated-payments
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells groups (new-cells)]
+    (sit-load s (text-blob "CASH31CASH31.000"))
+    (sit-basket-word w 100 100 0 0 4)
+    (sit-basket-word w 1500 100 0 4 2)
+    (sit-basket-word w 100 100 1 6 4)
+    (sit-basket-word w 1500 100 1 10 6)
+    (cells-set w 22 1620)
+    (sit-tip rows 0 1 3100) (cells-set rows 0 4)
+    (sit-tip rows 2 3 3100000) (cells-set rows 11 4)
+    (assert-eq (si-clipped-price w s rows 0 11) 0 "same pass")
+    (cells-set w 54 1) (cells-set w 73 1) (cells-set s 11 50)
+    (assert-eq (si-clipped-price w s rows 0 11) 0 "different digits")
+    (cells-set s 11 49) (cells-set rows 18 1)
+    (assert-eq (si-clipped-price w s rows 0 11) 0 "incompatible currencies")
+    (cells-set rows 18 0) (cells-set w 57 2)
+    (assert-eq (si-clipped-price w s rows 0 11) 0 "another page")
+    (cells-set w 57 1) (cells-set w 41 700)
+    (assert-eq (si-clipped-price w s rows 0 11) 0 "another caption")
+    (cells-set w 41 500)
+    (assert-eq (si-clipped-price w s rows 0 11) 1 "clipped cash")
+    (si-select w s rows (new-cells) -1 groups (new-cells) (new-cells) 1 (new-cells))
+    (assert-eq (cells-at groups 0) 11 "full price wins")
+    (assert-eq (cells-at groups 6) 0 "short reading retained")))
+
+(deftest test-rate-is-not-a-payment
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells)]
+    (sit-load s (text-blob "TAX10TAX10%25.00"))
+    (sit-basket-word w 100 100 0 0 3)
+    (sit-basket-word w 550 100 0 3 2)
+    (sit-basket-word w 100 100 1 5 3)
+    (sit-basket-word w 550 100 1 8 2)
+    (sit-basket-word w 960 100 1 10 1)
+    (sit-basket-word w 1500 100 1 11 5)
+    (cells-set w 54 1) (cells-set w 73 1) (cells-set w 92 1) (cells-set w 111 1)
+    (sit-tip rows 0 1 1000) (cells-set rows 0 3)
+    (sit-tip rows 2 5 2500) (cells-set rows 11 3)
+    (assert-eq (si-clipped-price w s rows 0 11) 1 "tax rate misread as money")
+    (cells-set s 10 58)
+    (assert-eq (si-clipped-price w s rows 0 11) 0 "no percent sign")
+    (cells-set s 10 37) (cells-set s 4 49)
+    (assert-eq (si-clipped-price w s rows 0 11) 0 "different price")))

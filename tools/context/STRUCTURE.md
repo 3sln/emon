@@ -1,5 +1,29 @@
 # Does interpretation change the reconstructed document?
 
+## Truncated prices and percentages · D1131
+
+One printed payment can become two selected fields when a second
+OCR pass stops at a separator. The shorter box shares the left edge
+of the full price while its right edge is far away. For subtotal,
+total, tax, cash and change, compare the digits before the separator,
+the price boxes and the positions of the captions. Keep separate
+payments on the same pass distinct. For the new roles require
+explicit captions and matching currency evidence.
+
+A different failure occurs when a tax rate becomes a second monetary
+value. Look for another pass with the same caption, a matching rate
+prefix at the same position, a percent sign and a separate price
+farther right. Put both readings into the same decision and penalize
+the clipped reading. Preserve it as an alternative, including its
+own source and score. A tax label without percentage evidence cannot
+trigger the rate rule.
+
+The payment-row check follows each selected facet back to the
+document. It verifies both the picked amount and the alternate
+reading under the same field ID. These checks cover three clipped
+prices and three percentage misreads. The issue replays separately
+check two-decimal prices and GST captions.
+
 ## Item counts, repeated prices and tax columns · D1130
 
 When cash minus change verifies a printed total, check for a separate

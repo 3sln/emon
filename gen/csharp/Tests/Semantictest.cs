@@ -1147,4 +1147,67 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 30), 1000, "printed tax");
         emon.Testport.AssertEq(Semantic.SiTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "no duplicates");
     }
+    [Xunit.Fact]
+    public static void TestTruncatedPayments() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells groups = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("CASH31CASH31.000"));
+        SitBasketWord(w, 100, 100, 0, 0, 4);
+        SitBasketWord(w, 1500, 100, 0, 4, 2);
+        SitBasketWord(w, 100, 100, 1, 6, 4);
+        SitBasketWord(w, 1500, 100, 1, 10, 6);
+        emon.Port.CellsSet(w, 22, 1620);
+        SitTip(rows, 0, 1, 3100);
+        emon.Port.CellsSet(rows, 0, 4);
+        SitTip(rows, 2, 3, 3100000);
+        emon.Port.CellsSet(rows, 11, 4);
+        emon.Testport.AssertEq(Semantic.SiClippedPrice(w, s, rows, 0, 11), 0, "same pass");
+        emon.Port.CellsSet(w, 54, 1);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Port.CellsSet(s, 11, 50);
+        emon.Testport.AssertEq(Semantic.SiClippedPrice(w, s, rows, 0, 11), 0, "different digits");
+        emon.Port.CellsSet(s, 11, 49);
+        emon.Port.CellsSet(rows, 18, 1);
+        emon.Testport.AssertEq(Semantic.SiClippedPrice(w, s, rows, 0, 11), 0, "incompatible currencies");
+        emon.Port.CellsSet(rows, 18, 0);
+        emon.Port.CellsSet(w, 57, 2);
+        emon.Testport.AssertEq(Semantic.SiClippedPrice(w, s, rows, 0, 11), 0, "another page");
+        emon.Port.CellsSet(w, 57, 1);
+        emon.Port.CellsSet(w, 41, 700);
+        emon.Testport.AssertEq(Semantic.SiClippedPrice(w, s, rows, 0, 11), 0, "another caption");
+        emon.Port.CellsSet(w, 41, 500);
+        emon.Testport.AssertEq(Semantic.SiClippedPrice(w, s, rows, 0, 11), 1, "clipped cash");
+        Semantic.SiSelect(w, s, rows, emon.Port.NewCells(), -1, groups, emon.Port.NewCells(), emon.Port.NewCells(), 1, emon.Port.NewCells());
+        emon.Testport.AssertEq(emon.Port.CellsAt(groups, 0), 11, "full price wins");
+        emon.Testport.AssertEq(emon.Port.CellsAt(groups, 6), 0, "short reading retained");
+    }
+    [Xunit.Fact]
+    public static void TestRateIsNotAPayment() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("TAX10TAX10%25.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 3);
+        SitBasketWord(w, 550, 100, 0, 3, 2);
+        SitBasketWord(w, 100, 100, 1, 5, 3);
+        SitBasketWord(w, 550, 100, 1, 8, 2);
+        SitBasketWord(w, 960, 100, 1, 10, 1);
+        SitBasketWord(w, 1500, 100, 1, 11, 5);
+        emon.Port.CellsSet(w, 54, 1);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Port.CellsSet(w, 92, 1);
+        emon.Port.CellsSet(w, 111, 1);
+        SitTip(rows, 0, 1, 1000);
+        emon.Port.CellsSet(rows, 0, 3);
+        SitTip(rows, 2, 5, 2500);
+        emon.Port.CellsSet(rows, 11, 3);
+        emon.Testport.AssertEq(Semantic.SiClippedPrice(w, s, rows, 0, 11), 1, "tax rate misread as money");
+        emon.Port.CellsSet(s, 10, 58);
+        emon.Testport.AssertEq(Semantic.SiClippedPrice(w, s, rows, 0, 11), 0, "no percent sign");
+        emon.Port.CellsSet(s, 10, 37);
+        emon.Port.CellsSet(s, 4, 49);
+        emon.Testport.AssertEq(Semantic.SiClippedPrice(w, s, rows, 0, 11), 0, "different price");
+    }
 }

@@ -209,3 +209,28 @@ summary('cordvalidation_91', { subtotal: 40000, tax: 4000 }, 'table')
 summary('cordvalidation_25', { tax: 18900 }, 'list')
 summary('cordvalidation_37', { tax: 6364 }, 'table')
 summary('cordvalidation_11', { tax: 8100 }, 'table')
+
+// A clipped price or a misread percentage is a competing interpretation
+// of one occurrence. Keep it visible from the winning document field.
+for (const [id, key, amount, rival] of [
+  ['cordtest_5', 'cash', '31000.00', '31.00'],
+  ['cordtest_88', 'total', '47000.00', '47.00'],
+  ['cordvalidation_80', 'total', '25000.00', '25.00'],
+  ['cordtest_94', 'tax', '12733.00', '10096.00'],
+  ['cordtest_95', 'tax', '5618.00', '10.00'],
+  ['cordvalidation_48', 'tax', '5592.00', '10.00']
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const rows = index.context.rows.filter(r => r.role === key && r.selected)
+  assert.deepEqual(rows.map(r => r.amount), [amount], id)
+  assert(rows[0].alternatives.some(a => a.role === key && a.amount === rival), id)
+  const facets = index.facets.filter(f => f.key === key)
+  assert.equal(facets.length, 1, id)
+  const { node } = collectNodes(document).get(facets[0].node)
+  const field = node.metadata[facets[0].metadata]
+  assert.equal(field.fieldId, rows[0].fieldId, id)
+  assert.equal(field.sourceNode, node.id, id)
+  assert.equal(field.amount, amount, id)
+  assert(node.metadata.some(m => m.kind === 'alternative' && m.key === key &&
+    m.fieldId === field.fieldId && m.amount === rival), id)
+}

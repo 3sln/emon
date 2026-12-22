@@ -2400,8 +2400,8 @@
         "--ocr-engines=ppocr-alone",
         "--detail=lines"
       ],
-      "annotations_sha256": "86d3f80306f2c07f67e3d9835ace7ea6d4a1161b06532e2b79d8cf0d46edec6f",
       "model_sha256": "34384e4f0cb4ee2c40c3defaf31e971627f2491ca4679b7d89164a9e1a65b73b",
+      "annotations_sha256": "8e78d5c4c3406b773edf37e1ca3efe3c6781adf59fcebd49a9ef9abfb17cc4de",
       "sha256": {
         "inputs/image_prepped.jpg": "d94b400e5a297d5ad0a83bd6339deaa3740959163a3360f4ba7a90182801e287",
         "transcript/bitmap-0001.png": "87a9160be1fc5277bc2977d4e4b2c5d5d385fa992f5ba043ede1d548e54e88c0",
@@ -2431,6 +2431,7 @@
         "--detail=lines"
       ],
       "model_sha256": "ab85828ca4ac20158f66f9af5810440aa9f5ccc133acf73975353fb5ea5757e4",
+      "annotations_sha256": "f90878c57280af10d3b6f71f5b12d5ecd6b753bee40c052e1c341c2818659c52",
       "sha256": {
         "inputs/image_prepped.jpg": "90d59cb0abb021adde48ebdaa32210273f172092da5317b9d8c82926f5f7ee02",
         "transcript/bitmap-0001.png": "de55b45d979db994ca547f079db79f2e8776d0e8a0d9b65da7743054b2ab7de4",
@@ -2723,6 +2724,7 @@
         "--detail=lines"
       ],
       "model_sha256": "76eaace40025fff0348724deef5791f359c59543ed5a572b4879a4a24e35e8be",
+      "annotations_sha256": "b26422d8bf9c53ddd7bdf56298296b2f0c813d7abe94a2c84040f79a74f6ee84",
       "sha256": {
         "inputs/image_prepped.jpg": "e97076af3bd6630e2066f6d420f53cfbc32a3e9fee5c85049e22440308202b73",
         "transcript/bitmap-0001.png": "3c36bbf21cc9183ae379a226b1e9960a4641868af82bb92e13b5a20dd9ecc5be",
