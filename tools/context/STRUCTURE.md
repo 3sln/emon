@@ -1,5 +1,24 @@
 # Does interpretation change the reconstructed document?
 
+## Shifted payment columns · D1127
+
+Run `node tools/context/check-payment-rows.mjs AUDIT_DIR` on the resolved
+issue replays and CORD scans. In #49 the OCR engine ordered labels and amounts in two
+columns. Nearest-row assignment picked the previous amount twice.
+The settlement rule proposes a competing set of labels when three
+amounts share a vertical offset and satisfy cash minus change. It can
+extend the same column to an adjacent tax code only with a printed
+subtotal, dictionary evidence and a second exact equation. A displaced
+subtotal needs both exact labels. A paired subtotal permits one OCR
+confusion in the tax code.
+
+For interleaved paragraphs, all three winning pairs must cover six
+consecutive plain siblings once each. The writer can then put terms
+and definitions in reading order without moving unrelated content.
+The check follows five index facets to table rows on ML Kit and to
+term/definition pairs on Apple Vision. It also checks the original
+readings remain accessible as alternatives.
+
 ## Where repairs originate · D1125
 
 A rule proposes a relationship between **source words**. Only the

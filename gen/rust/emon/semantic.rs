@@ -11542,6 +11542,104 @@ pub fn si_offset_row(w: &mut crate::port::Cells, label: i32, price: i32, offset:
     }
     return 0;
 }
+pub(crate) fn si_payment_tax(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, label: i32, price: i32, total: i32, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // Extend a reconciled payment upwards only through a printed subtotal and a second equation. A final I or l may stand for 1 in an otherwise unknown tax code.
+    let sub: i32 = label - 2;
+    let tax: i32 = label - 1;
+    let a: i32 = price - 2;
+    let b: i32 = price - 1;
+    let mut j: i32 = 0;
+    let mut role: i32 = 0;
+    let mut edit: i32 = 0;
+    let mut n: i32 = 0;
+    let mut charge: i32 = 0;
+    let mut offset: i32 = 0;
+    if (sub < 0) || (a <= label) {
+        return 0;
+    }
+    offset = si_centre_delta(w, a, sub);
+    if (si_close_row(w, sub, tax, 3) == 0) || (si_close_row(w, tax, label, 4) == 0) || (si_close_row(w, a, b, 3) == 0) || (si_close_row(w, b, price, 3) == 0) || (si_under(w, b, price) == 0) || (si_under(w, a, price) == 0) || (si_offset_row(w, tax, b, offset) == 0) || (si_local(w, s, b) != si_local(w, s, price)) || (rd_end(w, s, b) != price) || (rd_get(w, tax, hd_tlen()) > 64) {
+        return 0;
+    }
+    role = si_part(w, s, tax, keys, idx, q, work, hits);
+    n = crate::port::cells_len(q);
+    if (role == 0) && (n >= 3) && ((crate::port::cells_at(q, n - 1) == 105) || (crate::port::cells_at(q, n - 1) == 108)) {
+        crate::port::cells_set(q, n - 1, 49);
+        role = lx_component(keys, idx, q, hits, work);
+        edit = 1;
+    }
+    if role != si_tax() {
+        return 0;
+    }
+    si_label(w, s, b, price, 0, raw);
+    charge = si_number(raw, si_tax());
+    if (charge <= 0) || (charge >= (total - charge)) {
+        return 0;
+    }
+    while j < crate::port::cells_len(rows) {
+        if (crate::port::cells_at(rows, j + 6) == a) && (crate::port::cells_at(rows, j + 10) == b) && (crate::port::cells_at(rows, j + 8) == (total - charge)) && (crate::port::cells_at(rows, j + 7) == si_local(w, s, b)) && (((crate::port::cells_at(rows, j) == si_subtotal()) && (crate::port::cells_at(rows, j + 4) == sub) && (crate::port::cells_at(rows, j + 5) == tax)) || ((edit == 0) && (crate::port::cells_at(rows, j) == si_tax()) && (crate::port::cells_at(rows, j + 4) == tax) && (crate::port::cells_at(rows, j + 5) == label) && (si_offset_row(w, sub, a, offset) == 1) && (si_part(w, s, sub, keys, idx, q, work, hits) == si_subtotal()))) {
+            if crate::port::cells_at(rows, j) == si_tax() {
+                j = crate::port::cells_len(rows);
+                si_post_price(w, s, rows, si_subtotal(), sub, a, raw);
+                crate::port::cells_set(rows, j + 3, 1300);
+                crate::port::cells_set(rows, j + 2, -2);
+            }
+            j = crate::port::cells_len(rows);
+            si_post_price(w, s, rows, si_tax(), tax, b, raw);
+            crate::port::cells_set(rows, j + 1, edit);
+            crate::port::cells_set(rows, j + 2, -2);
+            return 1;
+        }
+        j += 11;
+    }
+    return 0;
+}
+pub fn si_shifted_payment(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // A sloping price column can lend the total to Cash. Require three ordered labels and three single-word prices with one displacement and exact settlement.
+    let mut i: i32 = 0;
+    let mut cash: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut c: i32 = 0;
+    let mut h: i32 = 0;
+    let mut offset: i32 = 0;
+    let mut total: i32 = 0;
+    let mut paid: i32 = 0;
+    let mut back: i32 = 0;
+    while i < crate::port::cells_len(rows) {
+        cash = crate::port::cells_at(rows, i + 4);
+        a = crate::port::cells_at(rows, i + 6);
+        b = a + 1;
+        c = a + 2;
+        if (crate::port::cells_at(rows, i) == si_cash()) && (crate::port::cells_at(rows, i + 1) == 0) && (cash > 0) && (crate::port::cells_at(rows, i + 5) == (cash + 1)) && (a > (cash + 1)) && (crate::port::cells_at(rows, i + 10) == b) && (c < rd_count(w)) && (si_close_row(w, cash - 1, cash, 3) == 1) && (si_close_row(w, cash, cash + 1, 3) == 1) && (si_close_row(w, a, b, 3) == 1) && (si_close_row(w, b, c, 3) == 1) && (si_under(w, b, a) == 1) && (si_under(w, c, b) == 1) {
+            h = rd_get(w, cash, hd_y1()) - rd_get(w, cash, hd_y0());
+            offset = si_centre_delta(w, b, cash);
+            if (offset > h) && (offset <= (h * 3)) && (si_offset_row(w, cash - 1, a, offset) == 1) && (si_offset_row(w, cash, b, offset) == 1) && (si_offset_row(w, cash + 1, c, offset) == 1) && (si_part(w, s, cash - 1, keys, idx, q, work, hits) == si_total()) && (si_part(w, s, cash + 1, keys, idx, q, work, hits) == si_change()) && (rd_end(w, s, a) == b) && (rd_end(w, s, b) == c) && (rd_end(w, s, c) == (c + 1)) && (si_local(w, s, a) >= 0) && (si_local(w, s, a) == si_local(w, s, b)) && (si_local(w, s, b) == si_local(w, s, c)) {
+                total = crate::port::cells_at(rows, i + 8);
+                si_label(w, s, b, c, 0, raw);
+                paid = si_number(raw, si_cash());
+                si_label(w, s, c, c + 1, 0, raw);
+                back = si_number(raw, si_change());
+                if (total > 0) && (paid > total) && ((paid - total) == back) {
+                    si_payment_tax(w, s, keys, idx, rows, cash - 1, a, total, raw, q, work, hits);
+                    i = crate::port::cells_len(rows);
+                    si_post_price(w, s, rows, si_total(), cash - 1, a, raw);
+                    si_post_price(w, s, rows, si_cash(), cash, b, raw);
+                    si_post_price(w, s, rows, si_change(), cash + 1, c, raw);
+                    // Keep the original associations as alternatives, below the reconciled column.
+                    crate::port::cells_set(rows, i + 3, 1300);
+                    crate::port::cells_set(rows, i + 14, 1300);
+                    crate::port::cells_set(rows, i + 2, -2);
+                    crate::port::cells_set(rows, i + 13, -2);
+                    crate::port::cells_set(rows, i + 24, -2);
+                    return 1;
+                }
+            }
+        }
+        i += 11;
+    }
+    return 0;
+}
 pub fn si_shared_tax_label(w: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, i: i32, sub: i32) -> i32 {
     // Two consecutive amounts can be assigned to the first label on a sloping scan. Check all three offsets against the printed Total.
     let tax: i32 = crate::port::cells_at(rows, i + 4);
@@ -12258,6 +12356,74 @@ pub(crate) fn si_sparse_pair(nodes: &mut crate::port::Cells, attrs: &mut crate::
     crate::port::cells_set(slots, b, -4);
     return 1;
 }
+pub(crate) fn si_payment_plan(w: &mut crate::port::Cells, s: &mut crate::port::Cells, refs: &mut crate::port::Cells, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, repairs: &mut crate::port::Cells, i: i32, mut slots: &mut crate::port::Cells, mut plans: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    // Interleaved labels and amounts may be nonadjacent. Only reorder a complete run of six sibling paragraphs covered exactly once by the three winning pairs.
+    let k: i32 = crate::port::cells_at(repairs, i);
+    let mut first: i32 = 0;
+    let mut label: i32 = 0;
+    let mut n: i32 = 0;
+    let mut j: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut p: i32 = 0;
+    let mut r: i32 = 0;
+    let mut seen: i32 = 0;
+    let mut bit: i32 = 0;
+    if (crate::port::cells_at(rows, k + 2) != -2) || (crate::port::cells_at(rows, k) != si_total()) || ((i + 2) >= crate::port::cells_len(repairs)) || (crate::port::cells_at(repairs, i + 1) != (k + 11)) || (crate::port::cells_at(repairs, i + 2) != (k + 22)) || (crate::port::cells_at(rows, k + 11) != si_cash()) || (crate::port::cells_at(rows, k + 22) != si_change()) || (crate::port::cells_at(rows, k + 13) != -2) || (crate::port::cells_at(rows, k + 24) != -2) || (crate::port::cells_at(rows, k + 8) <= 0) || (crate::port::cells_at(rows, k + 30) <= 0) || (crate::port::cells_at(rows, k + 8) != (crate::port::cells_at(rows, k + 19) - crate::port::cells_at(rows, k + 30))) {
+        return 0;
+    }
+    first = si_span_node(refs, crate::port::cells_at(rows, k + 4), crate::port::cells_at(rows, k + 5));
+    if (first <= 0) || ((first + 6) > crate::port::cells_len(slots)) {
+        return 0;
+    }
+    p = node_parent(nodes, first);
+    while j < 6 {
+        a = k + (11 * (j / 2));
+        if (j & 1) == 0 {
+            b = crate::port::cells_at(rows, a + 5);
+            a = crate::port::cells_at(rows, a + 4);
+        } else {
+            b = crate::port::cells_at(rows, a + 10);
+            a = crate::port::cells_at(rows, a + 6);
+        }
+        if (b != (a + 1)) || (a != (crate::port::cells_at(rows, k + (4 + (2 * (j & 1)))) + (j / 2))) {
+            return 0;
+        }
+        n = si_span_node(refs, a, b);
+        if (n < first) || (n >= (first + 6)) || (node_parent(nodes, n) != p) || (crate::port::cells_at(slots, n) != 0) || (si_plain_block(nodes, attrs, n) == 0) {
+            return 0;
+        }
+        r = node_region_head(nodes, n);
+        if region_page(regions, r) != rd_get(w, a, hd_page()) {
+            return 0;
+        }
+        bit = (1) << (n - first);
+        if (seen & bit) != 0 {
+            return 0;
+        }
+        seen |= bit;
+        si_label(w, s, a, b, 1, raw);
+        if si_exact_run(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 0 {
+            return 0;
+        }
+        j += 1;
+    }
+    j = 0;
+    while j < 3 {
+        a = k + (j * 11);
+        n = first + (j * 2);
+        label = crate::port::cells_at(refs, crate::port::cells_at(rows, a + 4));
+        crate::port::cells_set(slots, n, crate::port::cells_len(plans) + 1);
+        crate::port::cells_set(slots, n + 1, -1);
+        crate::port::cells_push(plans, label);
+        crate::port::cells_push(plans, crate::port::cells_at(refs, crate::port::cells_at(rows, a + 6)));
+        crate::port::cells_push(plans, node_text_len(nodes, label));
+        crate::port::cells_push(plans, 0);
+        crate::port::cells_push(plans, 0);
+        j += 1;
+    }
+    return 3;
+}
 pub(crate) fn si_field_plan(w: &mut crate::port::Cells, s: &mut crate::port::Cells, refs: &mut crate::port::Cells, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32, b: i32, v: i32, e: i32, typed: i32, mut slots: &mut crate::port::Cells, mut plans: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     let l: i32 = si_span_node(refs, a, b);
     let r: i32 = si_span_node(refs, v, e);
@@ -12617,6 +12783,7 @@ pub fn si_feedback(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys:
     }
     while i < crate::port::cells_len(repairs) {
         k = crate::port::cells_at(repairs, i);
+        changed += si_payment_plan(w, s, refs, on, oa, orr, text, rows, repairs, i, slots, plans, raw);
         changed += si_field_plan(w, s, refs, on, oa, orr, text, crate::port::cells_at(rows, k + 4), crate::port::cells_at(rows, k + 5), crate::port::cells_at(rows, k + 6), crate::port::cells_at(rows, k + 10), 1, slots, plans, raw);
         i += 1;
     }
@@ -12951,6 +13118,9 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     si_streets(w, s, keys, idx, region, rows, columns, q, work, hits);
     si_repeated_names(w, s, keys, rows, columns, raw);
     si_phones(w, s, keys, idx, region, rows, columns, raw, q, work, hits);
+    if (genre == 1) && (doc >= 0) {
+        si_shifted_payment(w, s, keys, idx, rows, raw, q, work, hits);
+    }
     si_select(w, s, rows, work, doc, columns, q, hits, mode, repairs);
     si_children(w, s, votes, hits, raw);
     si_count_support(w, s, rows, votes);

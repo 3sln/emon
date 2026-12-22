@@ -19184,3 +19184,22 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] Record the additive Rust Row support_word field. The API comparison
   found no removals or changes. Oil checks and generated source drift pass.
 - [ ] **Signed off** (maintainer)
+
+### D1127 — Reconcile displaced payment columns and repair reading order
+
+- [x] [Check the ML Kit and Vision readings of CORD 72](tools/context/STRUCTURE.md).
+  Require matching column offsets, ordered labels and printed cash
+  minus change. Extend to the preceding subtotal and tax only with
+  a second exact equation. Keep displaced candidates as alternatives.
+- [x] Let all three winners together restore interleaved paragraphs.
+  Require complete coverage of six plain siblings. Preserve existing
+  table cells and rebind the index to the final structure.
+- [x] The new regression follows all five summary fields through both
+  readings. Only these two outputs changed among 935 primary cases,
+  with no lost text or purchase pairs. The 332 additional audit results
+  and 180-statement holdout report were unchanged. The 110-document
+  resolution check, scanned ledger checks, 57 engine tests, seven audit
+  tests, generated-source drift and 1,758 laws per native target passed.
+  Both readings are of one receipt, so the observed gain needs broader
+  independent examples.
+- [ ] **Signed off** (maintainer)
