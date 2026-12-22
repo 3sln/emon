@@ -193,7 +193,7 @@ packs.set_mirrors(vec!["https://packs.example.com".to_string()], false); // http
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the rust host: 768 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the rust host: 769 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -585,6 +585,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::interpretation::Row::selected` | `field bool` |
 | `emon::interpretation::Row::sensitivity` | `field String` |
 | `emon::interpretation::Row::support` | `field Option<Support>` |
+| `emon::interpretation::Row::support_word` | `field Option<i32>` |
 | `emon::interpretation::Row::value` | `field String` |
 | `emon::interpretation::Row::value_words` | `field std::ops::Range<i32>` |
 | `emon::interpretation::SemanticCell` | `struct derive(Clone,Debug,Eq,PartialEq)` |
