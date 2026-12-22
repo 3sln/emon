@@ -863,4 +863,96 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 33), 3, "recovered tax");
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 34), 0, "exact tax code");
     }
+    public static void testRateCheckRequiresBothEquations() {
+        emon.Testport.assertEq(Semantic.siPrintedRate(17950000, 1795000, 10, 19745000), 1, "exact");
+        emon.Testport.assertEq(Semantic.siPrintedRate(17950000, 1795000, 10, 19745001), 0, "gross mismatch");
+        emon.Testport.assertEq(Semantic.siPrintedRate(17950000, 1795000, 11, 19745000), 0, "rate mismatch");
+        emon.Testport.assertEq(Semantic.siPrintedRate(101, 10, 10, 111), 0, "fractional cent");
+        emon.Testport.assertEq(Semantic.siPrintedRate(1500000000, 300000000, 20, 1800000000), 1, "large amount");
+    }
+    public static void testCheckedPricePreservesPunctuation() {
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(raw, emon.Testport.textBlob("17.950"));
+        sitLoad(text, emon.Testport.textBlob("17 1. 950"));
+        emon.Testport.assertEq(Semantic.siPriceNoise(text, 0, 9, raw), 1, "one inserted digit");
+        emon.Port.cellsSet(text, 3, 88);
+        emon.Testport.assertEq(Semantic.siPriceNoise(text, 0, 9, raw), 0, "letters are unrelated content");
+        emon.Port.cellsSet(text, 3, 49);
+        emon.Port.cellsSet(text, 4, 44);
+        emon.Testport.assertEq(Semantic.siPriceNoise(text, 0, 9, raw), 0, "different separator");
+        emon.Port.cellsSet(text, 4, 46);
+        emon.Port.cellsSet(text, 5, 49);
+        emon.Testport.assertEq(Semantic.siPriceNoise(text, 0, 9, raw), 0, "two inserted digits");
+    }
+    public static void testCompetingCaptionPrices() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("24.00TOTAL77.00"));
+        sitBasketWord(w, 900, 100, 0, 0, 5);
+        sitBasketWord(w, 100, 170, 1, 5, 5);
+        sitBasketWord(w, 900, 190, 2, 10, 5);
+        sitTip(rows, 1, 0, 2400);
+        emon.Port.cellsSet(rows, 0, 1);
+        emon.Port.cellsSet(rows, 5, 2);
+        sitTip(rows, 1, 2, 7700);
+        emon.Port.cellsSet(rows, 11, 1);
+        emon.Testport.assertEq(Semantic.siCaptionRival(w, s, rows, 0, 11), 1, "price above the caption");
+        emon.Port.cellsSet(w, 16, 1);
+        emon.Testport.assertEq(Semantic.siCaptionRival(w, s, rows, 0, 11), 0, "previous OCR pass");
+        emon.Port.cellsSet(w, 16, 0);
+        emon.Port.cellsSet(w, 0, 2);
+        emon.Testport.assertEq(Semantic.siCaptionRival(w, s, rows, 0, 11), 0, "previous page");
+        emon.Port.cellsSet(w, 0, emon.Port.cellsAt(w, 19));
+        emon.Port.cellsSet(rows, 0, 4);
+        emon.Port.cellsSet(rows, 11, 4);
+        emon.Testport.assertEq(Semantic.siCaptionRival(w, s, rows, 0, 11), 0, "split cash payments");
+        emon.Port.cellsSet(rows, 0, 1);
+        emon.Port.cellsSet(rows, 11, 1);
+        emon.Port.cellsSet(w, 21, 120);
+        emon.Port.cellsSet(w, 23, 220);
+        emon.Testport.assertEq(Semantic.siCaptionRival(w, s, rows, 0, 11), 0, "preceding price closer");
+    }
+    public static void testDuplicatedCashLabel() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("TOTALCASHCHANGE12.0020.008.00"));
+        sitBasketWord(w, 100, 100, 0, 0, 5);
+        sitBasketWord(w, 100, 250, 1, 5, 4);
+        sitBasketWord(w, 100, 400, 2, 9, 6);
+        sitBasketWord(w, 900, 100, 3, 15, 5);
+        sitBasketWord(w, 900, 250, 4, 20, 5);
+        sitBasketWord(w, 900, 400, 5, 25, 4);
+        sitTip(rows, 1, 3, 1200);
+        emon.Port.cellsSet(rows, 0, 4);
+        emon.Port.cellsSet(rows, 5, 2);
+        sitTip(rows, 1, 4, 2000);
+        emon.Port.cellsSet(rows, 11, 4);
+        emon.Port.cellsSet(rows, 16, 2);
+        sitTip(rows, 2, 5, 801);
+        emon.Port.cellsSet(rows, 22, 5);
+        emon.Port.cellsSet(rows, 27, 3);
+        emon.Testport.assertEq(Semantic.siCollidedPayment(w, s, keys, idx, rows, raw, q, work, hits), 0, "cash minus change disagrees");
+        emon.Port.cellsSet(rows, 30, 800);
+        emon.Port.cellsSet(rows, 29, 1);
+        emon.Testport.assertEq(Semantic.siCollidedPayment(w, s, keys, idx, rows, raw, q, work, hits), 0, "different currency");
+        emon.Port.cellsSet(rows, 29, 0);
+        emon.Port.cellsSet(w, 111, 1);
+        emon.Testport.assertEq(Semantic.siCollidedPayment(w, s, keys, idx, rows, raw, q, work, hits), 0, "different OCR pass");
+        emon.Port.cellsSet(w, 111, 0);
+        emon.Testport.assertEq(Semantic.siCollidedPayment(w, s, keys, idx, rows, raw, q, work, hits), 1, "reconciled");
+        emon.Testport.assertEq(emon.Port.cellsLen(rows), 44, "only add missing candidate");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 33), 1, "printed total");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 39), 3, "source price");
+    }
 }

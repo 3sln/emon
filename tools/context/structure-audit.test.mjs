@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { audit } from './structure-audit.mjs'
+import { matches, reason, rupiah } from './score-cord-payments.mjs'
+
+test('CORD payment references distinguish thousands, cents and absent values', () => {
+  for (const raw of ['Rp. 19,500', '19.500,00', '19500.00', '19 500']) {
+    assert.equal(rupiah(raw), '19500.00')
+  }
+  assert.equal(rupiah('0'), '0.00')
+  assert.equal(rupiah('-4,500'), '-4500.00')
+  assert.equal(rupiah('-'), null)
+  assert.equal(rupiah(['10', '20']), null)
+})
+
+test('one selected amount must agree with the reference', () => {
+  const total = { role: 'total', selected: true, amount: '20.00' }
+  const wrong = { ...total, amount: '19.00' }
+  assert(matches([total, { ...wrong, selected: false }], 'total', '20.00'))
+  assert(!matches([total, wrong], 'total', '20.00'))
+  assert(!matches([wrong], 'total', '20.00'))
+  assert(!matches([], 'total', '20.00'))
+  assert.equal(reason([total, wrong], 'total', '20.00'), 'duplicate')
+  assert.equal(reason([{ ...wrong, alternatives: [{ ...total, selected: false }] }], 'total', '20.00'), 'alternative')
+  assert.equal(reason([total], 'cash', '20.00'), 'otherRole')
+  assert.equal(reason([wrong], 'total', '20.00'), 'wrong')
+  assert.equal(reason([], 'total', '20.00'), 'missing')
+})
 
 function receipt() {
   const items = ['Tea', '10.000'].map((value, i) => ({

@@ -1,5 +1,50 @@
 # Does interpretation change the reconstructed document?
 
+## Competing captions and interleaved rows · D1128
+
+Run `node tools/context/check-payment-rows.mjs AUDIT_DIR` after the audit.
+The check follows the selected rows through the index to their source
+nodes. It also checks the alternate readings for #30, #31 and #58.
+
+* A tall total or subtotal label can take a price from the line above.
+  Compare the two aligned prices only when the nearer one follows the
+  label. Each label and its price must share a page and OCR pass.
+  Preserve the displaced price as an alternative. Distinct pages can
+  still have separate totals.
+* For a duplicated payment label, require the missing printed label,
+  matching currency and exact cash minus change. A missing value node
+  can be restored from an unbound OCR word. Arithmetic alone cannot
+  supply the text.
+* A printed whole percentage and an exact net plus tax equation can
+  corroborate a second reading of a tax row. On CORD test 85, the tax
+  cell retains `17 1. 950` while its field carries `17.950`. Both are
+  available to consumers.
+* Two overlapping body rows can contain two or three interleaved pairs.
+  Only split a plain two-column whitespace table when winning pairs
+  consume every cell in order and geometry separates the rows. Rebind
+  the words after reconstruction. An unmatched suffix vetoes the edit.
+
+### Scoring payment fields
+
+Run `node tools/context/score-cord-payments.mjs corpus/financial/cord-v2 AUDIT_DIR [BASELINE_DIR]`
+on the same 100 test and 100 validation scans for each build. Keep the
+OCR engine, lexicon and input flags fixed. This measures agreement with
+labelled values on a development corpus. It does not measure false
+positives on unlabelled fields or generalization to unseen merchants.
+
+Each numeric subtotal, tax, total, cash or change reference requires
+exactly one selected reading of that role with the same amount. Keep
+zero and signed amounts. Exclude arrays and nonnumeric placeholders.
+A complete receipt matches every scored reference and has at least one.
+The miss breakdown assigns one reason per reference in priority order.
+
+1. The right amount and role were selected along with another winner.
+2. An alternative has the right role and amount.
+3. Another role has the same amount. Equal cash and total are common,
+   so this alone cannot justify a repair.
+4. The selected role has a different amount.
+5. The role is missing and none of the above explains it.
+
 ## Shifted payment columns · D1127
 
 Run `node tools/context/check-payment-rows.mjs AUDIT_DIR` on the resolved

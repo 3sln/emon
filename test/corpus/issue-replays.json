@@ -2460,6 +2460,7 @@
         "--detail=lines"
       ],
       "model_sha256": "f2982ddb16123772595b336c915b0432198a57d57478e884c4a23a62efa25e8a",
+      "annotations_sha256": "d761714461b86d436972741a05f9c494d4b12aa4d1d9e4a38a7c2e0adf5a72ec",
       "sha256": {
         "inputs/image_prepped.jpg": "90d59cb0abb021adde48ebdaa32210273f172092da5317b9d8c82926f5f7ee02",
         "transcript/bitmap-0001.png": "de55b45d979db994ca547f079db79f2e8776d0e8a0d9b65da7743054b2ab7de4",

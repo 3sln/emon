@@ -888,4 +888,63 @@ public static class Recoverytest {
         emon.Testport.AssertEq(Semantic.SiFeedback(w, s, emon.Port.NewCells(), forms, rows, repairs, emon.Port.NewCells(), emon.Port.NewCells(), refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 0, "raw link cannot revive the loser");
         emon.Testport.AssertEq(Model.NodeCount(m.Nodes), 2, "original paragraph survives");
     }
+    internal static int RctInterleaved(emon.Enctx.Arenas m, emon.Port.Cells refs, int extra) {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells repairs = emon.Port.NewCells();
+        int i = 0;
+        int j = 0;
+        int y = 10;
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.PageNew(m.Pages, 1, 200, 200, 0, 1);
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("A1B2C3"), 0, 6);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("A1 2B C3whitespace"), 0, 18);
+        emon.Port.CellsDrop(refs, 0);
+        emon.Port.CellsPush(refs, 4);
+        emon.Port.CellsPush(refs, 5);
+        emon.Port.CellsPush(refs, 7);
+        emon.Port.CellsPush(refs, 5);
+        emon.Port.CellsPush(refs, 7);
+        emon.Port.CellsPush(refs, 8);
+        emon.Port.CellsGrow(rows, 33, 0);
+        while (i < 6) {
+            RctWord(w, 19, 10, y, 35, y + 8, i, 1);
+            RctWord(w, 19, 40, y, 70, y + 8, i + 1, 1);
+            emon.Port.CellsPush(repairs, j);
+            emon.Port.CellsSet(rows, j, 77);
+            emon.Port.CellsSet(rows, j + 4, i);
+            emon.Port.CellsSet(rows, j + 5, i + 1);
+            emon.Port.CellsSet(rows, j + 6, i + 1);
+            emon.Port.CellsSet(rows, j + 10, i + 2);
+            i += 2;
+            j += 11;
+            y += 10;
+        }
+        Model.NodeNew(m.Nodes, Model.NkTable(), 0);
+        Model.NodeSetAttrInt(m.Nodes, m.Attrs, 1, Model.FkColumns(), 2);
+        Model.NodeSetAttrText(m.Nodes, m.Attrs, 1, Model.FkProfile(), 8, 10);
+        Model.NodeNew(m.Nodes, Model.NkRowgroup(), 1);
+        Model.NodeSetSub(m.Nodes, 2, Model.RlBody());
+        Model.NodeNew(m.Nodes, Model.NkRow(), 2);
+        RctLeaf(m, Model.NkCell(), 3, 0, 1, 10, 10, 28);
+        RctLeaf(m, Model.NkCell(), 3, 1, 3 + extra, 40, 10, 28);
+        Model.NodeNew(m.Nodes, Model.NkRow(), 2);
+        RctLeaf(m, Model.NkCell(), 6, 4, 3, 10, 20, 38);
+        RctLeaf(m, Model.NkCell(), 6, 7, 1, 40, 20, 38);
+        return Semantic.SiFeedback(w, s, emon.Port.NewCells(), emon.Port.NewCells(), rows, repairs, emon.Port.NewCells(), emon.Port.NewCells(), refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+    }
+    [Xunit.Fact]
+    public static void TestInterleavedFieldRows() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Testport.AssertEq(RctInterleaved(m, refs, 1), 0, "reject an unclaimed suffix");
+        emon.Testport.AssertEq(Model.NodeCount(m.Nodes), 9, "no partial edits");
+        emon.Testport.AssertEq(RctInterleaved(m, refs, 0), 1, "pairs exhaust both columns");
+        emon.Testport.AssertEq(Model.NodeCount(m.Nodes), 12, "three rows");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 2), 7, "middle caption");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 3), 8, "middle value");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 4), 10, "last caption");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 5), 11, "last value");
+    }
 }

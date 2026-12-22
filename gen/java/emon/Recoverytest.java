@@ -870,4 +870,62 @@ public final class Recoverytest {
         emon.Testport.assertEq(Semantic.siFeedback(w, s, emon.Port.newCells(), forms, rows, repairs, emon.Port.newCells(), emon.Port.newCells(), refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout), 0, "raw link cannot revive the loser");
         emon.Testport.assertEq(Model.nodeCount(m.nodes), 2, "original paragraph survives");
     }
+    public static int rctInterleaved(emon.Enctx.Arenas m, emon.Port.Cells refs, int extra) {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells repairs = emon.Port.newCells();
+        int i = 0;
+        int j = 0;
+        int y = 10;
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.pageNew(m.pages, 1, 200, 200, 0, 1);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("A1B2C3"), 0, 6);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("A1 2B C3whitespace"), 0, 18);
+        emon.Port.cellsDrop(refs, 0);
+        emon.Port.cellsPush(refs, 4);
+        emon.Port.cellsPush(refs, 5);
+        emon.Port.cellsPush(refs, 7);
+        emon.Port.cellsPush(refs, 5);
+        emon.Port.cellsPush(refs, 7);
+        emon.Port.cellsPush(refs, 8);
+        emon.Port.cellsGrow(rows, 33, 0);
+        while (i < 6) {
+            rctWord(w, 19, 10, y, 35, y + 8, i, 1);
+            rctWord(w, 19, 40, y, 70, y + 8, i + 1, 1);
+            emon.Port.cellsPush(repairs, j);
+            emon.Port.cellsSet(rows, j, 77);
+            emon.Port.cellsSet(rows, j + 4, i);
+            emon.Port.cellsSet(rows, j + 5, i + 1);
+            emon.Port.cellsSet(rows, j + 6, i + 1);
+            emon.Port.cellsSet(rows, j + 10, i + 2);
+            i += 2;
+            j += 11;
+            y += 10;
+        }
+        Model.nodeNew(m.nodes, Model.nkTable(), 0);
+        Model.nodeSetAttrInt(m.nodes, m.attrs, 1, Model.fkColumns(), 2);
+        Model.nodeSetAttrText(m.nodes, m.attrs, 1, Model.fkProfile(), 8, 10);
+        Model.nodeNew(m.nodes, Model.nkRowgroup(), 1);
+        Model.nodeSetSub(m.nodes, 2, Model.rlBody());
+        Model.nodeNew(m.nodes, Model.nkRow(), 2);
+        rctLeaf(m, Model.nkCell(), 3, 0, 1, 10, 10, 28);
+        rctLeaf(m, Model.nkCell(), 3, 1, 3 + extra, 40, 10, 28);
+        Model.nodeNew(m.nodes, Model.nkRow(), 2);
+        rctLeaf(m, Model.nkCell(), 6, 4, 3, 10, 20, 38);
+        rctLeaf(m, Model.nkCell(), 6, 7, 1, 40, 20, 38);
+        return Semantic.siFeedback(w, s, emon.Port.newCells(), emon.Port.newCells(), rows, repairs, emon.Port.newCells(), emon.Port.newCells(), refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+    }
+    public static void testInterleavedFieldRows() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Testport.assertEq(rctInterleaved(m, refs, 1), 0, "reject an unclaimed suffix");
+        emon.Testport.assertEq(Model.nodeCount(m.nodes), 9, "no partial edits");
+        emon.Testport.assertEq(rctInterleaved(m, refs, 0), 1, "pairs exhaust both columns");
+        emon.Testport.assertEq(Model.nodeCount(m.nodes), 12, "three rows");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 2), 7, "middle caption");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 3), 8, "middle value");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 4), 10, "last caption");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 5), 11, "last value");
+    }
 }

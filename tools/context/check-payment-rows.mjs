@@ -5,11 +5,12 @@ import { join } from 'node:path'
 
 const root = process.argv[2]
 assert(root, 'Pass the structure audit directory')
-check('issue_49-cord-072-single-mlkit', true)
-check('cordtest_72', false)
+const payment = { subtotal: 15909, tax: 1591, total: 17500, cash: 20000, change: 2500 }
+const displaced = { total: 'cash', cash: 'change' }
+summary('issue_49-cord-072-single-mlkit', payment, 'table', displaced)
+summary('cordtest_72', payment, 'list', displaced)
 
-function check(id, table) {
-  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+function collectNodes(document) {
   const nodes = new Map()
   function collect(node, row, parent) {
     if (node.kind === 'row') row = node.id
@@ -17,38 +18,73 @@ function check(id, table) {
     node.children?.forEach(child => collect(child, row, node))
   }
   collect(document.body)
-  const rows = new Set()
-  for (const [key, amount, displaced] of [
-    ['subtotal', '15909.00'], ['tax', '1591.00'], ['total', '17500.00', 'cash'],
-    ['cash', '20000.00', 'change'], ['change', '2500.00']
-  ]) {
+  return nodes
+}
+
+// Keep physical text intact even when a second OCR reading wins the field.
+function summary(id, expected, layout, rivals) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const used = new Set()
+  for (const [key, price] of Object.entries(expected)) {
     const hits = index.facets.filter(f => f.key === key)
-    assert.equal(hits.length, 1, key)
+    const context = id + ' ' + key
+    assert.equal(hits.length, 1, context)
     const { node, row, parent } = nodes.get(hits[0].node)
     const field = node.metadata[hits[0].metadata]
-    assert.equal(field.kind, 'field')
-    assert.equal(field.key, key)
-    assert.equal(field.amount, amount)
-    assert.equal(field.sourceNode, node.id)
-    assert.equal(node.text, field.value)
+    assert.equal(field.kind, 'field', context)
+    assert.equal(field.key, key, context)
+    assert.equal(field.amount, price.toFixed(2), context)
+    assert.equal(field.sourceNode, node.id, context)
     const selected = index.context.rows.find(r => r.fieldId === field.fieldId && r.selected)
-    assert.equal(selected.value, field.value)
-    assert.equal(selected.label, field.label)
+    assert.equal(selected.value, field.value, context)
+    assert.equal(selected.label, field.label, context)
     const label = nodes.get(field.labelNode)
-    assert.equal(label.node.text, field.label)
-    if (table) {
-      assert(row != null && !rows.has(row), key)
-      rows.add(row)
-      assert.equal(label.row, row)
-    } else {
-      assert.equal(node.kind, 'definition')
-      assert.equal(label.node.kind, 'term')
-      assert.equal(parent.kind, 'deflist')
-      assert.equal(parent.children[parent.children.indexOf(node) - 1]?.id, label.node.id)
+    if (layout === 'table') {
+      assert(row != null && !used.has(row), context)
+      used.add(row)
+      assert.equal(label.row, row, context)
+    } else if (layout === 'list') {
+      assert.equal(node.kind, 'definition', context)
+      assert.equal(label.node.kind, 'term', context)
+      assert.equal(parent.kind, 'deflist', context)
+      assert.equal(parent.children[parent.children.indexOf(node) - 1]?.id, label.node.id, context)
     }
-    if (key === 'tax') assert.equal(field.edits, table ? 1 : 0)
-    if (displaced) assert(node.metadata.some(m => m.kind === 'alternative' &&
-      m.fieldId === field.fieldId && m.key === displaced && m.amount === amount))
+    if (rivals) {
+      assert.equal(node.text, field.value, context)
+      assert.equal(label.node.text, field.label, context)
+      if (key === 'tax') assert.equal(field.edits, layout === 'table' ? 1 : 0)
+      if (rivals[key]) assert(node.metadata.some(m => m.kind === 'alternative' &&
+        m.fieldId === field.fieldId && m.key === rivals[key] && m.amount === field.amount), context)
+    } else if (id === 'cordtest_85' && key === 'tax') {
+      assert.equal(node.text, '17 1. 950')
+      assert.equal(field.value, '17.950')
+    } else {
+      assert.equal(node.text.replaceAll(' ', ''), field.value.replaceAll(' ', ''), context)
+    }
   }
-  console.log(id, 'five indexed payment rows and displaced alternatives verified')
+  console.log(id, 'verified', Object.keys(expected).join(', '))
+}
+
+summary('cordtest_80', { subtotal: 25000, total: 25000, cash: 25000, change: 0 }, 'list')
+summary('cordvalidation_20', { total: 16500, cash: 20000, change: 3500 }, 'list')
+summary('cordvalidation_75', { total: 66500, cash: 100000, change: 33500 }, 'table')
+summary('cordtest_85', { subtotal: 179500, tax: 17950 }, 'table')
+summary('cordtest_85', { total: 197450 })
+summary('cordvalidation_2', { subtotal: 18181, total: 20000, cash: 100000, change: 80000 }, 'table')
+summary('cordvalidation_50', { total: 26000, cash: 26000, change: 0 }, 'table')
+summary('issue_30-pp', { total: 174600 }, 'table')
+summary('issue_58-sg-044-pp', { subtotal: 77 }, 'table')
+
+// Repeated captures can have identical totals on distinct pages.
+for (const [id, role, pages, winner, other] of [
+  ['issue_30-pp', 'total', [1], '174600.00', '19400.00'],
+  ['issue_31-pp', 'total', [2, 3], '174600.00', '19400.00'],
+  ['issue_58-sg-044-pp', 'subtotal', [1], '77.00', '24.00']
+]) {
+  const { index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const rows = index.context.rows.filter(r => r.selected && r.role === role)
+  assert.deepEqual(rows.map(r => r.page), pages, id)
+  assert(rows.every(r => r.amount === winner), id)
+  assert(rows.some(r => r.alternatives?.some(a => !a.selected && a.amount === other)), id)
 }

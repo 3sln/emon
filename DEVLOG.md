@@ -19203,3 +19203,33 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   Both readings are of one receipt, so the observed gain needs broader
   independent examples.
 - [ ] **Signed off** (maintainer)
+
+### D1128 — Reconcile competing payment captions and rebuild interleaved rows
+
+- [x] [Trace the selected amount into the final document](tools/context/STRUCTURE.md).
+  Use aligned prices, exact settlement and corroborated tax rates to
+  resolve competing captions. Keep the other readings as alternatives.
+  Restore an unbound printed zero and split overlapping rows only with
+  complete coverage. Keep the original OCR text on the tax cell.
+- [x] [Score five payment roles on 200 CORD scans](tools/context/score-cord-payments.mjs).
+  Against D1127 with Apple Vision level 4 and the full dictionary,
+  exact single selections rose from 491 to 501 of 660 numeric references.
+  Subtotal gained one, tax one, total three, cash three and change two.
+  No scored field regressed. Receipts matching every scored payment
+  reference rose from 103 to 107 of 199. Six array or nonnumeric labels
+  were excluded. These scans informed development. The comparison
+  cannot establish accuracy on unseen receipts or unlabelled fields.
+- [x] Nine of 935 resolved outputs changed. Split fields fell from 88
+  to 82 and unbound fields from 175 to 172. The only token difference
+  was the restored zero. CORD item matches held at 325 of 466 with no
+  lost purchase pairs. The 332 additional layouts and 180-statement
+  holdout report were unchanged. The 110-document resolution check,
+  scanned ledger checks, 57 engine tests, nine audit tests, generated
+  source drift and 1,763 laws per native target passed.
+- [x] Review the #58 SG-044 PP annotation expectation separately from
+  the archive. The item price 24.00 now competes as an alternative to
+  subtotal 77.00. All 136 replay cases passed, including one archive.
+- [ ] Investigate missing change where the colon is attached to the
+  amount (CORD test 36, test 96 and validation 4). The last two look
+  like repeat captures. Keep these separate from missing OCR evidence.
+- [ ] **Signed off** (maintainer)

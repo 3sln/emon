@@ -904,3 +904,63 @@ func TestCandidateRepairFollowsWinner(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiFeedback(w, s, port.NewCells(), forms, rows, repairs, port.NewCells(), port.NewCells(), refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 0, "raw link cannot revive the loser")
 	port.AssertEq(emonT, model.NodeCount(m.Nodes), 2, "original paragraph survives")
 }
+
+func rctInterleaved(m *enctx.Arenas, refs *port.Cells, extra int32) int32 {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var repairs *port.Cells = port.NewCells()
+	var i int32 = 0
+	var j int32 = 0
+	var y int32 = 10
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.PageNew(m.Pages, 1, 200, 200, 0, 1)
+	model.TextAppendUtf8(s, port.TextBlob("A1B2C3"), 0, 6)
+	model.TextAppendUtf8(m.Text, port.TextBlob("A1 2B C3whitespace"), 0, 18)
+	port.CellsDrop(refs, 0)
+	port.CellsPush(refs, 4)
+	port.CellsPush(refs, 5)
+	port.CellsPush(refs, 7)
+	port.CellsPush(refs, 5)
+	port.CellsPush(refs, 7)
+	port.CellsPush(refs, 8)
+	port.CellsGrow(rows, 33, 0)
+	for i < 6 {
+		rctWord(w, 19, 10, y, 35, y+8, i, 1)
+		rctWord(w, 19, 40, y, 70, y+8, i+1, 1)
+		port.CellsPush(repairs, j)
+		port.CellsSet(rows, j, 77)
+		port.CellsSet(rows, j+4, i)
+		port.CellsSet(rows, j+5, i+1)
+		port.CellsSet(rows, j+6, i+1)
+		port.CellsSet(rows, j+10, i+2)
+		i += 2
+		j += 11
+		y += 10
+	}
+	model.NodeNew(m.Nodes, model.NkTable(), 0)
+	model.NodeSetAttrInt(m.Nodes, m.Attrs, 1, model.FkColumns(), 2)
+	model.NodeSetAttrText(m.Nodes, m.Attrs, 1, model.FkProfile(), 8, 10)
+	model.NodeNew(m.Nodes, model.NkRowgroup(), 1)
+	model.NodeSetSub(m.Nodes, 2, model.RlBody())
+	model.NodeNew(m.Nodes, model.NkRow(), 2)
+	rctLeaf(m, model.NkCell(), 3, 0, 1, 10, 10, 28)
+	rctLeaf(m, model.NkCell(), 3, 1, 3+extra, 40, 10, 28)
+	model.NodeNew(m.Nodes, model.NkRow(), 2)
+	rctLeaf(m, model.NkCell(), 6, 4, 3, 10, 20, 38)
+	rctLeaf(m, model.NkCell(), 6, 7, 1, 40, 20, 38)
+	return semantic.SiFeedback(w, s, port.NewCells(), port.NewCells(), rows, repairs, port.NewCells(), port.NewCells(), refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+}
+
+func TestInterleavedFieldRows(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var refs *port.Cells = port.NewCells()
+	port.AssertEq(emonT, rctInterleaved(m, refs, 1), 0, "reject an unclaimed suffix")
+	port.AssertEq(emonT, model.NodeCount(m.Nodes), 9, "no partial edits")
+	port.AssertEq(emonT, rctInterleaved(m, refs, 0), 1, "pairs exhaust both columns")
+	port.AssertEq(emonT, model.NodeCount(m.Nodes), 12, "three rows")
+	port.AssertEq(emonT, port.CellsAt(refs, 2), 7, "middle caption")
+	port.AssertEq(emonT, port.CellsAt(refs, 3), 8, "middle value")
+	port.AssertEq(emonT, port.CellsAt(refs, 4), 10, "last caption")
+	port.AssertEq(emonT, port.CellsAt(refs, 5), 11, "last value")
+}

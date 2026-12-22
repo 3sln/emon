@@ -892,3 +892,62 @@ fn test_candidate_repair_follows_winner() {
     crate::testport::assert_eq(si_feedback(w, s, &mut crate::port::Cells::new(), forms, rows, repairs, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), refs, &mut crate::port::Cells::new(), &mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout), 0, "raw link cannot revive the loser");
     crate::testport::assert_eq(node_count(&mut m.nodes), 2, "original paragraph survives");
 }
+pub(crate) fn rct_interleaved(m: &mut crate::emon::enctx::Arenas, refs: &mut crate::port::Cells, extra: i32) -> i32 {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let repairs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut y: i32 = 10;
+    model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+    page_new(&mut m.pages, 1, 200, 200, 0, 1);
+    text_append_utf8(s, &crate::testport::text_blob("A1B2C3")[..], 0, 6);
+    text_append_utf8(&mut m.text, &crate::testport::text_blob("A1 2B C3whitespace")[..], 0, 18);
+    crate::port::cells_drop(refs, 0);
+    crate::port::cells_push(refs, 4);
+    crate::port::cells_push(refs, 5);
+    crate::port::cells_push(refs, 7);
+    crate::port::cells_push(refs, 5);
+    crate::port::cells_push(refs, 7);
+    crate::port::cells_push(refs, 8);
+    crate::port::cells_grow(rows, 33, 0);
+    while i < 6 {
+        rct_word(w, 19, 10, y, 35, y + 8, i, 1);
+        rct_word(w, 19, 40, y, 70, y + 8, i + 1, 1);
+        crate::port::cells_push(repairs, j);
+        crate::port::cells_set(rows, j, 77);
+        crate::port::cells_set(rows, j + 4, i);
+        crate::port::cells_set(rows, j + 5, i + 1);
+        crate::port::cells_set(rows, j + 6, i + 1);
+        crate::port::cells_set(rows, j + 10, i + 2);
+        i += 2;
+        j += 11;
+        y += 10;
+    }
+    node_new(&mut m.nodes, nk_table(), 0);
+    node_set_attr_int(&mut m.nodes, &mut m.attrs, 1, fk_columns(), 2);
+    node_set_attr_text(&mut m.nodes, &mut m.attrs, 1, fk_profile(), 8, 10);
+    node_new(&mut m.nodes, nk_rowgroup(), 1);
+    node_set_sub(&mut m.nodes, 2, rl_body());
+    node_new(&mut m.nodes, nk_row(), 2);
+    rct_leaf(m, nk_cell(), 3, 0, 1, 10, 10, 28);
+    rct_leaf(m, nk_cell(), 3, 1, 3 + extra, 40, 10, 28);
+    node_new(&mut m.nodes, nk_row(), 2);
+    rct_leaf(m, nk_cell(), 6, 4, 3, 10, 20, 38);
+    rct_leaf(m, nk_cell(), 6, 7, 1, 40, 20, 38);
+    return si_feedback(w, s, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), rows, repairs, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), refs, &mut crate::port::Cells::new(), &mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+}
+#[test]
+fn test_interleaved_field_rows() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::testport::assert_eq(rct_interleaved(m, refs, 1), 0, "reject an unclaimed suffix");
+    crate::testport::assert_eq(node_count(&mut m.nodes), 9, "no partial edits");
+    crate::testport::assert_eq(rct_interleaved(m, refs, 0), 1, "pairs exhaust both columns");
+    crate::testport::assert_eq(node_count(&mut m.nodes), 12, "three rows");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 2), 7, "middle caption");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 3), 8, "middle value");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 4), 10, "last caption");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 5), 11, "last value");
+}

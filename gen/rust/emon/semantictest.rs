@@ -901,3 +901,99 @@ fn test_shifted_payment_tax_code() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 33), 3, "recovered tax");
     crate::testport::assert_eq(crate::port::cells_at(rows, 34), 0, "exact tax code");
 }
+#[test]
+fn test_rate_check_requires_both_equations() {
+    crate::testport::assert_eq(si_printed_rate(17950000, 1795000, 10, 19745000), 1, "exact");
+    crate::testport::assert_eq(si_printed_rate(17950000, 1795000, 10, 19745001), 0, "gross mismatch");
+    crate::testport::assert_eq(si_printed_rate(17950000, 1795000, 11, 19745000), 0, "rate mismatch");
+    crate::testport::assert_eq(si_printed_rate(101, 10, 10, 111), 0, "fractional cent");
+    crate::testport::assert_eq(si_printed_rate(1500000000, 300000000, 20, 1800000000), 1, "large amount");
+}
+#[test]
+fn test_checked_price_preserves_punctuation() {
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(raw, &crate::testport::text_blob("17.950")[..]);
+    sit_load(text, &crate::testport::text_blob("17 1. 950")[..]);
+    crate::testport::assert_eq(si_price_noise(text, 0, 9, raw), 1, "one inserted digit");
+    crate::port::cells_set(text, 3, 88);
+    crate::testport::assert_eq(si_price_noise(text, 0, 9, raw), 0, "letters are unrelated content");
+    crate::port::cells_set(text, 3, 49);
+    crate::port::cells_set(text, 4, 44);
+    crate::testport::assert_eq(si_price_noise(text, 0, 9, raw), 0, "different separator");
+    crate::port::cells_set(text, 4, 46);
+    crate::port::cells_set(text, 5, 49);
+    crate::testport::assert_eq(si_price_noise(text, 0, 9, raw), 0, "two inserted digits");
+}
+#[test]
+fn test_competing_caption_prices() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("24.00TOTAL77.00")[..]);
+    sit_basket_word(w, 900, 100, 0, 0, 5);
+    sit_basket_word(w, 100, 170, 1, 5, 5);
+    sit_basket_word(w, 900, 190, 2, 10, 5);
+    sit_tip(rows, 1, 0, 2400);
+    crate::port::cells_set(rows, 0, 1);
+    crate::port::cells_set(rows, 5, 2);
+    sit_tip(rows, 1, 2, 7700);
+    crate::port::cells_set(rows, 11, 1);
+    crate::testport::assert_eq(si_caption_rival(w, s, rows, 0, 11), 1, "price above the caption");
+    crate::port::cells_set(w, 16, 1);
+    crate::testport::assert_eq(si_caption_rival(w, s, rows, 0, 11), 0, "previous OCR pass");
+    crate::port::cells_set(w, 16, 0);
+    crate::port::cells_set(w, 0, 2);
+    crate::testport::assert_eq(si_caption_rival(w, s, rows, 0, 11), 0, "previous page");
+    crate::port::cells_set(w, 0, crate::port::cells_at(w, 19));
+    crate::port::cells_set(rows, 0, 4);
+    crate::port::cells_set(rows, 11, 4);
+    crate::testport::assert_eq(si_caption_rival(w, s, rows, 0, 11), 0, "split cash payments");
+    crate::port::cells_set(rows, 0, 1);
+    crate::port::cells_set(rows, 11, 1);
+    crate::port::cells_set(w, 21, 120);
+    crate::port::cells_set(w, 23, 220);
+    crate::testport::assert_eq(si_caption_rival(w, s, rows, 0, 11), 0, "preceding price closer");
+}
+#[test]
+fn test_duplicated_cash_label() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("TOTALCASHCHANGE12.0020.008.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 100, 250, 1, 5, 4);
+    sit_basket_word(w, 100, 400, 2, 9, 6);
+    sit_basket_word(w, 900, 100, 3, 15, 5);
+    sit_basket_word(w, 900, 250, 4, 20, 5);
+    sit_basket_word(w, 900, 400, 5, 25, 4);
+    sit_tip(rows, 1, 3, 1200);
+    crate::port::cells_set(rows, 0, 4);
+    crate::port::cells_set(rows, 5, 2);
+    sit_tip(rows, 1, 4, 2000);
+    crate::port::cells_set(rows, 11, 4);
+    crate::port::cells_set(rows, 16, 2);
+    sit_tip(rows, 2, 5, 801);
+    crate::port::cells_set(rows, 22, 5);
+    crate::port::cells_set(rows, 27, 3);
+    crate::testport::assert_eq(si_collided_payment(w, s, keys, idx, rows, raw, q, work, hits), 0, "cash minus change disagrees");
+    crate::port::cells_set(rows, 30, 800);
+    crate::port::cells_set(rows, 29, 1);
+    crate::testport::assert_eq(si_collided_payment(w, s, keys, idx, rows, raw, q, work, hits), 0, "different currency");
+    crate::port::cells_set(rows, 29, 0);
+    crate::port::cells_set(w, 111, 1);
+    crate::testport::assert_eq(si_collided_payment(w, s, keys, idx, rows, raw, q, work, hits), 0, "different OCR pass");
+    crate::port::cells_set(w, 111, 0);
+    crate::testport::assert_eq(si_collided_payment(w, s, keys, idx, rows, raw, q, work, hits), 1, "reconciled");
+    crate::testport::assert_eq(crate::port::cells_len(rows), 44, "only add missing candidate");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 33), 1, "printed total");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 39), 3, "source price");
+}

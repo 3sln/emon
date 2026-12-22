@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -671,3 +671,69 @@
     (assert-eq (cells-at rows 22) 2 "recovered subtotal")
     (assert-eq (cells-at rows 33) 3 "recovered tax")
     (assert-eq (cells-at rows 34) 0 "exact tax code")))
+
+(deftest test-rate-check-requires-both-equations
+  (assert-eq (si-printed-rate 17950000 1795000 10 19745000) 1 "exact")
+  (assert-eq (si-printed-rate 17950000 1795000 10 19745001) 0 "gross mismatch")
+  (assert-eq (si-printed-rate 17950000 1795000 11 19745000) 0 "rate mismatch")
+  (assert-eq (si-printed-rate 101 10 10 111) 0 "fractional cent")
+  (assert-eq (si-printed-rate 1500000000 300000000 20 1800000000) 1 "large amount"))
+
+(deftest test-checked-price-preserves-punctuation
+  (let [^Cells text (new-cells) ^Cells raw (new-cells)]
+    (sit-load raw (text-blob "17.950"))
+    (sit-load text (text-blob "17 1. 950"))
+    (assert-eq (si-price-noise text 0 9 raw) 1 "one inserted digit")
+    (cells-set text 3 88)
+    (assert-eq (si-price-noise text 0 9 raw) 0 "letters are unrelated content")
+    (cells-set text 3 49) (cells-set text 4 44)
+    (assert-eq (si-price-noise text 0 9 raw) 0 "different separator")
+    (cells-set text 4 46) (cells-set text 5 49)
+    (assert-eq (si-price-noise text 0 9 raw) 0 "two inserted digits")))
+
+(deftest test-competing-caption-prices
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells)]
+    (sit-load s (text-blob "24.00TOTAL77.00"))
+    (sit-basket-word w 900 100 0 0 5)
+    (sit-basket-word w 100 170 1 5 5)
+    (sit-basket-word w 900 190 2 10 5)
+    (sit-tip rows 1 0 2400) (cells-set rows 0 1) (cells-set rows 5 2)
+    (sit-tip rows 1 2 7700) (cells-set rows 11 1)
+    (assert-eq (si-caption-rival w s rows 0 11) 1 "price above the caption")
+    (cells-set w 16 1)
+    (assert-eq (si-caption-rival w s rows 0 11) 0 "previous OCR pass")
+    (cells-set w 16 0) (cells-set w 0 2)
+    (assert-eq (si-caption-rival w s rows 0 11) 0 "previous page")
+    (cells-set w 0 (cells-at w 19))
+    (cells-set rows 0 4) (cells-set rows 11 4)
+    (assert-eq (si-caption-rival w s rows 0 11) 0 "split cash payments")
+    (cells-set rows 0 1) (cells-set rows 11 1)
+    (cells-set w 21 120) (cells-set w 23 220)
+    (assert-eq (si-caption-rival w s rows 0 11) 0 "preceding price closer")))
+
+(deftest test-duplicated-cash-label
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells)
+        ^Cells keys (new-cells) ^Cells idx (new-cells) ^Cells work (new-cells)
+        ^Cells q (new-cells) ^Cells hits (new-cells) ^Cells raw (new-cells)]
+    (sit-load s (text-blob "010en--\ttotal\n041en--\tcash\n051en--\tchange\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "TOTALCASHCHANGE12.0020.008.00"))
+    (sit-basket-word w 100 100 0 0 5)
+    (sit-basket-word w 100 250 1 5 4)
+    (sit-basket-word w 100 400 2 9 6)
+    (sit-basket-word w 900 100 3 15 5)
+    (sit-basket-word w 900 250 4 20 5)
+    (sit-basket-word w 900 400 5 25 4)
+    (sit-tip rows 1 3 1200) (cells-set rows 0 4) (cells-set rows 5 2)
+    (sit-tip rows 1 4 2000) (cells-set rows 11 4) (cells-set rows 16 2)
+    (sit-tip rows 2 5 801) (cells-set rows 22 5) (cells-set rows 27 3)
+    (assert-eq (si-collided-payment w s keys idx rows raw q work hits) 0 "cash minus change disagrees")
+    (cells-set rows 30 800) (cells-set rows 29 1)
+    (assert-eq (si-collided-payment w s keys idx rows raw q work hits) 0 "different currency")
+    (cells-set rows 29 0) (cells-set w 111 1)
+    (assert-eq (si-collided-payment w s keys idx rows raw q work hits) 0 "different OCR pass")
+    (cells-set w 111 0)
+    (assert-eq (si-collided-payment w s keys idx rows raw q work hits) 1 "reconciled")
+    (assert-eq (cells-len rows) 44 "only add missing candidate")
+    (assert-eq (cells-at rows 33) 1 "printed total")
+    (assert-eq (cells-at rows 39) 3 "source price")))
