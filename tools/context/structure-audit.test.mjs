@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { audit } from './structure-audit.mjs'
-import { matches, reason, rupiah } from './score-cord-payments.mjs'
+import { matches, paymentSources, reason, rupiah } from './score-cord-payments.mjs'
 
 test('CORD payment references distinguish thousands, cents and absent values', () => {
   for (const raw of ['Rp. 19,500', '19.500,00', '19500.00', '19 500']) {
@@ -25,6 +25,21 @@ test('one selected amount must agree with the reference', () => {
   assert.equal(reason([total], 'cash', '20.00'), 'otherRole')
   assert.equal(reason([wrong], 'total', '20.00'), 'wrong')
   assert.equal(reason([], 'total', '20.00'), 'missing')
+})
+
+test('payment scoring requires an indexed source with text', () => {
+  const field = { kind: 'field', fieldId: 7, key: 'cash', sourceNode: 1 }
+  const body = { id: 0, children: [{ id: 1, text: '50,000', metadata: [field] }] }
+  const data = { document: { body }, index: { facets: [{ node: 1, key: 'cash', metadata: 0 }] } }
+  assert.deepEqual([...paymentSources(data)], [7])
+  field.binding = 'unbound'
+  assert.equal(paymentSources(data).size, 0)
+  delete field.binding
+  field.sourceNode = 0
+  assert.equal(paymentSources(data).size, 0)
+  field.sourceNode = 1
+  data.index.facets[0].metadata = 1
+  assert.equal(paymentSources(data).size, 0)
 })
 
 function receipt() {

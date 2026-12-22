@@ -1,5 +1,33 @@
 # Does interpretation change the reconstructed document?
 
+## Detached separators and side-by-side payments · D1129
+
+A value like `:9,000` can follow a separate change label. Require a
+neighboring exact dictionary key on the same page and OCR pass. The
+source word keeps its colon. The exported value starts after it.
+The rule covers subtotal, tax, total, amount due, cash and change.
+It leaves tip suggestions alone.
+
+Cash and change can occupy opposite ends of the same line. Look above
+each side for a total caption and price. Accept a one-edit caption
+only when the printed price agrees with cash minus change and the
+currencies are compatible. A matching printed total prevents another
+inference from the price on the preceding item-count row.
+
+A pair of selected fields can share a paragraph. Split only when the
+ordered word spans cover its entire text and support separate boxes.
+If two overlapping price cells both contain the same amount, the
+cell beside the selected caption can resolve the tie. For a single
+group of three digits, a comma and period can represent the same
+amount in different readings. Preserve the source glyphs and require
+matching digits, geometry and a unique nearby source.
+
+The payment scorer reports `sourced` alongside `correct`. A correct
+reading counts as sourced when its facet points to field metadata
+on a text node with that same source ID. A value attached to the
+document root can be correct while still missing a source. This
+metric checks links. It does not establish the accuracy of each box.
+
 ## Competing captions and interleaved rows · D1128
 
 Run `node tools/context/check-payment-rows.mjs AUDIT_DIR` after the audit.

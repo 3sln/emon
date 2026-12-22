@@ -994,4 +994,89 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 33), 1, "printed total");
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 39), 3, "source price");
     }
+    [Xunit.Fact]
+    public static void TestDetachedPaymentDelimiter() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("051en--\tchange\n010en--\ttotal\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("CHANGE:9,000TOTAL:12:30CHANGE:15%CHANGE:0"));
+        SitBasketWord(w, 100, 100, 0, 0, 6);
+        SitBasketWord(w, 520, 100, 0, 6, 6);
+        SitBasketWord(w, 100, 300, 1, 12, 5);
+        SitBasketWord(w, 520, 300, 1, 17, 6);
+        SitBasketWord(w, 100, 500, 2, 23, 6);
+        SitBasketWord(w, 520, 500, 2, 29, 4);
+        SitBasketWord(w, 100, 700, 3, 33, 6);
+        SitBasketWord(w, 520, 700, 3, 39, 2);
+        Semantic.SiInline(w, s, keys, idx, rows, raw, q, work, hits);
+        emon.Testport.AssertEq(emon.Port.CellsLen(rows), 22, "ignore clocks and percentages");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 2), -3, "value starts after the colon");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 8), 900000, "grouped amount");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 19), 0, "printed zero");
+        emon.Port.CellsDrop(rows, 0);
+        emon.Port.CellsSet(w, 35, 1);
+        emon.Port.CellsSet(w, 134, 1100);
+        Semantic.SiInline(w, s, keys, idx, rows, raw, q, work, hits);
+        emon.Testport.AssertEq(emon.Port.CellsLen(rows), 0, "separate passes and distant columns");
+    }
+    [Xunit.Fact]
+    public static void TestSideBySideSettlement() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("TOTAL41.00CASH50.00CHANGE:9.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 5);
+        SitBasketWord(w, 1500, 100, 0, 5, 5);
+        SitBasketWord(w, 100, 240, 1, 10, 4);
+        SitBasketWord(w, 540, 240, 1, 14, 5);
+        SitBasketWord(w, 980, 240, 1, 19, 6);
+        SitBasketWord(w, 1500, 240, 1, 25, 5);
+        SitTip(rows, 2, 3, 5000);
+        emon.Port.CellsSet(rows, 0, 4);
+        Semantic.SiInline(w, s, keys, idx, rows, raw, q, work, hits);
+        emon.Port.CellsSet(rows, 19, 901);
+        emon.Testport.AssertEq(Semantic.SiSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "no printed match");
+        emon.Port.CellsSet(rows, 19, 900);
+        emon.Port.CellsSet(w, 35, 1);
+        emon.Testport.AssertEq(Semantic.SiSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "price from another run");
+        emon.Port.CellsSet(w, 35, 0);
+        emon.Port.CellsSet(rows, 7, 1);
+        emon.Port.CellsSet(rows, 18, 2);
+        emon.Testport.AssertEq(Semantic.SiSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "currency conflict");
+        emon.Port.CellsSet(rows, 7, 0);
+        emon.Port.CellsSet(rows, 18, 0);
+        emon.Testport.AssertEq(Semantic.SiSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 1, "recover the printed total");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 30), 4100, "settlement");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 28), 1, "use the printed amount");
+        emon.Testport.AssertEq(Semantic.SiSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "already accounted for");
+    }
+    [Xunit.Fact]
+    public static void TestGroupingMarkVariant() {
+        emon.Port.Cells a = emon.Port.NewCells();
+        emon.Port.Cells b = emon.Port.NewCells();
+        SitLoad(a, emon.Testport.TextBlob("40.000"));
+        SitLoad(b, emon.Testport.TextBlob("40,000"));
+        emon.Testport.AssertEq(Semantic.SiGroupedVariant(a, 0, 6, b), 1, "one grouping mark");
+        emon.Port.CellsSet(b, 5, 49);
+        emon.Testport.AssertEq(Semantic.SiGroupedVariant(a, 0, 6, b), 0, "digit disagreement");
+        SitLoad(a, emon.Testport.TextBlob("40.00"));
+        SitLoad(b, emon.Testport.TextBlob("40,00"));
+        emon.Testport.AssertEq(Semantic.SiGroupedVariant(a, 0, 5, b), 0, "decimal separator");
+    }
 }

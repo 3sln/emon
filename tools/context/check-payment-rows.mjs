@@ -56,6 +56,14 @@ function summary(id, expected, layout, rivals) {
       if (key === 'tax') assert.equal(field.edits, layout === 'table' ? 1 : 0)
       if (rivals[key]) assert(node.metadata.some(m => m.kind === 'alternative' &&
         m.fieldId === field.fieldId && m.key === rivals[key] && m.amount === field.amount), context)
+    } else if (id === 'cordtest_36' && key === 'total') {
+      assert.equal(node.text, '40,000')
+      assert.equal(field.value, '40.000')
+    } else if (id === 'cordvalidation_4' && key === 'cash') {
+      assert.equal(node.text, 'Pay Cash 50,000')
+      assert.equal(field.value, '50.000')
+    } else if (key === 'change' && node.text.startsWith(':')) {
+      assert.equal(node.text, ':' + field.value, context)
     } else if (id === 'cordtest_85' && key === 'tax') {
       assert.equal(node.text, '17 1. 950')
       assert.equal(field.value, '17.950')
@@ -66,6 +74,11 @@ function summary(id, expected, layout, rivals) {
   console.log(id, 'verified', Object.keys(expected).join(', '))
 }
 
+summary('cordtest_36', { total: 40000, cash: 100000, change: 60000 }, 'list')
+summary('cordtest_96', { total: 41000 }, 'table')
+summary('cordtest_96', { cash: 50000, change: 9000 }, 'list')
+summary('cordvalidation_4', { total: 41000 }, 'table')
+summary('cordvalidation_4', { cash: 50000, change: 9000 })
 summary('cordtest_80', { subtotal: 25000, total: 25000, cash: 25000, change: 0 }, 'list')
 summary('cordvalidation_20', { total: 16500, cash: 20000, change: 3500 }, 'list')
 summary('cordvalidation_75', { total: 66500, cash: 100000, change: 33500 }, 'table')
@@ -87,4 +100,49 @@ for (const [id, role, pages, winner, other] of [
   assert.deepEqual(rows.map(r => r.page), pages, id)
   assert(rows.every(r => r.amount === winner), id)
   assert(rows.some(r => r.alternatives?.some(a => !a.selected && a.amount === other)), id)
+}
+
+// The reconstruction may omit a word that is still present in the OCR.
+// Check recovered values and their original word evidence independently.
+for (const [id, total, change] of [
+  ['cordtest_36', '40000.00', '60000.00'],
+  ['cordtest_96', '41000.00', '9000.00'],
+  ['cordvalidation_4', '41000.00', '9000.00'],
+  ['cordvalidation_47', '42000.00', '8000.00']
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  for (const [key, amount] of [['total', total], ['change', change]]) {
+    const rows = index.context.rows.filter(r => r.selected && r.role === key)
+    assert.deepEqual(rows.map(r => r.amount), [amount], id)
+    const row = rows[0]
+    const facets = index.facets.filter(f => f.key === key)
+    assert.equal(facets.length, 1, id)
+    const field = nodes.get(facets[0].node).node.metadata[facets[0].metadata]
+    assert.equal(field.fieldId, row.fieldId, id)
+    assert.equal(field.amount, amount, id)
+    if (key === 'change') {
+      assert.equal(row.valueStartScalar, 1, id)
+      assert(row.sources.some(s => s.word === row.valueWord && s.run === row.run &&
+        s.page === row.page && s.box[2] > s.box[0] && s.box[3] > s.box[1]), id)
+    }
+  }
+}
+
+for (const [id, key, value, printed] of [
+  ['cordtest_42', 'tax', '1.500', '1,500'],
+  ['cordtest_66', 'change', '10.000', '10,000'],
+  ['cordvalidation_17', 'subtotal', '20.000', '20,000'],
+  ['cordvalidation_17', 'change', '80.000', '80,000']
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const facets = index.facets.filter(f => f.key === key)
+  assert.equal(facets.length, 1, id)
+  const { node, row } = nodes.get(facets[0].node)
+  const field = node.metadata[facets[0].metadata]
+  assert.equal(node.text, printed, id)
+  assert.equal(field.value, value, id)
+  assert.equal(field.sourceNode, node.id, id)
+  assert(row != null && row === nodes.get(field.labelNode).row, id)
 }

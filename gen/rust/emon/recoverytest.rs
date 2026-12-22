@@ -951,3 +951,38 @@ fn test_interleaved_field_rows() {
     crate::testport::assert_eq(crate::port::cells_at(refs, 4), 10, "last caption");
     crate::testport::assert_eq(crate::port::cells_at(refs, 5), 11, "last value");
 }
+#[test]
+fn test_two_fields_one_paragraph() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let repairs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+    page_new(&mut m.pages, 1, 200, 200, 0, 1);
+    text_append_utf8(s, &crate::testport::text_blob("Cash 5 Tax 1")[..], 0, 12);
+    text_append_utf8(&mut m.text, &crate::testport::text_blob("Cash 5 Tax 1")[..], 0, 12);
+    rct_word(w, 19, 10, 10, 19, 20, 0, 4);
+    rct_word(w, 19, 20, 10, 23, 20, 5, 1);
+    rct_word(w, 19, 25, 10, 34, 20, 7, 3);
+    rct_word(w, 19, 36, 10, 40, 20, 11, 1);
+    rct_leaf(m, nk_paragraph(), 0, 0, 12, 10, 10, 20);
+    crate::port::cells_grow(refs, 4, 1);
+    crate::port::cells_grow(rows, 22, 0);
+    crate::port::cells_set(rows, 0, 4);
+    crate::port::cells_set(rows, 6, 1);
+    crate::port::cells_set(rows, 10, 2);
+    si_attach_label(rows, 0, 0, 1);
+    crate::port::cells_set(rows, 11, 3);
+    crate::port::cells_set(rows, 17, 3);
+    crate::port::cells_set(rows, 21, 4);
+    si_attach_label(rows, 11, 2, 3);
+    crate::port::cells_push(repairs, 0);
+    crate::testport::assert_eq(si_feedback(w, s, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), rows, repairs, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), refs, &mut crate::port::Cells::new(), &mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout), 0, "unclaimed trailing text");
+    crate::port::cells_push(repairs, 11);
+    crate::testport::assert_eq(si_feedback(w, s, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), rows, repairs, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), refs, &mut crate::port::Cells::new(), &mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout), 1, "complete pair coverage");
+    crate::testport::assert_eq(node_count(&mut m.nodes), 6, "one list with two terms and two definitions");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 1), 3, "first value");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 3), 5, "second value");
+}

@@ -928,4 +928,38 @@ public final class Recoverytest {
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 4), 10, "last caption");
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 5), 11, "last value");
     }
+    public static void testTwoFieldsOneParagraph() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells repairs = emon.Port.newCells();
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.pageNew(m.pages, 1, 200, 200, 0, 1);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("Cash 5 Tax 1"), 0, 12);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("Cash 5 Tax 1"), 0, 12);
+        rctWord(w, 19, 10, 10, 19, 20, 0, 4);
+        rctWord(w, 19, 20, 10, 23, 20, 5, 1);
+        rctWord(w, 19, 25, 10, 34, 20, 7, 3);
+        rctWord(w, 19, 36, 10, 40, 20, 11, 1);
+        rctLeaf(m, Model.nkParagraph(), 0, 0, 12, 10, 10, 20);
+        emon.Port.cellsGrow(refs, 4, 1);
+        emon.Port.cellsGrow(rows, 22, 0);
+        emon.Port.cellsSet(rows, 0, 4);
+        emon.Port.cellsSet(rows, 6, 1);
+        emon.Port.cellsSet(rows, 10, 2);
+        Semantic.siAttachLabel(rows, 0, 0, 1);
+        emon.Port.cellsSet(rows, 11, 3);
+        emon.Port.cellsSet(rows, 17, 3);
+        emon.Port.cellsSet(rows, 21, 4);
+        Semantic.siAttachLabel(rows, 11, 2, 3);
+        emon.Port.cellsPush(repairs, 0);
+        emon.Testport.assertEq(Semantic.siFeedback(w, s, emon.Port.newCells(), emon.Port.newCells(), rows, repairs, emon.Port.newCells(), emon.Port.newCells(), refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout), 0, "unclaimed trailing text");
+        emon.Port.cellsPush(repairs, 11);
+        emon.Testport.assertEq(Semantic.siFeedback(w, s, emon.Port.newCells(), emon.Port.newCells(), rows, repairs, emon.Port.newCells(), emon.Port.newCells(), refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout), 1, "complete pair coverage");
+        emon.Testport.assertEq(Model.nodeCount(m.nodes), 6, "one list with two terms and two definitions");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 1), 3, "first value");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 3), 5, "second value");
+    }
 }

@@ -19229,7 +19229,40 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] Review the #58 SG-044 PP annotation expectation separately from
   the archive. The item price 24.00 now competes as an alternative to
   subtotal 77.00. All 136 replay cases passed, including one archive.
-- [ ] Investigate missing change where the colon is attached to the
+- [x] Investigate missing change where the colon is attached to the
   amount (CORD test 36, test 96 and validation 4). The last two look
   like repeat captures. Keep these separate from missing OCR evidence.
+- [ ] **Signed off** (maintainer)
+
+### D1129 — Recover detached amounts and side-by-side cash and change
+
+- [x] [Trace detached delimiters through the document and index](tools/context/STRUCTURE.md).
+  Preserve the colon on the source word and exclude it from the
+  value. Check printed totals against horizontal cash and change.
+  Split two pairs in a paragraph only with complete word coverage.
+  Resolve a repeated price beside its caption and allow a single
+  thousands-mark difference when binding selected monetary fields.
+- [x] Compare against D1128 on the same 200 Apple Vision level 4
+  CORD scans. Correct payment fields rose from 501 to 509 of 660.
+  Test 36, test 96, validation 4 and validation 47 each gained a total
+  and change. No scored fields regressed. Correct payments with an
+  indexed text source rose from 461 to 473. Complete receipts held at
+  107 of 199 because all four still lack a subtotal. These cases
+  informed development and may include repeat captures.
+- [x] Nine of 935 outputs changed. No lost text tokens or purchase
+  pairs. Unbound fields fell from 172 to 167. CORD menu matches
+  stayed at 325 of 466. The 332 additional layouts and 180-statement
+  holdout report were unchanged. The 110-document resolution check,
+  scan checks, 57 engine tests, ten audit tests, generated-source
+  drift and 1,767 laws per native target passed.
+- [x] All 136 replay checks passed. Review #58 SG-050 PP separately.
+  Two more OCR readings corroborate the same 10.00 cash payment.
+  Update the annotation digest while preserving the archived output.
+- [ ] Validation 47 now exposes two structural gaps. The total price
+  sits in the item-count row and the change field has OCR coordinates
+  but no text node. These additions raised split fields from 82 to 83
+  and missing labels from 262 to 263. Investigate the boundary of the
+  summary table before moving prices or restoring omitted words.
+- [ ] Examine subtotal evidence on item-count rows. Require a separate
+  printed amount and corroboration before attributing a role.
 - [ ] **Signed off** (maintainer)

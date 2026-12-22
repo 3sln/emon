@@ -947,4 +947,39 @@ public static class Recoverytest {
         emon.Testport.AssertEq(emon.Port.CellsAt(refs, 4), 10, "last caption");
         emon.Testport.AssertEq(emon.Port.CellsAt(refs, 5), 11, "last value");
     }
+    [Xunit.Fact]
+    public static void TestTwoFieldsOneParagraph() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells repairs = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.PageNew(m.Pages, 1, 200, 200, 0, 1);
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("Cash 5 Tax 1"), 0, 12);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("Cash 5 Tax 1"), 0, 12);
+        RctWord(w, 19, 10, 10, 19, 20, 0, 4);
+        RctWord(w, 19, 20, 10, 23, 20, 5, 1);
+        RctWord(w, 19, 25, 10, 34, 20, 7, 3);
+        RctWord(w, 19, 36, 10, 40, 20, 11, 1);
+        RctLeaf(m, Model.NkParagraph(), 0, 0, 12, 10, 10, 20);
+        emon.Port.CellsGrow(refs, 4, 1);
+        emon.Port.CellsGrow(rows, 22, 0);
+        emon.Port.CellsSet(rows, 0, 4);
+        emon.Port.CellsSet(rows, 6, 1);
+        emon.Port.CellsSet(rows, 10, 2);
+        Semantic.SiAttachLabel(rows, 0, 0, 1);
+        emon.Port.CellsSet(rows, 11, 3);
+        emon.Port.CellsSet(rows, 17, 3);
+        emon.Port.CellsSet(rows, 21, 4);
+        Semantic.SiAttachLabel(rows, 11, 2, 3);
+        emon.Port.CellsPush(repairs, 0);
+        emon.Testport.AssertEq(Semantic.SiFeedback(w, s, emon.Port.NewCells(), emon.Port.NewCells(), rows, repairs, emon.Port.NewCells(), emon.Port.NewCells(), refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 0, "unclaimed trailing text");
+        emon.Port.CellsPush(repairs, 11);
+        emon.Testport.AssertEq(Semantic.SiFeedback(w, s, emon.Port.NewCells(), emon.Port.NewCells(), rows, repairs, emon.Port.NewCells(), emon.Port.NewCells(), refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 1, "complete pair coverage");
+        emon.Testport.AssertEq(Model.NodeCount(m.Nodes), 6, "one list with two terms and two definitions");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 1), 3, "first value");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 3), 5, "second value");
+    }
 }

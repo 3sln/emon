@@ -36,6 +36,34 @@ export function reason(rows, role, amount) {
   return selected.some(r => r.role === role) ? 'wrong' : 'missing'
 }
 
+// Require the same selected field to be reachable through the public index.
+// A document-level fallback keeps the value usable but has no source leaf.
+export function paymentSources({ document, index }) {
+  const nodes = new Map(), ids = new Set()
+  function walk(node) {
+    nodes.set(node.id, node)
+    node.children?.forEach(walk)
+  }
+  walk(document.body)
+  document.furniture?.forEach(walk)
+  for (const facet of index.facets) {
+    const node = nodes.get(facet.node)
+    const field = node?.metadata?.[facet.metadata]
+    if (node?.text && field?.kind === 'field' && field.key === facet.key &&
+        field.sourceNode === node.id && field.binding !== 'unbound') ids.add(field.fieldId)
+  }
+  return ids
+}
+
+function reading(path) {
+  const data = JSON.parse(readFileSync(path, 'utf8'))
+  return { rows: data.index.context.rows, sources: paymentSources(data) }
+}
+
+function sourced({ rows, sources }, role, amount) {
+  return rows.some(r => r.selected && r.role === role && r.amount === amount && sources.has(r.fieldId))
+}
+
 function compare(labels, current, baseline) {
   const read = path => JSON.parse(readFileSync(path, 'utf8'))
   const stats = {}, misses = {}
@@ -46,13 +74,14 @@ function compare(labels, current, baseline) {
       const name = 'cord' + split + '_' + i
       const label = read(join(labels, split, 'cord_' + String(i).padStart(5, '0') + '.json'))
       const truth = JSON.parse(label.ground_truth).gt_parse
-      const load = dir => read(join(dir, name + '.resolved.json')).index.context.rows
-      const rows = load(current), old = baseline && load(baseline)
+      const load = dir => reading(join(dir, name + '.resolved.json'))
+      const now = load(current), old = baseline && load(baseline)
+      const { rows } = now
       let scored = 0, correct = 0, previous = 0
       for (const [role, [group, key]] of Object.entries(roles)) {
         const raw = truth[group]?.[key]
         if (raw == null) continue
-        const stat = stats[role] ??= { numeric: 0, skipped: 0, correct: 0, ...(old && { previous: 0 }) }
+        const stat = stats[role] ??= { numeric: 0, skipped: 0, correct: 0, sourced: 0, ...(old && { previous: 0, previousSourced: 0 }) }
         const amount = rupiah(raw)
         if (amount === null) {
           stat.skipped++
@@ -63,15 +92,17 @@ function compare(labels, current, baseline) {
         const hit = matches(rows, role, amount)
         if (hit) {
           stat.correct++
+          if (sourced(now, role, amount)) stat.sourced++
           correct++
         } else {
           const counts = misses[role] ??= { duplicate: 0, alternative: 0, otherRole: 0, wrong: 0, missing: 0 }
           counts[reason(rows, role, amount)]++
         }
         if (old) {
-          const before = matches(old, role, amount)
+          const before = matches(old.rows, role, amount)
           if (before) {
             stat.previous++
+            if (sourced(old, role, amount)) stat.previousSourced++
             previous++
           }
           if (hit !== before) (hit ? gains : losses).push(name + '/' + role)

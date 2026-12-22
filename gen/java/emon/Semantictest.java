@@ -955,4 +955,86 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 33), 1, "printed total");
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 39), 3, "source price");
     }
+    public static void testDetachedPaymentDelimiter() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("051en--\tchange\n010en--\ttotal\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("CHANGE:9,000TOTAL:12:30CHANGE:15%CHANGE:0"));
+        sitBasketWord(w, 100, 100, 0, 0, 6);
+        sitBasketWord(w, 520, 100, 0, 6, 6);
+        sitBasketWord(w, 100, 300, 1, 12, 5);
+        sitBasketWord(w, 520, 300, 1, 17, 6);
+        sitBasketWord(w, 100, 500, 2, 23, 6);
+        sitBasketWord(w, 520, 500, 2, 29, 4);
+        sitBasketWord(w, 100, 700, 3, 33, 6);
+        sitBasketWord(w, 520, 700, 3, 39, 2);
+        Semantic.siInline(w, s, keys, idx, rows, raw, q, work, hits);
+        emon.Testport.assertEq(emon.Port.cellsLen(rows), 22, "ignore clocks and percentages");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 2), -3, "value starts after the colon");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 8), 900000, "grouped amount");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 19), 0, "printed zero");
+        emon.Port.cellsDrop(rows, 0);
+        emon.Port.cellsSet(w, 35, 1);
+        emon.Port.cellsSet(w, 134, 1100);
+        Semantic.siInline(w, s, keys, idx, rows, raw, q, work, hits);
+        emon.Testport.assertEq(emon.Port.cellsLen(rows), 0, "separate passes and distant columns");
+    }
+    public static void testSideBySideSettlement() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("TOTAL41.00CASH50.00CHANGE:9.00"));
+        sitBasketWord(w, 100, 100, 0, 0, 5);
+        sitBasketWord(w, 1500, 100, 0, 5, 5);
+        sitBasketWord(w, 100, 240, 1, 10, 4);
+        sitBasketWord(w, 540, 240, 1, 14, 5);
+        sitBasketWord(w, 980, 240, 1, 19, 6);
+        sitBasketWord(w, 1500, 240, 1, 25, 5);
+        sitTip(rows, 2, 3, 5000);
+        emon.Port.cellsSet(rows, 0, 4);
+        Semantic.siInline(w, s, keys, idx, rows, raw, q, work, hits);
+        emon.Port.cellsSet(rows, 19, 901);
+        emon.Testport.assertEq(Semantic.siSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "no printed match");
+        emon.Port.cellsSet(rows, 19, 900);
+        emon.Port.cellsSet(w, 35, 1);
+        emon.Testport.assertEq(Semantic.siSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "price from another run");
+        emon.Port.cellsSet(w, 35, 0);
+        emon.Port.cellsSet(rows, 7, 1);
+        emon.Port.cellsSet(rows, 18, 2);
+        emon.Testport.assertEq(Semantic.siSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "currency conflict");
+        emon.Port.cellsSet(rows, 7, 0);
+        emon.Port.cellsSet(rows, 18, 0);
+        emon.Testport.assertEq(Semantic.siSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 1, "recover the printed total");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 30), 4100, "settlement");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 28), 1, "use the printed amount");
+        emon.Testport.assertEq(Semantic.siSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "already accounted for");
+    }
+    public static void testGroupingMarkVariant() {
+        emon.Port.Cells a = emon.Port.newCells();
+        emon.Port.Cells b = emon.Port.newCells();
+        sitLoad(a, emon.Testport.textBlob("40.000"));
+        sitLoad(b, emon.Testport.textBlob("40,000"));
+        emon.Testport.assertEq(Semantic.siGroupedVariant(a, 0, 6, b), 1, "one grouping mark");
+        emon.Port.cellsSet(b, 5, 49);
+        emon.Testport.assertEq(Semantic.siGroupedVariant(a, 0, 6, b), 0, "digit disagreement");
+        sitLoad(a, emon.Testport.textBlob("40.00"));
+        sitLoad(b, emon.Testport.textBlob("40,00"));
+        emon.Testport.assertEq(Semantic.siGroupedVariant(a, 0, 5, b), 0, "decimal separator");
+    }
 }

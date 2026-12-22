@@ -997,3 +997,88 @@ fn test_duplicated_cash_label() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 33), 1, "printed total");
     crate::testport::assert_eq(crate::port::cells_at(rows, 39), 3, "source price");
 }
+#[test]
+fn test_detached_payment_delimiter() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("051en--\tchange\n010en--\ttotal\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("CHANGE:9,000TOTAL:12:30CHANGE:15%CHANGE:0")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 6);
+    sit_basket_word(w, 520, 100, 0, 6, 6);
+    sit_basket_word(w, 100, 300, 1, 12, 5);
+    sit_basket_word(w, 520, 300, 1, 17, 6);
+    sit_basket_word(w, 100, 500, 2, 23, 6);
+    sit_basket_word(w, 520, 500, 2, 29, 4);
+    sit_basket_word(w, 100, 700, 3, 33, 6);
+    sit_basket_word(w, 520, 700, 3, 39, 2);
+    si_inline(w, s, keys, idx, rows, raw, q, work, hits);
+    crate::testport::assert_eq(crate::port::cells_len(rows), 22, "ignore clocks and percentages");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 2), -3, "value starts after the colon");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 8), 900000, "grouped amount");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 19), 0, "printed zero");
+    crate::port::cells_drop(rows, 0);
+    crate::port::cells_set(w, 35, 1);
+    crate::port::cells_set(w, 134, 1100);
+    si_inline(w, s, keys, idx, rows, raw, q, work, hits);
+    crate::testport::assert_eq(crate::port::cells_len(rows), 0, "separate passes and distant columns");
+}
+#[test]
+fn test_side_by_side_settlement() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("TOTAL41.00CASH50.00CHANGE:9.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 1500, 100, 0, 5, 5);
+    sit_basket_word(w, 100, 240, 1, 10, 4);
+    sit_basket_word(w, 540, 240, 1, 14, 5);
+    sit_basket_word(w, 980, 240, 1, 19, 6);
+    sit_basket_word(w, 1500, 240, 1, 25, 5);
+    sit_tip(rows, 2, 3, 5000);
+    crate::port::cells_set(rows, 0, 4);
+    si_inline(w, s, keys, idx, rows, raw, q, work, hits);
+    crate::port::cells_set(rows, 19, 901);
+    crate::testport::assert_eq(si_side_total(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "no printed match");
+    crate::port::cells_set(rows, 19, 900);
+    crate::port::cells_set(w, 35, 1);
+    crate::testport::assert_eq(si_side_total(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "price from another run");
+    crate::port::cells_set(w, 35, 0);
+    crate::port::cells_set(rows, 7, 1);
+    crate::port::cells_set(rows, 18, 2);
+    crate::testport::assert_eq(si_side_total(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "currency conflict");
+    crate::port::cells_set(rows, 7, 0);
+    crate::port::cells_set(rows, 18, 0);
+    crate::testport::assert_eq(si_side_total(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 1, "recover the printed total");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 30), 4100, "settlement");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 28), 1, "use the printed amount");
+    crate::testport::assert_eq(si_side_total(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "already accounted for");
+}
+#[test]
+fn test_grouping_mark_variant() {
+    let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let b: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(a, &crate::testport::text_blob("40.000")[..]);
+    sit_load(b, &crate::testport::text_blob("40,000")[..]);
+    crate::testport::assert_eq(si_grouped_variant(a, 0, 6, b), 1, "one grouping mark");
+    crate::port::cells_set(b, 5, 49);
+    crate::testport::assert_eq(si_grouped_variant(a, 0, 6, b), 0, "digit disagreement");
+    sit_load(a, &crate::testport::text_blob("40.00")[..]);
+    sit_load(b, &crate::testport::text_blob("40,00")[..]);
+    crate::testport::assert_eq(si_grouped_variant(a, 0, 5, b), 0, "decimal separator");
+}
