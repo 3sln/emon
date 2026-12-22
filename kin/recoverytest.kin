@@ -8,7 +8,7 @@
             [emon.reading :refer [rd-get rd-source-run]]
             [emon.lexicon :refer [lx-build]]
             [emon.evidence :refer [or-new ln-count wd-count]]
-            [emon.semantic :refer [si-bind si-grid-next si-feedback si-refine si-grid-ledger si-line-items si-description si-line-total si-quantity si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
+            [emon.semantic :refer [si-select si-form-requests si-attach-label si-bind si-grid-next si-feedback si-refine si-grid-ledger si-line-items si-description si-line-total si-quantity si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
             [emon.recovery :refer [rc-review-plan rc-review-crop rc-review-text rc-review-stage rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
             [kin.lang :refer [defn return let while do set if + - * rem <]]))
 
@@ -329,10 +329,11 @@
     (node-add-region (fd m nodes) (fd m regions) n 1 x y (+ x 30) end)
     (return n)))
 
-(defn ^I32 rct-pair [^Arenas m ^Cells refs ^I32 merged ^I32 enabled]
+(defn ^I32 rct-pair [^Arenas m ^:mut ^Cells refs ^I32 merged ^I32 enabled]
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells)
-        ^Cells items (new-cells) ^Cells raw (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)]
-    (if (< 1 enabled)
+        ^Cells parts (new-cells) ^Cells items (new-cells) ^Cells raw (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)]
+    (cells-push parts 0) (cells-push parts 0) (cells-push parts 10) (cells-push parts 0)
+    (if (< 1 (rem enabled 4))
       (do (text-append-utf8 s (text-blob "060en--\tpie\n") 0 12)
           (lx-build s keys idx raw) (cells-drop s 0)))
     (text-append-utf8 s (text-blob "TeaPie1.002.00") 0 14)
@@ -355,7 +356,20 @@
           (rct-leaf m (nk-cell) 3 0 7 10 10 33) (rct-leaf m (nk-cell) 3 7 9 70 10 33))
       (do (rct-leaf m (nk-paragraph) 0 7 4 70 10 20) (rct-leaf m (nk-paragraph) 0 0 3 10 11 21)
           (rct-leaf m (nk-paragraph) 0 12 4 70 22 32) (rct-leaf m (nk-paragraph) 0 4 3 10 23 33)))
-    (return (si-refine w s keys idx rows (rem enabled 2) items refs raw (fd m nodes) (fd m attrs) (fd m regions)
+    (if (< 4 enabled)
+      (let [^Cells links (new-cells) ^Cells forms (new-cells)]
+        (text-append-utf8 s (text-blob "Ward: ICU") 0 9)
+        (text-append-utf8 (fd m text) (text-blob "Ward: ICU") 0 9)
+        (rct-word w 19 10 60 25 70 14 5) (rct-word w 19 28 60 40 70 20 3)
+        (rct-leaf m (nk-paragraph) 0 26 9 10 60 70)
+        (cells-push refs 5) (cells-push refs 5)
+        (cells-push links 4) (cells-push links 5) (cells-push links 5) (cells-push links 6)
+        (si-form-requests w s links raw forms)
+        (si-refine w s keys idx rows 1 items parts refs raw (fd m nodes) (fd m attrs) (fd m regions)
+                   (fd m text) (fd m pages) (fd m ledger) (fd m layout))
+        (return (si-feedback w s keys forms rows (new-cells) (new-cells) (new-cells) refs raw
+                  (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout)))))
+    (return (si-refine w s keys idx rows (rem enabled 2) items parts refs raw (fd m nodes) (fd m attrs) (fd m regions)
                (fd m text) (fd m pages) (fd m ledger) (fd m layout)))))
 
 (deftest test-price-first-paragraph-pairs
@@ -368,6 +382,15 @@
     (assert-eq (node-text-start (fd m nodes) 4) 0 "description first")
     (assert-eq (node-text-start (fd m nodes) 5) 7 "price second")
     (assert-eq (node-text-start (fd m nodes) 7) 4 "next description")))
+
+(deftest test-field-request-survives-earlier-grid-repair
+  (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells)]
+    (cells-push refs 2) (cells-push refs 4) (cells-push refs 1) (cells-push refs 3)
+    (assert-eq (rct-pair m refs 0 5) 1 "later field proposal resolves")
+    (assert-eq (node-kind (fd m nodes) 1) (nk-table) "earlier grid kept")
+    (assert-eq (cells-at refs 2) 5 "old paragraph ID now belongs to price")
+    (assert-eq (cells-at refs 4) 10 "term follows the new table")
+    (assert-eq (cells-at refs 5) 11 "value rebound after both repairs")))
 
 (deftest test-two-products-in-one-grid-row
   (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells)]
@@ -412,7 +435,8 @@
 ;; unkeyed form. The source arena is deliberately in value-first order.
 (defn ^I32 rct-feedback [^Arenas m ^Cells refs ^I32 mode]
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells)
-        ^Cells groups (new-cells) ^Cells links (new-cells) ^Cells tape (new-cells) ^:mut ^I32 size 9]
+        ^Cells groups (new-cells) ^Cells links (new-cells) ^Cells tape (new-cells) ^:mut ^I32 size 9
+        ^Cells repairs (new-cells) ^Cells forms (new-cells) ^Cells parts (new-cells)]
     (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
     (page-new (fd m pages) 1 200 200 0 1)
     (text-append-utf8 s (text-blob "Ward: ICU") 0 9)
@@ -434,10 +458,15 @@
     (if (< 2 mode)
       (do (cells-grow rows 11 0) (cells-grow groups 5 0)
           (cells-set rows 0 77) (cells-set rows 5 1) (cells-set rows 6 1) (cells-set rows 10 2)))
+    (si-form-requests w s links (new-cells) forms)
+    (if (< 2 mode)
+      (do (if (< mode 5) (si-attach-label rows 0 0 1))
+          (si-select w s rows (new-cells) -1 groups (new-cells) (new-cells) 1 repairs)))
     (if (< 3 mode)
-      (do (cells-grow tape 15 0) (cells-set tape 0 15) (cells-set tape 3 9)
-          (cells-set tape 9 15) (cells-set tape 12 1) (cells-set tape 13 2)))
-    (return (si-feedback w s (new-cells) links rows groups tape refs (new-cells)
+      (if (< mode 5)
+      (do (cells-push parts 0) (cells-push parts 9) (cells-grow tape 15 0) (cells-set tape 0 15) (cells-set tape 3 9)
+          (cells-set tape 9 15) (cells-set tape 12 1) (cells-set tape 13 2))))
+    (return (si-feedback w s (new-cells) forms rows repairs tape parts refs (new-cells)
                (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout)))))
 
 (deftest test-structural-field-feedback
@@ -448,6 +477,7 @@
     (assert-eq (rct-feedback m refs 1) 0 "extra prose survives")
     (assert-eq (rct-feedback m refs 2) 0 "alignment alone is insufficient")
     (assert-eq (rct-feedback m refs 4) 0 "table evidence owns the value")
+    (assert-eq (rct-feedback m refs 5) 0 "a value alone cannot authorize mutation")
     (assert-eq (rct-feedback m refs 3) 1 "custom field orders its own spans")
     (assert-eq (node-kind (fd m nodes) 1) (nk-deflist) "one field group")
     (assert-eq (cells-at refs 0) 2 "label rebound")
@@ -458,7 +488,7 @@
     (assert-eq (node-text-start (fd m nodes) 3) 6 "original text slice")))
 
 (deftest test-grouped-rows-preserve-arithmetic-neighbors
-  (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells) ^Cells tape (new-cells)
+  (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells) ^Cells tape (new-cells) ^Cells parts (new-cells)
         ^Cells w (new-cells) ^Cells s (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 r 0 ^:mut ^I32 j 0]
     (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
     (page-new (fd m pages) 1 200 200 0 1)
@@ -476,10 +506,11 @@
           (cells-push refs (rct-leaf m (nk-cell) r i 1 10 j (+ j 10)))
           (node-new (fd m nodes) (nk-cell) r)
           (set j (+ 9 (* 6 i))) (cells-set tape j (+ j 6))
-          (if (< 0 i) (if (< i 3) (cells-set tape (+ j 1) 1)))
+          (if (< (rem i 3) 1) (cells-push parts i) (cells-push parts -1))
+          (cells-push parts j)
           (cells-set tape (+ j 3) i) (cells-set tape (+ j 4) (+ i 1))
           (set i (+ i 1))))
-    (assert-eq (si-feedback w s (new-cells) (new-cells) (new-cells) (new-cells) tape refs (new-cells)
+    (assert-eq (si-feedback w s (new-cells) (new-cells) (new-cells) (new-cells) tape parts refs (new-cells)
                (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout)) 1 "one group break")
     (assert-eq (node-kind (fd m nodes) 12) (nk-rowgroup) "both children in first group")
     (assert-eq (si-grid-next (fd m nodes) 9) 13 "continue arithmetic")
@@ -530,7 +561,8 @@
           (node-set-text (fd m nodes) 7 17 7)))
     (rct-leaf m (nk-cell) 6 0 0 40 y (+ y 10))
     (node-set-aux (fd m nodes) 8 1)
-    (return (si-feedback w s (new-cells) (new-cells) rows groups (new-cells) refs (new-cells)
+    (cells-drop groups 0) (cells-push groups 0)
+    (return (si-feedback w s (new-cells) (new-cells) rows groups (new-cells) (new-cells) refs (new-cells)
                (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout)))))
 
 (deftest test-complementary-field-rows
@@ -543,3 +575,29 @@
     (assert-eq (node-count (fd m nodes)) 6 "one row with two cells")
     (assert-eq (cells-at refs 0) 4 "term in first cell")
     (assert-eq (cells-at refs 1) 5 "value in second cell")))
+
+(deftest test-candidate-repair-follows-winner
+  (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells) ^Cells rows (new-cells)
+        ^Cells groups (new-cells) ^Cells repairs (new-cells) ^Cells w (new-cells)
+        ^Cells s (new-cells) ^Cells links (new-cells) ^Cells forms (new-cells)]
+    (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
+    (page-new (fd m pages) 1 200 200 0 1)
+    (text-append-utf8 s (text-blob "Ward: ICU") 0 9)
+    (text-append-utf8 (fd m text) (text-blob "Ward: ICU") 0 9)
+    (rct-word w 19 10 10 25 20 0 5) (rct-word w 19 28 10 40 20 6 3)
+    (rct-leaf m (nk-paragraph) 0 0 9 10 10 20)
+    (cells-push refs 1) (cells-push refs 1)
+    (cells-push links 0) (cells-push links 1) (cells-push links 1) (cells-push links 2)
+    (si-form-requests w s links (new-cells) forms)
+    (assert-eq (cells-len forms) 4 "generic fallback is independently plausible")
+    (cells-grow rows 22 0)
+    (cells-set rows 0 77) (cells-set rows 3 500) (cells-set rows 6 1) (cells-set rows 10 2)
+    (si-attach-label rows 0 0 1)
+    (cells-set rows 11 76) (cells-set rows 14 990) (cells-set rows 15 1)
+    (cells-set rows 16 1) (cells-set rows 17 1) (cells-set rows 21 2)
+    (si-select w s rows (new-cells) -1 groups (new-cells) (new-cells) 1 repairs)
+    (assert-eq (cells-at groups 0) 11 "unlabelled candidate wins")
+    (assert-eq (cells-len repairs) 0 "losing proposal removed")
+    (assert-eq (si-feedback w s (new-cells) forms rows repairs (new-cells) (new-cells) refs (new-cells)
+               (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout)) 0 "raw link cannot revive the loser")
+    (assert-eq (node-count (fd m nodes)) 2 "original paragraph survives")))

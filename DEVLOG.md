@@ -19158,3 +19158,18 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   body pairs or two body-to-header fields. Some already have distinct
   printed amounts in place.
 - [ ] **Signed off** (maintainer)
+
+### D1125 — Keep repair proposals with their candidates
+
+- [x] [Move structural requests into the rules](tools/context/STRUCTURE.md).
+  Carry requests through candidate compaction and selection. Keep
+  losing alternatives available without letting them rewrite the tree.
+- [x] Use one validator and rebinder for both stages. Test a field
+  after a grid rewrite changes its node ID and a losing field whose
+  source would otherwise qualify for fallback.
+- [x] Resolved JSON stayed byte-identical to b7054ea9 on all 935
+  primary cases (including 200 empty controls) and 332 additional
+  inputs. The 180-statement holdout report was unchanged. Both scan
+  checks, the 110-document resolution check, 57 engine tests, seven
+  audit tests and 1,756 native laws on each target passed.
+- [ ] **Signed off** (maintainer)

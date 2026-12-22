@@ -1,5 +1,47 @@
 # Does interpretation change the reconstructed document?
 
+## Where repairs originate · D1125
+
+A rule proposes a relationship between **source words**. Only the
+writer needs to know whether those words currently occupy paragraphs,
+cells or a newly created table. The proposal stays valid if an earlier
+edit changes node IDs.
+
+- For a labelled scalar, use `si-attach-label` when adding a caption to
+  an inferred value. Dictionary matches and arithmetic corrections
+  carry requests in the candidate record. Slot 9 travels through row
+  copies, compaction and rollback. At scoring, `si-select` records the
+  candidate offsets before replacing the slot with its exported check.
+  `si-choose-repairs` retains only winning offsets. A value without a
+  request cannot create a definition or join rows.
+- The form alignment rule proposes untyped pairs only for plausible
+  compact values. Typed observations reserve their source spans even
+  when they lose. This prevents the untyped fallback from reviving a
+  losing association.
+- `si-purchases` and `si-ledgers` emit requests alongside their
+  descriptors. Product requests refer to the item and descriptor,
+  modifiers attach to the preceding main row, and ledger rows reserve
+  their cells. The writer resolves those references against current
+  word ownership.
+- A running-balance grid can propose additional group boundaries from
+  geometry. Its evidence becomes available after the grid stage.
+
+There are two ordered opportunities to commit. First, `si-refine`
+plans product grids. Then `si-feedback` resolves row groups, typed
+fields and untyped forms against the resulting tree. Both use
+`si-commit` to remap links, validate the model, rebind all words and
+swap arenas only if every previously owned word remains bound. A failed
+grid proposal leaves the original tree available for independent fields.
+The index and temporal references are emitted against the final tree.
+
+Semantic rules can consume earlier candidate evidence in their normal
+order. The resolver does not rerun classification or arithmetic on its
+own output. This bounds the work and avoids counting a repair as fresh
+evidence for itself. Within a stage, requests compete for source nodes
+before the stage commits. The [Kin tests](../../kin/recoverytest.kin)
+cover a stale node ID after a grid insertion and a rejected field with
+an independently plausible fallback.
+
 ## Complementary field rows · D1124
 
 Of the 19 cross-row links outside the usual header-to-body pattern in

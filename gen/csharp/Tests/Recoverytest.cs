@@ -472,11 +472,16 @@ public static class Recoverytest {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();
         emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells parts = emon.Port.NewCells();
         emon.Port.Cells items = emon.Port.NewCells();
         emon.Port.Cells raw = emon.Port.NewCells();
         emon.Port.Cells keys = emon.Port.NewCells();
         emon.Port.Cells idx = emon.Port.NewCells();
-        if (1 < enabled) {
+        emon.Port.CellsPush(parts, 0);
+        emon.Port.CellsPush(parts, 0);
+        emon.Port.CellsPush(parts, 10);
+        emon.Port.CellsPush(parts, 0);
+        if (1 < (enabled % 4)) {
             Model.TextAppendUtf8(s, emon.Testport.TextBlob("060en--\tpie\n"), 0, 12);
             Lexicon.LxBuild(s, keys, idx, raw);
             emon.Port.CellsDrop(s, 0);
@@ -513,7 +518,25 @@ public static class Recoverytest {
             RctLeaf(m, Model.NkParagraph(), 0, 12, 4, 70, 22, 32);
             RctLeaf(m, Model.NkParagraph(), 0, 4, 3, 10, 23, 33);
         }
-        return Semantic.SiRefine(w, s, keys, idx, rows, enabled % 2, items, refs, raw, m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        if (4 < enabled) {
+            emon.Port.Cells links = emon.Port.NewCells();
+            emon.Port.Cells forms = emon.Port.NewCells();
+            Model.TextAppendUtf8(s, emon.Testport.TextBlob("Ward: ICU"), 0, 9);
+            Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("Ward: ICU"), 0, 9);
+            RctWord(w, 19, 10, 60, 25, 70, 14, 5);
+            RctWord(w, 19, 28, 60, 40, 70, 20, 3);
+            RctLeaf(m, Model.NkParagraph(), 0, 26, 9, 10, 60, 70);
+            emon.Port.CellsPush(refs, 5);
+            emon.Port.CellsPush(refs, 5);
+            emon.Port.CellsPush(links, 4);
+            emon.Port.CellsPush(links, 5);
+            emon.Port.CellsPush(links, 5);
+            emon.Port.CellsPush(links, 6);
+            Semantic.SiFormRequests(w, s, links, raw, forms);
+            Semantic.SiRefine(w, s, keys, idx, rows, 1, items, parts, refs, raw, m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+            return Semantic.SiFeedback(w, s, keys, forms, rows, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), refs, raw, m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        }
+        return Semantic.SiRefine(w, s, keys, idx, rows, enabled % 2, items, parts, refs, raw, m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
     }
     [Xunit.Fact]
     public static void TestPriceFirstParagraphPairs() {
@@ -530,6 +553,20 @@ public static class Recoverytest {
         emon.Testport.AssertEq(Model.NodeTextStart(m.Nodes, 4), 0, "description first");
         emon.Testport.AssertEq(Model.NodeTextStart(m.Nodes, 5), 7, "price second");
         emon.Testport.AssertEq(Model.NodeTextStart(m.Nodes, 7), 4, "next description");
+    }
+    [Xunit.Fact]
+    public static void TestFieldRequestSurvivesEarlierGridRepair() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.CellsPush(refs, 2);
+        emon.Port.CellsPush(refs, 4);
+        emon.Port.CellsPush(refs, 1);
+        emon.Port.CellsPush(refs, 3);
+        emon.Testport.AssertEq(RctPair(m, refs, 0, 5), 1, "later field proposal resolves");
+        emon.Testport.AssertEq(Model.NodeKind(m.Nodes, 1), Model.NkTable(), "earlier grid kept");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 2), 5, "old paragraph ID now belongs to price");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 4), 10, "term follows the new table");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 5), 11, "value rebound after both repairs");
     }
     [Xunit.Fact]
     public static void TestTwoProductsInOneGridRow() {
@@ -593,6 +630,9 @@ public static class Recoverytest {
         emon.Port.Cells links = emon.Port.NewCells();
         emon.Port.Cells tape = emon.Port.NewCells();
         int size = 9;
+        emon.Port.Cells repairs = emon.Port.NewCells();
+        emon.Port.Cells forms = emon.Port.NewCells();
+        emon.Port.Cells parts = emon.Port.NewCells();
         Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
         Model.PageNew(m.Pages, 1, 200, 200, 0, 1);
         Model.TextAppendUtf8(s, emon.Testport.TextBlob("Ward: ICU"), 0, 9);
@@ -637,15 +677,26 @@ public static class Recoverytest {
             emon.Port.CellsSet(rows, 6, 1);
             emon.Port.CellsSet(rows, 10, 2);
         }
-        if (3 < mode) {
-            emon.Port.CellsGrow(tape, 15, 0);
-            emon.Port.CellsSet(tape, 0, 15);
-            emon.Port.CellsSet(tape, 3, 9);
-            emon.Port.CellsSet(tape, 9, 15);
-            emon.Port.CellsSet(tape, 12, 1);
-            emon.Port.CellsSet(tape, 13, 2);
+        Semantic.SiFormRequests(w, s, links, emon.Port.NewCells(), forms);
+        if (2 < mode) {
+            if (mode < 5) {
+                Semantic.SiAttachLabel(rows, 0, 0, 1);
+            }
+            Semantic.SiSelect(w, s, rows, emon.Port.NewCells(), -1, groups, emon.Port.NewCells(), emon.Port.NewCells(), 1, repairs);
         }
-        return Semantic.SiFeedback(w, s, emon.Port.NewCells(), links, rows, groups, tape, refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        if (3 < mode) {
+            if (mode < 5) {
+                emon.Port.CellsPush(parts, 0);
+                emon.Port.CellsPush(parts, 9);
+                emon.Port.CellsGrow(tape, 15, 0);
+                emon.Port.CellsSet(tape, 0, 15);
+                emon.Port.CellsSet(tape, 3, 9);
+                emon.Port.CellsSet(tape, 9, 15);
+                emon.Port.CellsSet(tape, 12, 1);
+                emon.Port.CellsSet(tape, 13, 2);
+            }
+        }
+        return Semantic.SiFeedback(w, s, emon.Port.NewCells(), forms, rows, repairs, tape, parts, refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
     }
     [Xunit.Fact]
     public static void TestStructuralFieldFeedback() {
@@ -657,6 +708,7 @@ public static class Recoverytest {
         emon.Testport.AssertEq(RctFeedback(m, refs, 1), 0, "extra prose survives");
         emon.Testport.AssertEq(RctFeedback(m, refs, 2), 0, "alignment alone is insufficient");
         emon.Testport.AssertEq(RctFeedback(m, refs, 4), 0, "table evidence owns the value");
+        emon.Testport.AssertEq(RctFeedback(m, refs, 5), 0, "a value alone cannot authorize mutation");
         emon.Testport.AssertEq(RctFeedback(m, refs, 3), 1, "custom field orders its own spans");
         emon.Testport.AssertEq(Model.NodeKind(m.Nodes, 1), Model.NkDeflist(), "one field group");
         emon.Testport.AssertEq(emon.Port.CellsAt(refs, 0), 2, "label rebound");
@@ -671,6 +723,7 @@ public static class Recoverytest {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
         emon.Port.Cells refs = emon.Port.NewCells();
         emon.Port.Cells tape = emon.Port.NewCells();
+        emon.Port.Cells parts = emon.Port.NewCells();
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();
         int i = 0;
@@ -696,16 +749,17 @@ public static class Recoverytest {
             Model.NodeNew(m.Nodes, Model.NkCell(), r);
             j = 9 + (6 * i);
             emon.Port.CellsSet(tape, j, j + 6);
-            if (0 < i) {
-                if (i < 3) {
-                    emon.Port.CellsSet(tape, j + 1, 1);
-                }
+            if ((i % 3) < 1) {
+                emon.Port.CellsPush(parts, i);
+            } else {
+                emon.Port.CellsPush(parts, -1);
             }
+            emon.Port.CellsPush(parts, j);
             emon.Port.CellsSet(tape, j + 3, i);
             emon.Port.CellsSet(tape, j + 4, i + 1);
             i += 1;
         }
-        emon.Testport.AssertEq(Semantic.SiFeedback(w, s, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), tape, refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 1, "one group break");
+        emon.Testport.AssertEq(Semantic.SiFeedback(w, s, emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), emon.Port.NewCells(), tape, parts, refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 1, "one group break");
         emon.Testport.AssertEq(Model.NodeKind(m.Nodes, 12), Model.NkRowgroup(), "both children in first group");
         emon.Testport.AssertEq(Semantic.SiGridNext(m.Nodes, 9), 13, "continue arithmetic");
         emon.Testport.AssertEq(emon.Port.CellsAt(refs, 3), 14, "next row ownership");
@@ -773,7 +827,9 @@ public static class Recoverytest {
         }
         RctLeaf(m, Model.NkCell(), 6, 0, 0, 40, y, y + 10);
         Model.NodeSetAux(m.Nodes, 8, 1);
-        return Semantic.SiFeedback(w, s, emon.Port.NewCells(), emon.Port.NewCells(), rows, groups, emon.Port.NewCells(), refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        emon.Port.CellsDrop(groups, 0);
+        emon.Port.CellsPush(groups, 0);
+        return Semantic.SiFeedback(w, s, emon.Port.NewCells(), emon.Port.NewCells(), rows, groups, emon.Port.NewCells(), emon.Port.NewCells(), refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
     }
     [Xunit.Fact]
     public static void TestComplementaryFieldRows() {
@@ -787,5 +843,49 @@ public static class Recoverytest {
         emon.Testport.AssertEq(Model.NodeCount(m.Nodes), 6, "one row with two cells");
         emon.Testport.AssertEq(emon.Port.CellsAt(refs, 0), 4, "term in first cell");
         emon.Testport.AssertEq(emon.Port.CellsAt(refs, 1), 5, "value in second cell");
+    }
+    [Xunit.Fact]
+    public static void TestCandidateRepairFollowsWinner() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells groups = emon.Port.NewCells();
+        emon.Port.Cells repairs = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells links = emon.Port.NewCells();
+        emon.Port.Cells forms = emon.Port.NewCells();
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.PageNew(m.Pages, 1, 200, 200, 0, 1);
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("Ward: ICU"), 0, 9);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("Ward: ICU"), 0, 9);
+        RctWord(w, 19, 10, 10, 25, 20, 0, 5);
+        RctWord(w, 19, 28, 10, 40, 20, 6, 3);
+        RctLeaf(m, Model.NkParagraph(), 0, 0, 9, 10, 10, 20);
+        emon.Port.CellsPush(refs, 1);
+        emon.Port.CellsPush(refs, 1);
+        emon.Port.CellsPush(links, 0);
+        emon.Port.CellsPush(links, 1);
+        emon.Port.CellsPush(links, 1);
+        emon.Port.CellsPush(links, 2);
+        Semantic.SiFormRequests(w, s, links, emon.Port.NewCells(), forms);
+        emon.Testport.AssertEq(emon.Port.CellsLen(forms), 4, "generic fallback is independently plausible");
+        emon.Port.CellsGrow(rows, 22, 0);
+        emon.Port.CellsSet(rows, 0, 77);
+        emon.Port.CellsSet(rows, 3, 500);
+        emon.Port.CellsSet(rows, 6, 1);
+        emon.Port.CellsSet(rows, 10, 2);
+        Semantic.SiAttachLabel(rows, 0, 0, 1);
+        emon.Port.CellsSet(rows, 11, 76);
+        emon.Port.CellsSet(rows, 14, 990);
+        emon.Port.CellsSet(rows, 15, 1);
+        emon.Port.CellsSet(rows, 16, 1);
+        emon.Port.CellsSet(rows, 17, 1);
+        emon.Port.CellsSet(rows, 21, 2);
+        Semantic.SiSelect(w, s, rows, emon.Port.NewCells(), -1, groups, emon.Port.NewCells(), emon.Port.NewCells(), 1, repairs);
+        emon.Testport.AssertEq(emon.Port.CellsAt(groups, 0), 11, "unlabelled candidate wins");
+        emon.Testport.AssertEq(emon.Port.CellsLen(repairs), 0, "losing proposal removed");
+        emon.Testport.AssertEq(Semantic.SiFeedback(w, s, emon.Port.NewCells(), forms, rows, repairs, emon.Port.NewCells(), emon.Port.NewCells(), refs, emon.Port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 0, "raw link cannot revive the loser");
+        emon.Testport.AssertEq(Model.NodeCount(m.Nodes), 2, "original paragraph survives");
     }
 }

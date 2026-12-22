@@ -463,11 +463,16 @@ public final class Recoverytest {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();
         emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells parts = emon.Port.newCells();
         emon.Port.Cells items = emon.Port.newCells();
         emon.Port.Cells raw = emon.Port.newCells();
         emon.Port.Cells keys = emon.Port.newCells();
         emon.Port.Cells idx = emon.Port.newCells();
-        if (1 < enabled) {
+        emon.Port.cellsPush(parts, 0);
+        emon.Port.cellsPush(parts, 0);
+        emon.Port.cellsPush(parts, 10);
+        emon.Port.cellsPush(parts, 0);
+        if (1 < (enabled % 4)) {
             Model.textAppendUtf8(s, emon.Testport.textBlob("060en--\tpie\n"), 0, 12);
             Lexicon.lxBuild(s, keys, idx, raw);
             emon.Port.cellsDrop(s, 0);
@@ -504,7 +509,25 @@ public final class Recoverytest {
             rctLeaf(m, Model.nkParagraph(), 0, 12, 4, 70, 22, 32);
             rctLeaf(m, Model.nkParagraph(), 0, 4, 3, 10, 23, 33);
         }
-        return Semantic.siRefine(w, s, keys, idx, rows, enabled % 2, items, refs, raw, m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        if (4 < enabled) {
+            emon.Port.Cells links = emon.Port.newCells();
+            emon.Port.Cells forms = emon.Port.newCells();
+            Model.textAppendUtf8(s, emon.Testport.textBlob("Ward: ICU"), 0, 9);
+            Model.textAppendUtf8(m.text, emon.Testport.textBlob("Ward: ICU"), 0, 9);
+            rctWord(w, 19, 10, 60, 25, 70, 14, 5);
+            rctWord(w, 19, 28, 60, 40, 70, 20, 3);
+            rctLeaf(m, Model.nkParagraph(), 0, 26, 9, 10, 60, 70);
+            emon.Port.cellsPush(refs, 5);
+            emon.Port.cellsPush(refs, 5);
+            emon.Port.cellsPush(links, 4);
+            emon.Port.cellsPush(links, 5);
+            emon.Port.cellsPush(links, 5);
+            emon.Port.cellsPush(links, 6);
+            Semantic.siFormRequests(w, s, links, raw, forms);
+            Semantic.siRefine(w, s, keys, idx, rows, 1, items, parts, refs, raw, m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+            return Semantic.siFeedback(w, s, keys, forms, rows, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), refs, raw, m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        }
+        return Semantic.siRefine(w, s, keys, idx, rows, enabled % 2, items, parts, refs, raw, m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
     }
     public static void testPriceFirstParagraphPairs() {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
@@ -520,6 +543,19 @@ public final class Recoverytest {
         emon.Testport.assertEq(Model.nodeTextStart(m.nodes, 4), 0, "description first");
         emon.Testport.assertEq(Model.nodeTextStart(m.nodes, 5), 7, "price second");
         emon.Testport.assertEq(Model.nodeTextStart(m.nodes, 7), 4, "next description");
+    }
+    public static void testFieldRequestSurvivesEarlierGridRepair() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.cellsPush(refs, 2);
+        emon.Port.cellsPush(refs, 4);
+        emon.Port.cellsPush(refs, 1);
+        emon.Port.cellsPush(refs, 3);
+        emon.Testport.assertEq(rctPair(m, refs, 0, 5), 1, "later field proposal resolves");
+        emon.Testport.assertEq(Model.nodeKind(m.nodes, 1), Model.nkTable(), "earlier grid kept");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 2), 5, "old paragraph ID now belongs to price");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 4), 10, "term follows the new table");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 5), 11, "value rebound after both repairs");
     }
     public static void testTwoProductsInOneGridRow() {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
@@ -581,6 +617,9 @@ public final class Recoverytest {
         emon.Port.Cells links = emon.Port.newCells();
         emon.Port.Cells tape = emon.Port.newCells();
         int size = 9;
+        emon.Port.Cells repairs = emon.Port.newCells();
+        emon.Port.Cells forms = emon.Port.newCells();
+        emon.Port.Cells parts = emon.Port.newCells();
         Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
         Model.pageNew(m.pages, 1, 200, 200, 0, 1);
         Model.textAppendUtf8(s, emon.Testport.textBlob("Ward: ICU"), 0, 9);
@@ -625,15 +664,26 @@ public final class Recoverytest {
             emon.Port.cellsSet(rows, 6, 1);
             emon.Port.cellsSet(rows, 10, 2);
         }
-        if (3 < mode) {
-            emon.Port.cellsGrow(tape, 15, 0);
-            emon.Port.cellsSet(tape, 0, 15);
-            emon.Port.cellsSet(tape, 3, 9);
-            emon.Port.cellsSet(tape, 9, 15);
-            emon.Port.cellsSet(tape, 12, 1);
-            emon.Port.cellsSet(tape, 13, 2);
+        Semantic.siFormRequests(w, s, links, emon.Port.newCells(), forms);
+        if (2 < mode) {
+            if (mode < 5) {
+                Semantic.siAttachLabel(rows, 0, 0, 1);
+            }
+            Semantic.siSelect(w, s, rows, emon.Port.newCells(), -1, groups, emon.Port.newCells(), emon.Port.newCells(), 1, repairs);
         }
-        return Semantic.siFeedback(w, s, emon.Port.newCells(), links, rows, groups, tape, refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        if (3 < mode) {
+            if (mode < 5) {
+                emon.Port.cellsPush(parts, 0);
+                emon.Port.cellsPush(parts, 9);
+                emon.Port.cellsGrow(tape, 15, 0);
+                emon.Port.cellsSet(tape, 0, 15);
+                emon.Port.cellsSet(tape, 3, 9);
+                emon.Port.cellsSet(tape, 9, 15);
+                emon.Port.cellsSet(tape, 12, 1);
+                emon.Port.cellsSet(tape, 13, 2);
+            }
+        }
+        return Semantic.siFeedback(w, s, emon.Port.newCells(), forms, rows, repairs, tape, parts, refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
     }
     public static void testStructuralFieldFeedback() {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
@@ -644,6 +694,7 @@ public final class Recoverytest {
         emon.Testport.assertEq(rctFeedback(m, refs, 1), 0, "extra prose survives");
         emon.Testport.assertEq(rctFeedback(m, refs, 2), 0, "alignment alone is insufficient");
         emon.Testport.assertEq(rctFeedback(m, refs, 4), 0, "table evidence owns the value");
+        emon.Testport.assertEq(rctFeedback(m, refs, 5), 0, "a value alone cannot authorize mutation");
         emon.Testport.assertEq(rctFeedback(m, refs, 3), 1, "custom field orders its own spans");
         emon.Testport.assertEq(Model.nodeKind(m.nodes, 1), Model.nkDeflist(), "one field group");
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 0), 2, "label rebound");
@@ -657,6 +708,7 @@ public final class Recoverytest {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
         emon.Port.Cells refs = emon.Port.newCells();
         emon.Port.Cells tape = emon.Port.newCells();
+        emon.Port.Cells parts = emon.Port.newCells();
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();
         int i = 0;
@@ -682,16 +734,17 @@ public final class Recoverytest {
             Model.nodeNew(m.nodes, Model.nkCell(), r);
             j = 9 + (6 * i);
             emon.Port.cellsSet(tape, j, j + 6);
-            if (0 < i) {
-                if (i < 3) {
-                    emon.Port.cellsSet(tape, j + 1, 1);
-                }
+            if ((i % 3) < 1) {
+                emon.Port.cellsPush(parts, i);
+            } else {
+                emon.Port.cellsPush(parts, -1);
             }
+            emon.Port.cellsPush(parts, j);
             emon.Port.cellsSet(tape, j + 3, i);
             emon.Port.cellsSet(tape, j + 4, i + 1);
             i += 1;
         }
-        emon.Testport.assertEq(Semantic.siFeedback(w, s, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), tape, refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout), 1, "one group break");
+        emon.Testport.assertEq(Semantic.siFeedback(w, s, emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), emon.Port.newCells(), tape, parts, refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout), 1, "one group break");
         emon.Testport.assertEq(Model.nodeKind(m.nodes, 12), Model.nkRowgroup(), "both children in first group");
         emon.Testport.assertEq(Semantic.siGridNext(m.nodes, 9), 13, "continue arithmetic");
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 3), 14, "next row ownership");
@@ -758,7 +811,9 @@ public final class Recoverytest {
         }
         rctLeaf(m, Model.nkCell(), 6, 0, 0, 40, y, y + 10);
         Model.nodeSetAux(m.nodes, 8, 1);
-        return Semantic.siFeedback(w, s, emon.Port.newCells(), emon.Port.newCells(), rows, groups, emon.Port.newCells(), refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        emon.Port.cellsDrop(groups, 0);
+        emon.Port.cellsPush(groups, 0);
+        return Semantic.siFeedback(w, s, emon.Port.newCells(), emon.Port.newCells(), rows, groups, emon.Port.newCells(), emon.Port.newCells(), refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
     }
     public static void testComplementaryFieldRows() {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
@@ -771,5 +826,48 @@ public final class Recoverytest {
         emon.Testport.assertEq(Model.nodeCount(m.nodes), 6, "one row with two cells");
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 0), 4, "term in first cell");
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 1), 5, "value in second cell");
+    }
+    public static void testCandidateRepairFollowsWinner() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells repairs = emon.Port.newCells();
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        emon.Port.Cells forms = emon.Port.newCells();
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.pageNew(m.pages, 1, 200, 200, 0, 1);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("Ward: ICU"), 0, 9);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("Ward: ICU"), 0, 9);
+        rctWord(w, 19, 10, 10, 25, 20, 0, 5);
+        rctWord(w, 19, 28, 10, 40, 20, 6, 3);
+        rctLeaf(m, Model.nkParagraph(), 0, 0, 9, 10, 10, 20);
+        emon.Port.cellsPush(refs, 1);
+        emon.Port.cellsPush(refs, 1);
+        emon.Port.cellsPush(links, 0);
+        emon.Port.cellsPush(links, 1);
+        emon.Port.cellsPush(links, 1);
+        emon.Port.cellsPush(links, 2);
+        Semantic.siFormRequests(w, s, links, emon.Port.newCells(), forms);
+        emon.Testport.assertEq(emon.Port.cellsLen(forms), 4, "generic fallback is independently plausible");
+        emon.Port.cellsGrow(rows, 22, 0);
+        emon.Port.cellsSet(rows, 0, 77);
+        emon.Port.cellsSet(rows, 3, 500);
+        emon.Port.cellsSet(rows, 6, 1);
+        emon.Port.cellsSet(rows, 10, 2);
+        Semantic.siAttachLabel(rows, 0, 0, 1);
+        emon.Port.cellsSet(rows, 11, 76);
+        emon.Port.cellsSet(rows, 14, 990);
+        emon.Port.cellsSet(rows, 15, 1);
+        emon.Port.cellsSet(rows, 16, 1);
+        emon.Port.cellsSet(rows, 17, 1);
+        emon.Port.cellsSet(rows, 21, 2);
+        Semantic.siSelect(w, s, rows, emon.Port.newCells(), -1, groups, emon.Port.newCells(), emon.Port.newCells(), 1, repairs);
+        emon.Testport.assertEq(emon.Port.cellsAt(groups, 0), 11, "unlabelled candidate wins");
+        emon.Testport.assertEq(emon.Port.cellsLen(repairs), 0, "losing proposal removed");
+        emon.Testport.assertEq(Semantic.siFeedback(w, s, emon.Port.newCells(), forms, rows, repairs, emon.Port.newCells(), emon.Port.newCells(), refs, emon.Port.newCells(), m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout), 0, "raw link cannot revive the loser");
+        emon.Testport.assertEq(Model.nodeCount(m.nodes), 2, "original paragraph survives");
     }
 }

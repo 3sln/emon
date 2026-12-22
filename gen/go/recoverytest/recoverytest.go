@@ -486,11 +486,16 @@ func rctPair(m *enctx.Arenas, refs *port.Cells, merged int32, enabled int32) int
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()
 	var rows *port.Cells = port.NewCells()
+	var parts *port.Cells = port.NewCells()
 	var items *port.Cells = port.NewCells()
 	var raw *port.Cells = port.NewCells()
 	var keys *port.Cells = port.NewCells()
 	var idx *port.Cells = port.NewCells()
-	if 1 < enabled {
+	port.CellsPush(parts, 0)
+	port.CellsPush(parts, 0)
+	port.CellsPush(parts, 10)
+	port.CellsPush(parts, 0)
+	if 1 < (enabled % 4) {
 		model.TextAppendUtf8(s, port.TextBlob("060en--\tpie\n"), 0, 12)
 		lexicon.LxBuild(s, keys, idx, raw)
 		port.CellsDrop(s, 0)
@@ -527,7 +532,25 @@ func rctPair(m *enctx.Arenas, refs *port.Cells, merged int32, enabled int32) int
 		rctLeaf(m, model.NkParagraph(), 0, 12, 4, 70, 22, 32)
 		rctLeaf(m, model.NkParagraph(), 0, 4, 3, 10, 23, 33)
 	}
-	return semantic.SiRefine(w, s, keys, idx, rows, enabled%2, items, refs, raw, m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	if 4 < enabled {
+		var links *port.Cells = port.NewCells()
+		var forms *port.Cells = port.NewCells()
+		model.TextAppendUtf8(s, port.TextBlob("Ward: ICU"), 0, 9)
+		model.TextAppendUtf8(m.Text, port.TextBlob("Ward: ICU"), 0, 9)
+		rctWord(w, 19, 10, 60, 25, 70, 14, 5)
+		rctWord(w, 19, 28, 60, 40, 70, 20, 3)
+		rctLeaf(m, model.NkParagraph(), 0, 26, 9, 10, 60, 70)
+		port.CellsPush(refs, 5)
+		port.CellsPush(refs, 5)
+		port.CellsPush(links, 4)
+		port.CellsPush(links, 5)
+		port.CellsPush(links, 5)
+		port.CellsPush(links, 6)
+		semantic.SiFormRequests(w, s, links, raw, forms)
+		semantic.SiRefine(w, s, keys, idx, rows, 1, items, parts, refs, raw, m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+		return semantic.SiFeedback(w, s, keys, forms, rows, port.NewCells(), port.NewCells(), port.NewCells(), refs, raw, m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	}
+	return semantic.SiRefine(w, s, keys, idx, rows, enabled%2, items, parts, refs, raw, m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
 }
 
 func TestPriceFirstParagraphPairs(emonT *testing.T) {
@@ -544,6 +567,20 @@ func TestPriceFirstParagraphPairs(emonT *testing.T) {
 	port.AssertEq(emonT, model.NodeTextStart(m.Nodes, 4), 0, "description first")
 	port.AssertEq(emonT, model.NodeTextStart(m.Nodes, 5), 7, "price second")
 	port.AssertEq(emonT, model.NodeTextStart(m.Nodes, 7), 4, "next description")
+}
+
+func TestFieldRequestSurvivesEarlierGridRepair(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var refs *port.Cells = port.NewCells()
+	port.CellsPush(refs, 2)
+	port.CellsPush(refs, 4)
+	port.CellsPush(refs, 1)
+	port.CellsPush(refs, 3)
+	port.AssertEq(emonT, rctPair(m, refs, 0, 5), 1, "later field proposal resolves")
+	port.AssertEq(emonT, model.NodeKind(m.Nodes, 1), model.NkTable(), "earlier grid kept")
+	port.AssertEq(emonT, port.CellsAt(refs, 2), 5, "old paragraph ID now belongs to price")
+	port.AssertEq(emonT, port.CellsAt(refs, 4), 10, "term follows the new table")
+	port.AssertEq(emonT, port.CellsAt(refs, 5), 11, "value rebound after both repairs")
 }
 
 func TestTwoProductsInOneGridRow(emonT *testing.T) {
@@ -608,6 +645,9 @@ func rctFeedback(m *enctx.Arenas, refs *port.Cells, mode int32) int32 {
 	var links *port.Cells = port.NewCells()
 	var tape *port.Cells = port.NewCells()
 	var size int32 = 9
+	var repairs *port.Cells = port.NewCells()
+	var forms *port.Cells = port.NewCells()
+	var parts *port.Cells = port.NewCells()
 	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
 	model.PageNew(m.Pages, 1, 200, 200, 0, 1)
 	model.TextAppendUtf8(s, port.TextBlob("Ward: ICU"), 0, 9)
@@ -652,15 +692,26 @@ func rctFeedback(m *enctx.Arenas, refs *port.Cells, mode int32) int32 {
 		port.CellsSet(rows, 6, 1)
 		port.CellsSet(rows, 10, 2)
 	}
-	if 3 < mode {
-		port.CellsGrow(tape, 15, 0)
-		port.CellsSet(tape, 0, 15)
-		port.CellsSet(tape, 3, 9)
-		port.CellsSet(tape, 9, 15)
-		port.CellsSet(tape, 12, 1)
-		port.CellsSet(tape, 13, 2)
+	semantic.SiFormRequests(w, s, links, port.NewCells(), forms)
+	if 2 < mode {
+		if mode < 5 {
+			semantic.SiAttachLabel(rows, 0, 0, 1)
+		}
+		semantic.SiSelect(w, s, rows, port.NewCells(), -1, groups, port.NewCells(), port.NewCells(), 1, repairs)
 	}
-	return semantic.SiFeedback(w, s, port.NewCells(), links, rows, groups, tape, refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	if 3 < mode {
+		if mode < 5 {
+			port.CellsPush(parts, 0)
+			port.CellsPush(parts, 9)
+			port.CellsGrow(tape, 15, 0)
+			port.CellsSet(tape, 0, 15)
+			port.CellsSet(tape, 3, 9)
+			port.CellsSet(tape, 9, 15)
+			port.CellsSet(tape, 12, 1)
+			port.CellsSet(tape, 13, 2)
+		}
+	}
+	return semantic.SiFeedback(w, s, port.NewCells(), forms, rows, repairs, tape, parts, refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
 }
 
 func TestStructuralFieldFeedback(emonT *testing.T) {
@@ -672,6 +723,7 @@ func TestStructuralFieldFeedback(emonT *testing.T) {
 	port.AssertEq(emonT, rctFeedback(m, refs, 1), 0, "extra prose survives")
 	port.AssertEq(emonT, rctFeedback(m, refs, 2), 0, "alignment alone is insufficient")
 	port.AssertEq(emonT, rctFeedback(m, refs, 4), 0, "table evidence owns the value")
+	port.AssertEq(emonT, rctFeedback(m, refs, 5), 0, "a value alone cannot authorize mutation")
 	port.AssertEq(emonT, rctFeedback(m, refs, 3), 1, "custom field orders its own spans")
 	port.AssertEq(emonT, model.NodeKind(m.Nodes, 1), model.NkDeflist(), "one field group")
 	port.AssertEq(emonT, port.CellsAt(refs, 0), 2, "label rebound")
@@ -686,6 +738,7 @@ func TestGroupedRowsPreserveArithmeticNeighbors(emonT *testing.T) {
 	var m *enctx.Arenas = enctx.NewArenas()
 	var refs *port.Cells = port.NewCells()
 	var tape *port.Cells = port.NewCells()
+	var parts *port.Cells = port.NewCells()
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()
 	var i int32 = 0
@@ -711,16 +764,17 @@ func TestGroupedRowsPreserveArithmeticNeighbors(emonT *testing.T) {
 		model.NodeNew(m.Nodes, model.NkCell(), r)
 		j = 9 + (6 * i)
 		port.CellsSet(tape, j, j+6)
-		if 0 < i {
-			if i < 3 {
-				port.CellsSet(tape, j+1, 1)
-			}
+		if (i % 3) < 1 {
+			port.CellsPush(parts, i)
+		} else {
+			port.CellsPush(parts, -1)
 		}
+		port.CellsPush(parts, j)
 		port.CellsSet(tape, j+3, i)
 		port.CellsSet(tape, j+4, i+1)
 		i += 1
 	}
-	port.AssertEq(emonT, semantic.SiFeedback(w, s, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), tape, refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 1, "one group break")
+	port.AssertEq(emonT, semantic.SiFeedback(w, s, port.NewCells(), port.NewCells(), port.NewCells(), port.NewCells(), tape, parts, refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 1, "one group break")
 	port.AssertEq(emonT, model.NodeKind(m.Nodes, 12), model.NkRowgroup(), "both children in first group")
 	port.AssertEq(emonT, semantic.SiGridNext(m.Nodes, 9), 13, "continue arithmetic")
 	port.AssertEq(emonT, port.CellsAt(refs, 3), 14, "next row ownership")
@@ -789,7 +843,9 @@ func rctSparse(m *enctx.Arenas, refs *port.Cells, y int32, occupied int32) int32
 	}
 	rctLeaf(m, model.NkCell(), 6, 0, 0, 40, y, y+10)
 	model.NodeSetAux(m.Nodes, 8, 1)
-	return semantic.SiFeedback(w, s, port.NewCells(), port.NewCells(), rows, groups, port.NewCells(), refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	port.CellsDrop(groups, 0)
+	port.CellsPush(groups, 0)
+	return semantic.SiFeedback(w, s, port.NewCells(), port.NewCells(), rows, groups, port.NewCells(), port.NewCells(), refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
 }
 
 func TestComplementaryFieldRows(emonT *testing.T) {
@@ -803,4 +859,48 @@ func TestComplementaryFieldRows(emonT *testing.T) {
 	port.AssertEq(emonT, model.NodeCount(m.Nodes), 6, "one row with two cells")
 	port.AssertEq(emonT, port.CellsAt(refs, 0), 4, "term in first cell")
 	port.AssertEq(emonT, port.CellsAt(refs, 1), 5, "value in second cell")
+}
+
+func TestCandidateRepairFollowsWinner(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var refs *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var groups *port.Cells = port.NewCells()
+	var repairs *port.Cells = port.NewCells()
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var links *port.Cells = port.NewCells()
+	var forms *port.Cells = port.NewCells()
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.PageNew(m.Pages, 1, 200, 200, 0, 1)
+	model.TextAppendUtf8(s, port.TextBlob("Ward: ICU"), 0, 9)
+	model.TextAppendUtf8(m.Text, port.TextBlob("Ward: ICU"), 0, 9)
+	rctWord(w, 19, 10, 10, 25, 20, 0, 5)
+	rctWord(w, 19, 28, 10, 40, 20, 6, 3)
+	rctLeaf(m, model.NkParagraph(), 0, 0, 9, 10, 10, 20)
+	port.CellsPush(refs, 1)
+	port.CellsPush(refs, 1)
+	port.CellsPush(links, 0)
+	port.CellsPush(links, 1)
+	port.CellsPush(links, 1)
+	port.CellsPush(links, 2)
+	semantic.SiFormRequests(w, s, links, port.NewCells(), forms)
+	port.AssertEq(emonT, port.CellsLen(forms), 4, "generic fallback is independently plausible")
+	port.CellsGrow(rows, 22, 0)
+	port.CellsSet(rows, 0, 77)
+	port.CellsSet(rows, 3, 500)
+	port.CellsSet(rows, 6, 1)
+	port.CellsSet(rows, 10, 2)
+	semantic.SiAttachLabel(rows, 0, 0, 1)
+	port.CellsSet(rows, 11, 76)
+	port.CellsSet(rows, 14, 990)
+	port.CellsSet(rows, 15, 1)
+	port.CellsSet(rows, 16, 1)
+	port.CellsSet(rows, 17, 1)
+	port.CellsSet(rows, 21, 2)
+	semantic.SiSelect(w, s, rows, port.NewCells(), -1, groups, port.NewCells(), port.NewCells(), 1, repairs)
+	port.AssertEq(emonT, port.CellsAt(groups, 0), 11, "unlabelled candidate wins")
+	port.AssertEq(emonT, port.CellsLen(repairs), 0, "losing proposal removed")
+	port.AssertEq(emonT, semantic.SiFeedback(w, s, port.NewCells(), forms, rows, repairs, port.NewCells(), port.NewCells(), refs, port.NewCells(), m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout), 0, "raw link cannot revive the loser")
+	port.AssertEq(emonT, model.NodeCount(m.Nodes), 2, "original paragraph survives")
 }
