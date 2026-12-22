@@ -1229,7 +1229,7 @@ pub(crate) fn rc_currency(mut text: &mut crate::port::Cells, currency: i32) -> i
     }
     return 0;
 }
-pub(crate) fn rc_amount_record(mut text: &mut crate::port::Cells, role: i32, encoded: i32, currency: i32) -> i32 {
+pub(crate) fn rc_amount_record(mut text: &mut crate::port::Cells, role: i32, encoded: i32, currency: i32, minus: i32) -> i32 {
     let mut v: i32 = encoded;
     let mut scale: i32 = 100;
     let mut at: i32 = 0;
@@ -1245,6 +1245,9 @@ pub(crate) fn rc_amount_record(mut text: &mut crate::port::Cells, role: i32, enc
     at = crate::port::cells_push(text, 0);
     if role == si_rounding() {
         v -= 100;
+    }
+    if minus == 1 {
+        v = 0 - v;
     }
     if v < 0 {
         crate::port::cells_push(text, 45);
@@ -1324,7 +1327,7 @@ pub(crate) fn rc_printed(mut text: &mut crate::port::Cells, w: &mut crate::port:
         crate::port::cells_ascii(text, "valueStartScalar");
         rc_int(text, offset);
     }
-    return 0;
+    return si_change_minus(raw, offset, crate::port::cells_at(rows, i));
 }
 pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, chosen: i32, facet: i32, mut raw: &mut crate::port::Cells, mut locator: &mut crate::port::Cells) -> i32 {
     let id: i32 = chosen / 11;
@@ -1361,8 +1364,8 @@ pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate
             rc_int(&mut m.text, facet);
         }
         rc_common(&mut m.text, role, id, first, end);
-        rc_printed(&mut m.text, w, s, rows, i, raw);
-        rc_amount_record(&mut m.text, role, crate::port::cells_at(rows, i + 8), crate::port::cells_at(rows, i + 7));
+        let minus: i32 = rc_printed(&mut m.text, w, s, rows, i, raw);
+        rc_amount_record(&mut m.text, role, crate::port::cells_at(rows, i + 8), crate::port::cells_at(rows, i + 7), minus);
         crate::port::cells_ascii(&mut m.text, "score");
         rc_int(&mut m.text, crate::port::cells_at(rows, i + 3));
         crate::port::cells_ascii(&mut m.text, "edits");

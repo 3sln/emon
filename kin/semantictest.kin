@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -981,3 +981,42 @@
   (assert-eq (sit-settlement 8000000 2700000 900) 22 "cannot mix readings")
   (assert-eq (sit-settlement 5000000 2700000 890) 22 "no tie")
   (assert-eq (sit-settlement 5000000 2700001 900) 22 "no balanced reading"))
+
+(deftest test-change-caption-projection
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells raw (new-cells)
+        ^:mut ^I32 j 0]
+    (sit-load s (text-blob "ABC12327,000"))
+    (while (< j 6)
+      (do (sit-basket-word w (+ 100 (* 1300 (quot j 3))) (+ 100 (* 140 (rem j 3))) (rem j 3) j 1)
+          (set j (+ j 1))))
+    (cells-set w 106 6) (cells-set w 107 6)
+    (sit-basket-word w 100 380 2 2 1) (sit-basket-word w 1400 380 2 5 1)
+    (cells-set w 130 1) (cells-set w 149 1)
+    (sit-tip rows 0 3 2300000) (cells-set rows 0 1) (cells-set rows 5 1)
+    (sit-tip rows 1 4 5000001) (cells-set rows 11 4) (cells-set rows 16 2)
+    (sit-tip rows 6 7 2900000) (cells-set rows 22 5)
+    (assert-eq (si-change-reading w s rows raw) 0 "one cent discrepancy")
+    (cells-set rows 19 5000000) (cells-set rows 18 1)
+    (assert-eq (si-change-reading w s rows raw) 0 "currency mismatch")
+    (cells-set rows 18 0) (cells-set w 111 2)
+    (assert-eq (si-change-reading w s rows raw) 0 "different reading")
+    (cells-set w 111 0) (cells-set w 117 900)
+    (assert-eq (si-change-reading w s rows raw) 0 "misaligned caption")
+    (cells-set w 117 500)
+    (assert-eq (si-change-reading w s rows raw) 1 "observed change")
+    (assert-eq (cells-at rows 41) 2700000 "parsed price")
+    (assert-eq (cells-at rows 39) 5 "source price")
+    (assert-eq (cells-at rows 37) 2 "source caption")
+    (assert-eq (cells-at rows 30) 2900000 "old price kept")))
+
+(deftest test-signed-change
+  (let [^Cells raw (new-cells)]
+    (sit-load raw (text-blob "-4,500"))
+    (assert-eq (si-number raw 5) 450000 "settlement magnitude")
+    (assert-eq (si-change-minus raw 0 5) 1 "printed minus")
+    (assert-eq (si-number raw 4) -1 "cash remains unsigned")
+    (cells-set raw 0 8722)
+    (assert-eq (si-number raw 5) 450000 "unicode minus")
+    (assert-eq (si-change-minus raw 0 5) 1 "preserve unicode sign")
+    (cells-set raw 1 45)
+    (assert-eq (si-number raw 5) -1 "malformed sign")))

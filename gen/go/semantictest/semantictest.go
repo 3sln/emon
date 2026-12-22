@@ -1371,3 +1371,59 @@ func TestObservedChangeTie(emonT *testing.T) {
 	port.AssertEq(emonT, sitSettlement(5000000, 2700000, 890), 22, "no tie")
 	port.AssertEq(emonT, sitSettlement(5000000, 2700001, 900), 22, "no balanced reading")
 }
+
+func TestChangeCaptionProjection(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var j int32 = 0
+	sitLoad(s, port.TextBlob("ABC12327,000"))
+	for j < 6 {
+		sitBasketWord(w, 100+(1300*(j/3)), 100+(140*(j%3)), j%3, j, 1)
+		j += 1
+	}
+	port.CellsSet(w, 106, 6)
+	port.CellsSet(w, 107, 6)
+	sitBasketWord(w, 100, 380, 2, 2, 1)
+	sitBasketWord(w, 1400, 380, 2, 5, 1)
+	port.CellsSet(w, 130, 1)
+	port.CellsSet(w, 149, 1)
+	sitTip(rows, 0, 3, 2300000)
+	port.CellsSet(rows, 0, 1)
+	port.CellsSet(rows, 5, 1)
+	sitTip(rows, 1, 4, 5000001)
+	port.CellsSet(rows, 11, 4)
+	port.CellsSet(rows, 16, 2)
+	sitTip(rows, 6, 7, 2900000)
+	port.CellsSet(rows, 22, 5)
+	port.AssertEq(emonT, semantic.SiChangeReading(w, s, rows, raw), 0, "one cent discrepancy")
+	port.CellsSet(rows, 19, 5000000)
+	port.CellsSet(rows, 18, 1)
+	port.AssertEq(emonT, semantic.SiChangeReading(w, s, rows, raw), 0, "currency mismatch")
+	port.CellsSet(rows, 18, 0)
+	port.CellsSet(w, 111, 2)
+	port.AssertEq(emonT, semantic.SiChangeReading(w, s, rows, raw), 0, "different reading")
+	port.CellsSet(w, 111, 0)
+	port.CellsSet(w, 117, 900)
+	port.AssertEq(emonT, semantic.SiChangeReading(w, s, rows, raw), 0, "misaligned caption")
+	port.CellsSet(w, 117, 500)
+	port.AssertEq(emonT, semantic.SiChangeReading(w, s, rows, raw), 1, "observed change")
+	port.AssertEq(emonT, port.CellsAt(rows, 41), 2700000, "parsed price")
+	port.AssertEq(emonT, port.CellsAt(rows, 39), 5, "source price")
+	port.AssertEq(emonT, port.CellsAt(rows, 37), 2, "source caption")
+	port.AssertEq(emonT, port.CellsAt(rows, 30), 2900000, "old price kept")
+}
+
+func TestSignedChange(emonT *testing.T) {
+	var raw *port.Cells = port.NewCells()
+	sitLoad(raw, port.TextBlob("-4,500"))
+	port.AssertEq(emonT, semantic.SiNumber(raw, 5), 450000, "settlement magnitude")
+	port.AssertEq(emonT, semantic.SiChangeMinus(raw, 0, 5), 1, "printed minus")
+	port.AssertEq(emonT, semantic.SiNumber(raw, 4), -1, "cash remains unsigned")
+	port.CellsSet(raw, 0, 8722)
+	port.AssertEq(emonT, semantic.SiNumber(raw, 5), 450000, "unicode minus")
+	port.AssertEq(emonT, semantic.SiChangeMinus(raw, 0, 5), 1, "preserve unicode sign")
+	port.CellsSet(raw, 1, 45)
+	port.AssertEq(emonT, semantic.SiNumber(raw, 5), -1, "malformed sign")
+}

@@ -1306,4 +1306,58 @@ public final class Semantictest {
         emon.Testport.assertEq(sitSettlement(5000000, 2700000, 890), 22, "no tie");
         emon.Testport.assertEq(sitSettlement(5000000, 2700001, 900), 22, "no balanced reading");
     }
+    public static void testChangeCaptionProjection() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        int j = 0;
+        sitLoad(s, emon.Testport.textBlob("ABC12327,000"));
+        while (j < 6) {
+            sitBasketWord(w, 100 + (1300 * (j / 3)), 100 + (140 * (j % 3)), j % 3, j, 1);
+            j += 1;
+        }
+        emon.Port.cellsSet(w, 106, 6);
+        emon.Port.cellsSet(w, 107, 6);
+        sitBasketWord(w, 100, 380, 2, 2, 1);
+        sitBasketWord(w, 1400, 380, 2, 5, 1);
+        emon.Port.cellsSet(w, 130, 1);
+        emon.Port.cellsSet(w, 149, 1);
+        sitTip(rows, 0, 3, 2300000);
+        emon.Port.cellsSet(rows, 0, 1);
+        emon.Port.cellsSet(rows, 5, 1);
+        sitTip(rows, 1, 4, 5000001);
+        emon.Port.cellsSet(rows, 11, 4);
+        emon.Port.cellsSet(rows, 16, 2);
+        sitTip(rows, 6, 7, 2900000);
+        emon.Port.cellsSet(rows, 22, 5);
+        emon.Testport.assertEq(Semantic.siChangeReading(w, s, rows, raw), 0, "one cent discrepancy");
+        emon.Port.cellsSet(rows, 19, 5000000);
+        emon.Port.cellsSet(rows, 18, 1);
+        emon.Testport.assertEq(Semantic.siChangeReading(w, s, rows, raw), 0, "currency mismatch");
+        emon.Port.cellsSet(rows, 18, 0);
+        emon.Port.cellsSet(w, 111, 2);
+        emon.Testport.assertEq(Semantic.siChangeReading(w, s, rows, raw), 0, "different reading");
+        emon.Port.cellsSet(w, 111, 0);
+        emon.Port.cellsSet(w, 117, 900);
+        emon.Testport.assertEq(Semantic.siChangeReading(w, s, rows, raw), 0, "misaligned caption");
+        emon.Port.cellsSet(w, 117, 500);
+        emon.Testport.assertEq(Semantic.siChangeReading(w, s, rows, raw), 1, "observed change");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 41), 2700000, "parsed price");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 39), 5, "source price");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 37), 2, "source caption");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 30), 2900000, "old price kept");
+    }
+    public static void testSignedChange() {
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(raw, emon.Testport.textBlob("-4,500"));
+        emon.Testport.assertEq(Semantic.siNumber(raw, 5), 450000, "settlement magnitude");
+        emon.Testport.assertEq(Semantic.siChangeMinus(raw, 0, 5), 1, "printed minus");
+        emon.Testport.assertEq(Semantic.siNumber(raw, 4), -1, "cash remains unsigned");
+        emon.Port.cellsSet(raw, 0, 8722);
+        emon.Testport.assertEq(Semantic.siNumber(raw, 5), 450000, "unicode minus");
+        emon.Testport.assertEq(Semantic.siChangeMinus(raw, 0, 5), 1, "preserve unicode sign");
+        emon.Port.cellsSet(raw, 1, 45);
+        emon.Testport.assertEq(Semantic.siNumber(raw, 5), -1, "malformed sign");
+    }
 }

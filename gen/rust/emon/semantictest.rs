@@ -1360,3 +1360,59 @@ fn test_observed_change_tie() {
     crate::testport::assert_eq(sit_settlement(5000000, 2700000, 890), 22, "no tie");
     crate::testport::assert_eq(sit_settlement(5000000, 2700001, 900), 22, "no balanced reading");
 }
+#[test]
+fn test_change_caption_projection() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut j: i32 = 0;
+    sit_load(s, &crate::testport::text_blob("ABC12327,000")[..]);
+    while j < 6 {
+        sit_basket_word(w, 100 + (1300 * (j / 3)), 100 + (140 * (j % 3)), j % 3, j, 1);
+        j += 1;
+    }
+    crate::port::cells_set(w, 106, 6);
+    crate::port::cells_set(w, 107, 6);
+    sit_basket_word(w, 100, 380, 2, 2, 1);
+    sit_basket_word(w, 1400, 380, 2, 5, 1);
+    crate::port::cells_set(w, 130, 1);
+    crate::port::cells_set(w, 149, 1);
+    sit_tip(rows, 0, 3, 2300000);
+    crate::port::cells_set(rows, 0, 1);
+    crate::port::cells_set(rows, 5, 1);
+    sit_tip(rows, 1, 4, 5000001);
+    crate::port::cells_set(rows, 11, 4);
+    crate::port::cells_set(rows, 16, 2);
+    sit_tip(rows, 6, 7, 2900000);
+    crate::port::cells_set(rows, 22, 5);
+    crate::testport::assert_eq(si_change_reading(w, s, rows, raw), 0, "one cent discrepancy");
+    crate::port::cells_set(rows, 19, 5000000);
+    crate::port::cells_set(rows, 18, 1);
+    crate::testport::assert_eq(si_change_reading(w, s, rows, raw), 0, "currency mismatch");
+    crate::port::cells_set(rows, 18, 0);
+    crate::port::cells_set(w, 111, 2);
+    crate::testport::assert_eq(si_change_reading(w, s, rows, raw), 0, "different reading");
+    crate::port::cells_set(w, 111, 0);
+    crate::port::cells_set(w, 117, 900);
+    crate::testport::assert_eq(si_change_reading(w, s, rows, raw), 0, "misaligned caption");
+    crate::port::cells_set(w, 117, 500);
+    crate::testport::assert_eq(si_change_reading(w, s, rows, raw), 1, "observed change");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 41), 2700000, "parsed price");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 39), 5, "source price");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 37), 2, "source caption");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 30), 2900000, "old price kept");
+}
+#[test]
+fn test_signed_change() {
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(raw, &crate::testport::text_blob("-4,500")[..]);
+    crate::testport::assert_eq(si_number(raw, 5), 450000, "settlement magnitude");
+    crate::testport::assert_eq(si_change_minus(raw, 0, 5), 1, "printed minus");
+    crate::testport::assert_eq(si_number(raw, 4), -1, "cash remains unsigned");
+    crate::port::cells_set(raw, 0, 8722);
+    crate::testport::assert_eq(si_number(raw, 5), 450000, "unicode minus");
+    crate::testport::assert_eq(si_change_minus(raw, 0, 5), 1, "preserve unicode sign");
+    crate::port::cells_set(raw, 1, 45);
+    crate::testport::assert_eq(si_number(raw, 5), -1, "malformed sign");
+}

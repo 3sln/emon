@@ -19392,12 +19392,48 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   comparison and the 180-statement holdout report were unchanged.
   The 110-document resolution check, 57 engine tests, generated
   drift and 1,776 laws per native target passed.
-- [ ] Review final payable semantics on tests 19, 49 and 86 and
+- [x] Review final payable semantics on tests 19, 49 and 86 and
   validations 61 and 90. The reference total is present as
   `amount_due` in these five cases. Keep scoring exact roles.
   Consider invoices with deposits, prior balances and partial
   payments before treating the fields as interchangeable.
-- [ ] Investigate wrong change amounts when no pass reads the
-  correct value on test 35 and validation 63. Keep discrepancies
-  visible when the equation conflicts with all printed readings.
+- [x] Investigate wrong change on test 35 and validation 63.
+  Validation 63 had the price without the recognized caption.
+  Test 35 still lacks a matching reading. See D1134.
+- [ ] **Signed off** (maintainer)
+
+### D1134 — Recover printed change and tax without losing source cells
+
+- [x] [Recover a change amount when only the caption survives in
+  another reading](tools/context/STRUCTURE.md). On validation 63
+  three readings had 53,200, but only the reading with 55.200
+  recognized the caption. Require a matching caption and price
+  position and one intact settlement. The projected reading and
+  its alternative point to the original cells. The conflicting
+  physical text remains available.
+- [x] Preserve the signed amount of change on validation 13 in
+  both context and document metadata. Use its magnitude for cash
+  reconciliation. Keep the sign rules for other roles unchanged.
+- [x] Review the five matching `amount_due` values. Keep them
+  distinct from `total` and keep scoring exact roles. On validation
+  61 the printed tax of 750 closes the gap between 7,500 and
+  8,250 with an explicit tax caption and no competing total.
+- [x] Require an indexed field's ID, role, amount and raw reading
+  to agree with the selected row. Report individual source gains
+  and losses and flag missed prices found in the document body.
+- [x] Inspect inconsistent change on tests 4, 35 and 40. None of
+  the readings contained 25,400, 50,000 or 32,000 respectively.
+  Test against inventing a price or claiming a verified equation.
+- [x] All 136 archived replays passed with unchanged pins. The
+  332-layout comparison and 180-statement holdout were unchanged.
+  The 110-document resolution check, 57 engine tests, generated
+  drift and 1,778 laws per native target passed.
+- [x] Only validations 13, 61 and 63 changed across 935 documents.
+  Correct payments rose from 530 to 533 of 660. Correct payments
+  with an indexed source rose from 507 to 510. Complete payment
+  sets rose from 120 to 122 of 199 with no losses. Same-row fields
+  rose from 2,863 to 2,864. No broken links or lost item pairs.
+- [ ] Review multiword payment captions on test 43 and validation
+  61, including the additional printed adjustment on validation 61.
+  Check shifted cash and change on validation 82.
 - [ ] **Signed off** (maintainer)

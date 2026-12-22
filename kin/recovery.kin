@@ -16,7 +16,7 @@
             [emon.oil :refer [oil-record-check-bitmap oil-get oh-engine oil-first-word oil-nwords oil-word-next oil-wcp oil-wlen]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
             [emon.model :refer [page-w page-h model-init node-prev node-attr-int-or fk-colspan nk-cell node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
-            [emon.semantic :refer [si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
+            [emon.semantic :refer [si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
 (defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
@@ -760,7 +760,7 @@
               (if (== at 3) (put-ascii text "locale") (put-ascii text "locale-guess"))))))
     (return 0)))
 
-(defn ^I32 rc-amount-record [^:mut ^Cells text ^I32 role ^I32 encoded ^I32 currency]
+(defn ^I32 rc-amount-record [^:mut ^Cells text ^I32 role ^I32 encoded ^I32 currency ^I32 minus]
   (let [^:mut ^I32 v encoded ^:mut ^I32 scale 100 ^:mut ^I32 at 0]
     (rc-currency text currency)
     (if (or (< v 0) (and (>= role 8) (<= role 10))
@@ -768,6 +768,7 @@
     (if (== role (si-interest-rate)) (put-ascii text "percent") (put-ascii text "amount"))
     (set at (cells-push text 0))
     (if (== role (si-rounding)) (set v (- v 100)))
+    (if (== minus 1) (set v (- 0 v)))
     (if (< v 0) (do (cells-push text 45) (set v (- 0 v))))
     (while (>= (quot v scale) 10) (set scale (* scale 10)))
     (while (>= scale 100)
@@ -811,8 +812,8 @@
     (put-ascii text "value") (rc-slice text raw offset (cells-len raw))
     (if (< (cells-at rows (+ i 2)) -100)
       (do (put-ascii text "valueEndScalar") (rc-int text (cells-len raw))))
-    (if (> offset 0) (do (put-ascii text "valueStartScalar") (rc-int text offset))))
-  (return 0))
+    (if (> offset 0) (do (put-ascii text "valueStartScalar") (rc-int text offset)))
+    (return (si-change-minus raw offset (cells-at rows i)))))
 
 ;; Bind one selected row and its alternatives to the same anchor. Missing
 ;; ownership stays explicit on the root. The returned node's metadata
@@ -835,8 +836,8 @@
           (if (and (>= facet 0) (== i chosen))
             (do (put-ascii (fd m text) "facet") (rc-int (fd m text) facet)))
           (rc-common (fd m text) role id first end)
-          (rc-printed (fd m text) w s rows i raw)
-          (rc-amount-record (fd m text) role (cells-at rows (+ i 8)) (cells-at rows (+ i 7)))
+          (let [^I32 minus (rc-printed (fd m text) w s rows i raw)]
+            (rc-amount-record (fd m text) role (cells-at rows (+ i 8)) (cells-at rows (+ i 7)) minus))
           (put-ascii (fd m text) "score") (rc-int (fd m text) (cells-at rows (+ i 3)))
           (put-ascii (fd m text) "edits") (rc-int (fd m text) (cells-at rows (+ i 1)))
           (if (>= (cells-at groups (+ g 3)) 0)

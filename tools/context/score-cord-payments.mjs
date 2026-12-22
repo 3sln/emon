@@ -40,6 +40,7 @@ export function reason(rows, role, amount) {
 // A document-level fallback keeps the value usable but has no source leaf.
 export function paymentSources({ document, index }) {
   const nodes = new Map(), ids = new Set()
+  const selected = new Map(index.context.rows.filter(r => r.selected).map(r => [r.fieldId, r]))
   function walk(node) {
     nodes.set(node.id, node)
     node.children?.forEach(walk)
@@ -49,15 +50,35 @@ export function paymentSources({ document, index }) {
   for (const facet of index.facets) {
     const node = nodes.get(facet.node)
     const field = node?.metadata?.[facet.metadata]
-    if (node?.text && field?.kind === 'field' && field.key === facet.key &&
+    const row = selected.get(field?.fieldId)
+    if (row && row.role === facet.key && row.amount != null && row.amount === field.amount &&
+        row.value === field.value && node?.text?.trim() && field?.kind === 'field' && field.key === facet.key &&
         field.sourceNode === node.id && field.binding !== 'unbound') ids.add(field.fieldId)
   }
   return ids
 }
 
+// Review leads only. A number in the body can belong to a different field.
+export function bodyAmounts(body) {
+  const amounts = new Set()
+  function walk(node) {
+    if (node.text) {
+      const whole = rupiah(node.text)
+      if (whole != null) amounts.add(whole)
+      else for (const token of node.text.split(/\s+/)) {
+        const amount = rupiah(token)
+        if (amount != null) amounts.add(amount)
+      }
+    }
+    node.children?.forEach(walk)
+  }
+  walk(body)
+  return amounts
+}
+
 function reading(path) {
   const data = JSON.parse(readFileSync(path, 'utf8'))
-  return { rows: data.index.context.rows, sources: paymentSources(data) }
+  return { rows: data.index.context.rows, sources: paymentSources(data), body: bodyAmounts(data.document.body) }
 }
 
 function sourced({ rows, sources }, role, amount) {
@@ -67,7 +88,7 @@ function sourced({ rows, sources }, role, amount) {
 function compare(labels, current, baseline) {
   const read = path => JSON.parse(readFileSync(path, 'utf8'))
   const stats = {}, misses = {}
-  const gains = [], losses = []
+  const gains = [], losses = [], sourceGains = [], sourceLosses = [], visibleMisses = {}
   const receipts = { scored: 0, complete: 0, ...(baseline && { previous: 0 }) }
   for (const split of ['test', 'validation']) {
     for (let i = 0; i < 100; i++) {
@@ -97,6 +118,7 @@ function compare(labels, current, baseline) {
         } else {
           const counts = misses[role] ??= { duplicate: 0, alternative: 0, otherRole: 0, wrong: 0, missing: 0 }
           counts[reason(rows, role, amount)]++
+          if (now.body.has(amount)) (visibleMisses[role] ??= []).push(name)
         }
         if (old) {
           const before = matches(old.rows, role, amount)
@@ -105,6 +127,9 @@ function compare(labels, current, baseline) {
             if (sourced(old, role, amount)) stat.previousSourced++
             previous++
           }
+          const linked = hit && sourced(now, role, amount)
+          const wasLinked = before && sourced(old, role, amount)
+          if (linked !== wasLinked) (linked ? sourceGains : sourceLosses).push(name + '/' + role)
           if (hit !== before) (hit ? gains : losses).push(name + '/' + role)
         }
       }
@@ -118,7 +143,8 @@ function compare(labels, current, baseline) {
   console.log({ receipts })
   console.table(stats)
   console.table(misses)
-  if (baseline) console.log({ gains, losses })
+  if (baseline) console.log({ gains, losses, sourceGains, sourceLosses })
+  console.log({ visibleMisses })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

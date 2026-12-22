@@ -1219,7 +1219,7 @@ public final class Recovery {
         }
         return 0;
     }
-    public static int rcAmountRecord(emon.Port.Cells text, int role, int encoded, int currency) {
+    public static int rcAmountRecord(emon.Port.Cells text, int role, int encoded, int currency, int minus) {
         int v = encoded;
         int scale = 100;
         int at = 0;
@@ -1235,6 +1235,9 @@ public final class Recovery {
         at = emon.Port.cellsPush(text, 0);
         if (role == Semantic.siRounding()) {
             v -= 100;
+        }
+        if (minus == 1) {
+            v = 0 - v;
         }
         if (v < 0) {
             emon.Port.cellsPush(text, 45);
@@ -1314,7 +1317,7 @@ public final class Recovery {
             emon.Port.cellsAscii(text, "valueStartScalar");
             rcInt(text, offset);
         }
-        return 0;
+        return Semantic.siChangeMinus(raw, offset, emon.Port.cellsAt(rows, i));
     }
     public static int rcFieldGroup(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int chosen, int facet, emon.Port.Cells raw, emon.Port.Cells locator) {
         int id = chosen / 11;
@@ -1351,8 +1354,8 @@ public final class Recovery {
                 rcInt(m.text, facet);
             }
             rcCommon(m.text, role, id, first, end);
-            rcPrinted(m.text, w, s, rows, i, raw);
-            rcAmountRecord(m.text, role, emon.Port.cellsAt(rows, i + 8), emon.Port.cellsAt(rows, i + 7));
+            int minus = rcPrinted(m.text, w, s, rows, i, raw);
+            rcAmountRecord(m.text, role, emon.Port.cellsAt(rows, i + 8), emon.Port.cellsAt(rows, i + 7), minus);
             emon.Port.cellsAscii(m.text, "score");
             rcInt(m.text, emon.Port.cellsAt(rows, i + 3));
             emon.Port.cellsAscii(m.text, "edits");

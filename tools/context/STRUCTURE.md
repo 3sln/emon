@@ -1,5 +1,30 @@
 # Does interpretation change the reconstructed document?
 
+## Change readings and tax on an amount due · D1134
+
+When only one OCR reading identifies a change caption, another
+reading may still capture the price. On receipts with at most 64
+candidate fields, require consistent positive cash and payable
+amounts, no card or electronic payment, and matching caption and
+price positions. In one reading, require consecutive captions and
+prices, matching currencies and a printed change equal to cash
+minus the payable. Keep the earlier reading as an alternative.
+If neither caption nor price binds directly, require a single
+alternative with both cells in the same row, matching geometry
+and at most one disputed price digit. Bind both together.
+
+On CORD validation 63 this selects 53,200 beside the damaged
+caption and keeps the alternative 55.200. The reconstructed cell
+still reads 55,200. On validation 13 the printed change is negative.
+Use its magnitude in cash arithmetic and preserve its sign in the
+context row and field metadata.
+
+For a separated tax column, accept a labelled amount due as the
+upper bound of the calculation when the same reading has no other
+total or amount due. Require the same printed evidence as for a
+total. Validation 61 now exposes the 750 tax between 7,500 and
+8,250. The payable keeps its own role.
+
 ## Tied change amounts and missing captions · D1133
 
 After scoring OCR candidates and before accepting repair requests,
@@ -184,6 +209,15 @@ The miss breakdown assigns one reason per reference in priority order.
    so this alone cannot justify a repair.
 4. The selected role has a different amount.
 5. The role is missing and none of the above explains it.
+
+The sourced count requires the selected role, amount, raw value
+and field ID to agree with the metadata at the indexed text node.
+The node's own text may differ when another OCR reading won.
+Compare `sourceGains` and `sourceLosses` separately from changes in
+correctness. The `visibleMisses` list flags missed references whose
+amount appears as a whole text node or token in the body. Use it to
+find candidates for review. A repeated price elsewhere in the
+document earns no credit.
 
 ## Shifted payment columns · D1127
 

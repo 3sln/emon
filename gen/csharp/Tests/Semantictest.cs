@@ -1357,4 +1357,60 @@ public static class Semantictest {
         emon.Testport.AssertEq(SitSettlement(5000000, 2700000, 890), 22, "no tie");
         emon.Testport.AssertEq(SitSettlement(5000000, 2700001, 900), 22, "no balanced reading");
     }
+    [Xunit.Fact]
+    public static void TestChangeCaptionProjection() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        int j = 0;
+        SitLoad(s, emon.Testport.TextBlob("ABC12327,000"));
+        while (j < 6) {
+            SitBasketWord(w, 100 + (1300 * (j / 3)), 100 + (140 * (j % 3)), j % 3, j, 1);
+            j += 1;
+        }
+        emon.Port.CellsSet(w, 106, 6);
+        emon.Port.CellsSet(w, 107, 6);
+        SitBasketWord(w, 100, 380, 2, 2, 1);
+        SitBasketWord(w, 1400, 380, 2, 5, 1);
+        emon.Port.CellsSet(w, 130, 1);
+        emon.Port.CellsSet(w, 149, 1);
+        SitTip(rows, 0, 3, 2300000);
+        emon.Port.CellsSet(rows, 0, 1);
+        emon.Port.CellsSet(rows, 5, 1);
+        SitTip(rows, 1, 4, 5000001);
+        emon.Port.CellsSet(rows, 11, 4);
+        emon.Port.CellsSet(rows, 16, 2);
+        SitTip(rows, 6, 7, 2900000);
+        emon.Port.CellsSet(rows, 22, 5);
+        emon.Testport.AssertEq(Semantic.SiChangeReading(w, s, rows, raw), 0, "one cent discrepancy");
+        emon.Port.CellsSet(rows, 19, 5000000);
+        emon.Port.CellsSet(rows, 18, 1);
+        emon.Testport.AssertEq(Semantic.SiChangeReading(w, s, rows, raw), 0, "currency mismatch");
+        emon.Port.CellsSet(rows, 18, 0);
+        emon.Port.CellsSet(w, 111, 2);
+        emon.Testport.AssertEq(Semantic.SiChangeReading(w, s, rows, raw), 0, "different reading");
+        emon.Port.CellsSet(w, 111, 0);
+        emon.Port.CellsSet(w, 117, 900);
+        emon.Testport.AssertEq(Semantic.SiChangeReading(w, s, rows, raw), 0, "misaligned caption");
+        emon.Port.CellsSet(w, 117, 500);
+        emon.Testport.AssertEq(Semantic.SiChangeReading(w, s, rows, raw), 1, "observed change");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 41), 2700000, "parsed price");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 39), 5, "source price");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 37), 2, "source caption");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 30), 2900000, "old price kept");
+    }
+    [Xunit.Fact]
+    public static void TestSignedChange() {
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(raw, emon.Testport.TextBlob("-4,500"));
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 5), 450000, "settlement magnitude");
+        emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 5), 1, "printed minus");
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 4), -1, "cash remains unsigned");
+        emon.Port.CellsSet(raw, 0, 8722);
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 5), 450000, "unicode minus");
+        emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 5), 1, "preserve unicode sign");
+        emon.Port.CellsSet(raw, 1, 45);
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 5), -1, "malformed sign");
+    }
 }

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { rupiah } from './score-cord-payments.mjs'
 
 const root = process.argv[2]
 assert(root, 'Pass the structure audit directory')
@@ -304,4 +305,51 @@ summary('cordtest_49', { change: 27000 }, 'table')
   const { node } = collectNodes(document).get(index.facets.find(f => f.key === 'change').node)
   assert(node.metadata.some(m => m.kind === 'alternative' && m.fieldId === change.fieldId &&
     m.value === '27,00' && m.amount === '27.00'))
+}
+
+// A printed minus denotes money returned. Keep it on both public surfaces.
+summary('cordvalidation_13', { change: -4500 }, 'table')
+summary('cordvalidation_61', { tax: 750 }, 'table')
+for (const [n, key, amount] of [[13, 'change', '-4500.00'], [61, 'amount_due', '8250.00']]) {
+  const { index } = JSON.parse(readFileSync(join(root, 'cordvalidation_' + n + '.resolved.json')))
+  const selected = index.context.rows.filter(r => r.selected && r.role === key)
+  assert.deepEqual(selected.map(r => r.amount), [amount])
+  if (n === 61) assert(!index.context.rows.some(r => r.selected && r.role === 'total'))
+}
+
+// Both caption and price differ across readings. Bind the pair together.
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordvalidation_63.resolved.json')))
+  const nodes = collectNodes(document)
+  const facets = index.facets.filter(f => f.key === 'change')
+  assert.equal(facets.length, 1)
+  const { node, row } = nodes.get(facets[0].node)
+  const field = node.metadata[facets[0].metadata]
+  assert.equal(field.amount, '53200.00')
+  assert.equal(field.value, '53,200')
+  assert.equal(field.sourceNode, node.id)
+  assert.equal(node.text, '55,200')
+  assert(row != null && nodes.get(field.labelNode).row === row)
+  assert(node.metadata.some(m => m.kind === 'alternative' && m.fieldId === field.fieldId &&
+    m.amount === '55200.00' && m.sourceNode === node.id && m.labelNode === field.labelNode))
+  const selected = index.context.rows.filter(r => r.selected)
+  const change = selected.find(r => r.role === 'change')
+  assert.equal(change.conflict, true)
+  assert.equal(change.amount, field.amount)
+  for (const role of ['total', 'cash']) assert.equal(selected.find(r => r.role === role).run, change.run)
+}
+
+// The equation alone cannot repair a damaged digit. Allow future OCR
+// improvements when the selected price is present in the reading.
+for (const n of [4, 35, 40]) {
+  const { index } = JSON.parse(readFileSync(join(root, 'cordtest_' + n + '.resolved.json')))
+  const selected = index.context.rows.filter(r => r.selected)
+  const change = selected.find(r => r.role === 'change')
+  assert(change?.amount && change.sources?.length)
+  assert.equal(change.amount, rupiah(change.value))
+  const total = selected.find(r => r.role === 'total')
+  const cash = selected.find(r => r.role === 'cash')
+  if (+cash.amount - Math.abs(+change.amount) !== +total.amount) {
+    assert.notEqual(total.check, 'cash-change')
+  }
 }

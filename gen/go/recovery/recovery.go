@@ -1290,7 +1290,7 @@ func rcCurrency(text *port.Cells, currency int32) int32 {
 	return 0
 }
 
-func rcAmountRecord(text *port.Cells, role int32, encoded int32, currency int32) int32 {
+func rcAmountRecord(text *port.Cells, role int32, encoded int32, currency int32, minus int32) int32 {
 	var v int32 = encoded
 	var scale int32 = 100
 	var at int32 = 0
@@ -1306,6 +1306,9 @@ func rcAmountRecord(text *port.Cells, role int32, encoded int32, currency int32)
 	at = port.CellsPush(text, 0)
 	if role == semantic.SiRounding() {
 		v -= 100
+	}
+	if minus == 1 {
+		v = 0 - v
 	}
 	if v < 0 {
 		port.CellsPush(text, 45)
@@ -1389,7 +1392,7 @@ func rcPrinted(text *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells,
 		port.CellsAscii(text, "valueStartScalar")
 		rcInt(text, offset)
 	}
-	return 0
+	return semantic.SiChangeMinus(raw, offset, port.CellsAt(rows, i))
 }
 
 func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, chosen int32, facet int32, raw *port.Cells, locator *port.Cells) int32 {
@@ -1427,8 +1430,8 @@ func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port
 			rcInt(m.Text, facet)
 		}
 		rcCommon(m.Text, role, id, first, end)
-		rcPrinted(m.Text, w, s, rows, i, raw)
-		rcAmountRecord(m.Text, role, port.CellsAt(rows, i+8), port.CellsAt(rows, i+7))
+		var minus int32 = rcPrinted(m.Text, w, s, rows, i, raw)
+		rcAmountRecord(m.Text, role, port.CellsAt(rows, i+8), port.CellsAt(rows, i+7), minus)
 		port.CellsAscii(m.Text, "score")
 		rcInt(m.Text, port.CellsAt(rows, i+3))
 		port.CellsAscii(m.Text, "edits")

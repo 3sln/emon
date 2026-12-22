@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { audit } from './structure-audit.mjs'
-import { matches, paymentSources, reason, rupiah } from './score-cord-payments.mjs'
+import { bodyAmounts, matches, paymentSources, reason, rupiah } from './score-cord-payments.mjs'
 
 test('CORD payment references distinguish thousands, cents and absent values', () => {
   for (const raw of ['Rp. 19,500', '19.500,00', '19500.00', '19 500']) {
@@ -27,11 +27,26 @@ test('one selected amount must agree with the reference', () => {
   assert.equal(reason([], 'total', '20.00'), 'missing')
 })
 
+test('visible amounts come from body text, including standalone grouped amounts', () => {
+  const body = { children: [
+    { text: 'cash Rp10,000' }, { text: '1 500' }, { text: '-500' },
+    { text: 'ref200', metadata: [{ amount: '99.00' }] }
+  ] }
+  assert.deepEqual([...bodyAmounts(body)], ['10000.00', '1500.00', '-500.00'])
+})
+
 test('payment scoring requires an indexed source with text', () => {
-  const field = { kind: 'field', fieldId: 7, key: 'cash', sourceNode: 1 }
+  const field = { kind: 'field', fieldId: 7, key: 'cash', sourceNode: 1, value: '50.000', amount: '50000.00' }
   const body = { id: 0, children: [{ id: 1, text: '50,000', metadata: [field] }] }
-  const data = { document: { body }, index: { facets: [{ node: 1, key: 'cash', metadata: 0 }] } }
+  const row = { selected: true, fieldId: 7, role: 'cash', value: '50.000', amount: '50000.00' }
+  const data = { document: { body }, index: { context: { rows: [row] }, facets: [{ node: 1, key: 'cash', metadata: 0 }] } }
   assert.deepEqual([...paymentSources(data)], [7])
+  for (const key of ['amount', 'role', 'value', 'selected']) {
+    const old = row[key]
+    row[key] = null
+    assert.equal(paymentSources(data).size, 0, key)
+    row[key] = old
+  }
   field.binding = 'unbound'
   assert.equal(paymentSources(data).size, 0)
   delete field.binding

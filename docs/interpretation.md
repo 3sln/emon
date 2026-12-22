@@ -701,6 +701,14 @@ the reader can retain `value` of `5-30` and supply `amount` of `5.30` if
 the labelled total, cash and change reconcile in the same OCR pass. A
 standalone range is insufficient evidence.
 
+Some tills print change as a negative amount. For example, a
+`change` value of `-4,500` can have a normalized `amount` of
+`-4500.00`. To check a cash settlement, subtract the absolute
+value of change from cash. If one OCR reading recognizes the
+caption and another reads the price more clearly, the selected
+field and the reconstructed text may differ. Check the field's
+alternatives and source before acting on a discrepancy.
+
 A printed amount matching cash minus change can yield `tender-match`.
 On a short receipt, a clipped total such as `000` may be recoverable
 when the unit price, line total and cash less change all agree. In that
