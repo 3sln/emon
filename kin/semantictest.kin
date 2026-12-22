@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -1209,3 +1209,43 @@
     (assert-eq (cells-at rows 0) (si-product-count) "first value counts products")
     (assert-eq (cells-at rows 4) 2 "ITEM labels two")
     (assert-eq (cells-at rows 15) 4 "PCS labels eleven")))
+
+(deftest test-detached-quantity
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells raw (new-cells) ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells) ^Cells rows (new-cells)]
+    (sit-load s (text-blob "010en--\ttotal\n081en--\ttotal qty\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "Total5000TotalOty78"))
+    (sit-basket-word w 100 100 0 0 5)
+    (sit-basket-word w 1550 100 0 5 4)
+    (sit-basket-word w 100 400 1 9 5)
+    (sit-basket-word w 550 400 1 14 3)
+    (sit-basket-word w 1550 400 1 17 1)
+    (sit-tip rows 0 1 500000) (cells-set rows 0 1)
+    (cells-set s 14 88)
+    (assert-eq (si-detached-quantity w s keys idx rows raw q work hits) 0 "arbitrary edit")
+    (cells-set s 14 79) (cells-set w 76 2)
+    (assert-eq (si-detached-quantity w s keys idx rows raw q work hits) 0 "different page")
+    (cells-set w 76 1)
+    (assert-eq (si-detached-quantity w s keys idx rows raw q work hits) 1 "quantity below an aligned total")
+    (assert-eq (cells-at rows 17) 4 "use actual word")
+    (assert-eq (cells-at rows 12) 1 "record caption edit")
+    (cells-drop rows 11)
+    (sit-basket-word w 1550 400 1 18 1)
+    (assert-eq (si-detached-quantity w s keys idx rows raw q work hits) 0 "ambiguous readings")))
+
+(deftest test-multilingual-product-count
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells groups (new-cells)
+        ^Cells repairs (new-cells) ^Cells q (new-cells) ^Cells work (new-cells)]
+    (sit-load s (text-blob "Totalbarang2Qty11"))
+    (sit-basket-word w 100 100 0 0 5)
+    (sit-basket-word w 550 100 0 5 6)
+    (sit-basket-word w 1550 100 0 11 1)
+    (sit-basket-word w 100 240 1 12 3)
+    (sit-basket-word w 1550 240 1 15 2)
+    (sit-tip rows 0 2 200) (cells-set rows 0 8)
+    (sit-tip rows 3 4 1100) (cells-set rows 11 8)
+    (si-select w s rows (new-cells) -1 groups (new-cells) (new-cells) 1 (new-cells))
+    (assert-eq (si-paired-counts w s rows groups repairs q work) 1 "Indonesian product label with quantity")
+    (assert-eq (cells-at rows 0) (si-product-count) "products")
+    (assert-eq (cells-at rows 11) 8 "units")))

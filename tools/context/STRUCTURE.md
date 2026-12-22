@@ -1,5 +1,29 @@
 # Does interpretation change the reconstructed document?
 
+## Detached quantity captions · D1138
+
+Several OCR readings can agree on a number without placing its
+label beside it in reading order. On validation 25 the strongest
+reading of seven comes from a different pass than `Total Oty`.
+Allow the rounded Q confusion only when the corrected caption is
+an enabled count key and the high-confidence number continues
+the column below a recognized total. Keep the printed caption,
+the edit and the number. There is no second readable seven.
+
+On validation 70 a separate crop reads `Total Qty`. A weak reading
+of the product label had claimed both the quantity and part of
+the total. Use the exact quantity caption, the independent product
+label and the two positions to recover both threes. Keep the
+displaced 121 as an alternative on the product field. Recover the
+missing quantity in free space beside a unique, low-confidence
+caption block. The document keeps the damaged caption text.
+
+The search checks a bounded number of word pairs. Skip statements,
+overlapping claims by other roles and conflicting quantities.
+The regression checks also cover two abstentions. Test 39 has no
+reading of 17. Test 96 has one generic count without a second
+caption or other evidence distinguishing products from units.
+
 ## Paired product and unit counts · D1137
 
 A receipt can report how many products and how many units were
@@ -21,8 +45,9 @@ Test 49 and test 86 show why numeric checks alone are insufficient.
 In `TOTAL QTY 2 ITEM 2 PCS`, both counts are two. Require a reading
 with both suffixes and both winning values at their respective
 positions. Check the text of each indexed node to catch reversal.
-Test 90 checks equal counts on separate rows. Validation 70 retains
-competing readings because three selected counts remain.
+Test 90 checks equal counts on separate rows. Validation 70
+originally had three selected counts. D1138 resolves the competing
+readings using another crop.
 
 ## Counts, card payments and subtotals without labels · D1136
 

@@ -19528,7 +19528,33 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   57 engine tests, 13 audit tests, payment and scan checks, generated
   drift and 1,788 laws per native target passed. All 332 layout
   comparisons and the 180-statement holdout were unchanged.
-- [ ] Review missing paired labels on test 39 and validation 25,
+- [x] Review missing paired labels on test 39 and validation 25,
   conflicting values on validation 70 and the lone count on test 96.
-  Check other languages before extending caption recognition.
+  See D1138 for the outcomes.
+- [ ] **Signed off** (maintainer)
+
+### D1138 — Reconnect detached receipt quantity captions
+
+- [x] [Reconcile quantities across OCR passes](tools/context/STRUCTURE.md).
+  Validation 25 now picks seven units below the total and keeps
+  the damaged caption. Leave the product count unknown. Validation
+  70 now has separate product and quantity definitions, each with
+  a printed three. Retain 121 as an alternative. The separate
+  payment problem on this receipt remains open.
+- [x] Support Indonesian barang paired with Qty when both captions
+  are enabled. Check both orders and ambiguous labels on digital
+  fixtures. Decline missing digits on test 39 and a single generic
+  count on test 96. Neither has enough evidence for a product count.
+- [x] All 136 archived replays, 110 resolution cases, 88 SDK tests,
+  57 engine tests, 13 audit tests, generated drift and 1,790 laws
+  per native target passed. All 332 layout comparisons and the
+  180-statement holdout were unchanged.
+- [x] Two of 935 outputs changed. Correct unit counts rose from
+  40 to 42 of 55 and product counts from five to six of nine.
+  Unbound fields fell from 143 to 141 and missing captions from
+  257 to 254. Three new definition pairs, one restored three and
+  no scored losses, broken links or lost purchase pairs. Payment
+  and scanned ledger checks passed.
+- [ ] Review the combined quantity and price on test 92 and check
+  whether item quantities support the damaged caption on test 51.
 - [ ] **Signed off** (maintainer)

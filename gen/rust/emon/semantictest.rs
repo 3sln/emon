@@ -1688,3 +1688,61 @@ fn test_suffix_counts() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 4), 2, "ITEM labels two");
     crate::testport::assert_eq(crate::port::cells_at(rows, 15), 4, "PCS labels eleven");
 }
+#[test]
+fn test_detached_quantity() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n081en--\ttotal qty\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("Total5000TotalOty78")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 1550, 100, 0, 5, 4);
+    sit_basket_word(w, 100, 400, 1, 9, 5);
+    sit_basket_word(w, 550, 400, 1, 14, 3);
+    sit_basket_word(w, 1550, 400, 1, 17, 1);
+    sit_tip(rows, 0, 1, 500000);
+    crate::port::cells_set(rows, 0, 1);
+    crate::port::cells_set(s, 14, 88);
+    crate::testport::assert_eq(si_detached_quantity(w, s, keys, idx, rows, raw, q, work, hits), 0, "arbitrary edit");
+    crate::port::cells_set(s, 14, 79);
+    crate::port::cells_set(w, 76, 2);
+    crate::testport::assert_eq(si_detached_quantity(w, s, keys, idx, rows, raw, q, work, hits), 0, "different page");
+    crate::port::cells_set(w, 76, 1);
+    crate::testport::assert_eq(si_detached_quantity(w, s, keys, idx, rows, raw, q, work, hits), 1, "quantity below an aligned total");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 17), 4, "use actual word");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 12), 1, "record caption edit");
+    crate::port::cells_drop(rows, 11);
+    sit_basket_word(w, 1550, 400, 1, 18, 1);
+    crate::testport::assert_eq(si_detached_quantity(w, s, keys, idx, rows, raw, q, work, hits), 0, "ambiguous readings");
+}
+#[test]
+fn test_multilingual_product_count() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let repairs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Totalbarang2Qty11")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 550, 100, 0, 5, 6);
+    sit_basket_word(w, 1550, 100, 0, 11, 1);
+    sit_basket_word(w, 100, 240, 1, 12, 3);
+    sit_basket_word(w, 1550, 240, 1, 15, 2);
+    sit_tip(rows, 0, 2, 200);
+    crate::port::cells_set(rows, 0, 8);
+    sit_tip(rows, 3, 4, 1100);
+    crate::port::cells_set(rows, 11, 8);
+    si_select(w, s, rows, &mut crate::port::Cells::new(), -1, groups, &mut crate::port::Cells::new(), &mut crate::port::Cells::new(), 1, &mut crate::port::Cells::new());
+    crate::testport::assert_eq(si_paired_counts(w, s, rows, groups, repairs, q, work), 1, "Indonesian product label with quantity");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 0), si_product_count(), "products");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 11), 8, "units");
+}

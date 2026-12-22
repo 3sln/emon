@@ -521,7 +521,40 @@ for (const [id, products, units, suffix] of [
   assert.equal(sources.size, 2, id)
 }
 
-{
-  const { index } = JSON.parse(readFileSync(join(root, 'cordvalidation_70.resolved.json')))
-  assert(!index.facets.some(f => f.key === 'product_count'), 'conflicting captions')
+// A separate crop can recover the quantity without owning the value.
+// Check the printed words, including distinct source nodes for equal counts.
+for (const [id, expected] of [['cordvalidation_25', '7'], ['cordvalidation_70', '3']]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const counts = index.facets.filter(f => f.key === 'item_count')
+  assert.equal(counts.length, 1, id)
+  const { node } = nodes.get(counts[0].node)
+  const field = node.metadata[counts[0].metadata]
+  assert.equal(field.value, expected, id)
+  assert.equal(field.sourceNode, node.id, id)
+  assert.equal(node.text, expected, id)
+  assert.equal(node.kind, 'definition', id)
+  assert.equal(nodes.get(field.labelNode).node.kind, 'term', id)
+  const products = index.facets.filter(f => f.key === 'product_count')
+  if (id === 'cordvalidation_25') {
+    assert.equal(products.length, 0, 'do not copy the unit count into a missing product count')
+    assert.equal(field.label, 'Total Oty')
+    assert.equal(field.edits, 1)
+  } else {
+    assert.equal(field.label, 'Total Qty')
+    assert.equal(products.length, 1)
+    const product = nodes.get(products[0].node).node
+    assert.notEqual(product.id, node.id)
+    const picked = product.metadata[products[0].metadata]
+    assert.equal(picked.value, '3')
+    assert.equal(picked.sourceNode, product.id)
+    assert.equal(nodes.get(picked.labelNode).node.text, 'Total iten')
+    assert(product.metadata.some(m => m.kind === 'alternative' && m.value === '121'))
+    assert(!index.context.rows.some(r => r.selected && r.role === 'item_count' && r.value === '121'))
+  }
+}
+
+for (const id of ['cordtest_39', 'cordtest_96']) {
+  const { index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  assert(!index.facets.some(f => f.key === 'product_count'), id)
 }

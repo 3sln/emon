@@ -1622,4 +1622,60 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 4), 2, "ITEM labels two");
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 15), 4, "PCS labels eleven");
     }
+    public static void testDetachedQuantity() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("010en--\ttotal\n081en--\ttotal qty\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("Total5000TotalOty78"));
+        sitBasketWord(w, 100, 100, 0, 0, 5);
+        sitBasketWord(w, 1550, 100, 0, 5, 4);
+        sitBasketWord(w, 100, 400, 1, 9, 5);
+        sitBasketWord(w, 550, 400, 1, 14, 3);
+        sitBasketWord(w, 1550, 400, 1, 17, 1);
+        sitTip(rows, 0, 1, 500000);
+        emon.Port.cellsSet(rows, 0, 1);
+        emon.Port.cellsSet(s, 14, 88);
+        emon.Testport.assertEq(Semantic.siDetachedQuantity(w, s, keys, idx, rows, raw, q, work, hits), 0, "arbitrary edit");
+        emon.Port.cellsSet(s, 14, 79);
+        emon.Port.cellsSet(w, 76, 2);
+        emon.Testport.assertEq(Semantic.siDetachedQuantity(w, s, keys, idx, rows, raw, q, work, hits), 0, "different page");
+        emon.Port.cellsSet(w, 76, 1);
+        emon.Testport.assertEq(Semantic.siDetachedQuantity(w, s, keys, idx, rows, raw, q, work, hits), 1, "quantity below an aligned total");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 17), 4, "use actual word");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 12), 1, "record caption edit");
+        emon.Port.cellsDrop(rows, 11);
+        sitBasketWord(w, 1550, 400, 1, 18, 1);
+        emon.Testport.assertEq(Semantic.siDetachedQuantity(w, s, keys, idx, rows, raw, q, work, hits), 0, "ambiguous readings");
+    }
+    public static void testMultilingualProductCount() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells repairs = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("Totalbarang2Qty11"));
+        sitBasketWord(w, 100, 100, 0, 0, 5);
+        sitBasketWord(w, 550, 100, 0, 5, 6);
+        sitBasketWord(w, 1550, 100, 0, 11, 1);
+        sitBasketWord(w, 100, 240, 1, 12, 3);
+        sitBasketWord(w, 1550, 240, 1, 15, 2);
+        sitTip(rows, 0, 2, 200);
+        emon.Port.cellsSet(rows, 0, 8);
+        sitTip(rows, 3, 4, 1100);
+        emon.Port.cellsSet(rows, 11, 8);
+        Semantic.siSelect(w, s, rows, emon.Port.newCells(), -1, groups, emon.Port.newCells(), emon.Port.newCells(), 1, emon.Port.newCells());
+        emon.Testport.assertEq(Semantic.siPairedCounts(w, s, rows, groups, repairs, q, work), 1, "Indonesian product label with quantity");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 0), Semantic.siProductCount(), "products");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 11), 8, "units");
+    }
 }

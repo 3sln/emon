@@ -597,10 +597,14 @@ Both fields carry their original labels and values. Neither carries
 an amount or currency. Use `item_count` entries in the dictionary
 for both captions. Emon derives `product_count` from the pair.
 
-This distinction currently requires recognized item and quantity
-captions ending in English terms such as `Items` and `Qty`. These
-also occur on multilingual receipts. A lone `item_count` can still
-refer to either measure. Check its label and supporting evidence.
+This distinction currently recognizes English terms such as
+`Items` and `Qty` and Indonesian product labels such as `Total barang`
+paired with `Qty`. The active dictionary must recognize both labels.
+A quantity caption can come from a different OCR pass than its value.
+For a detached `Total Qty` caption below a total, Emon requires one
+aligned reading in the price column. It can accept an initial O or D
+for Q if the corrected label exactly matches the dictionary.
+A lone `item_count` can still refer to either measure. Check its label and supporting evidence.
 
 An `item_count` can carry `corroboration` when the page has a single
 purchase table with at least two parent rows, each with a plain
