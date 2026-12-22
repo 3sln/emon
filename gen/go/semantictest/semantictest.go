@@ -1427,3 +1427,126 @@ func TestSignedChange(emonT *testing.T) {
 	port.CellsSet(raw, 1, 45)
 	port.AssertEq(emonT, semantic.SiNumber(raw, 5), -1, "malformed sign")
 }
+
+func TestDamagedChangeSuffix(emonT *testing.T) {
+	var keys *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	var q *port.Cells = port.NewCells()
+	var hits *port.Cells = port.NewCells()
+	var work *port.Cells = port.NewCells()
+	sitLoad(q, port.TextBlob("051id--\tkembali\n041id--\tpaymenti\n"))
+	lexicon.LxBuild(q, keys, idx, work)
+	sitLoad(q, port.TextBlob("kemba11"))
+	port.AssertEq(emonT, semantic.SiSplitChange(keys, idx, q, work, hits), 2, "two vertical strokes")
+	sitLoad(q, port.TextBlob("kembal1"))
+	port.AssertEq(emonT, semantic.SiSplitChange(keys, idx, q, work, hits), 1, "single vertical stroke")
+	sitLoad(q, port.TextBlob("kemba12"))
+	port.AssertEq(emonT, semantic.SiSplitChange(keys, idx, q, work, hits), 0, "other digits")
+	sitLoad(q, port.TextBlob("payment1"))
+	port.AssertEq(emonT, semantic.SiSplitChange(keys, idx, q, work, hits), 0, "wrong role")
+}
+
+func TestContainedTaxAlternative(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	sitBasketWord(w, 100, 100, 0, 0, 3)
+	sitBasketWord(w, 600, 100, 0, 3, 10)
+	sitBasketWord(w, 100, 100, 1, 13, 3)
+	sitBasketWord(w, 700, 100, 1, 16, 5)
+	port.CellsSet(w, 60, 900)
+	sitTip(rows, 0, 1, 1500000)
+	port.CellsSet(rows, 0, 3)
+	sitTip(rows, 2, 3, 1506900)
+	port.CellsSet(rows, 11, 3)
+	port.AssertEq(emonT, semantic.SiContainedTax(w, rows, 0, 11), 0, "same reading")
+	port.CellsSet(w, 54, 1)
+	port.CellsSet(w, 73, 1)
+	port.AssertEq(emonT, semantic.SiContainedTax(w, rows, 0, 11), 1, "contained price")
+	port.CellsSet(w, 60, 1100)
+	port.AssertEq(emonT, semantic.SiContainedTax(w, rows, 0, 11), 0, "partial overlap")
+	port.CellsSet(w, 60, 900)
+	port.CellsSet(w, 41, 800)
+	port.AssertEq(emonT, semantic.SiContainedTax(w, rows, 0, 11), 0, "different caption position")
+}
+
+func TestPriceNodeCurrencyPrefix(emonT *testing.T) {
+	var text *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	sitLoad(text, port.TextBlob("Rp 35000.00"))
+	sitLoad(raw, port.TextBlob("35000.00"))
+	port.AssertEq(emonT, semantic.SiPrefixedPrice(text, 0, 11, raw, 1204818), 1, "separate rupiah prefix")
+	port.AssertEq(emonT, semantic.SiPrefixedPrice(text, 0, 11, raw, 0), 0, "no local currency")
+	port.AssertEq(emonT, semantic.SiPrefixedPrice(text, 0, 11, raw, 1141458), 0, "wrong currency")
+	sitLoad(text, port.TextBlob("Rp35000.00"))
+	port.AssertEq(emonT, semantic.SiPrefixedPrice(text, 0, 10, raw, 1204818), 1, "attached currency")
+	sitLoad(text, port.TextBlob("Rp35000.01"))
+	port.AssertEq(emonT, semantic.SiPrefixedPrice(text, 0, 10, raw, 1204818), 0, "one cent different")
+	sitLoad(text, port.TextBlob("1235000.00"))
+	port.AssertEq(emonT, semantic.SiPrefixedPrice(text, 0, 10, raw, 1204818), 0, "clipped amount")
+}
+
+func TestDamagedCurrencyPrefix(emonT *testing.T) {
+	var raw *port.Cells = port.NewCells()
+	sitLoad(raw, port.TextBlob("R042000,00"))
+	port.AssertEq(emonT, semantic.SiPrefixAmount(raw, 82), 4200000, "decimal comma")
+	sitLoad(raw, port.TextBlob("R058000.00"))
+	port.AssertEq(emonT, semantic.SiPrefixAmount(raw, 82), 5800000, "decimal point")
+	sitLoad(raw, port.TextBlob("R058000.00"))
+	port.AssertEq(emonT, semantic.SiPrefixAmount(raw, 83), -1, "different currency marker")
+	sitLoad(raw, port.TextBlob("1042000.00"))
+	port.AssertEq(emonT, semantic.SiPrefixAmount(raw, 82), -1, "intact digits")
+	sitLoad(raw, port.TextBlob("R042000%"))
+	port.AssertEq(emonT, semantic.SiPrefixAmount(raw, 82), -1, "not a price")
+}
+
+func TestRepeatedPrefixSettlement(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var i int32 = 0
+	sitLoad(s, port.TextBlob("STBCR058000.00Rp100000.00R042000,00"))
+	for i < 4 {
+		sitBasketWord(w, 50, 100+(i*150), i, i, 1)
+		i += 1
+	}
+	sitBasketWord(w, 1200, 100, 0, 4, 10)
+	sitBasketWord(w, 1200, 250, 1, 4, 10)
+	sitBasketWord(w, 790, 400, 2, 14, 2)
+	sitBasketWord(w, 1200, 400, 2, 16, 9)
+	sitBasketWord(w, 1200, 550, 3, 25, 10)
+	sitBasketWord(w, 50, 250, 1, 1, 1)
+	sitBasketWord(w, 50, 550, 3, 3, 1)
+	sitBasketWord(w, 1200, 250, 1, 4, 10)
+	sitBasketWord(w, 1200, 550, 3, 25, 10)
+	i = 9
+	for i < 13 {
+		port.CellsSet(w, (i*19)+16, 1)
+		i += 1
+	}
+	sitTip(rows, 0, 4, 5800000)
+	port.CellsSet(rows, 0, 2)
+	port.CellsSet(rows, 5, 1)
+	port.CellsSet(rows, 7, 1204818)
+	sitTip(rows, 2, 7, 10000000)
+	port.CellsSet(rows, 11, 4)
+	port.CellsSet(rows, 16, 3)
+	port.CellsSet(rows, 18, 1204818)
+	sitTip(rows, 9, 11, 6800000)
+	port.CellsSet(rows, 22, 1)
+	port.CellsSet(rows, 27, 10)
+	port.CellsSet(rows, 29, 1204818)
+	sitTip(rows, 10, 12, 104200000)
+	port.CellsSet(rows, 33, 5)
+	port.CellsSet(rows, 38, 11)
+	port.AssertEq(emonT, semantic.SiPrefixSettlement(w, s, rows, 11, 0, raw), 0, "no matching currency for the rival")
+	port.CellsSet(rows, 8, 5800001)
+	port.AssertEq(emonT, semantic.SiPrefixSettlement(w, s, rows, 11, 1204818, raw), 0, "subtotal differs")
+	port.CellsSet(rows, 8, 5800000)
+	port.CellsSet(rows, 19, 10000001)
+	port.AssertEq(emonT, semantic.SiPrefixSettlement(w, s, rows, 11, 1204818, raw), 0, "settlement differs")
+	port.CellsSet(rows, 19, 10000000)
+	port.AssertEq(emonT, semantic.SiPrefixSettlement(w, s, rows, 11, 1204818, raw), 1, "two observed prices agree")
+	port.AssertEq(emonT, port.CellsAt(rows, 52), 5800000, "observed total")
+	port.AssertEq(emonT, port.CellsAt(rows, 63), 4200000, "observed change")
+}

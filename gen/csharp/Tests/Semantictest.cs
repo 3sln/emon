@@ -1413,4 +1413,127 @@ public static class Semantictest {
         emon.Port.CellsSet(raw, 1, 45);
         emon.Testport.AssertEq(Semantic.SiNumber(raw, 5), -1, "malformed sign");
     }
+    [Xunit.Fact]
+    public static void TestDamagedChangeSuffix() {
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        SitLoad(q, emon.Testport.TextBlob("051id--\tkembali\n041id--\tpaymenti\n"));
+        Lexicon.LxBuild(q, keys, idx, work);
+        SitLoad(q, emon.Testport.TextBlob("kemba11"));
+        emon.Testport.AssertEq(Semantic.SiSplitChange(keys, idx, q, work, hits), 2, "two vertical strokes");
+        SitLoad(q, emon.Testport.TextBlob("kembal1"));
+        emon.Testport.AssertEq(Semantic.SiSplitChange(keys, idx, q, work, hits), 1, "single vertical stroke");
+        SitLoad(q, emon.Testport.TextBlob("kemba12"));
+        emon.Testport.AssertEq(Semantic.SiSplitChange(keys, idx, q, work, hits), 0, "other digits");
+        SitLoad(q, emon.Testport.TextBlob("payment1"));
+        emon.Testport.AssertEq(Semantic.SiSplitChange(keys, idx, q, work, hits), 0, "wrong role");
+    }
+    [Xunit.Fact]
+    public static void TestContainedTaxAlternative() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitBasketWord(w, 100, 100, 0, 0, 3);
+        SitBasketWord(w, 600, 100, 0, 3, 10);
+        SitBasketWord(w, 100, 100, 1, 13, 3);
+        SitBasketWord(w, 700, 100, 1, 16, 5);
+        emon.Port.CellsSet(w, 60, 900);
+        SitTip(rows, 0, 1, 1500000);
+        emon.Port.CellsSet(rows, 0, 3);
+        SitTip(rows, 2, 3, 1506900);
+        emon.Port.CellsSet(rows, 11, 3);
+        emon.Testport.AssertEq(Semantic.SiContainedTax(w, rows, 0, 11), 0, "same reading");
+        emon.Port.CellsSet(w, 54, 1);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Testport.AssertEq(Semantic.SiContainedTax(w, rows, 0, 11), 1, "contained price");
+        emon.Port.CellsSet(w, 60, 1100);
+        emon.Testport.AssertEq(Semantic.SiContainedTax(w, rows, 0, 11), 0, "partial overlap");
+        emon.Port.CellsSet(w, 60, 900);
+        emon.Port.CellsSet(w, 41, 800);
+        emon.Testport.AssertEq(Semantic.SiContainedTax(w, rows, 0, 11), 0, "different caption position");
+    }
+    [Xunit.Fact]
+    public static void TestPriceNodeCurrencyPrefix() {
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(text, emon.Testport.TextBlob("Rp 35000.00"));
+        SitLoad(raw, emon.Testport.TextBlob("35000.00"));
+        emon.Testport.AssertEq(Semantic.SiPrefixedPrice(text, 0, 11, raw, 1204818), 1, "separate rupiah prefix");
+        emon.Testport.AssertEq(Semantic.SiPrefixedPrice(text, 0, 11, raw, 0), 0, "no local currency");
+        emon.Testport.AssertEq(Semantic.SiPrefixedPrice(text, 0, 11, raw, 1141458), 0, "wrong currency");
+        SitLoad(text, emon.Testport.TextBlob("Rp35000.00"));
+        emon.Testport.AssertEq(Semantic.SiPrefixedPrice(text, 0, 10, raw, 1204818), 1, "attached currency");
+        SitLoad(text, emon.Testport.TextBlob("Rp35000.01"));
+        emon.Testport.AssertEq(Semantic.SiPrefixedPrice(text, 0, 10, raw, 1204818), 0, "one cent different");
+        SitLoad(text, emon.Testport.TextBlob("1235000.00"));
+        emon.Testport.AssertEq(Semantic.SiPrefixedPrice(text, 0, 10, raw, 1204818), 0, "clipped amount");
+    }
+    [Xunit.Fact]
+    public static void TestDamagedCurrencyPrefix() {
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(raw, emon.Testport.TextBlob("R042000,00"));
+        emon.Testport.AssertEq(Semantic.SiPrefixAmount(raw, 82), 4200000, "decimal comma");
+        SitLoad(raw, emon.Testport.TextBlob("R058000.00"));
+        emon.Testport.AssertEq(Semantic.SiPrefixAmount(raw, 82), 5800000, "decimal point");
+        SitLoad(raw, emon.Testport.TextBlob("R058000.00"));
+        emon.Testport.AssertEq(Semantic.SiPrefixAmount(raw, 83), -1, "different currency marker");
+        SitLoad(raw, emon.Testport.TextBlob("1042000.00"));
+        emon.Testport.AssertEq(Semantic.SiPrefixAmount(raw, 82), -1, "intact digits");
+        SitLoad(raw, emon.Testport.TextBlob("R042000%"));
+        emon.Testport.AssertEq(Semantic.SiPrefixAmount(raw, 82), -1, "not a price");
+    }
+    [Xunit.Fact]
+    public static void TestRepeatedPrefixSettlement() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        int i = 0;
+        SitLoad(s, emon.Testport.TextBlob("STBCR058000.00Rp100000.00R042000,00"));
+        while (i < 4) {
+            SitBasketWord(w, 50, 100 + (i * 150), i, i, 1);
+            i += 1;
+        }
+        SitBasketWord(w, 1200, 100, 0, 4, 10);
+        SitBasketWord(w, 1200, 250, 1, 4, 10);
+        SitBasketWord(w, 790, 400, 2, 14, 2);
+        SitBasketWord(w, 1200, 400, 2, 16, 9);
+        SitBasketWord(w, 1200, 550, 3, 25, 10);
+        SitBasketWord(w, 50, 250, 1, 1, 1);
+        SitBasketWord(w, 50, 550, 3, 3, 1);
+        SitBasketWord(w, 1200, 250, 1, 4, 10);
+        SitBasketWord(w, 1200, 550, 3, 25, 10);
+        i = 9;
+        while (i < 13) {
+            emon.Port.CellsSet(w, (i * 19) + 16, 1);
+            i += 1;
+        }
+        SitTip(rows, 0, 4, 5800000);
+        emon.Port.CellsSet(rows, 0, 2);
+        emon.Port.CellsSet(rows, 5, 1);
+        emon.Port.CellsSet(rows, 7, 1204818);
+        SitTip(rows, 2, 7, 10000000);
+        emon.Port.CellsSet(rows, 11, 4);
+        emon.Port.CellsSet(rows, 16, 3);
+        emon.Port.CellsSet(rows, 18, 1204818);
+        SitTip(rows, 9, 11, 6800000);
+        emon.Port.CellsSet(rows, 22, 1);
+        emon.Port.CellsSet(rows, 27, 10);
+        emon.Port.CellsSet(rows, 29, 1204818);
+        SitTip(rows, 10, 12, 104200000);
+        emon.Port.CellsSet(rows, 33, 5);
+        emon.Port.CellsSet(rows, 38, 11);
+        emon.Testport.AssertEq(Semantic.SiPrefixSettlement(w, s, rows, 11, 0, raw), 0, "no matching currency for the rival");
+        emon.Port.CellsSet(rows, 8, 5800001);
+        emon.Testport.AssertEq(Semantic.SiPrefixSettlement(w, s, rows, 11, 1204818, raw), 0, "subtotal differs");
+        emon.Port.CellsSet(rows, 8, 5800000);
+        emon.Port.CellsSet(rows, 19, 10000001);
+        emon.Testport.AssertEq(Semantic.SiPrefixSettlement(w, s, rows, 11, 1204818, raw), 0, "settlement differs");
+        emon.Port.CellsSet(rows, 19, 10000000);
+        emon.Testport.AssertEq(Semantic.SiPrefixSettlement(w, s, rows, 11, 1204818, raw), 1, "two observed prices agree");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 52), 5800000, "observed total");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 63), 4200000, "observed change");
+    }
 }

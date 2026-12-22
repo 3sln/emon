@@ -1360,4 +1360,122 @@ public final class Semantictest {
         emon.Port.cellsSet(raw, 1, 45);
         emon.Testport.assertEq(Semantic.siNumber(raw, 5), -1, "malformed sign");
     }
+    public static void testDamagedChangeSuffix() {
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        sitLoad(q, emon.Testport.textBlob("051id--\tkembali\n041id--\tpaymenti\n"));
+        Lexicon.lxBuild(q, keys, idx, work);
+        sitLoad(q, emon.Testport.textBlob("kemba11"));
+        emon.Testport.assertEq(Semantic.siSplitChange(keys, idx, q, work, hits), 2, "two vertical strokes");
+        sitLoad(q, emon.Testport.textBlob("kembal1"));
+        emon.Testport.assertEq(Semantic.siSplitChange(keys, idx, q, work, hits), 1, "single vertical stroke");
+        sitLoad(q, emon.Testport.textBlob("kemba12"));
+        emon.Testport.assertEq(Semantic.siSplitChange(keys, idx, q, work, hits), 0, "other digits");
+        sitLoad(q, emon.Testport.textBlob("payment1"));
+        emon.Testport.assertEq(Semantic.siSplitChange(keys, idx, q, work, hits), 0, "wrong role");
+    }
+    public static void testContainedTaxAlternative() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        sitBasketWord(w, 100, 100, 0, 0, 3);
+        sitBasketWord(w, 600, 100, 0, 3, 10);
+        sitBasketWord(w, 100, 100, 1, 13, 3);
+        sitBasketWord(w, 700, 100, 1, 16, 5);
+        emon.Port.cellsSet(w, 60, 900);
+        sitTip(rows, 0, 1, 1500000);
+        emon.Port.cellsSet(rows, 0, 3);
+        sitTip(rows, 2, 3, 1506900);
+        emon.Port.cellsSet(rows, 11, 3);
+        emon.Testport.assertEq(Semantic.siContainedTax(w, rows, 0, 11), 0, "same reading");
+        emon.Port.cellsSet(w, 54, 1);
+        emon.Port.cellsSet(w, 73, 1);
+        emon.Testport.assertEq(Semantic.siContainedTax(w, rows, 0, 11), 1, "contained price");
+        emon.Port.cellsSet(w, 60, 1100);
+        emon.Testport.assertEq(Semantic.siContainedTax(w, rows, 0, 11), 0, "partial overlap");
+        emon.Port.cellsSet(w, 60, 900);
+        emon.Port.cellsSet(w, 41, 800);
+        emon.Testport.assertEq(Semantic.siContainedTax(w, rows, 0, 11), 0, "different caption position");
+    }
+    public static void testPriceNodeCurrencyPrefix() {
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(text, emon.Testport.textBlob("Rp 35000.00"));
+        sitLoad(raw, emon.Testport.textBlob("35000.00"));
+        emon.Testport.assertEq(Semantic.siPrefixedPrice(text, 0, 11, raw, 1204818), 1, "separate rupiah prefix");
+        emon.Testport.assertEq(Semantic.siPrefixedPrice(text, 0, 11, raw, 0), 0, "no local currency");
+        emon.Testport.assertEq(Semantic.siPrefixedPrice(text, 0, 11, raw, 1141458), 0, "wrong currency");
+        sitLoad(text, emon.Testport.textBlob("Rp35000.00"));
+        emon.Testport.assertEq(Semantic.siPrefixedPrice(text, 0, 10, raw, 1204818), 1, "attached currency");
+        sitLoad(text, emon.Testport.textBlob("Rp35000.01"));
+        emon.Testport.assertEq(Semantic.siPrefixedPrice(text, 0, 10, raw, 1204818), 0, "one cent different");
+        sitLoad(text, emon.Testport.textBlob("1235000.00"));
+        emon.Testport.assertEq(Semantic.siPrefixedPrice(text, 0, 10, raw, 1204818), 0, "clipped amount");
+    }
+    public static void testDamagedCurrencyPrefix() {
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(raw, emon.Testport.textBlob("R042000,00"));
+        emon.Testport.assertEq(Semantic.siPrefixAmount(raw, 82), 4200000, "decimal comma");
+        sitLoad(raw, emon.Testport.textBlob("R058000.00"));
+        emon.Testport.assertEq(Semantic.siPrefixAmount(raw, 82), 5800000, "decimal point");
+        sitLoad(raw, emon.Testport.textBlob("R058000.00"));
+        emon.Testport.assertEq(Semantic.siPrefixAmount(raw, 83), -1, "different currency marker");
+        sitLoad(raw, emon.Testport.textBlob("1042000.00"));
+        emon.Testport.assertEq(Semantic.siPrefixAmount(raw, 82), -1, "intact digits");
+        sitLoad(raw, emon.Testport.textBlob("R042000%"));
+        emon.Testport.assertEq(Semantic.siPrefixAmount(raw, 82), -1, "not a price");
+    }
+    public static void testRepeatedPrefixSettlement() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        int i = 0;
+        sitLoad(s, emon.Testport.textBlob("STBCR058000.00Rp100000.00R042000,00"));
+        while (i < 4) {
+            sitBasketWord(w, 50, 100 + (i * 150), i, i, 1);
+            i += 1;
+        }
+        sitBasketWord(w, 1200, 100, 0, 4, 10);
+        sitBasketWord(w, 1200, 250, 1, 4, 10);
+        sitBasketWord(w, 790, 400, 2, 14, 2);
+        sitBasketWord(w, 1200, 400, 2, 16, 9);
+        sitBasketWord(w, 1200, 550, 3, 25, 10);
+        sitBasketWord(w, 50, 250, 1, 1, 1);
+        sitBasketWord(w, 50, 550, 3, 3, 1);
+        sitBasketWord(w, 1200, 250, 1, 4, 10);
+        sitBasketWord(w, 1200, 550, 3, 25, 10);
+        i = 9;
+        while (i < 13) {
+            emon.Port.cellsSet(w, (i * 19) + 16, 1);
+            i += 1;
+        }
+        sitTip(rows, 0, 4, 5800000);
+        emon.Port.cellsSet(rows, 0, 2);
+        emon.Port.cellsSet(rows, 5, 1);
+        emon.Port.cellsSet(rows, 7, 1204818);
+        sitTip(rows, 2, 7, 10000000);
+        emon.Port.cellsSet(rows, 11, 4);
+        emon.Port.cellsSet(rows, 16, 3);
+        emon.Port.cellsSet(rows, 18, 1204818);
+        sitTip(rows, 9, 11, 6800000);
+        emon.Port.cellsSet(rows, 22, 1);
+        emon.Port.cellsSet(rows, 27, 10);
+        emon.Port.cellsSet(rows, 29, 1204818);
+        sitTip(rows, 10, 12, 104200000);
+        emon.Port.cellsSet(rows, 33, 5);
+        emon.Port.cellsSet(rows, 38, 11);
+        emon.Testport.assertEq(Semantic.siPrefixSettlement(w, s, rows, 11, 0, raw), 0, "no matching currency for the rival");
+        emon.Port.cellsSet(rows, 8, 5800001);
+        emon.Testport.assertEq(Semantic.siPrefixSettlement(w, s, rows, 11, 1204818, raw), 0, "subtotal differs");
+        emon.Port.cellsSet(rows, 8, 5800000);
+        emon.Port.cellsSet(rows, 19, 10000001);
+        emon.Testport.assertEq(Semantic.siPrefixSettlement(w, s, rows, 11, 1204818, raw), 0, "settlement differs");
+        emon.Port.cellsSet(rows, 19, 10000000);
+        emon.Testport.assertEq(Semantic.siPrefixSettlement(w, s, rows, 11, 1204818, raw), 1, "two observed prices agree");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 52), 5800000, "observed total");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 63), 4200000, "observed change");
+    }
 }

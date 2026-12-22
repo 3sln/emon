@@ -1,5 +1,40 @@
 # Does interpretation change the reconstructed document?
 
+## Multiword payment labels and damaged currency prefixes · D1135
+
+The receipt shards include English customer cash, change and
+included-tax labels and Indonesian tender and change labels.
+A tax crop nested inside a longer price can yield a second, smaller
+OCR box. Group it with the longer reading when both ends of the
+caption agree across passes and the prices align vertically. CORD
+test 43 keeps 15,069 as an alternative to the printed 15,000.
+
+A separately read currency can still be part of the reconstructed
+price node. Accept an exact numeric suffix with a short currency
+prefix matching the local currency. Keep the complete node when
+forming label–value pairs. This also covers a Portuguese receipt
+where the EUR price preceded its label in reading order.
+
+On validation 82 a second cash caption overlaps the change price.
+Require an exact payable and tender, consecutive price positions,
+matching currencies and a complete printed settlement. In this
+context only, try the letters i and l for up to two trailing OCR
+ones in the damaged caption. The result must match a change key
+in the supplied dictionary. Keep the displaced cash assignment
+as an alternative. The usual reconstruction pass pairs the change
+label with the price. On validation 61 the separate 50 adjustment
+remains visible and the simple cash equation stays unverified.
+
+On validation 77, OCR read the same two-letter currency prefix
+with a trailing zero on both total and change. A separate token
+beside cash supplied the currency. Require one aligned reading
+with both damaged prefixes, a matching labelled subtotal, and
+printed amounts that balance exactly. Require a competing total
+and a change reading exceeding cash. Exclude split tenders and
+conflicting cash amounts. The selected values start two scalars
+into their source words. Keep the previous readings alongside
+the selections on the same definition nodes.
+
 ## Change readings and tax on an amount due · D1134
 
 When only one OCR reading identifies a change caption, another

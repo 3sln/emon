@@ -19433,7 +19433,39 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   with an indexed source rose from 507 to 510. Complete payment
   sets rose from 120 to 122 of 199 with no losses. Same-row fields
   rose from 2,863 to 2,864. No broken links or lost item pairs.
-- [ ] Review multiword payment captions on test 43 and validation
+- [x] Review multiword payment captions on test 43 and validation
   61, including the additional printed adjustment on validation 61.
   Check shifted cash and change on validation 82.
+- [ ] **Signed off** (maintainer)
+
+### D1135 — Reconstruct multiword receipt payments and damaged prices
+
+- [x] [Extend the English and Indonesian receipt shards and keep
+  local currency on definition nodes](tools/context/STRUCTURE.md).
+  CORD test 43 now has five label–value pairs. Treat the nested
+  price crop under the same tax caption as an alternative.
+- [x] Recover cash and change on validation 61. Preserve the extra
+  50 in its own row. The simple cash equation stays unverified.
+  On validation 82, two trailing OCR strokes and an exact printed
+  settlement recover the change caption. The earlier cash reading
+  stays available as an alternative.
+- [x] Recover validation 77's total of 58,000 and change of 42,000
+  from two prices with damaged currency prefixes. Keep the winning
+  source slices and both previous readings in the document.
+- [x] Ten of 935 resolved outputs changed. Correct payments rose
+  from 533 to 545 of 660, correct payments with indexed text from
+  510 to 521 and complete payment sets from 122 to 125 of 199.
+  No scored losses or lost source links. Definition pairs rose
+  from 248 to 266 and same-row fields from 2,864 to 2,866.
+  No broken links, lost purchase pairs or changes in text inventory.
+- [x] All 136 archived replays passed without pin changes. All 332
+  layout comparisons and the 180-statement holdout were unchanged.
+  The 110-document resolution check, 88 SDK tests, 57 engine tests,
+  12 audit tests, payment and scan checks, generated drift and
+  1,783 laws per native target passed.
+- [ ] Investigate test 12. The new zero-change field has an OCR box
+  but no corresponding text node. Unbound fields rose from 145
+  to 146 and missing captions from 259 to 260. The item count
+  also competes with the printed total. Review validation 77's
+  unbound subtotal alongside other damaged currency prefixes.
 - [ ] **Signed off** (maintainer)

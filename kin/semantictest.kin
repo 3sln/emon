@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -1020,3 +1020,89 @@
     (assert-eq (si-change-minus raw 0 5) 1 "preserve unicode sign")
     (cells-set raw 1 45)
     (assert-eq (si-number raw 5) -1 "malformed sign")))
+
+(deftest test-damaged-change-suffix
+  (let [^Cells keys (new-cells) ^Cells idx (new-cells) ^Cells q (new-cells) ^Cells hits (new-cells) ^Cells work (new-cells)]
+    (sit-load q (text-blob "051id--\tkembali\n041id--\tpaymenti\n"))
+    (lx-build q keys idx work)
+    (sit-load q (text-blob "kemba11"))
+    (assert-eq (si-split-change keys idx q work hits) 2 "two vertical strokes")
+    (sit-load q (text-blob "kembal1"))
+    (assert-eq (si-split-change keys idx q work hits) 1 "single vertical stroke")
+    (sit-load q (text-blob "kemba12"))
+    (assert-eq (si-split-change keys idx q work hits) 0 "other digits")
+    (sit-load q (text-blob "payment1"))
+    (assert-eq (si-split-change keys idx q work hits) 0 "wrong role")))
+
+(deftest test-contained-tax-alternative
+  (let [^Cells w (new-cells) ^Cells rows (new-cells)]
+    (sit-basket-word w 100 100 0 0 3)
+    (sit-basket-word w 600 100 0 3 10)
+    (sit-basket-word w 100 100 1 13 3)
+    (sit-basket-word w 700 100 1 16 5)
+    (cells-set w 60 900)
+    (sit-tip rows 0 1 1500000) (cells-set rows 0 3)
+    (sit-tip rows 2 3 1506900) (cells-set rows 11 3)
+    (assert-eq (si-contained-tax w rows 0 11) 0 "same reading")
+    (cells-set w 54 1) (cells-set w 73 1)
+    (assert-eq (si-contained-tax w rows 0 11) 1 "contained price")
+    (cells-set w 60 1100)
+    (assert-eq (si-contained-tax w rows 0 11) 0 "partial overlap")
+    (cells-set w 60 900) (cells-set w 41 800)
+    (assert-eq (si-contained-tax w rows 0 11) 0 "different caption position")))
+
+(deftest test-price-node-currency-prefix
+  (let [^Cells text (new-cells) ^Cells raw (new-cells)]
+    (sit-load text (text-blob "Rp 35000.00"))
+    (sit-load raw (text-blob "35000.00"))
+    (assert-eq (si-prefixed-price text 0 11 raw 1204818) 1 "separate rupiah prefix")
+    (assert-eq (si-prefixed-price text 0 11 raw 0) 0 "no local currency")
+    (assert-eq (si-prefixed-price text 0 11 raw 1141458) 0 "wrong currency")
+    (sit-load text (text-blob "Rp35000.00"))
+    (assert-eq (si-prefixed-price text 0 10 raw 1204818) 1 "attached currency")
+    (sit-load text (text-blob "Rp35000.01"))
+    (assert-eq (si-prefixed-price text 0 10 raw 1204818) 0 "one cent different")
+    (sit-load text (text-blob "1235000.00"))
+    (assert-eq (si-prefixed-price text 0 10 raw 1204818) 0 "clipped amount")))
+
+(deftest test-damaged-currency-prefix
+  (let [^Cells raw (new-cells)]
+    (sit-load raw (text-blob "R042000,00"))
+    (assert-eq (si-prefix-amount raw 82) 4200000 "decimal comma")
+    (sit-load raw (text-blob "R058000.00"))
+    (assert-eq (si-prefix-amount raw 82) 5800000 "decimal point")
+    (sit-load raw (text-blob "R058000.00"))
+    (assert-eq (si-prefix-amount raw 83) -1 "different currency marker")
+    (sit-load raw (text-blob "1042000.00"))
+    (assert-eq (si-prefix-amount raw 82) -1 "intact digits")
+    (sit-load raw (text-blob "R042000%"))
+    (assert-eq (si-prefix-amount raw 82) -1 "not a price")))
+
+(deftest test-repeated-prefix-settlement
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells raw (new-cells)
+        ^:mut ^I32 i 0]
+    (sit-load s (text-blob "STBCR058000.00Rp100000.00R042000,00"))
+    (while (< i 4)
+      (do (sit-basket-word w 50 (+ 100 (* i 150)) i i 1) (set i (+ i 1))))
+    (sit-basket-word w 1200 100 0 4 10)
+    (sit-basket-word w 1200 250 1 4 10)
+    (sit-basket-word w 790 400 2 14 2)
+    (sit-basket-word w 1200 400 2 16 9)
+    (sit-basket-word w 1200 550 3 25 10)
+    (sit-basket-word w 50 250 1 1 1) (sit-basket-word w 50 550 3 3 1)
+    (sit-basket-word w 1200 250 1 4 10) (sit-basket-word w 1200 550 3 25 10)
+    (set i 9)
+    (while (< i 13) (do (cells-set w (+ (* i 19) 16) 1) (set i (+ i 1))))
+    (sit-tip rows 0 4 5800000) (cells-set rows 0 2) (cells-set rows 5 1) (cells-set rows 7 1204818)
+    (sit-tip rows 2 7 10000000) (cells-set rows 11 4) (cells-set rows 16 3) (cells-set rows 18 1204818)
+    (sit-tip rows 9 11 6800000) (cells-set rows 22 1) (cells-set rows 27 10) (cells-set rows 29 1204818)
+    (sit-tip rows 10 12 104200000) (cells-set rows 33 5) (cells-set rows 38 11)
+    (assert-eq (si-prefix-settlement w s rows 11 0 raw) 0 "no matching currency for the rival")
+    (cells-set rows 8 5800001)
+    (assert-eq (si-prefix-settlement w s rows 11 1204818 raw) 0 "subtotal differs")
+    (cells-set rows 8 5800000) (cells-set rows 19 10000001)
+    (assert-eq (si-prefix-settlement w s rows 11 1204818 raw) 0 "settlement differs")
+    (cells-set rows 19 10000000)
+    (assert-eq (si-prefix-settlement w s rows 11 1204818 raw) 1 "two observed prices agree")
+    (assert-eq (cells-at rows 52) 5800000 "observed total")
+    (assert-eq (cells-at rows 63) 4200000 "observed change")))

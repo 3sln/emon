@@ -154,6 +154,7 @@ de	receipt	cash	barzahlung
 en	receipt	cash	cash
 en	receipt	cash	cash paid
 en	receipt	cash	cash tendered
+en	receipt	cash	customer paid cash
 es	receipt	cash	efectivo
 fi	receipt	cash	käteinen
 fi	receipt	cash	käteisellä
@@ -161,6 +162,7 @@ fr	receipt	cash	espèces
 hi	receipt	cash	नकद
 id	receipt	cash	bayar tunai
 id	receipt	cash	tunai
+id	receipt	cash	uang bayar
 is	receipt	cash	reiðufé
 it	receipt	cash	contanti
 ja	receipt	cash	現金
@@ -183,6 +185,7 @@ de	receipt	change	rückgeld
 de	receipt	change	wechselgeld
 en	receipt	change	change
 en	receipt	change	change due
+en	receipt	change	customer change
 en	receipt	change	your change
 es	receipt	change	cambio
 es	receipt	change	vuelto
@@ -192,6 +195,7 @@ fr	receipt	change	monnaie rendue
 hi	receipt	change	शेष
 id	receipt	change	kembali
 id	receipt	change	kembalian
+id	receipt	change	total kembalian
 is	receipt	change	til baka
 it	receipt	change	resto
 ja	receipt	change	おつり
@@ -795,6 +799,7 @@ id	receipt	card_payment	debit bca
 id	receipt	electronic_payment	go-pay static qr
 id	receipt	electronic_payment	go-pay
 en	receipt	tax	tax amt
+en	receipt	tax	total tax included
 en	receipt	item_count	total number of items
 en	receipt	item_count	total items sold
 nn	receipt	receipt_title	kvittering

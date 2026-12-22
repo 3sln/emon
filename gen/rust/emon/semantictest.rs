@@ -1416,3 +1416,126 @@ fn test_signed_change() {
     crate::port::cells_set(raw, 1, 45);
     crate::testport::assert_eq(si_number(raw, 5), -1, "malformed sign");
 }
+#[test]
+fn test_damaged_change_suffix() {
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(q, &crate::testport::text_blob("051id--\tkembali\n041id--\tpaymenti\n")[..]);
+    lx_build(q, keys, idx, work);
+    sit_load(q, &crate::testport::text_blob("kemba11")[..]);
+    crate::testport::assert_eq(si_split_change(keys, idx, q, work, hits), 2, "two vertical strokes");
+    sit_load(q, &crate::testport::text_blob("kembal1")[..]);
+    crate::testport::assert_eq(si_split_change(keys, idx, q, work, hits), 1, "single vertical stroke");
+    sit_load(q, &crate::testport::text_blob("kemba12")[..]);
+    crate::testport::assert_eq(si_split_change(keys, idx, q, work, hits), 0, "other digits");
+    sit_load(q, &crate::testport::text_blob("payment1")[..]);
+    crate::testport::assert_eq(si_split_change(keys, idx, q, work, hits), 0, "wrong role");
+}
+#[test]
+fn test_contained_tax_alternative() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 600, 100, 0, 3, 10);
+    sit_basket_word(w, 100, 100, 1, 13, 3);
+    sit_basket_word(w, 700, 100, 1, 16, 5);
+    crate::port::cells_set(w, 60, 900);
+    sit_tip(rows, 0, 1, 1500000);
+    crate::port::cells_set(rows, 0, 3);
+    sit_tip(rows, 2, 3, 1506900);
+    crate::port::cells_set(rows, 11, 3);
+    crate::testport::assert_eq(si_contained_tax(w, rows, 0, 11), 0, "same reading");
+    crate::port::cells_set(w, 54, 1);
+    crate::port::cells_set(w, 73, 1);
+    crate::testport::assert_eq(si_contained_tax(w, rows, 0, 11), 1, "contained price");
+    crate::port::cells_set(w, 60, 1100);
+    crate::testport::assert_eq(si_contained_tax(w, rows, 0, 11), 0, "partial overlap");
+    crate::port::cells_set(w, 60, 900);
+    crate::port::cells_set(w, 41, 800);
+    crate::testport::assert_eq(si_contained_tax(w, rows, 0, 11), 0, "different caption position");
+}
+#[test]
+fn test_price_node_currency_prefix() {
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(text, &crate::testport::text_blob("Rp 35000.00")[..]);
+    sit_load(raw, &crate::testport::text_blob("35000.00")[..]);
+    crate::testport::assert_eq(si_prefixed_price(text, 0, 11, raw, 1204818), 1, "separate rupiah prefix");
+    crate::testport::assert_eq(si_prefixed_price(text, 0, 11, raw, 0), 0, "no local currency");
+    crate::testport::assert_eq(si_prefixed_price(text, 0, 11, raw, 1141458), 0, "wrong currency");
+    sit_load(text, &crate::testport::text_blob("Rp35000.00")[..]);
+    crate::testport::assert_eq(si_prefixed_price(text, 0, 10, raw, 1204818), 1, "attached currency");
+    sit_load(text, &crate::testport::text_blob("Rp35000.01")[..]);
+    crate::testport::assert_eq(si_prefixed_price(text, 0, 10, raw, 1204818), 0, "one cent different");
+    sit_load(text, &crate::testport::text_blob("1235000.00")[..]);
+    crate::testport::assert_eq(si_prefixed_price(text, 0, 10, raw, 1204818), 0, "clipped amount");
+}
+#[test]
+fn test_damaged_currency_prefix() {
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(raw, &crate::testport::text_blob("R042000,00")[..]);
+    crate::testport::assert_eq(si_prefix_amount(raw, 82), 4200000, "decimal comma");
+    sit_load(raw, &crate::testport::text_blob("R058000.00")[..]);
+    crate::testport::assert_eq(si_prefix_amount(raw, 82), 5800000, "decimal point");
+    sit_load(raw, &crate::testport::text_blob("R058000.00")[..]);
+    crate::testport::assert_eq(si_prefix_amount(raw, 83), -1, "different currency marker");
+    sit_load(raw, &crate::testport::text_blob("1042000.00")[..]);
+    crate::testport::assert_eq(si_prefix_amount(raw, 82), -1, "intact digits");
+    sit_load(raw, &crate::testport::text_blob("R042000%")[..]);
+    crate::testport::assert_eq(si_prefix_amount(raw, 82), -1, "not a price");
+}
+#[test]
+fn test_repeated_prefix_settlement() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    sit_load(s, &crate::testport::text_blob("STBCR058000.00Rp100000.00R042000,00")[..]);
+    while i < 4 {
+        sit_basket_word(w, 50, 100 + (i * 150), i, i, 1);
+        i += 1;
+    }
+    sit_basket_word(w, 1200, 100, 0, 4, 10);
+    sit_basket_word(w, 1200, 250, 1, 4, 10);
+    sit_basket_word(w, 790, 400, 2, 14, 2);
+    sit_basket_word(w, 1200, 400, 2, 16, 9);
+    sit_basket_word(w, 1200, 550, 3, 25, 10);
+    sit_basket_word(w, 50, 250, 1, 1, 1);
+    sit_basket_word(w, 50, 550, 3, 3, 1);
+    sit_basket_word(w, 1200, 250, 1, 4, 10);
+    sit_basket_word(w, 1200, 550, 3, 25, 10);
+    i = 9;
+    while i < 13 {
+        crate::port::cells_set(w, (i * 19) + 16, 1);
+        i += 1;
+    }
+    sit_tip(rows, 0, 4, 5800000);
+    crate::port::cells_set(rows, 0, 2);
+    crate::port::cells_set(rows, 5, 1);
+    crate::port::cells_set(rows, 7, 1204818);
+    sit_tip(rows, 2, 7, 10000000);
+    crate::port::cells_set(rows, 11, 4);
+    crate::port::cells_set(rows, 16, 3);
+    crate::port::cells_set(rows, 18, 1204818);
+    sit_tip(rows, 9, 11, 6800000);
+    crate::port::cells_set(rows, 22, 1);
+    crate::port::cells_set(rows, 27, 10);
+    crate::port::cells_set(rows, 29, 1204818);
+    sit_tip(rows, 10, 12, 104200000);
+    crate::port::cells_set(rows, 33, 5);
+    crate::port::cells_set(rows, 38, 11);
+    crate::testport::assert_eq(si_prefix_settlement(w, s, rows, 11, 0, raw), 0, "no matching currency for the rival");
+    crate::port::cells_set(rows, 8, 5800001);
+    crate::testport::assert_eq(si_prefix_settlement(w, s, rows, 11, 1204818, raw), 0, "subtotal differs");
+    crate::port::cells_set(rows, 8, 5800000);
+    crate::port::cells_set(rows, 19, 10000001);
+    crate::testport::assert_eq(si_prefix_settlement(w, s, rows, 11, 1204818, raw), 0, "settlement differs");
+    crate::port::cells_set(rows, 19, 10000000);
+    crate::testport::assert_eq(si_prefix_settlement(w, s, rows, 11, 1204818, raw), 1, "two observed prices agree");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 52), 5800000, "observed total");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 63), 4200000, "observed change");
+}

@@ -353,3 +353,77 @@ for (const n of [4, 35, 40]) {
     assert.notEqual(total.check, 'cash-change')
   }
 }
+
+// Printed cash plus a separate adjustment. Preserve the change as given.
+summary('cordvalidation_61', { cash: 10000, change: 1800 }, 'table')
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordvalidation_61.resolved.json')))
+  const nodes = collectNodes(document)
+  assert([...nodes.values()].some(({ node }) => node.text === '50'))
+  assert(!index.context.rows.some(r => r.selected && r.check === 'cash-change'))
+}
+
+// A tall tender caption overlaps the next price. Keep the losing assignment.
+summary('cordvalidation_82', { cash: 100000 }, 'table')
+summary('cordvalidation_82', { change: 65000 }, 'list')
+{
+  const { index } = JSON.parse(readFileSync(join(root, 'cordvalidation_82.resolved.json')))
+  const change = index.context.rows.find(r => r.selected && r.role === 'change')
+  assert.equal(change.label, 'Kemba 11')
+  assert.equal(change.edits, 2)
+  assert(change.alternatives.some(a => a.role === 'cash' && a.amount === '65000.00'))
+}
+
+// Local currency can be a separate OCR word even when the physical node
+// includes it. Keep the original spelling and order each label before its price.
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordtest_43.resolved.json')))
+  const nodes = collectNodes(document)
+  for (const [key, printed, amount] of [
+    ['subtotal', 'Rp 165000.00', '165000.00'], ['tax', 'Rp15000.00', '15000.00'],
+    ['total', 'Rp165000.00', '165000.00'], ['cash', 'Rp200000.00', '200000.00'],
+    ['change', 'Rp 35000.00', '35000.00']
+  ]) {
+    const facets = index.facets.filter(f => f.key === key)
+    assert.equal(facets.length, 1, key)
+    const { node, parent } = nodes.get(facets[0].node)
+    const field = node.metadata[facets[0].metadata]
+    assert.equal(node.kind, 'definition', key)
+    assert.equal(node.text, printed, key)
+    assert.equal(field.amount, amount, key)
+    assert.equal(field.currency, 'IDR', key)
+    assert.equal(parent.children[parent.children.indexOf(node) - 1]?.id, field.labelNode, key)
+    assert.equal(field.sourceNode, node.id, key)
+    if (key === 'tax') assert(node.metadata.some(m =>
+      m.kind === 'alternative' && m.fieldId === field.fieldId && m.amount === '15069.00'))
+  }
+}
+
+// A damaged currency abbreviation masks both sides of a cash settlement.
+// Preserve the winning source slice and the earlier printed alternative.
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordvalidation_77.resolved.json')))
+  const nodes = collectNodes(document)
+  for (const [key, picked, printed] of [
+    ['total', '58000.00', 'Rp68000.00'], ['change', '42000.00', '1042000,00']
+  ]) {
+    const facets = index.facets.filter(f => f.key === key)
+    assert.equal(facets.length, 1, key)
+    const { node, parent } = nodes.get(facets[0].node)
+    const field = node.metadata[facets[0].metadata]
+    assert.equal(node.kind, 'definition')
+    assert.equal(node.text, printed)
+    assert.equal(field.amount, picked)
+    assert.equal(field.currency, 'IDR')
+    assert.equal(field.valueStartScalar, 2)
+    assert.equal(field.sourceNode, node.id)
+    assert.equal(parent.children[parent.children.indexOf(node) - 1].id, field.labelNode)
+    assert(node.metadata.some(m => m.kind === 'alternative' && m.fieldId === field.fieldId &&
+      m.sourceNode === node.id && m.value === printed))
+    const row = index.context.rows.find(r => r.selected && r.fieldId === field.fieldId)
+    assert.equal(row.conflict, true)
+    assert.equal(row.valueStartScalar, 2)
+    assert.equal(row.check, 'cash-change')
+    assert.equal(rupiah(row.value), picked)
+  }
+}
