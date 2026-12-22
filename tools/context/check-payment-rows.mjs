@@ -56,14 +56,14 @@ function summary(id, expected, layout, rivals) {
       if (key === 'tax') assert.equal(field.edits, layout === 'table' ? 1 : 0)
       if (rivals[key]) assert(node.metadata.some(m => m.kind === 'alternative' &&
         m.fieldId === field.fieldId && m.key === rivals[key] && m.amount === field.amount), context)
-    } else if (id === 'cordtest_36' && key === 'total') {
-      assert.equal(node.text, '40,000')
-      assert.equal(field.value, '40.000')
     } else if (id === 'cordvalidation_4' && key === 'cash') {
       assert.equal(node.text, 'Pay Cash 50,000')
       assert.equal(field.value, '50.000')
     } else if (key === 'change' && node.text.startsWith(':')) {
       assert.equal(node.text, ':' + field.value, context)
+    } else if (id === 'cordvalidation_11' && key === 'tax') {
+      assert.equal(node.text, '8.100')
+      assert.equal(field.value, '8,100')
     } else if (id === 'cordtest_85' && key === 'tax') {
       assert.equal(node.text, '17 1. 950')
       assert.equal(field.value, '17.950')
@@ -74,7 +74,8 @@ function summary(id, expected, layout, rivals) {
   console.log(id, 'verified', Object.keys(expected).join(', '))
 }
 
-summary('cordtest_36', { total: 40000, cash: 100000, change: 60000 }, 'list')
+summary('cordtest_36', { total: 40000 }, 'table')
+summary('cordtest_36', { cash: 100000, change: 60000 }, 'list')
 summary('cordtest_96', { total: 41000 }, 'table')
 summary('cordtest_96', { cash: 50000, change: 9000 }, 'list')
 summary('cordvalidation_4', { total: 41000 }, 'table')
@@ -146,3 +147,65 @@ for (const [id, key, value, printed] of [
   assert.equal(field.sourceNode, node.id, id)
   assert(row != null && row === nodes.get(field.labelNode).row, id)
 }
+
+// An unlabelled subtotal must have its own price in the item-count row.
+// Equal amounts alone never justify sharing a source with the total.
+for (const [id, expected] of [
+  ['cordtest_36', '40000.00'],
+  ['cordtest_96', '41000.00'],
+  ['cordvalidation_4', '41000.00'],
+  ['cordvalidation_47', '42000.00']
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  function source(key) {
+    const hits = index.facets.filter(f => f.key === key)
+    assert.equal(hits.length, 1, id + ' ' + key)
+    const { node, row } = nodes.get(hits[0].node)
+    const field = node.metadata[hits[0].metadata]
+    assert.equal(field.sourceNode, node.id, id)
+    assert(row != null, id)
+    return { node, row, field }
+  }
+  const count = source('item_count'), sub = source('subtotal'), total = source('total')
+  assert.equal(count.row, sub.row, id)
+  assert.notEqual(sub.row, total.row, id)
+  assert.equal(total.row, nodes.get(total.field.labelNode).row, id)
+  assert.equal(sub.field.amount, expected, id)
+  assert.equal(total.field.amount, expected, id)
+  assert.notEqual(sub.field.valueWord, total.field.valueWord, id)
+  assert.notEqual(sub.node.id, total.node.id, id)
+  assert.equal(sub.field.labelNode, undefined, id)
+  if (id === 'cordtest_36') {
+    const { sourceIds, observations } = index.priceRows
+    for (const [part, kind] of [[sub, 'upper'], [total, 'lower']]) {
+      const observation = observations.find(o => o.id === sourceIds[part.field.valueWord])
+      assert.equal(observation.kind, kind)
+      assert.equal(part.node.text, observation.text)
+      assert.deepEqual(part.node.at, [[observation.page, ...observation.box.map(n => n / 100)]])
+    }
+    assert(sub.node.at[0][2] < total.node.at[0][2])
+  }
+}
+summary('cordvalidation_47', { cash: 50000, change: 8000 }, 'list')
+
+// Keep a viable two-crop plan intact even if the first band looks tall.
+{
+  const { index } = JSON.parse(readFileSync(join(root, 'cordtest_35.resolved.json')))
+  for (const [role, amount, kind] of [['total', '54000.00', 'upper'], ['cash', '104000.00', 'lower']]) {
+    const rows = index.context.rows.filter(r => r.selected && r.role === role)
+    assert.deepEqual(rows.map(r => r.amount), [amount], role)
+    const source = index.priceRows.sourceIds[rows[0].valueWord]
+    assert.equal(index.priceRows.observations.find(o => o.id === source).kind, kind)
+  }
+}
+
+// These pairs were each represented by a single row with two strings per cell.
+summary('cordtest_8', { tax: 4545, rounding: 0 }, 'table')
+summary('cordvalidation_9', { cash: 20000, change: 0 }, 'table')
+summary('cordvalidation_11', { card_payment: 89100, change: 0 }, 'table')
+summary('cordvalidation_85', { subtotal: 13636, tax: 1364 }, 'table')
+summary('cordvalidation_91', { subtotal: 40000, tax: 4000 }, 'table')
+summary('cordvalidation_25', { tax: 18900 }, 'list')
+summary('cordvalidation_37', { tax: 6364 }, 'table')
+summary('cordvalidation_11', { tax: 8100 }, 'table')

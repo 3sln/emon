@@ -19258,11 +19258,47 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] All 136 replay checks passed. Review #58 SG-050 PP separately.
   Two more OCR readings corroborate the same 10.00 cash payment.
   Update the annotation digest while preserving the archived output.
-- [ ] Validation 47 now exposes two structural gaps. The total price
+- [x] Validation 47 now exposes two structural gaps. The total price
   sits in the item-count row and the change field has OCR coordinates
   but no text node. These additions raised split fields from 82 to 83
   and missing labels from 262 to 263. Investigate the boundary of the
   summary table before moving prices or restoring omitted words.
-- [ ] Examine subtotal evidence on item-count rows. Require a separate
+- [x] Examine subtotal evidence on item-count rows. Require a separate
   printed amount and corroboration before attributing a role.
+- [ ] **Signed off** (maintainer)
+
+### D1130 — Restore printed payment rows and separated tax columns
+
+- [x] [Connect independent prices to the reconstructed rows](tools/context/STRUCTURE.md).
+  On a settled receipt, accept a subtotal next to an item count only
+  with its own matching price. Restore the displaced prices and
+  omitted change on validation 47. Test 36 now has two price cells
+  backed by two separate crop boxes. Preserve the original two-crop
+  plan on test 35. Splitting every borderline band lost both its
+  total and cash payment in the first experiment.
+- [x] Require an exact tax caption and a printed amount balancing
+  subtotal, optional service charge and total. Validation 25 has
+  no confident genre. Recover its tax and definition without a
+  receipt classification. Its subtotal still lacks a text source.
+- [x] Split a fused whitespace row only with full ordered coverage
+  of both cells. Count cells with multiple selected amount words
+  even if every label is on the same row. These fell from 16 to 12
+  across the 935-document comparison. Eleven documents changed.
+  No text tokens or intact purchase pairs were lost. Added one
+  separately printed price and one omitted change pair. Unbound
+  fields fell from 167 to 166, split fields from 83 to 82 and
+  missing labels from 263 to 262. No broken links.
+- [x] Score the same 200 Apple Vision level 4 CORD scans as D1129.
+  Four more subtotals and four more taxes raised correct fields
+  from 509 to 517 of 660, with 482 sourced, up from 473. No scored
+  losses. Complete payment sets rose from 107 to 115 of 199.
+  Menu matches held at 325 of 466 with 184 preserved. These are
+  development cases and complete payment sets exclude line items.
+- [x] The 332-layout comparison and the 180-statement holdout report
+  were unchanged. The 110-document resolution check, scan checks,
+  payment checks, 57 engine tests, 11 audit tests, generated drift
+  and 1,769 laws per native target passed.
+- [x] All 136 issue replays passed with unchanged pins.
+- [ ] Investigate clipped prices and percentages selected alongside
+  their full monetary readings on the same row.
 - [ ] **Signed off** (maintainer)

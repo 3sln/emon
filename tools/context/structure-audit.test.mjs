@@ -148,3 +148,15 @@ test('a header label above a body value is distinct from a broken horizontal pai
   header.role = 'body'
   assert.equal(run().headerField, 0)
 })
+
+test('separate payment words in the same cell count once even with matching labels', () => {
+  const { cells, run } = receipt()
+  const price = { kind: 'field', key: 'subtotal', amount: '10.00', valueWord: 0,
+    label: 'Subtotal', labelNode: cells[0].id }
+  const fields = cells[1].metadata
+  fields.push(price, { ...price, key: 'total' }, { ...price, kind: 'alternative', valueWord: 2 })
+  assert.equal(run().sharedAmountCells, 0)
+  fields.push({ ...price, key: 'tax', valueWord: 2 }, { ...price, key: 'cash', valueWord: 3 })
+  assert.equal(run().sameRowFields, 4)
+  assert.equal(run().sharedAmountCells, 1)
+})

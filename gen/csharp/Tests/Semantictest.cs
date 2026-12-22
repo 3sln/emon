@@ -1079,4 +1079,72 @@ public static class Semantictest {
         SitLoad(b, emon.Testport.TextBlob("40,00"));
         emon.Testport.AssertEq(Semantic.SiGroupedVariant(a, 0, 5, b), 0, "decimal separator");
     }
+    [Xunit.Fact]
+    public static void TestCountRowSubtotal() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("021en--\tsubtotal\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("ITEMS:141.00TOTAL41.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 5);
+        SitBasketWord(w, 550, 100, 0, 5, 2);
+        SitBasketWord(w, 1500, 100, 0, 7, 5);
+        SitBasketWord(w, 100, 220, 1, 12, 5);
+        SitBasketWord(w, 1500, 220, 1, 17, 5);
+        SitTip(rows, 0, 1, 100);
+        emon.Port.CellsSet(rows, 0, 8);
+        emon.Testport.AssertEq(Semantic.SiCountSubtotal(w, s, keys, rows, 3, 4, 4200, 0, raw), 0, "different amount");
+        emon.Testport.AssertEq(Semantic.SiCountSubtotal(w, s, emon.Port.NewCells(), rows, 3, 4, 4100, 0, raw), 0, "shard omitted");
+        emon.Port.CellsSet(w, 54, 1);
+        emon.Testport.AssertEq(Semantic.SiCountSubtotal(w, s, keys, rows, 3, 4, 4100, 0, raw), 0, "other OCR pass");
+        emon.Port.CellsSet(w, 54, 0);
+        emon.Testport.AssertEq(Semantic.SiCountSubtotal(w, s, keys, rows, 3, 4, 4100, 0, raw), 1, "distinct printed amount");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 17), 2, "never borrow the total word");
+        emon.Testport.AssertEq(Semantic.SiCountSubtotal(w, s, keys, rows, 3, 4, 4100, 0, raw), 0, "no duplicate");
+    }
+    [Xunit.Fact]
+    public static void TestSeparatedTaxColumn() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("030id--\tpb1\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("SUBPB110%TOTAL100.0010.00110.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 3);
+        SitBasketWord(w, 100, 240, 1, 3, 2);
+        SitBasketWord(w, 510, 240, 1, 5, 1);
+        SitBasketWord(w, 920, 240, 1, 6, 3);
+        SitBasketWord(w, 100, 380, 2, 9, 5);
+        SitBasketWord(w, 1600, 100, 0, 14, 6);
+        SitBasketWord(w, 1600, 240, 1, 20, 5);
+        SitBasketWord(w, 1600, 380, 2, 25, 6);
+        SitTip(rows, 0, 5, 10000);
+        emon.Port.CellsSet(rows, 0, 2);
+        emon.Port.CellsSet(rows, 5, 1);
+        SitTip(rows, 4, 7, 11001);
+        emon.Port.CellsSet(rows, 11, 1);
+        emon.Port.CellsSet(rows, 16, 5);
+        emon.Testport.AssertEq(Semantic.SiTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "does not balance");
+        emon.Port.CellsSet(rows, 19, 11000);
+        emon.Port.CellsSet(s, 7, 49);
+        emon.Testport.AssertEq(Semantic.SiTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "rate conflict");
+        emon.Port.CellsSet(s, 7, 48);
+        emon.Port.CellsSet(w, 130, 1);
+        emon.Testport.AssertEq(Semantic.SiTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "other OCR pass");
+        emon.Port.CellsSet(w, 130, 0);
+        emon.Testport.AssertEq(Semantic.SiTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 1, "tax caption split across two words");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 30), 1000, "printed tax");
+        emon.Testport.AssertEq(Semantic.SiTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "no duplicates");
+    }
 }

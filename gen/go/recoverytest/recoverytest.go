@@ -83,6 +83,48 @@ func TestSharedPriceRequests(emonT *testing.T) {
 	port.CellsSet(pages, 3, 4799)
 	port.AssertEq(emonT, recovery.RcLivePlan(image, pages, runs, w, s, crops), 0, "mismatched geometry")
 	port.AssertEq(emonT, port.CellsLen(crops), 0, "no stale requests")
+	y = 30
+	for y < 54 {
+		x = 140
+		for x < 179 {
+			port.BitmapSetU8(image, x, y, 0, 255)
+			x += 1
+		}
+		y += 1
+	}
+	y = 30
+	for y < 46 {
+		x = 140
+		for x < 179 {
+			port.BitmapSetU8(image, x, y, 0, 0)
+			x += 1
+		}
+		y += 1
+	}
+	port.AssertEq(emonT, recovery.RcPlan(image, w, s, crops), 240, "two prices with no clear baseline gap")
+	port.AssertEq(emonT, port.CellsLen(crops), 8, "both half-centers covered")
+	y = 49
+	for y < 56 {
+		x = 140
+		for x < 179 {
+			port.BitmapSetU8(image, x, y, 0, 0)
+			x += 1
+		}
+		y += 1
+	}
+	port.AssertEq(emonT, recovery.RcPlan(image, w, s, crops), 240, "preserve viable plan")
+	port.AssertEq(emonT, port.CellsLen(crops), 8, "no third request")
+	port.AssertEq(emonT, port.CellsAt(crops, 3), 47, "retain the full first price")
+	port.AssertEq(emonT, port.CellsAt(crops, 5), 48, "retain the second price")
+	y = 49
+	for y < 56 {
+		x = 140
+		for x < 179 {
+			port.BitmapSetU8(image, x, y, 0, 255)
+			x += 1
+		}
+		y += 1
+	}
 	rctWord(w, 32, 3360, 720, 4296, 936, 4, 5)
 	port.AssertEq(emonT, recovery.RcPlan(image, w, s, crops), 0, "protect confident row")
 	port.AssertEq(emonT, port.CellsLen(crops), 0, "discard incomplete plan")

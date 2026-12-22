@@ -1037,4 +1037,70 @@ public final class Semantictest {
         sitLoad(b, emon.Testport.textBlob("40,00"));
         emon.Testport.assertEq(Semantic.siGroupedVariant(a, 0, 5, b), 0, "decimal separator");
     }
+    public static void testCountRowSubtotal() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("021en--\tsubtotal\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("ITEMS:141.00TOTAL41.00"));
+        sitBasketWord(w, 100, 100, 0, 0, 5);
+        sitBasketWord(w, 550, 100, 0, 5, 2);
+        sitBasketWord(w, 1500, 100, 0, 7, 5);
+        sitBasketWord(w, 100, 220, 1, 12, 5);
+        sitBasketWord(w, 1500, 220, 1, 17, 5);
+        sitTip(rows, 0, 1, 100);
+        emon.Port.cellsSet(rows, 0, 8);
+        emon.Testport.assertEq(Semantic.siCountSubtotal(w, s, keys, rows, 3, 4, 4200, 0, raw), 0, "different amount");
+        emon.Testport.assertEq(Semantic.siCountSubtotal(w, s, emon.Port.newCells(), rows, 3, 4, 4100, 0, raw), 0, "shard omitted");
+        emon.Port.cellsSet(w, 54, 1);
+        emon.Testport.assertEq(Semantic.siCountSubtotal(w, s, keys, rows, 3, 4, 4100, 0, raw), 0, "other OCR pass");
+        emon.Port.cellsSet(w, 54, 0);
+        emon.Testport.assertEq(Semantic.siCountSubtotal(w, s, keys, rows, 3, 4, 4100, 0, raw), 1, "distinct printed amount");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 17), 2, "never borrow the total word");
+        emon.Testport.assertEq(Semantic.siCountSubtotal(w, s, keys, rows, 3, 4, 4100, 0, raw), 0, "no duplicate");
+    }
+    public static void testSeparatedTaxColumn() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("030id--\tpb1\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("SUBPB110%TOTAL100.0010.00110.00"));
+        sitBasketWord(w, 100, 100, 0, 0, 3);
+        sitBasketWord(w, 100, 240, 1, 3, 2);
+        sitBasketWord(w, 510, 240, 1, 5, 1);
+        sitBasketWord(w, 920, 240, 1, 6, 3);
+        sitBasketWord(w, 100, 380, 2, 9, 5);
+        sitBasketWord(w, 1600, 100, 0, 14, 6);
+        sitBasketWord(w, 1600, 240, 1, 20, 5);
+        sitBasketWord(w, 1600, 380, 2, 25, 6);
+        sitTip(rows, 0, 5, 10000);
+        emon.Port.cellsSet(rows, 0, 2);
+        emon.Port.cellsSet(rows, 5, 1);
+        sitTip(rows, 4, 7, 11001);
+        emon.Port.cellsSet(rows, 11, 1);
+        emon.Port.cellsSet(rows, 16, 5);
+        emon.Testport.assertEq(Semantic.siTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "does not balance");
+        emon.Port.cellsSet(rows, 19, 11000);
+        emon.Port.cellsSet(s, 7, 49);
+        emon.Testport.assertEq(Semantic.siTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "rate conflict");
+        emon.Port.cellsSet(s, 7, 48);
+        emon.Port.cellsSet(w, 130, 1);
+        emon.Testport.assertEq(Semantic.siTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "other OCR pass");
+        emon.Port.cellsSet(w, 130, 0);
+        emon.Testport.assertEq(Semantic.siTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 1, "tax caption split across two words");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 30), 1000, "printed tax");
+        emon.Testport.assertEq(Semantic.siTaxGap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "no duplicates");
+    }
 }

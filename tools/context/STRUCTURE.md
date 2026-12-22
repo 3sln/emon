@@ -1,5 +1,43 @@
 # Does interpretation change the reconstructed document?
 
+## Item counts, repeated prices and tax columns · D1130
+
+When cash minus change verifies a printed total, check for a separate
+price beside an exact item-count caption on the preceding line. The
+vertical distance between the two prices must agree with the distance
+between the captions. Require a unique unused price, a matching amount,
+a compatible currency and an enabled subtotal key. Leave the inferred
+subtotal unlabelled. A single price cannot serve both roles.
+
+A tall price band sometimes contains two rows with no clear gap.
+Keep a viable crop plan unchanged. If the normal plan would discard
+its only crop, try dividing a band at least 1.5 times the reference
+height. Both halves must fall inside suspect text and away from
+confident readings. The eight-crop and 1 MiB limits still apply.
+When two independent readings reproduce the same price, the document
+can reuse that text in separate cells with distinct crop coordinates.
+The item count and total caption must match the surrounding blocks.
+
+A skewed table may also place both prices one row too early. Require
+an empty corner at each end and three selected fields before shifting
+the prices. Restore an omitted change amount only from its OCR source.
+For stacked fields inside a two-column whitespace row, split only if
+the selected pairs consume all text in order and their boxes progress
+down the page. Preserve the original punctuation.
+
+Even without a confident receipt classification, a separated tax
+column can be checked against the subtotal, optional service charge
+and total. Require a printed amount, an exact dictionary label in
+the same pass and a balancing equation. The label can span a word
+and a digit, as in `PB 1`. Check an adjacent whole percentage when
+present. A difference alone never generates a tax field.
+
+The audit counts `sharedAmountCells` once per cell carrying fields
+with distinct amount word IDs. These can be merged lines or competing
+OCR passes over one printed value. Inspect the sources before treating
+the count as an error rate. A same-row label alone cannot distinguish
+these cases.
+
 ## Detached separators and side-by-side payments · D1129
 
 A value like `:9,000` can follow a separate change label. Require a

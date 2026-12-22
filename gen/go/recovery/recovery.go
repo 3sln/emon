@@ -292,7 +292,7 @@ func rcInk(image *port.Bitmap, y int32, left int32, right int32) int32 {
 	return 0
 }
 
-func rcBand(targets *port.Cells, clean *port.Cells, box *port.Cells, height int32, unit int32, a int32, b int32, crops *port.Cells) int32 {
+func rcBand(targets *port.Cells, clean *port.Cells, box *port.Cells, height int32, unit int32, a int32, b int32, retry int32, crops *port.Cells) int32 {
 	if ((b - a) <= ((unit * 2) / 5)) || ((b - a) >= (3 * unit)) {
 		return 0
 	}
@@ -302,6 +302,10 @@ func rcBand(targets *port.Cells, clean *port.Cells, box *port.Cells, height int3
 	var t int32 = 0
 	var u int32 = 0
 	var rows int32 = 0
+	// A narrow gap can vanish under skew. Only split a borderline band when both half-centers need rereading.
+	if (retry == 1) && (n == 1) && ((2 * size) >= (3 * unit)) && (rcNeeded(targets, clean, (2*a)+(size/2)+-1, unit) == 1) && (rcNeeded(targets, clean, a+b+(size/2), unit) == 1) {
+		n = 2
+	}
 	for i < n {
 		t = a + ((size * i) / n)
 		i += 1
@@ -333,6 +337,8 @@ func RcPlan(image *port.Bitmap, w *port.Cells, s *port.Cells, crops *port.Cells)
 	var a int32 = -1
 	var b int32 = -1
 	var rows int32 = 0
+	var first int32 = -1
+	var last int32 = -1
 	if (width < 1) || (width > 16384) || (h < 1) || (h > 16384) || ((ch != 1) && (ch != 3)) || (evidence.OwCount(w) > 4096) {
 		return 0
 	}
@@ -349,7 +355,11 @@ func RcPlan(image *port.Bitmap, w *port.Cells, s *port.Cells, crops *port.Cells)
 			b = y
 		}
 		if (a >= 0) && (((y - b) >= 2) || (y == port.CellsAt(box, 3))) {
-			rows += rcBand(targets, clean, box, h, unit, a, b, crops)
+			rows += rcBand(targets, clean, box, h, unit, a, b, 0, crops)
+			if (first < 0) && (port.CellsLen(crops) == 4) {
+				first = a
+				last = b
+			}
 			a = -1
 			if (port.CellsLen(crops) > 32) || (((rows * ch) * (port.CellsAt(box, 2) - port.CellsAt(box, 0))) > 1048576) {
 				port.CellsDrop(crops, 0)
@@ -357,6 +367,14 @@ func RcPlan(image *port.Bitmap, w *port.Cells, s *port.Cells, crops *port.Cells)
 			}
 		}
 		y += 1
+	}
+	// Never replace a viable multi-row plan. Try splitting only a lone eligible band.
+	if (port.CellsLen(crops) == 4) && (first >= 0) {
+		port.CellsDrop(crops, 0)
+		rows = rcBand(targets, clean, box, h, unit, first, last, 1, crops)
+		if ((rows * ch) * (port.CellsAt(box, 2) - port.CellsAt(box, 0))) > 1048576 {
+			port.CellsDrop(crops, 0)
+		}
 	}
 	if port.CellsLen(crops) < 8 {
 		port.CellsDrop(crops, 0)

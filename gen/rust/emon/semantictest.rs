@@ -1082,3 +1082,71 @@ fn test_grouping_mark_variant() {
     sit_load(b, &crate::testport::text_blob("40,00")[..]);
     crate::testport::assert_eq(si_grouped_variant(a, 0, 5, b), 0, "decimal separator");
 }
+#[test]
+fn test_count_row_subtotal() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("021en--\tsubtotal\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("ITEMS:141.00TOTAL41.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 550, 100, 0, 5, 2);
+    sit_basket_word(w, 1500, 100, 0, 7, 5);
+    sit_basket_word(w, 100, 220, 1, 12, 5);
+    sit_basket_word(w, 1500, 220, 1, 17, 5);
+    sit_tip(rows, 0, 1, 100);
+    crate::port::cells_set(rows, 0, 8);
+    crate::testport::assert_eq(si_count_subtotal(w, s, keys, rows, 3, 4, 4200, 0, raw), 0, "different amount");
+    crate::testport::assert_eq(si_count_subtotal(w, s, &mut crate::port::Cells::new(), rows, 3, 4, 4100, 0, raw), 0, "shard omitted");
+    crate::port::cells_set(w, 54, 1);
+    crate::testport::assert_eq(si_count_subtotal(w, s, keys, rows, 3, 4, 4100, 0, raw), 0, "other OCR pass");
+    crate::port::cells_set(w, 54, 0);
+    crate::testport::assert_eq(si_count_subtotal(w, s, keys, rows, 3, 4, 4100, 0, raw), 1, "distinct printed amount");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 17), 2, "never borrow the total word");
+    crate::testport::assert_eq(si_count_subtotal(w, s, keys, rows, 3, 4, 4100, 0, raw), 0, "no duplicate");
+}
+#[test]
+fn test_separated_tax_column() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("030id--\tpb1\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("SUBPB110%TOTAL100.0010.00110.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 100, 240, 1, 3, 2);
+    sit_basket_word(w, 510, 240, 1, 5, 1);
+    sit_basket_word(w, 920, 240, 1, 6, 3);
+    sit_basket_word(w, 100, 380, 2, 9, 5);
+    sit_basket_word(w, 1600, 100, 0, 14, 6);
+    sit_basket_word(w, 1600, 240, 1, 20, 5);
+    sit_basket_word(w, 1600, 380, 2, 25, 6);
+    sit_tip(rows, 0, 5, 10000);
+    crate::port::cells_set(rows, 0, 2);
+    crate::port::cells_set(rows, 5, 1);
+    sit_tip(rows, 4, 7, 11001);
+    crate::port::cells_set(rows, 11, 1);
+    crate::port::cells_set(rows, 16, 5);
+    crate::testport::assert_eq(si_tax_gap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "does not balance");
+    crate::port::cells_set(rows, 19, 11000);
+    crate::port::cells_set(s, 7, 49);
+    crate::testport::assert_eq(si_tax_gap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "rate conflict");
+    crate::port::cells_set(s, 7, 48);
+    crate::port::cells_set(w, 130, 1);
+    crate::testport::assert_eq(si_tax_gap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "other OCR pass");
+    crate::port::cells_set(w, 130, 0);
+    crate::testport::assert_eq(si_tax_gap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 1, "tax caption split across two words");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 30), 1000, "printed tax");
+    crate::testport::assert_eq(si_tax_gap(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "no duplicates");
+}

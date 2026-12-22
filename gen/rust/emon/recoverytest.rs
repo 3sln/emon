@@ -75,6 +75,48 @@ fn test_shared_price_requests() {
     crate::port::cells_set(pages, 3, 4799);
     crate::testport::assert_eq(rc_live_plan(image, pages, runs, w, s, crops), 0, "mismatched geometry");
     crate::testport::assert_eq(crate::port::cells_len(crops), 0, "no stale requests");
+    y = 30;
+    while y < 54 {
+        x = 140;
+        while x < 179 {
+            crate::port::bitmap_set_u8(image, x, y, 0, 255);
+            x += 1;
+        }
+        y += 1;
+    }
+    y = 30;
+    while y < 46 {
+        x = 140;
+        while x < 179 {
+            crate::port::bitmap_set_u8(image, x, y, 0, 0);
+            x += 1;
+        }
+        y += 1;
+    }
+    crate::testport::assert_eq(rc_plan(image, w, s, crops), 240, "two prices with no clear baseline gap");
+    crate::testport::assert_eq(crate::port::cells_len(crops), 8, "both half-centers covered");
+    y = 49;
+    while y < 56 {
+        x = 140;
+        while x < 179 {
+            crate::port::bitmap_set_u8(image, x, y, 0, 0);
+            x += 1;
+        }
+        y += 1;
+    }
+    crate::testport::assert_eq(rc_plan(image, w, s, crops), 240, "preserve viable plan");
+    crate::testport::assert_eq(crate::port::cells_len(crops), 8, "no third request");
+    crate::testport::assert_eq(crate::port::cells_at(crops, 3), 47, "retain the full first price");
+    crate::testport::assert_eq(crate::port::cells_at(crops, 5), 48, "retain the second price");
+    y = 49;
+    while y < 56 {
+        x = 140;
+        while x < 179 {
+            crate::port::bitmap_set_u8(image, x, y, 0, 255);
+            x += 1;
+        }
+        y += 1;
+    }
     rct_word(w, 32, 3360, 720, 4296, 936, 4, 5);
     crate::testport::assert_eq(rc_plan(image, w, s, crops), 0, "protect confident row");
     crate::testport::assert_eq(crate::port::cells_len(crops), 0, "discard incomplete plan");

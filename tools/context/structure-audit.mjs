@@ -37,13 +37,14 @@ export function audit(before, { document, index }, menu = []) {
     pages: document.pages.length, changed: +(JSON.stringify(shape(before.body)) !== JSON.stringify(shape(document.body))),
     textChanged: +(original !== resolved), tokensChanged: +(original !== resolved && inventory(original) !== inventory(resolved)),
     textNodes: 0, grids: 0, gridRows: 0, facets: 0, broken: 0, badLinks: 0, limited: +!!(index.context.bindingLimited || index.context.limited),
-    definitions: 0, definitionPairs: 0, sameRowFields: 0, paragraphFields: 0, bodyGroups: 0,
+    definitions: 0, definitionPairs: 0, sameRowFields: 0, sharedAmountCells: 0, paragraphFields: 0, bodyGroups: 0,
     fields: 0, unbound: 0, multipart: 0, labelled: 0, missingLabel: 0, splitField: 0, headerField: 0, summaryConflict: 0,
     tables: 0, rooted: 0, transactions: 0, ledgers: 0, furnitureRows: 0, bodyRows: 0, columns: 0, mapped: 0, wrongColumn: 0, complete: 0, fragmented: 0,
     rows: 0, missing: 0, outside: 0, split: 0, together: 0, collapsed: 0, shared: 0, reversed: 0, strict: 0,
     modifiers: 0, detached: 0, pairs: 0, intact: 0, reversedPairs: 0, adjacent: 0, priceFirst: 0, goldAdjacent: 0, goldPriceFirst: 0, gold: menu.length, matched: 0, preserved: 0, goldMissing: 0, goldOutside: 0, goldSplit: 0, goldMerged: 0, inText: 0, uniqueGold: 0
   }
   const nodes = new Map(), meta = [], tables = new Map(), owners = new Map(), summaries = new Set()
+  const amountWords = new Map()
   function walk(n, table, row, cell, parent, position) {
     if (n.kind === 'table') { table = n.id; row = cell = undefined; out.grids++ }
     if (n.kind === 'row') { row = n.id; cell = undefined; out.gridRows++ }
@@ -84,6 +85,16 @@ export function audit(before, { document, index }, menu = []) {
       if (m.binding === 'unbound') out.unbound++
       if (m.binding === 'multipart') out.multipart++
       if (summary.has(m.key) && row != null) summaries.add(row)
+      // Same-row labels can conceal several printed prices in a single cell.
+      // Count the cell once, ignoring alternative roles for the same reading.
+      if (loc.cell != null && m.amount != null && m.valueWord >= 0 && m.binding !== 'unbound') {
+        const first = amountWords.get(loc.cell)
+        if (first === undefined) amountWords.set(loc.cell, m.valueWord)
+        else if (first !== null && first !== m.valueWord) {
+          out.sharedAmountCells++
+          amountWords.set(loc.cell, null)
+        }
+      }
       if (m.label) {
         out.labelled++
         const label = nodes.get(m.labelNode)

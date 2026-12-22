@@ -71,6 +71,48 @@ public static class Recoverytest {
         emon.Port.CellsSet(pages, 3, 4799);
         emon.Testport.AssertEq(Recovery.RcLivePlan(image, pages, runs, w, s, crops), 0, "mismatched geometry");
         emon.Testport.AssertEq(emon.Port.CellsLen(crops), 0, "no stale requests");
+        y = 30;
+        while (y < 54) {
+            x = 140;
+            while (x < 179) {
+                emon.Port.BitmapSetU8(image, x, y, 0, 255);
+                x += 1;
+            }
+            y += 1;
+        }
+        y = 30;
+        while (y < 46) {
+            x = 140;
+            while (x < 179) {
+                emon.Port.BitmapSetU8(image, x, y, 0, 0);
+                x += 1;
+            }
+            y += 1;
+        }
+        emon.Testport.AssertEq(Recovery.RcPlan(image, w, s, crops), 240, "two prices with no clear baseline gap");
+        emon.Testport.AssertEq(emon.Port.CellsLen(crops), 8, "both half-centers covered");
+        y = 49;
+        while (y < 56) {
+            x = 140;
+            while (x < 179) {
+                emon.Port.BitmapSetU8(image, x, y, 0, 0);
+                x += 1;
+            }
+            y += 1;
+        }
+        emon.Testport.AssertEq(Recovery.RcPlan(image, w, s, crops), 240, "preserve viable plan");
+        emon.Testport.AssertEq(emon.Port.CellsLen(crops), 8, "no third request");
+        emon.Testport.AssertEq(emon.Port.CellsAt(crops, 3), 47, "retain the full first price");
+        emon.Testport.AssertEq(emon.Port.CellsAt(crops, 5), 48, "retain the second price");
+        y = 49;
+        while (y < 56) {
+            x = 140;
+            while (x < 179) {
+                emon.Port.BitmapSetU8(image, x, y, 0, 255);
+                x += 1;
+            }
+            y += 1;
+        }
         RctWord(w, 32, 3360, 720, 4296, 936, 4, 5);
         emon.Testport.AssertEq(Recovery.RcPlan(image, w, s, crops), 0, "protect confident row");
         emon.Testport.AssertEq(emon.Port.CellsLen(crops), 0, "discard incomplete plan");
