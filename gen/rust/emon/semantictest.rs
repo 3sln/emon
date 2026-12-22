@@ -1746,3 +1746,137 @@ fn test_multilingual_product_count() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 0), si_product_count(), "products");
     crate::testport::assert_eq(crate::port::cells_at(rows, 11), 8, "units");
 }
+#[test]
+fn test_fused_total() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n081en--\tqty\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("TOTAL(Qty=4.00)240.000CASH250.000CHANGE10.000")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 550, 100, 0, 5, 17);
+    sit_basket_word(w, 100, 300, 1, 22, 4);
+    sit_basket_word(w, 550, 300, 1, 26, 7);
+    sit_basket_word(w, 100, 450, 2, 33, 6);
+    sit_basket_word(w, 550, 450, 2, 39, 6);
+    sit_tip(rows, 2, 3, 25000000);
+    crate::port::cells_set(rows, 0, 4);
+    sit_tip(rows, 4, 5, 1000100);
+    crate::port::cells_set(rows, 11, 5);
+    crate::testport::assert_eq(si_fused_total(w, s, keys, idx, rows, raw, q, work, hits), 0, "payment mismatch");
+    crate::testport::assert_eq(crate::port::cells_len(rows), 22, "no partial candidates");
+    crate::port::cells_set(rows, 19, 1000000);
+    crate::port::cells_set(s, 12, 53);
+    crate::testport::assert_eq(si_fused_total(w, s, keys, idx, rows, raw, q, work, hits), 0, "fractional count");
+    crate::port::cells_set(s, 12, 48);
+    crate::testport::assert_eq(si_fused_total(w, s, keys, idx, rows, raw, q, work, hits), 1, "complete payment");
+    si_select(w, s, rows, work, 0, groups, q, hits, 1, &mut crate::port::Cells::new());
+    crate::testport::assert_eq(crate::port::cells_at(groups, 10), 22, "selected price");
+    crate::testport::assert_eq(crate::port::cells_at(groups, 15), 33, "selected quantity");
+    crate::testport::assert_eq(si_printed(w, s, rows, 22, 0, raw), 10, "price begins after parenthesis");
+    crate::testport::assert_eq(si_printed(w, s, rows, 33, 0, raw), 5, "quantity begins after equals");
+    crate::testport::assert_eq(crate::port::cells_len(raw), 9, "quantity ends before parenthesis");
+    crate::testport::assert_eq(si_printed(w, s, rows, 33, 1, raw), 1, "label begins after parenthesis");
+    crate::testport::assert_eq(crate::port::cells_len(raw), 4, "label ends before equals");
+}
+#[test]
+fn test_confused_count() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("081en--\titems\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("23ITEM5:6")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 1);
+    sit_basket_word(w, 100, 250, 1, 1, 1);
+    sit_basket_word(w, 100, 500, 2, 2, 7);
+    crate::port::cells_grow(items, 20, 0);
+    crate::port::cells_set(items, 13, 1);
+    crate::testport::assert_eq(si_confused_count(w, s, 2, keys, idx, rows, items, 0, 20, q, work, hits), 0, "different sum");
+    crate::port::cells_set(s, 8, 53);
+    crate::testport::assert_eq(si_confused_count(w, s, 2, keys, idx, rows, items, 0, 20, q, work, hits), 1, "printed count matches quantities");
+    crate::testport::assert_eq(si_printed(w, s, rows, 0, 0, q), 6, "count after colon");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 1), 1, "record corrected label");
+}
+#[test]
+fn test_basket_tail() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("081en--\titems\n021en--\tsubtotal\n030id--\tpb1\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("2341.0060.00ITEM5:5P618%101.008.00109.001.00108.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 1);
+    sit_basket_word(w, 100, 250, 1, 1, 1);
+    sit_basket_word(w, 1500, 100, 0, 2, 5);
+    sit_basket_word(w, 1500, 250, 1, 7, 5);
+    sit_basket_word(w, 100, 400, 2, 12, 7);
+    sit_basket_word(w, 100, 550, 3, 19, 3);
+    sit_basket_word(w, 550, 550, 3, 22, 2);
+    sit_basket_word(w, 1500, 400, 2, 24, 6);
+    sit_basket_word(w, 1500, 550, 3, 30, 4);
+    sit_basket_word(w, 1500, 700, 4, 34, 6);
+    sit_basket_word(w, 1500, 850, 5, 40, 4);
+    sit_basket_word(w, 1500, 1000, 6, 44, 6);
+    sit_tip(rows, 5, 10, 0);
+    crate::port::cells_set(rows, 0, 55);
+    sit_tip(rows, 6, 11, 10800);
+    crate::port::cells_set(rows, 11, 1);
+    crate::port::cells_grow(items, 40, -1);
+    crate::port::cells_set(items, 2, 2);
+    crate::port::cells_set(items, 3, 0);
+    crate::port::cells_set(items, 8, 3);
+    crate::port::cells_set(items, 12, 3);
+    crate::port::cells_set(items, 13, 1);
+    crate::port::cells_set(items, 18, 4);
+    crate::port::cells_set(items, 20, 4);
+    crate::port::cells_set(items, 22, 7);
+    crate::port::cells_set(items, 30, 5);
+    crate::port::cells_set(items, 32, 8);
+    crate::port::cells_set(rows, 19, 10700);
+    crate::testport::assert_eq(si_basket_tail(w, s, keys, idx, rows, items, raw, q, work, hits), 0, "unexplained difference");
+    crate::port::cells_set(rows, 19, 10800);
+    crate::port::cells_set(s, 22, 57);
+    crate::testport::assert_eq(si_basket_tail(w, s, keys, idx, rows, items, raw, q, work, hits), 0, "wrong tax rate");
+    crate::testport::assert_eq(crate::port::cells_len(items), 40, "no partial trimming");
+    crate::port::cells_set(s, 22, 56);
+    crate::testport::assert_eq(si_basket_tail(w, s, keys, idx, rows, items, raw, q, work, hits), 1, "two summary lines");
+    crate::testport::assert_eq(crate::port::cells_len(items), 20, "purchases remain");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 41), 10100, "subtotal");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 52), 800, "tax");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 63), 10900, "before rounding");
+}
+#[test]
+fn test_description_prefix() {
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let suffix: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(text, &crate::testport::text_blob("(14) NASI GORENG")[..]);
+    sit_load(suffix, &crate::testport::text_blob("NASI GORENG")[..]);
+    crate::testport::assert_eq(si_description_prefix(text, 0, 16, suffix), 1, "same name after a short prefix");
+    crate::port::cells_set(text, 2, 32);
+    crate::testport::assert_eq(si_description_prefix(text, 0, 16, suffix), 0, "multiple tokens");
+    crate::port::cells_set(text, 2, 52);
+    crate::port::cells_set(text, 8, 65);
+    crate::testport::assert_eq(si_description_prefix(text, 0, 16, suffix), 0, "different name");
+}

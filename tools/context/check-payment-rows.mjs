@@ -558,3 +558,70 @@ for (const id of ['cordtest_39', 'cordtest_96']) {
   const { index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
   assert(!index.facets.some(f => f.key === 'product_count'), id)
 }
+
+// Two disjoint scalar ranges in one OCR word share a definition.
+{
+  const { index, document } = JSON.parse(readFileSync(join(root, 'cordtest_92.resolved.json')))
+  const nodes = collectNodes(document)
+  const fields = ['item_count', 'total'].map(key => {
+    const hits = index.facets.filter(f => f.key === key)
+    assert.equal(hits.length, 1, key)
+    const { node } = nodes.get(hits[0].node)
+    const field = node.metadata[hits[0].metadata]
+    const selected = index.context.rows.find(r => r.selected && r.fieldId === field.fieldId)
+    assert.equal(node.text, '(Qty=4.00)240.000')
+    assert.equal(node.kind, 'definition')
+    assert.equal(field.sourceNode, node.id)
+    assert.equal(selected.valueStartScalar, field.valueStartScalar)
+    assert.equal(selected.valueEndScalar, field.valueEndScalar)
+    assert.equal([...node.text].slice(field.valueStartScalar, field.valueEndScalar).join(''), field.value)
+    return field
+  })
+  const [count, total] = fields
+  assert.equal(count.valueWord, total.valueWord)
+  assert.equal(count.sourceNode, total.sourceNode)
+  assert.equal(count.label, 'Qty')
+  assert.equal(count.value, '4.00')
+  assert.equal(total.amount, '240000.00')
+  assert.equal(nodes.get(total.labelNode).node.text, 'TOTAL')
+  assert(count.valueEndScalar <= total.valueStartScalar)
+}
+
+// A count and a tax line misread as merchandise extend the table by two
+// rows. Require a quantity sum, a matching subtotal and the printed tax.
+{
+  const { index, document } = JSON.parse(readFileSync(join(root, 'cordtest_51.resolved.json')))
+  const nodes = collectNodes(document)
+  const purchases = index.context.sections.flatMap(s => s.tables ?? [])
+    .filter(t => t.annotations.role === 'line_items')
+  assert.equal(purchases.length, 1)
+  const facet = index.facets.find(f => f.key === 'line_items')
+  const table = nodes.get(facet.node).node
+  assert.equal(table.kind, 'table')
+  assert.equal(table.metadata[facet.metadata].key, 'line_items')
+  const printed = [...nodes.values()].find(({ node }) => node.text === '(14) NASI GORENG')
+  assert.equal(printed.node.kind, 'cell')
+  assert(printed.node.metadata.some(m => m.kind === 'cell' && m.key === 'description' &&
+    m.value === '(TA; NASI GORENG' && m.row === 3))
+  const items = purchases[0].rows
+  assert.deepEqual(items.map(r => r.cells.find(c => c.column === 'quantity').value), ['4', '1', '1', '2'])
+  assert.deepEqual(items.map(r => r.cells.find(c => c.column === 'line_total').value),
+    ['165,460', '40,456', '42,274', '55,456'])
+  for (const [key, value] of Object.entries({
+    item_count: '8', subtotal: '303,646', tax: '30,365', total_before_rounding: '334,011',
+    rounding: '11', total: '334,000', card_payment: '334,000'
+  })) {
+    const facets = index.facets.filter(f => f.key === key)
+    assert.equal(facets.length, 1, key)
+    const { node } = nodes.get(facets[0].node)
+    const field = node.metadata[facets[0].metadata]
+    assert.equal(field.value, value, key)
+    assert.equal(field.sourceNode, node.id, key)
+    assert.equal(node.kind, 'cell', key)
+    if (key === 'item_count') {
+      assert.equal(field.edits, 1)
+      assert.equal(node.text, 'ITEM5:8')
+      assert.equal(field.valueStartScalar, 6)
+    } else assert.equal(node.text, value)
+  }
+}

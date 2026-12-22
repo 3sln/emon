@@ -19555,6 +19555,36 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   257 to 254. Three new definition pairs, one restored three and
   no scored losses, broken links or lost purchase pairs. Payment
   and scanned ledger checks passed.
-- [ ] Review the combined quantity and price on test 92 and check
-  whether item quantities support the damaged caption on test 51.
+- [x] Review the combined quantity and price on test 92 and check
+  whether item quantities support the damaged caption on test 51. See D1139.
+- [ ] **Signed off** (maintainer)
+
+### D1139 — Separate receipt summaries from purchases
+
+- [x] [Preserve two ranges of a single word](tools/context/STRUCTURE.md).
+  Test 92 now has both four units and a payable of 240,000. Verify
+  the cash minus change equation and check that each range reads
+  back from the same definition in the document.
+- [x] On test 51 recover eight units, a subtotal of 303,646, tax
+  of 30,365 and a separate amount before rounding. Require the
+  printed quantities, prices, tax rate and rounding arithmetic to
+  agree before accepting the damaged captions. Keep the summary
+  cells in the physical table and link the four purchases to it.
+- [x] Bind a damaged leading token inside a low-confidence cell
+  when the rest of the description and a separate price agree.
+  Preserve the other reading on test 51 and the split English
+  ML Kit replay from issue 49.
+- [x] Passed 1,794 laws per native target, generated drift, 136
+  archived replays, 110 resolution cases, 88 SDK tests, 57 engine
+  tests and 13 audit tests. The 332 general layouts and both
+  90-statement holdout reports were unchanged.
+- [x] Three of 935 outputs changed since D1138. Two false purchase
+  rows disappeared and intact pairs rose from 784 to 785. No lost
+  text, broken links or scored losses. Payment and scanned ledger
+  checks passed. On the CORD development set, correct payment
+  values rose from 548 to 551 of 660, sourced values from 526 to
+  529 and complete payment sets from 128 to 130 of 199. Correct
+  unit counts rose from 42 to 44 of 55.
+- [ ] Recover wrapped description words on the first three items
+  of test 51. Check the separate payment error on validation 70.
 - [ ] **Signed off** (maintainer)

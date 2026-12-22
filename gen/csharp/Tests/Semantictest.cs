@@ -1743,4 +1743,138 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 0), Semantic.SiProductCount(), "products");
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 11), 8, "units");
     }
+    [Xunit.Fact]
+    public static void TestFusedTotal() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells groups = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("010en--\ttotal\n081en--\tqty\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("TOTAL(Qty=4.00)240.000CASH250.000CHANGE10.000"));
+        SitBasketWord(w, 100, 100, 0, 0, 5);
+        SitBasketWord(w, 550, 100, 0, 5, 17);
+        SitBasketWord(w, 100, 300, 1, 22, 4);
+        SitBasketWord(w, 550, 300, 1, 26, 7);
+        SitBasketWord(w, 100, 450, 2, 33, 6);
+        SitBasketWord(w, 550, 450, 2, 39, 6);
+        SitTip(rows, 2, 3, 25000000);
+        emon.Port.CellsSet(rows, 0, 4);
+        SitTip(rows, 4, 5, 1000100);
+        emon.Port.CellsSet(rows, 11, 5);
+        emon.Testport.AssertEq(Semantic.SiFusedTotal(w, s, keys, idx, rows, raw, q, work, hits), 0, "payment mismatch");
+        emon.Testport.AssertEq(emon.Port.CellsLen(rows), 22, "no partial candidates");
+        emon.Port.CellsSet(rows, 19, 1000000);
+        emon.Port.CellsSet(s, 12, 53);
+        emon.Testport.AssertEq(Semantic.SiFusedTotal(w, s, keys, idx, rows, raw, q, work, hits), 0, "fractional count");
+        emon.Port.CellsSet(s, 12, 48);
+        emon.Testport.AssertEq(Semantic.SiFusedTotal(w, s, keys, idx, rows, raw, q, work, hits), 1, "complete payment");
+        Semantic.SiSelect(w, s, rows, work, 0, groups, q, hits, 1, emon.Port.NewCells());
+        emon.Testport.AssertEq(emon.Port.CellsAt(groups, 10), 22, "selected price");
+        emon.Testport.AssertEq(emon.Port.CellsAt(groups, 15), 33, "selected quantity");
+        emon.Testport.AssertEq(Semantic.SiPrinted(w, s, rows, 22, 0, raw), 10, "price begins after parenthesis");
+        emon.Testport.AssertEq(Semantic.SiPrinted(w, s, rows, 33, 0, raw), 5, "quantity begins after equals");
+        emon.Testport.AssertEq(emon.Port.CellsLen(raw), 9, "quantity ends before parenthesis");
+        emon.Testport.AssertEq(Semantic.SiPrinted(w, s, rows, 33, 1, raw), 1, "label begins after parenthesis");
+        emon.Testport.AssertEq(emon.Port.CellsLen(raw), 4, "label ends before equals");
+    }
+    [Xunit.Fact]
+    public static void TestConfusedCount() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("081en--\titems\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("23ITEM5:6"));
+        SitBasketWord(w, 100, 100, 0, 0, 1);
+        SitBasketWord(w, 100, 250, 1, 1, 1);
+        SitBasketWord(w, 100, 500, 2, 2, 7);
+        emon.Port.CellsGrow(items, 20, 0);
+        emon.Port.CellsSet(items, 13, 1);
+        emon.Testport.AssertEq(Semantic.SiConfusedCount(w, s, 2, keys, idx, rows, items, 0, 20, q, work, hits), 0, "different sum");
+        emon.Port.CellsSet(s, 8, 53);
+        emon.Testport.AssertEq(Semantic.SiConfusedCount(w, s, 2, keys, idx, rows, items, 0, 20, q, work, hits), 1, "printed count matches quantities");
+        emon.Testport.AssertEq(Semantic.SiPrinted(w, s, rows, 0, 0, q), 6, "count after colon");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 1), 1, "record corrected label");
+    }
+    [Xunit.Fact]
+    public static void TestBasketTail() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("081en--\titems\n021en--\tsubtotal\n030id--\tpb1\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("2341.0060.00ITEM5:5P618%101.008.00109.001.00108.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 1);
+        SitBasketWord(w, 100, 250, 1, 1, 1);
+        SitBasketWord(w, 1500, 100, 0, 2, 5);
+        SitBasketWord(w, 1500, 250, 1, 7, 5);
+        SitBasketWord(w, 100, 400, 2, 12, 7);
+        SitBasketWord(w, 100, 550, 3, 19, 3);
+        SitBasketWord(w, 550, 550, 3, 22, 2);
+        SitBasketWord(w, 1500, 400, 2, 24, 6);
+        SitBasketWord(w, 1500, 550, 3, 30, 4);
+        SitBasketWord(w, 1500, 700, 4, 34, 6);
+        SitBasketWord(w, 1500, 850, 5, 40, 4);
+        SitBasketWord(w, 1500, 1000, 6, 44, 6);
+        SitTip(rows, 5, 10, 0);
+        emon.Port.CellsSet(rows, 0, 55);
+        SitTip(rows, 6, 11, 10800);
+        emon.Port.CellsSet(rows, 11, 1);
+        emon.Port.CellsGrow(items, 40, -1);
+        emon.Port.CellsSet(items, 2, 2);
+        emon.Port.CellsSet(items, 3, 0);
+        emon.Port.CellsSet(items, 8, 3);
+        emon.Port.CellsSet(items, 12, 3);
+        emon.Port.CellsSet(items, 13, 1);
+        emon.Port.CellsSet(items, 18, 4);
+        emon.Port.CellsSet(items, 20, 4);
+        emon.Port.CellsSet(items, 22, 7);
+        emon.Port.CellsSet(items, 30, 5);
+        emon.Port.CellsSet(items, 32, 8);
+        emon.Port.CellsSet(rows, 19, 10700);
+        emon.Testport.AssertEq(Semantic.SiBasketTail(w, s, keys, idx, rows, items, raw, q, work, hits), 0, "unexplained difference");
+        emon.Port.CellsSet(rows, 19, 10800);
+        emon.Port.CellsSet(s, 22, 57);
+        emon.Testport.AssertEq(Semantic.SiBasketTail(w, s, keys, idx, rows, items, raw, q, work, hits), 0, "wrong tax rate");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 40, "no partial trimming");
+        emon.Port.CellsSet(s, 22, 56);
+        emon.Testport.AssertEq(Semantic.SiBasketTail(w, s, keys, idx, rows, items, raw, q, work, hits), 1, "two summary lines");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 20, "purchases remain");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 41), 10100, "subtotal");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 52), 800, "tax");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 63), 10900, "before rounding");
+    }
+    [Xunit.Fact]
+    public static void TestDescriptionPrefix() {
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells suffix = emon.Port.NewCells();
+        SitLoad(text, emon.Testport.TextBlob("(14) NASI GORENG"));
+        SitLoad(suffix, emon.Testport.TextBlob("NASI GORENG"));
+        emon.Testport.AssertEq(Semantic.SiDescriptionPrefix(text, 0, 16, suffix), 1, "same name after a short prefix");
+        emon.Port.CellsSet(text, 2, 32);
+        emon.Testport.AssertEq(Semantic.SiDescriptionPrefix(text, 0, 16, suffix), 0, "multiple tokens");
+        emon.Port.CellsSet(text, 2, 52);
+        emon.Port.CellsSet(text, 8, 65);
+        emon.Testport.AssertEq(Semantic.SiDescriptionPrefix(text, 0, 16, suffix), 0, "different name");
+    }
 }

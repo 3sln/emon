@@ -275,6 +275,9 @@ public static class Semantic {
     public static int SiProductCount() {
         return 89;
     }
+    public static int SiBeforeRounding() {
+        return 90;
+    }
     public static int SiRoleEmitName(System.Text.StringBuilder t, int code) {
         if (code == 0) {
             emon.Port.TextAscii(t, "unknown");
@@ -634,6 +637,10 @@ public static class Semantic {
         }
         if (code == 89) {
             emon.Port.TextAscii(t, "product_count");
+            return 1;
+        }
+        if (code == 90) {
+            emon.Port.TextAscii(t, "total_before_rounding");
             return 1;
         }
         return 0;
@@ -997,6 +1004,10 @@ public static class Semantic {
         }
         if (code == 89) {
             emon.Port.CellsAscii(t, "product_count");
+            return 1;
+        }
+        if (code == 90) {
+            emon.Port.CellsAscii(t, "total_before_rounding");
             return 1;
         }
         return 0;
@@ -6730,8 +6741,8 @@ public static class Semantic {
                 second = -1;
                 while ((j < emon.Port.CellsLen(rows)) && (j <= (i + 704))) {
                     h = 5 * (j / 11);
-                    // Keep the printed subtotal alongside its derived total.
-                    if ((emon.Port.CellsAt(groups, h) < 0) && ((emon.Port.CellsAt(rows, i) != SiSubtotal()) || (emon.Port.CellsAt(rows, j) != SiTotal()) || (emon.Port.CellsAt(rows, j + 4) != emon.Port.CellsAt(rows, j + 5))) && (((SiSame(w, emon.Port.CellsAt(rows, i + 10) - 1, emon.Port.CellsAt(rows, j + 10) - 1) == 1) && (SiSeparateTender(w, rows, i, j) == 0)) || ((emon.Port.CellsAt(rows, i) == emon.Port.CellsAt(rows, j)) && ((emon.Port.CellsAt(rows, i + 9) == 9) || (emon.Port.CellsAt(rows, j + 9) == 9)) && (SiSame(w, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, j + 4)) == 1) && (SiSame(w, emon.Port.CellsAt(rows, i + 6), emon.Port.CellsAt(rows, j + 6)) == 1)) || (((emon.Port.CellsAt(rows, i) == SiTotal()) || (emon.Port.CellsAt(rows, i) == SiSubtotal())) && (emon.Port.CellsAt(rows, i) == emon.Port.CellsAt(rows, j)) && (SiSame(w, emon.Port.CellsAt(anchors, i / 11), emon.Port.CellsAt(anchors, j / 11)) == 1)) || (((emon.Port.CellsAt(rows, i + 9) == SiTaxRequest()) || (emon.Port.CellsAt(rows, i + 9) == (0 - SiTaxRequest()))) && ((emon.Port.CellsAt(rows, j + 9) == SiTaxRequest()) || (emon.Port.CellsAt(rows, j + 9) == (0 - SiTaxRequest())))) || ((emon.Port.CellsAt(rows, i) == SiCount()) && (emon.Port.CellsAt(rows, j) == SiCount()) && ((emon.Port.CellsAt(rows, i + 9) == SiCountRival()) || (emon.Port.CellsAt(rows, j + 9) == SiCountRival())) && (SiSame(w, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, j + 4)) == 1)) || ((emon.Port.CellsAt(rows, i) == SiTax()) && (SiContainedTax(w, rows, i, j) == 1)) || ((emon.Port.CellsAt(rows, i) == SiTip()) && (emon.Port.CellsAt(rows, j) == SiTip()) && (emon.Port.CellsAt(rows, i + 8) == emon.Port.CellsAt(rows, j + 8)) && (SiSame(w, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, j + 4)) == 1)) || (((emon.Port.CellsAt(rows, i) == SiCardPayment()) || (emon.Port.CellsAt(rows, i) == SiElectronicPayment())) && (SiPaymentAlternative(w, s, rows, i, j) == 1)) || ((emon.Port.CellsAt(rows, i) == SiSubtotal()) && (emon.Port.CellsAt(rows, j) == SiSubtotal()) && (emon.Port.CellsAt(rows, j + 9) == 8) && (SiSame(w, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, j + 4)) == 1)) || ((emon.Port.CellsAt(rows, i) == emon.Port.CellsAt(rows, j)) && (SiClipRole(emon.Port.CellsAt(rows, i)) == 1) && ((SiClippedPrice(w, s, rows, i, j) == 1) || (SiClippedPrice(w, s, rows, j, i) == 1))))) {
+                    // Keep disjoint scalar slices of the same word and a printed subtotal alongside its derived total.
+                    if ((emon.Port.CellsAt(groups, h) < 0) && ((emon.Port.CellsAt(rows, i) != SiTotal()) || (emon.Port.CellsAt(rows, j) != SiCount()) || (emon.Port.CellsAt(rows, j + 2) >= -200) || (emon.Port.CellsAt(rows, i + 6) != emon.Port.CellsAt(rows, j + 6))) && ((emon.Port.CellsAt(rows, i) != SiSubtotal()) || (emon.Port.CellsAt(rows, j) != SiTotal()) || (emon.Port.CellsAt(rows, j + 4) != emon.Port.CellsAt(rows, j + 5))) && (((SiSame(w, emon.Port.CellsAt(rows, i + 10) - 1, emon.Port.CellsAt(rows, j + 10) - 1) == 1) && (SiSeparateTender(w, rows, i, j) == 0)) || ((emon.Port.CellsAt(rows, i) == emon.Port.CellsAt(rows, j)) && ((emon.Port.CellsAt(rows, i + 9) == 9) || (emon.Port.CellsAt(rows, j + 9) == 9)) && (SiSame(w, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, j + 4)) == 1) && (SiSame(w, emon.Port.CellsAt(rows, i + 6), emon.Port.CellsAt(rows, j + 6)) == 1)) || (((emon.Port.CellsAt(rows, i) == SiTotal()) || (emon.Port.CellsAt(rows, i) == SiSubtotal())) && (emon.Port.CellsAt(rows, i) == emon.Port.CellsAt(rows, j)) && (SiSame(w, emon.Port.CellsAt(anchors, i / 11), emon.Port.CellsAt(anchors, j / 11)) == 1)) || (((emon.Port.CellsAt(rows, i + 9) == SiTaxRequest()) || (emon.Port.CellsAt(rows, i + 9) == (0 - SiTaxRequest()))) && ((emon.Port.CellsAt(rows, j + 9) == SiTaxRequest()) || (emon.Port.CellsAt(rows, j + 9) == (0 - SiTaxRequest())))) || ((emon.Port.CellsAt(rows, i) == SiCount()) && (emon.Port.CellsAt(rows, j) == SiCount()) && ((emon.Port.CellsAt(rows, i + 9) == SiCountRival()) || (emon.Port.CellsAt(rows, j + 9) == SiCountRival())) && (SiSame(w, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, j + 4)) == 1)) || ((emon.Port.CellsAt(rows, i) == SiTax()) && (SiContainedTax(w, rows, i, j) == 1)) || ((emon.Port.CellsAt(rows, i) == SiTip()) && (emon.Port.CellsAt(rows, j) == SiTip()) && (emon.Port.CellsAt(rows, i + 8) == emon.Port.CellsAt(rows, j + 8)) && (SiSame(w, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, j + 4)) == 1)) || (((emon.Port.CellsAt(rows, i) == SiCardPayment()) || (emon.Port.CellsAt(rows, i) == SiElectronicPayment())) && (SiPaymentAlternative(w, s, rows, i, j) == 1)) || ((emon.Port.CellsAt(rows, i) == SiSubtotal()) && (emon.Port.CellsAt(rows, j) == SiSubtotal()) && (emon.Port.CellsAt(rows, j + 9) == 8) && (SiSame(w, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, j + 4)) == 1)) || ((emon.Port.CellsAt(rows, i) == emon.Port.CellsAt(rows, j)) && (SiClipRole(emon.Port.CellsAt(rows, i)) == 1) && ((SiClippedPrice(w, s, rows, i, j) == 1) || (SiClippedPrice(w, s, rows, j, i) == 1))))) {
                         emon.Port.CellsSet(groups, h, i);
                         Hypothesis.HyAdd(graph, i, j, emon.Port.CellsAt(rows, j + 3), 0);
                     }
@@ -7309,7 +7320,10 @@ public static class Semantic {
         if (label == 1) {
             SiLabel(w, s, emon.Port.CellsAt(rows, i + 4), end, 2, raw);
             stop = emon.Port.CellsLen(raw);
-            if (mark < -100) {
+            if (mark < -200) {
+                from = 1;
+                stop = 4;
+            } else if (mark < -100) {
                 from = -99 - mark;
             } else if ((mark < -2) && (end == (value + 1))) {
                 stop = (stop - Reading.RdGet(w, value, Evidence.HdTlen())) + (-2 - mark);
@@ -7324,7 +7338,10 @@ public static class Semantic {
                 SiLabel(w, s, value, emon.Port.CellsAt(rows, i + 10), spaces, raw);
             }
             stop = emon.Port.CellsLen(raw);
-            if (mark < -100) {
+            if (mark < -200) {
+                from = 5;
+                stop = -200 - mark;
+            } else if (mark < -100) {
                 stop = -100 - mark;
             } else if (mark < -2) {
                 from = -2 - mark;
@@ -9294,6 +9311,53 @@ public static class Semantic {
         }
         return 1;
     }
+    public static int SiDescriptionPrefix(emon.Port.Cells text, int start, int size, emon.Port.Cells suffix) {
+        // One short token may differ before the exact remainder of a product name. Do not skip a phrase.
+        int n = emon.Port.CellsLen(suffix);
+        int gap = size - n;
+        int i = 0;
+        if ((n < 6) || (gap < 2) || (gap > 9) || (emon.Port.CellsAt(text, start + gap + -1) != 32) || (SiExactRun(text, start + gap, n, suffix) == 0)) {
+            return 0;
+        }
+        while (i < (gap - 1)) {
+            if (emon.Port.CellsAt(text, start + i) <= 32) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    internal static int SiBindItemPrefixes(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells items, emon.Port.Cells refs, emon.Port.Cells raw) {
+        // Two or more exact words and a separate price in the same physical row can locate a damaged leading token. Keep both readings.
+        int i = 0;
+        int a = 0;
+        int b = 0;
+        int p = 0;
+        int c = 0;
+        int n = 0;
+        int r = 0;
+        int x = 0;
+        int y = 0;
+        while (i < emon.Port.CellsLen(items)) {
+            a = emon.Port.CellsAt(items, i);
+            b = emon.Port.CellsAt(items, i + 1);
+            p = emon.Port.CellsAt(items, i + 2);
+            if (((b - a) >= 3) && ((b - a) <= 16) && (emon.Port.CellsAt(refs, a) < 0) && (Reading.RdGet(w, a, Evidence.HdTlen()) <= 8) && (Physical.RdNeighbor(w, a, a + 1) == 1) && (Physical.RdAlign(w, a, p) == 1)) {
+                n = SiSpanNode(refs, a + 1, b);
+                c = emon.Port.CellsAt(refs, p);
+                if ((n > 0) && (c > 0) && (n != c) && (Model.NodeKind(nodes, n) == Model.NkCell()) && (Model.NodeKind(nodes, c) == Model.NkCell()) && (Model.NodeParent(nodes, n) == Model.NodeParent(nodes, c)) && (Model.NodeRegionCount(nodes, n) == 1) && (Model.NodeConf(nodes, n) < 500)) {
+                    r = Model.NodeRegionHead(nodes, n);
+                    x = (Reading.RdGet(w, a, Evidence.HdX0()) + Reading.RdGet(w, a, Evidence.HdX1())) / 2;
+                    y = (Reading.RdGet(w, a, Evidence.HdY0()) + Reading.RdGet(w, a, Evidence.HdY1())) / 2;
+                    if ((Reading.RdGet(w, a, Evidence.HdPage()) == Model.RegionPage(regions, r)) && (x >= Model.RegionX0(regions, r)) && (x < Model.RegionX1(regions, r)) && (y >= Model.RegionY0(regions, r)) && (y < Model.RegionY1(regions, r)) && (SiLabel(w, s, a + 1, b, 1, raw) > 0) && (SiDescriptionPrefix(text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n), raw) == 1)) {
+                        emon.Port.CellsSet(refs, a, n);
+                    }
+                }
+            }
+            i += 10;
+        }
+        return 0;
+    }
     internal static int SiQuantityNode(emon.Port.Cells w, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells rows, int k, emon.Port.Cells refs) {
         // An exact quantity crop and a second count can locate a damaged caption. Restrict the repair to a single low-confidence block immediately left of the observed value.
         int a = emon.Port.CellsAt(rows, k + 4);
@@ -10885,6 +10949,184 @@ public static class Semantic {
         }
         return 1;
     }
+    public static int SiConfusedCount(emon.Port.Cells w, emon.Port.Cells s, int word, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells items, int first, int end, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // A final S in an inline count key can look like 5. Require an exact corrected dictionary key and the sum of all observed item quantities.
+        int start = Reading.RdGet(w, word, Evidence.HdTstart());
+        int n = Reading.RdGet(w, word, Evidence.HdTlen());
+        int i = 0;
+        int amount = 0;
+        int qty = 0;
+        int sum = 0;
+        int cut = 0;
+        int at = emon.Port.CellsLen(rows);
+        if (((end - first) < 20) || ((end - first) > 1280) || (n < 6) || (n > 32) || (at > 704)) {
+            return 0;
+        }
+        amount = SiColonCount(w, s, word);
+        if (amount <= 0) {
+            return 0;
+        }
+        cut = n - 2;
+        while ((cut > 0) && (emon.Port.CellsAt(s, start + cut) >= 48) && (emon.Port.CellsAt(s, start + cut) <= 57)) {
+            cut -= 1;
+        }
+        if ((cut < 4) || (emon.Port.CellsAt(s, start + cut) != 58) || (emon.Port.CellsAt(s, start + cut + -1) != 53)) {
+            return 0;
+        }
+        emon.Port.CellsDrop(q, 0);
+        Lexicon.LxClean(s, start, cut, q, work);
+        if ((emon.Port.CellsLen(q) < 4) || (emon.Port.CellsAt(q, emon.Port.CellsLen(q) - 1) != 53) || (Lexicon.LxComponent(keys, idx, q, hits, work) != 0)) {
+            return 0;
+        }
+        emon.Port.CellsSet(q, emon.Port.CellsLen(q) - 1, 115);
+        if (Lexicon.LxComponent(keys, idx, q, hits, work) != SiCount()) {
+            return 0;
+        }
+        i = first;
+        while (i < end) {
+            qty = emon.Port.CellsAt(items, i + 3);
+            if ((qty < 0) || (SiDigits(w, s, qty, 3) <= 0) || (Reading.RdGet(w, qty, Evidence.HdY0()) >= Reading.RdGet(w, word, Evidence.HdY0()))) {
+                return 0;
+            }
+            sum += SiDigits(w, s, qty, 3);
+            i += 10;
+        }
+        if ((sum != amount) || (SiFooterCount(w, rows, word, amount, word, SiCount()) == 0)) {
+            return 0;
+        }
+        emon.Port.CellsSet(rows, at + 1, 1);
+        emon.Port.CellsSet(rows, at + 2, -3 - cut);
+        return 1;
+    }
+    public static int SiBasketTail(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Two apparent purchases can be a count with a subtotal and a tax. Require all preceding prices and quantities, a printed tax rate and a complete rounding sequence.
+        int end = emon.Port.CellsLen(items) - 20;
+        int at = emon.Port.CellsLen(rows);
+        int a = 0;
+        int p = 0;
+        int i = 0;
+        int price = 0;
+        int unit = 0;
+        int amount = 0;
+        int sum = 0;
+        int tax = 0;
+        int gross = 0;
+        int delta = 0;
+        int rate = 0;
+        int label = 0;
+        int total = -1;
+        int edits = 0;
+        int rounded = -1;
+        int counted = 0;
+        int units = 0;
+        if ((end < 20) || (end > 1280) || (at > 660)) {
+            return 0;
+        }
+        a = emon.Port.CellsAt(items, end);
+        p = emon.Port.CellsAt(items, end + 2);
+        if ((SiColonCount(w, s, a) <= 0) || ((p + 4) >= Reading.RdCount(w)) || ((a + 2) >= p) || (emon.Port.CellsAt(items, end + 3) >= 0) || (emon.Port.CellsAt(items, end + 13) >= 0) || (SiSame(w, p + 1, emon.Port.CellsAt(items, end + 12)) == 0) || (Physical.RdAlign(w, a, p) == 0) || (Physical.RdAlign(w, a + 1, p + 1) == 0) || (Physical.RdNeighbor(w, a + 1, a + 2) == 0) || (SiHasRole(keys, SiSubtotal()) == 0) || (SiHasRole(keys, SiCount()) == 0)) {
+            return 0;
+        }
+        rate = SiPercent(w, s, a + 2);
+        if ((rate < 1) || (rate > 50) || (SiPercentage(w, s, a + 2) == 0)) {
+            return 0;
+        }
+        label = a + 1;
+        if (SiPart(w, s, label, keys, idx, q, work, hits) != SiTax()) {
+            if ((emon.Port.CellsLen(q) != 3) || (emon.Port.CellsAt(q, 1) != 54)) {
+                return 0;
+            }
+            emon.Port.CellsSet(q, 1, 98);
+            if (Lexicon.LxComponent(keys, idx, q, hits, work) != SiTax()) {
+                return 0;
+            }
+            edits = 1;
+        }
+        unit = SiLocal(w, s, p);
+        if (unit < 0) {
+            return 0;
+        }
+        while (i < at) {
+            price = emon.Port.CellsAt(rows, i + 6);
+            if ((emon.Port.CellsAt(rows, i) == SiSubtotal()) || (emon.Port.CellsAt(rows, i) == SiTax()) || ((emon.Port.CellsAt(rows, i) == SiCount()) && (SiSame(w, price, a) == 0))) {
+                return 0;
+            }
+            if (emon.Port.CellsAt(rows, i) == SiCount()) {
+                counted = 1;
+            }
+            if ((emon.Port.CellsAt(rows, i) == SiTotal()) && (price == (p + 4))) {
+                total = emon.Port.CellsAt(rows, i + 8);
+            }
+            if ((emon.Port.CellsAt(rows, i) == SiRounding()) && (price == (p + 3))) {
+                rounded = i;
+            }
+            i += 11;
+        }
+        if ((total <= 0) || (rounded < 0)) {
+            return 0;
+        }
+        i = 0;
+        while (i < end) {
+            price = emon.Port.CellsAt(items, i + 2);
+            if ((Reading.RdGet(w, price, Evidence.HdPage()) != Reading.RdGet(w, p, Evidence.HdPage())) || (Reading.RdGet(w, price, Evidence.HdY0()) >= Reading.RdGet(w, p, Evidence.HdY0())) || (SiLocal(w, s, price) != unit)) {
+                return 0;
+            }
+            amount = emon.Port.CellsAt(items, i + 3);
+            if (amount < 0) {
+                return 0;
+            }
+            amount = SiDigits(w, s, amount, 3);
+            if (amount <= 0) {
+                return 0;
+            }
+            units += amount;
+            SiLabel(w, s, price, emon.Port.CellsAt(items, i + 8), 0, raw);
+            amount = SiNumber(raw, SiTotal());
+            if ((amount <= 0) || (amount > (1000000000 - sum))) {
+                return 0;
+            }
+            sum += amount;
+            i += 10;
+        }
+        if ((sum % 100) != 0) {
+            return 0;
+        }
+        i = p;
+        while (i < (p + 4)) {
+            if ((SiCloseRow(w, i, i + 1, 2) == 0) || (SiUnder(w, i + 1, i) == 0) || (SiLocal(w, s, i) != unit) || (SiLocal(w, s, i + 1) != unit)) {
+                return 0;
+            }
+            SiLabel(w, s, i, i + 1, 0, raw);
+            amount = SiNumber(raw, SiTotal());
+            if (amount <= 0) {
+                return 0;
+            }
+            if ((i == p) && (amount != sum)) {
+                return 0;
+            }
+            if (i == (p + 1)) {
+                tax = amount;
+            }
+            if (i == (p + 2)) {
+                gross = amount;
+            }
+            if (i == (p + 3)) {
+                delta = amount;
+            }
+            i += 1;
+        }
+        if ((tax != (100 * ((((sum / 100) * rate) + 50) / 100))) || (gross != (sum + tax)) || (delta > (sum / 100)) || (((gross - total) != delta) && ((total - gross) != delta)) || (units != SiColonCount(w, s, a)) || ((counted == 0) && (SiConfusedCount(w, s, a, keys, idx, rows, items, 0, end, q, work, hits) == 0))) {
+            return 0;
+        }
+        emon.Port.CellsDrop(items, end);
+        i = emon.Port.CellsLen(rows);
+        SiInfer(rows, SiSubtotal(), p, p + 1, 1150, unit, sum);
+        SiInfer(rows, SiTax(), p + 1, p + 2, 1150, unit, tax);
+        SiAttachLabel(rows, i + 11, label, a + 3);
+        emon.Port.CellsSet(rows, i + 12, edits);
+        SiInfer(rows, SiBeforeRounding(), p + 2, p + 3, 1350, unit, gross);
+        return 1;
+    }
     internal static int SiPackedCount(emon.Port.Cells w, emon.Port.Cells s, int word, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // A multiplier joins an integral count to a dictionary suffix, e.g. 4.00xItems.
         int start = Reading.RdGet(w, word, Evidence.HdTstart());
@@ -11299,7 +11541,7 @@ public static class Semantic {
                 i = 0;
             }
             while ((i < Reading.RdCount(w)) && (i <= (p + 512))) {
-                if ((Reading.RdGet(w, i, Evidence.HdPage()) == page) && (SiCentreDelta(w, i, p) > h) && (SiCentreDelta(w, i, p) < (h * 40)) && (SiPackedCount(w, s, i, keys, idx, rows, q, work, hits) == 0) && (SiDigits(w, s, i, 4) > 0)) {
+                if ((Reading.RdGet(w, i, Evidence.HdPage()) == page) && (SiCentreDelta(w, i, p) > h) && (SiCentreDelta(w, i, p) < (h * 40)) && (SiPackedCount(w, s, i, keys, idx, rows, q, work, hits) == 0) && (SiConfusedCount(w, s, i, keys, idx, rows, items, first, end, q, work, hits) == 0) && (SiDigits(w, s, i, 4) > 0)) {
                     value = SiDigits(w, s, i, 4);
                     j = i - 8;
                     if (j < 0) {
@@ -13069,6 +13311,115 @@ public static class Semantic {
         emon.Port.CellsSet(rows, k + 9, SiCardRequest());
         emon.Port.CellsSet(rows, limit + 9, SiCardRequest());
         return 1;
+    }
+    internal static int SiInlineQuantity(emon.Port.Cells w, emon.Port.Cells s, int word, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // A parenthesized quantity can share its word with the entire payable. Return the closing parenthesis offset. Leave the price in raw and the integer quantity in q.
+        int start = Reading.RdGet(w, word, Evidence.HdTstart());
+        int n = Reading.RdGet(w, word, Evidence.HdTlen());
+        int end = start + n;
+        int i = start + 5;
+        int j = 0;
+        int v = 0;
+        int c = 0;
+        if ((n < 11) || (n > 30) || (emon.Port.CellsAt(s, start) != 40) || (emon.Port.CellsAt(s, start + 4) != 61)) {
+            return -1;
+        }
+        emon.Port.CellsDrop(q, 0);
+        Lexicon.LxClean(s, start + 1, 3, q, work);
+        if ((emon.Port.CellsLen(q) != 3) || (emon.Port.CellsAt(q, 0) != 113) || (emon.Port.CellsAt(q, 1) != 116) || (emon.Port.CellsAt(q, 2) != 121) || (Lexicon.LxComponent(keys, idx, q, hits, work) != SiCount())) {
+            return -1;
+        }
+        while ((i < end) && (emon.Port.CellsAt(s, i) >= 48) && (emon.Port.CellsAt(s, i) <= 57)) {
+            if (i >= (start + 9)) {
+                return -1;
+            }
+            v = (v * 10) + (emon.Port.CellsAt(s, i) - 48);
+            i += 1;
+        }
+        if (((i + 3) < end) && ((emon.Port.CellsAt(s, i) == 46) || (emon.Port.CellsAt(s, i) == 44)) && (emon.Port.CellsAt(s, i + 1) == 48) && (emon.Port.CellsAt(s, i + 2) == 48)) {
+            i += 3;
+        }
+        if ((v <= 0) || ((i + 5) > end) || (emon.Port.CellsAt(s, i) != 41)) {
+            return -1;
+        }
+        j = i + 1;
+        emon.Port.CellsDrop(raw, 0);
+        while (j < end) {
+            c = emon.Port.CellsAt(s, j);
+            if ((c != 44) && (c != 46) && ((c < 48) || (c > 57))) {
+                return -1;
+            }
+            emon.Port.CellsPush(raw, c);
+            j += 1;
+        }
+        emon.Port.CellsDrop(q, 0);
+        emon.Port.CellsPush(q, v);
+        return i - start;
+    }
+    public static int SiFusedTotal(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Only split a fused quantity and price under an aligned total caption and a complete, consistent payment equation.
+        int at = emon.Port.CellsLen(rows);
+        int n = Reading.RdCount(w);
+        int i = 0;
+        int j = 0;
+        int a = -1;
+        int cut = 0;
+        int h = 0;
+        int dx = 0;
+        int gross = 0;
+        int units = 0;
+        int budget = 4096;
+        if ((at < 22) || (at > 660) || (n > 1024)) {
+            return 0;
+        }
+        while (i < at) {
+            if ((emon.Port.CellsAt(rows, i) == SiTotal()) || (emon.Port.CellsAt(rows, i) == SiCount())) {
+                return 0;
+            }
+            i += 11;
+        }
+        i = 0;
+        while (i < n) {
+            cut = SiInlineQuantity(w, s, i, keys, idx, raw, q, work, hits);
+            if (cut > 0) {
+                units = emon.Port.CellsAt(q, 0);
+                gross = SiNumber(raw, SiTotal());
+                h = Reading.RdGet(w, i, Evidence.HdY1()) - Reading.RdGet(w, i, Evidence.HdY0());
+                j = 0;
+                a = -1;
+                while (j < n) {
+                    budget -= 1;
+                    if (budget < 0) {
+                        return 0;
+                    }
+                    dx = Reading.RdGet(w, i, Evidence.HdX0()) - Reading.RdGet(w, j, Evidence.HdX1());
+                    if ((dx >= 0) && (dx <= h) && (Physical.RdAlign(w, i, j) == 1) && (SiPart(w, s, j, keys, idx, q, work, hits) == SiTotal())) {
+                        if ((a >= 0) && (SiSame(w, a, j) == 0)) {
+                            return 0;
+                        }
+                        if ((a < 0) || (Reading.RdGet(w, i, 16) == Reading.RdGet(w, j, 16))) {
+                            a = j;
+                        }
+                    }
+                    j += 1;
+                }
+                if ((a >= 0) && (gross > 0)) {
+                    SiInfer(rows, SiTotal(), i, i + 1, 1000, 0, gross);
+                    SiAttachLabel(rows, at, a, a + 1);
+                    emon.Port.CellsSet(rows, at + 2, -3 - cut);
+                    if (SiCheck(w, rows, at, work) == 1) {
+                        SiInfer(rows, SiCount(), i, i + 1, 1000, 0, units * 100);
+                        emon.Port.CellsSet(rows, at + 16, i + 1);
+                        // A bounded interior count starts after (Qty= and ends at the encoded closing parenthesis.
+                        emon.Port.CellsSet(rows, at + 13, -200 - cut);
+                        return 1;
+                    }
+                    emon.Port.CellsDrop(rows, at);
+                }
+            }
+            i += 1;
+        }
+        return 0;
     }
     internal static int SiCountedTotal(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int limit = emon.Port.CellsLen(rows);
@@ -15961,6 +16312,9 @@ public static class Semantic {
             SiLonePurchase(w, s, keys, idx, rows, votes, raw, q, work, hits);
         }
         SiTrimWraps(w, votes);
+        if (genre == 1) {
+            SiBasketTail(w, s, keys, idx, rows, votes, raw, q, work, hits);
+        }
         SiFooterCounts(w, s, keys, idx, rows, votes, q, work, hits);
         emon.Port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":");
         if (genre == 1) {
@@ -16067,6 +16421,7 @@ public static class Semantic {
             SiCountedTotal(w, s, keys, idx, rows, raw, q, work, hits);
             SiTenderTail(w, s, keys, idx, rows, doc, raw, q, work, hits);
             SiChangeReading(w, s, rows, raw);
+            SiFusedTotal(w, s, keys, idx, rows, raw, q, work, hits);
         }
         if (genre != 2) {
             SiDetachedQuantity(w, s, keys, idx, rows, raw, q, work, hits);
@@ -16090,6 +16445,7 @@ public static class Semantic {
                 SiBindTax(w, s, nodes, regions, text, rows, repairs, refs, raw);
                 SiBindPriceReadings(w, s, nodes, regions, rows, columns, repairs, refs, text, raw);
                 SiBindCaptions(w, s, nodes, regions, text, rows, repairs, refs, raw);
+                SiBindItemPrefixes(w, s, nodes, regions, text, votes, refs, raw);
             }
             emon.Port.TextAscii(t, ",\"bindingLimited\":");
             if (i == 0) {

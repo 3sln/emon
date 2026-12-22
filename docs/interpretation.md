@@ -617,6 +617,22 @@ cannot establish how many distinct products were bought. Emon
 leaves the evidence absent if both calculations give the same
 number or a quantity is missing.
 
+If OCR joins a parenthesized quantity to the price, a single word
+can supply two fields. For `(Qty=4.00)240.000`, the count occupies
+Unicode scalar offsets [5, 9) and the price starts at offset 10.
+Both fields point to the same word and document node. Read
+`valueStartScalar` and `valueEndScalar` to distinguish the spans.
+An omitted end means the rest of the word. This repair requires an
+aligned total label, a recognized quantity key and an exact payment
+equation. The original text and word box remain intact.
+
+A receipt that prints the subtotal, tax, amount before rounding,
+rounding adjustment and payable in sequence can expose the
+intermediate amount as `total_before_rounding`. The final payable
+remains `total`. When a quantity caption is misread as a product,
+Emon checks the earlier line prices and quantities against the
+printed subtotal and count before shortening the purchase table.
+
 A bare three-digit integer can be a count or a unit price. Emon
 favours a printed count when it lines up with a neighbouring row's
 count on the same side of the name and divides the extended amount

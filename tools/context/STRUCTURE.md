@@ -1,5 +1,34 @@
 # Does interpretation change the reconstructed document?
 
+## Counts and prices in one receipt word · D1139
+
+Test 92 has an aligned total caption and one word containing
+`(Qty=4.00)240.000`. Check the quantity key in the supplied dictionary,
+the closing parenthesis, a positive integer quantity and a complete
+price suffix. Require a confirmed payment equation. Select both
+nonoverlapping scalar ranges. Preserve the full word in one definition
+and retain both fields on that node. Test the offsets by slicing its
+text and comparing the result with each selected value.
+
+On test 51 the last two apparent purchases are a count with an
+unlabelled subtotal and a tax row. The first four prices add to
+303,646 and the quantities add to eight. This supports reading
+`ITEM5:8` as a count with a damaged final S. Only try the correction
+when the original label is unknown and the corrected label has an
+exact count key. The 10% rate and the printed 30,365 agree to
+the nearest whole currency unit. The next three prices are 334,011,
+11 and 334,000. Retain the first as `total_before_rounding` and the
+last as the payable. An unexplained difference keeps the original
+purchase candidates. The physical receipt table still includes
+the summary cells. Its line-item annotation covers four purchases.
+
+One unbound token can keep a line-items facet on the document root.
+For a low-confidence description cell, allow a single damaged leading
+word if its centre lies inside that cell, at least two following
+words match the entire suffix and the price is in a separate cell
+of that physical row. Preserve both the printed text and the
+alternative description in the metadata.
+
 ## Detached quantity captions · D1138
 
 Several OCR readings can agree on a number without placing its
