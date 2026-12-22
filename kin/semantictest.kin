@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let +]]))
@@ -887,3 +887,65 @@
     (assert-eq (si-clipped-price w s rows 0 11) 0 "no percent sign")
     (cells-set s 10 37) (cells-set s 4 49)
     (assert-eq (si-clipped-price w s rows 0 11) 0 "different price")))
+
+(deftest test-total-before-tax
+  (let [^Cells w (new-cells) ^Cells rows (new-cells)]
+    (sit-basket-word w 100 100 0 0 1)
+    (sit-basket-word w 100 240 1 1 1)
+    (sit-basket-word w 100 380 2 2 1)
+    (sit-basket-word w 510 380 2 3 1)
+    (sit-basket-word w 1600 100 0 4 1)
+    (sit-basket-word w 1600 240 1 5 1)
+    (sit-basket-word w 1600 380 2 6 1)
+    (sit-tip rows 0 4 10000) (cells-set rows 0 1) (cells-set rows 5 1)
+    (sit-tip rows 1 5 1000) (cells-set rows 11 3) (cells-set rows 16 2)
+    (sit-tip rows 2 6 11000) (cells-set rows 22 1) (cells-set rows 27 4)
+    (assert-eq (si-net-caption w rows 0) 1 "net plus tax")
+    (cells-set w 2 170) (cells-set w 4 270)
+    (assert-eq (si-net-caption w rows 0) 0 "caption slope disagrees")
+    (cells-set w 21 310) (cells-set w 23 410) (cells-set w 40 450) (cells-set w 42 550)
+    (assert-eq (si-net-caption w rows 0) 1 "consistent slope across the price column")
+    (cells-set rows 30 11001)
+    (assert-eq (si-net-caption w rows 0) 0 "unexplained difference")
+    (cells-set rows 30 11000) (cells-set rows 18 1)
+    (assert-eq (si-net-caption w rows 0) 0 "different currency")
+    (cells-set rows 18 0) (cells-set w 111 1)
+    (assert-eq (si-net-caption w rows 0) 0 "another reading")
+    (cells-set w 111 0) (cells-set w 114 2)
+    (assert-eq (si-net-caption w rows 0) 0 "another page")))
+
+(deftest test-damaged-price-prefix
+  (let [^Cells a (new-cells) ^Cells b (new-cells)]
+    (sit-load a (text-blob "54 ,")) (sit-load b (text-blob "54,000"))
+    (assert-eq (si-price-stub a 0 4 b 0 6) 1 "clipped at the separator")
+    (assert-eq (si-price-stub a 0 2 b 0 6) 0 "complete integer")
+    (cells-set a 1 53)
+    (assert-eq (si-price-stub a 0 4 b 0 6) 0 "different digits")
+    (sit-load a (text-blob "54 , X"))
+    (assert-eq (si-price-stub a 0 6 b 0 6) 0 "preserve extra content")))
+
+(deftest test-bound-price-alternative
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "51,63651,536"))
+    (sit-price-word w 100 200 0 0 6)
+    (sit-price-word w 100 200 1 6 6)
+    (assert-eq (si-price-reading w s 0 1) 1 "aligned alternate reading")
+    (cells-set s 6 54)
+    (assert-eq (si-price-reading w s 0 1) 0 "two digits differ")
+    (cells-set s 6 53) (cells-set w 35 0)
+    (assert-eq (si-price-reading w s 0 1) 0 "another price in the same reading")
+    (cells-set w 35 1) (cells-set w 21 300) (cells-set w 23 400)
+    (assert-eq (si-price-reading w s 0 1) 0 "another line")))
+
+(deftest test-spacing-after-grouping-mark
+  (let [^Cells a (new-cells) ^Cells b (new-cells)]
+    (sit-load a (text-blob "38. 000")) (sit-load b (text-blob "38,000"))
+    (assert-eq (si-spaced-price a 0 7 b) 1 "three digits")
+    (cells-set a 5 49)
+    (assert-eq (si-spaced-price a 0 7 b) 0 "different number")
+    (sit-load a (text-blob "38. 00")) (sit-load b (text-blob "38,00"))
+    (assert-eq (si-spaced-price a 0 6 b) 0 "decimal shift")
+    (sit-load a (text-blob "-38.000")) (sit-load b (text-blob "-38,000"))
+    (assert-eq (si-spaced-price a 0 7 b) 1 "matching sign")
+    (cells-set a 0 43)
+    (assert-eq (si-spaced-price a 0 7 b) 0 "opposite sign")))

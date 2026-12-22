@@ -19332,11 +19332,41 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   archived bytes and model digests. The 133 unchanged replay cases
   passed along with targeted reruns of these three under their
   reviewed pins. Verified the complete set of 136 IDs.
-- [ ] Check remaining duplicate totals where a printed intermediate
+- [x] Check remaining duplicate totals where a printed intermediate
   total and grand total have distinct captions and positions. Test
   95 and validations 63 and 65 need a role decision, independent of
   OCR conflict handling. Check multiple sections and accounts.
-- [ ] Investigate source binding for correctly selected payments
+- [x] Investigate source binding for correctly selected payments
   still attached to the document root. Test 35 has two independent
   crop readings with different amounts but neither has a text leaf.
+- [ ] **Signed off** (maintainer)
+
+### D1132 — Distinguish a net total and restore price sources
+
+- [x] [Check the two captions against the intervening tax and the price column](tools/context/STRUCTURE.md).
+  CORD test 95 and validations 63 and 65 each gained a subtotal
+  and a unique total. Account for a consistent vertical offset
+  on sloped scans. Reject different pages, runs and currencies.
+- [x] Restore both crop readings on test 35. The old visible tokens
+  `54` and `,` became `54,000` and `104,000` in separate rows.
+  The merged price and alternatives remain in the OCR observations.
+  No other document changed its visible token inventory. The change
+  on test 35 is still wrong. No recorded reading gives 50,000.
+- [x] Bind selected monetary readings across empty columns, grouping
+  spaces and trailing text. Require an already bound alternative in
+  the same decision for a disputed digit. Check the selected and
+  alternate values separately on test 49 and validations 27 and 63.
+- [x] Compare with D1131 on 200 Apple Vision level 4 development scans.
+  Scored payment fields rose from 523 to 529 of 660 with no losses.
+  Correct fields with an indexed source rose from 488 to 506.
+  Complete payment sets rose from 118 to 120 of 199. CORD menu
+  matches held at 325 of 466 with 184 preserved.
+- [x] Twelve of 935 documents changed. Unbound fields fell from
+  164 to 145. Same-row fields rose from 2,843 to 2,862. No broken
+  links or lost purchase pairs. The 332 layouts and 180-statement
+  holdout report were unchanged. All 136 issue replays, 110-document
+  resolution check, payment and scan checks, 57 engine tests,
+  11 audit tests, generated drift and 1,775 laws per native target
+  passed with no pin changes.
+- [ ] Investigate a tie between observed change amounts on test 49.
 - [ ] **Signed off** (maintainer)

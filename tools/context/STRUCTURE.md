@@ -1,5 +1,34 @@
 # Does interpretation change the reconstructed document?
 
+## Intermediate totals and payment sources · D1132
+
+Some receipts have a short total caption followed by a tax caption
+and a longer total caption. Treat the first price as a subtotal when
+the three printed prices balance in the same currency and OCR pass.
+Check the captions and the price column separately. A tilted scan
+can have a consistent vertical offset between the two columns.
+The rule requires a receipt classification and an enabled subtotal
+key. Preserve the words on both total captions. The index supplies
+the different roles.
+
+A pair of selected total and cash readings can share one clipped
+price block. Replace a prefix ending at a separator only if it matches
+the first crop and both crop centers are inside the damaged block.
+Both captions must match consecutive paragraphs. Verify that both
+prices bind to the new table before committing. The merged reading
+and alternate fragments remain available in `index.priceRows`.
+This changes the reconstructed text inventory on CORD test 35.
+
+For a selected price with no text source, check the caption's row
+past empty cells. A space after a thousands mark can vary between
+OCR passes. The same price can also precede trailing text. Keep the
+physical text intact. If a digit differs, require a competing reading
+in the same decision that already binds to a cell beside the same
+caption. Check the role, currency, digit count and position. Only a
+unique cell containing the selected word's center can supply the
+source. A source link locates the printed evidence. It does not
+guarantee that the cell text and the picked interpretation agree.
+
 ## Truncated prices and percentages · D1131
 
 One printed payment can become two selected fields when a second

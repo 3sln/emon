@@ -8847,6 +8847,118 @@ public final class Semantic {
         }
         return 1;
     }
+    public static int siSpacedPrice(emon.Port.Cells text, int start, int size, emon.Port.Cells raw) {
+        // OCR may leave a gap just after the thousands mark. The sign and all digits must still match.
+        int n = emon.Port.cellsLen(raw);
+        int i = 0;
+        int j = 0;
+        int x = 0;
+        int y = 0;
+        if ((n < 5) || (n > 8) || (size < n) || (size > (n + 1))) {
+            return 0;
+        }
+        if ((emon.Port.cellsAt(text, start) == 45) && (emon.Port.cellsAt(raw, 0) == 45)) {
+            i = 1;
+            j = 1;
+        }
+        if (((n - i) < 5) || ((n - i) > 7)) {
+            return 0;
+        }
+        while (i < n) {
+            x = emon.Port.cellsAt(text, start + j);
+            y = emon.Port.cellsAt(raw, i);
+            if (i == (n - 4)) {
+                if (((x != 46) && (x != 44)) || ((y != 46) && (y != 44))) {
+                    return 0;
+                }
+                if (size > n) {
+                    if (emon.Port.cellsAt(text, start + j + 1) != 32) {
+                        return 0;
+                    }
+                    j += 1;
+                }
+            } else if ((x != y) || (x < 48) || (x > 57)) {
+                return 0;
+            }
+            i += 1;
+            j += 1;
+        }
+        return 1;
+    }
+    public static int siPriceReading(emon.Port.Cells w, emon.Port.Cells s, int a, int b) {
+        // A price with one disputed digit or grouping mark. Never match a clipped prefix, sign change or decimal shift.
+        int size = Reading.rdGet(w, a, Evidence.hdTlen());
+        int i = 0;
+        int digits = 0;
+        int x = 0;
+        int y = 0;
+        int edits = 0;
+        if ((size < 4) || (size > 18) || (size != Reading.rdGet(w, b, Evidence.hdTlen())) || (Reading.rdGet(w, a, 16) == Reading.rdGet(w, b, 16)) || (siSame(w, a, b) == 0)) {
+            return 0;
+        }
+        while (i < size) {
+            x = emon.Port.cellsAt(s, Reading.rdGet(w, a, Evidence.hdTstart()) + i);
+            y = emon.Port.cellsAt(s, Reading.rdGet(w, b, Evidence.hdTstart()) + i);
+            if ((x >= 48) && (x <= 57) && (y >= 48) && (y <= 57)) {
+                digits += 1;
+                if (x != y) {
+                    edits += 1;
+                }
+            } else if (((x != 44) && (x != 46)) || ((y != 44) && (y != 46)) || ((x != y) && (i != (size - 4)))) {
+                return 0;
+            }
+            i += 1;
+        }
+        if ((digits >= 4) && (edits <= 1)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siBindPriceReadings(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells repairs, emon.Port.Cells refs) {
+        // Use an already bound alternative from the same decision to locate a selected price. Only an existing cell in its caption's row can supply the source. Leave both readings intact.
+        int i = 0;
+        int k = 0;
+        int j = 0;
+        int a = 0;
+        int b = 0;
+        int l = 0;
+        int v = 0;
+        int found = 0;
+        int x = 0;
+        int y = 0;
+        int r = 0;
+        while (i < emon.Port.cellsLen(repairs)) {
+            k = emon.Port.cellsAt(repairs, i);
+            a = emon.Port.cellsAt(rows, k + 6);
+            l = siSpanNode(refs, emon.Port.cellsAt(rows, k + 4), emon.Port.cellsAt(rows, k + 5));
+            if ((l > 0) && (Model.nodeKind(nodes, l) == Model.nkCell()) && (emon.Port.cellsAt(refs, a) < 0) && (siClipRole(emon.Port.cellsAt(rows, k)) == 1) && (emon.Port.cellsAt(rows, k + 10) == (a + 1)) && (emon.Port.cellsAt(rows, k + 7) >= 0) && (emon.Port.cellsAt(rows, k + 8) >= 0)) {
+                found = -1;
+                j = emon.Port.cellsAt(groups, (5 * (k / 11)) + 1);
+                x = (Reading.rdGet(w, a, Evidence.hdX0()) + Reading.rdGet(w, a, Evidence.hdX1())) / 2;
+                y = (Reading.rdGet(w, a, Evidence.hdY0()) + Reading.rdGet(w, a, Evidence.hdY1())) / 2;
+                while (j >= 0) {
+                    b = emon.Port.cellsAt(rows, j + 6);
+                    v = emon.Port.cellsAt(refs, b);
+                    if ((v > 0) && (v != l) && (Model.nodeKind(nodes, v) == Model.nkCell()) && (Model.nodeParent(nodes, v) == Model.nodeParent(nodes, l)) && (Model.nodeRegionCount(nodes, v) == 1) && (emon.Port.cellsAt(rows, k) == emon.Port.cellsAt(rows, j)) && (emon.Port.cellsAt(rows, j + 10) == (b + 1)) && (emon.Port.cellsAt(rows, k + 7) == emon.Port.cellsAt(rows, j + 7)) && (siSpanNode(refs, emon.Port.cellsAt(rows, j + 4), emon.Port.cellsAt(rows, j + 5)) == l) && (siPriceReading(w, s, a, b) == 1)) {
+                        r = Model.nodeRegionHead(nodes, v);
+                        if ((Model.regionPage(regions, r) == Reading.rdGet(w, a, Evidence.hdPage())) && (x >= Model.regionX0(regions, r)) && (x < Model.regionX1(regions, r)) && (y >= Model.regionY0(regions, r)) && (y < Model.regionY1(regions, r))) {
+                            if ((found == -1) || (found == v)) {
+                                found = v;
+                            } else {
+                                found = -2;
+                            }
+                        }
+                    }
+                    j = emon.Port.cellsAt(groups, (5 * (j / 11)) + 1);
+                }
+                if (found > 0) {
+                    emon.Port.cellsSet(refs, a, found);
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int siBindPayments(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells repairs, emon.Port.Cells refs, emon.Port.Cells raw) {
         // Resolve an ambiguous repeated price in the caption's own row, or a grouping variant in the same or adjacent block. Only inspect selected monetary fields.
         int i = 0;
@@ -8866,13 +8978,14 @@ public final class Semantic {
             k = emon.Port.cellsAt(repairs, i);
             v = emon.Port.cellsAt(rows, k + 6);
             l = siSpanNode(refs, emon.Port.cellsAt(rows, k + 4), emon.Port.cellsAt(rows, k + 5));
-            if ((l > 0) && (emon.Port.cellsAt(rows, k) >= siTotal()) && (emon.Port.cellsAt(rows, k) <= siChange()) && (emon.Port.cellsAt(rows, k + 8) >= 0) && (emon.Port.cellsAt(rows, k + 10) == (v + 1)) && (v >= 0) && (v < emon.Port.cellsLen(refs)) && (emon.Port.cellsAt(refs, v) < 0)) {
+            if ((l > 0) && (((emon.Port.cellsAt(rows, k) >= siTotal()) && (emon.Port.cellsAt(rows, k) <= siChange())) || ((Model.nodeKind(nodes, l) == Model.nkCell()) && ((emon.Port.cellsAt(rows, k) == siService()) || (emon.Port.cellsAt(rows, k) == siDiscount())))) && ((emon.Port.cellsAt(rows, k + 8) >= 0) || (emon.Port.cellsAt(rows, k) == siDiscount())) && (emon.Port.cellsAt(rows, k + 10) == (v + 1)) && (v >= 0) && (v < emon.Port.cellsLen(refs)) && (emon.Port.cellsAt(refs, v) < 0)) {
                 found = -1;
                 n = l - 1;
                 end = l + 1;
                 table = 0;
                 if (Model.nodeKind(nodes, l) == Model.nkCell()) {
                     n = l + 1;
+                    end = l + 8;
                     table = 1;
                 }
                 x = (Reading.rdGet(w, v, Evidence.hdX0()) + Reading.rdGet(w, v, Evidence.hdX1())) / 2;
@@ -8883,7 +8996,11 @@ public final class Semantic {
                         r = Model.nodeRegionHead(nodes, n);
                         size = emon.Port.cellsLen(raw);
                         a = Model.nodeTextStart(nodes, n) + (Model.nodeTextLen(nodes, n) - size);
-                        if ((Model.regionPage(regions, r) == Reading.rdGet(w, v, Evidence.hdPage())) && (x >= Model.regionX0(regions, r)) && (x < Model.regionX1(regions, r)) && (y >= Model.regionY0(regions, r)) && (y < Model.regionY1(regions, r)) && ((Model.nodeTextLen(nodes, n) == size) || ((l == n) && (Model.nodeTextLen(nodes, n) > size) && (emon.Port.cellsAt(text, a - 1) == 32))) && (((table == 1) && (siExactRun(text, a, size, raw) == 1)) || (siGroupedVariant(text, a, size, raw) == 1))) {
+                        // A price can precede trailing nonnumeric OCR text in a wide cell. Preserve that suffix.
+                        if ((table == 1) && (size > 0) && (Model.nodeTextLen(nodes, n) > (size + 1)) && (emon.Port.cellsAt(text, Model.nodeTextStart(nodes, n) + size) == 32) && (emon.Port.cellsAt(text, Model.nodeTextStart(nodes, n) + size + 1) >= 65)) {
+                            a = Model.nodeTextStart(nodes, n);
+                        }
+                        if ((Model.regionPage(regions, r) == Reading.rdGet(w, v, Evidence.hdPage())) && (x >= Model.regionX0(regions, r)) && (x < Model.regionX1(regions, r)) && (y >= Model.regionY0(regions, r)) && (y < Model.regionY1(regions, r)) && (((table == 1) && (siSpacedPrice(text, Model.nodeTextStart(nodes, n), Model.nodeTextLen(nodes, n), raw) == 1)) || (((a == Model.nodeTextStart(nodes, n)) || ((l == n) && (Model.nodeTextLen(nodes, n) > size) && (emon.Port.cellsAt(text, a - 1) == 32))) && (((table == 1) && (siExactRun(text, a, size, raw) == 1)) || (siGroupedVariant(text, a, size, raw) == 1))))) {
                             if (found == -1) {
                                 found = n;
                             } else {
@@ -12756,6 +12873,85 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siNetCaption(emon.Port.Cells w, emon.Port.Cells rows, int at) {
+        // Two totals separated by tax. Require contiguous captions and an aligned price column in one reading. A second section or another charge breaks the chain.
+        int label = emon.Port.cellsAt(rows, at + 4);
+        int p = emon.Port.cellsAt(rows, at + 6);
+        int net = emon.Port.cellsAt(rows, at + 8);
+        int unit = emon.Port.cellsAt(rows, at + 7);
+        int h = Reading.rdGet(w, p, Evidence.hdY1()) - Reading.rdGet(w, p, Evidence.hdY0());
+        int slope = siCentreDelta(w, label, p);
+        int dy = 0;
+        int i = 0;
+        int tax = -1;
+        int gross = -1;
+        int v = 0;
+        int l = 0;
+        int role = 0;
+        if ((emon.Port.cellsAt(rows, at) != siTotal()) || (emon.Port.cellsAt(rows, at + 1) != 0) || (emon.Port.cellsAt(rows, at + 5) != (label + 1)) || (net <= 0) || (unit < 0) || (Reading.rdGet(w, p, 16) != Reading.rdGet(w, label, 16)) || (Reading.rdGet(w, label, Evidence.hdPage()) != Reading.rdGet(w, p, Evidence.hdPage())) || (slope < (0 - (2 * h))) || (slope > (2 * h)) || (Reading.rdGet(w, label, Evidence.hdX1()) >= Reading.rdGet(w, p, Evidence.hdX0()))) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(rows)) {
+            v = emon.Port.cellsAt(rows, i + 6);
+            l = emon.Port.cellsAt(rows, i + 4);
+            role = emon.Port.cellsAt(rows, i);
+            if ((Reading.rdGet(w, p, 16) == Reading.rdGet(w, v, 16)) && (Reading.rdGet(w, p, Evidence.hdPage()) == Reading.rdGet(w, v, Evidence.hdPage()))) {
+                if ((role == siSubtotal()) && ((v == p) || (siCloseRow(w, v, p, 6) == 1))) {
+                    return 0;
+                }
+                dy = siCentreDelta(w, l, v) - slope;
+                if ((l > label) && ((l - label) <= 7) && (siCloseRow(w, p, v, 6) == 1) && (siUnder(w, v, p) == 1) && (dy >= (0 - h)) && (dy <= h) && (siCloseRow(w, label, l, 6) == 1) && (Reading.rdGet(w, l, Evidence.hdX1()) < Reading.rdGet(w, v, Evidence.hdX0()))) {
+                    if (((role == siTax()) || (role == siTotal())) && ((unit != emon.Port.cellsAt(rows, i + 7)) || (emon.Port.cellsAt(rows, i + 1) != 0))) {
+                        return 0;
+                    }
+                    if ((role == siTax()) && (l == (label + 1))) {
+                        if (tax >= 0) {
+                            return 0;
+                        }
+                        tax = i;
+                    }
+                    if ((role == siTotal()) && ((emon.Port.cellsAt(rows, i + 5) - l) > 1)) {
+                        if (gross >= 0) {
+                            return 0;
+                        }
+                        gross = i;
+                    }
+                }
+            }
+            i += 11;
+        }
+        if ((tax < 0) || (gross < 0) || (emon.Port.cellsAt(rows, tax + 5) != emon.Port.cellsAt(rows, gross + 4)) || (emon.Port.cellsAt(rows, tax + 8) <= 0) || (emon.Port.cellsAt(rows, tax + 8) > (net / 2)) || ((emon.Port.cellsAt(rows, gross + 8) - net) != emon.Port.cellsAt(rows, tax + 8)) || (siCloseRow(w, emon.Port.cellsAt(rows, tax + 6), emon.Port.cellsAt(rows, gross + 6), 3) == 0)) {
+            return 0;
+        }
+        return 1;
+    }
+    public static int siNetCaptions(emon.Port.Cells w, emon.Port.Cells keys, emon.Port.Cells rows) {
+        int i = 0;
+        int j = 0;
+        int a = 0;
+        int b = 0;
+        if ((emon.Port.cellsLen(rows) < 33) || (emon.Port.cellsLen(rows) > 704)) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(rows)) {
+            if ((emon.Port.cellsAt(rows, i) == siTotal()) && (siNetCaption(w, rows, i) == 1)) {
+                if (siHasRole(keys, siSubtotal()) == 0) {
+                    return 0;
+                }
+                a = emon.Port.cellsAt(rows, i + 4);
+                b = emon.Port.cellsAt(rows, i + 6);
+                j = 0;
+                while (j < emon.Port.cellsLen(rows)) {
+                    if ((emon.Port.cellsAt(rows, j) == siTotal()) && (emon.Port.cellsAt(rows, j + 4) < emon.Port.cellsAt(rows, j + 5)) && (siSame(w, a, emon.Port.cellsAt(rows, j + 4)) == 1) && (siSame(w, b, emon.Port.cellsAt(rows, j + 6)) == 1)) {
+                        emon.Port.cellsSet(rows, j, siSubtotal());
+                    }
+                    j += 11;
+                }
+            }
+            i += 11;
+        }
+        return 0;
+    }
     public static int siDiscountLine(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, int price, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // A separate quantity, discount label and signed price must share one physical row.
         int a = price - 20;
@@ -13689,6 +13885,81 @@ public final class Semantic {
         }
         return -1;
     }
+    public static int siPriceStub(emon.Port.Cells text, int start, int size, emon.Port.Cells s, int first, int length) {
+        // Only a clipped prefix ending at a separator. No other characters may be displaced.
+        int i = 0;
+        int k = 0;
+        int c = 0;
+        if ((size < 2) || (size > 10) || (length > 16)) {
+            return 0;
+        }
+        while (i < size) {
+            c = emon.Port.cellsAt(text, start + i);
+            i += 1;
+            if (c != 32) {
+                if ((k >= length) || (c != emon.Port.cellsAt(s, first + k))) {
+                    return 0;
+                }
+                if (((c == 44) || (c == 46)) && (i == size) && (k > 0) && (((length - k) == 3) || ((length - k) == 4))) {
+                    return 1;
+                }
+                if ((c < 48) || (c > 57)) {
+                    return 0;
+                }
+                k += 1;
+            }
+        }
+        return 0;
+    }
+    public static int siCropTender(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells refs, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells rows, int total, int cash, emon.Port.Cells slots, emon.Port.Cells raw) {
+        // Two captions and a single damaged price block. Both selected values must come from separate crop readings inside that block.
+        int a = emon.Port.cellsAt(rows, total + 4);
+        int b = emon.Port.cellsAt(rows, cash + 4);
+        int v = emon.Port.cellsAt(rows, total + 6);
+        int u = emon.Port.cellsAt(rows, cash + 6);
+        int n = siSpanNode(refs, a, emon.Port.cellsAt(rows, total + 5));
+        int i = 0;
+        int l = 0;
+        int k = 0;
+        int p = 0;
+        int r = 0;
+        int x = 0;
+        int y = 0;
+        if ((n <= 0) || ((n + 3) > Model.nodeCount(nodes)) || (u != (v + 1)) || (Reading.rdGet(w, v, 17) != Reading.rdCropPass()) || (Reading.rdGet(w, u, 17) != Reading.rdCropPass()) || (emon.Port.cellsAt(refs, v) >= 0) || (emon.Port.cellsAt(refs, u) >= 0) || (emon.Port.cellsAt(rows, total + 10) != u) || (emon.Port.cellsAt(rows, cash + 10) != (u + 1)) || (emon.Port.cellsAt(rows, total + 1) != 0) || (emon.Port.cellsAt(rows, cash + 1) != 0) || (emon.Port.cellsAt(rows, total + 8) <= 0) || (emon.Port.cellsAt(rows, cash + 8) < emon.Port.cellsAt(rows, total + 8)) || (emon.Port.cellsAt(rows, total + 7) != emon.Port.cellsAt(rows, cash + 7)) || (siSpanNode(refs, b, emon.Port.cellsAt(rows, cash + 5)) != (n + 1)) || (Model.nodeNext(nodes, n) != (n + 1)) || (Model.nodeNext(nodes, n + 1) != (n + 2)) || (siCloseRow(w, v, u, 3) == 0) || (siUnder(w, v, u) == 0)) {
+            return -1;
+        }
+        while (i < 3) {
+            if ((emon.Port.cellsAt(slots, n + i) != 0) || (siPlainBlock(nodes, attrs, n + i) == 0)) {
+                return -1;
+            }
+            i += 1;
+        }
+        r = Model.nodeRegionHead(nodes, n + 2);
+        i = 0;
+        while (i < 2) {
+            k = total;
+            l = a;
+            p = v + i;
+            if (i == 1) {
+                k = cash;
+                l = b;
+            }
+            x = (Reading.rdGet(w, p, Evidence.hdX0()) + Reading.rdGet(w, p, Evidence.hdX1())) / 2;
+            y = (Reading.rdGet(w, p, Evidence.hdY0()) + Reading.rdGet(w, p, Evidence.hdY1())) / 2;
+            if ((Physical.rdAlign(w, l, p) == 0) || (Reading.rdGet(w, l, Evidence.hdX1()) >= Reading.rdGet(w, p, Evidence.hdX0())) || (Reading.rdGet(w, p, Evidence.hdPage()) != Model.regionPage(regions, r)) || (x < Model.regionX0(regions, r)) || (x >= Model.regionX1(regions, r)) || (y < Model.regionY0(regions, r)) || (y >= Model.regionY1(regions, r))) {
+                return -1;
+            }
+            siLabel(w, s, l, emon.Port.cellsAt(rows, k + 5), 1, raw);
+            if (siExactRun(text, Model.nodeTextStart(nodes, n + i), Model.nodeTextLen(nodes, n + i), raw) == 0) {
+                return -1;
+            }
+            i += 1;
+        }
+        if (siPriceStub(text, Model.nodeTextStart(nodes, n + 2), Model.nodeTextLen(nodes, n + 2), s, Reading.rdGet(w, v, Evidence.hdTstart()), Reading.rdGet(w, v, Evidence.hdTlen())) == 0) {
+            return -1;
+        }
+        return n;
+    }
     public static int siCropSummary(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells refs, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells rows, int count, int sub, int total, emon.Port.Cells slots, emon.Port.Cells raw) {
         // Two independent crop readings may still share the original paragraph. Require a complete count, amount and total caption in three consecutive plain blocks.
         int i = 0;
@@ -13733,7 +14004,7 @@ public final class Semantic {
         }
         return v;
     }
-    public static int siWriteCropSummary(emon.Port.Cells w, emon.Port.Cells on, emon.Port.Cells orr, int n, int v, int parent, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells nm) {
+    public static int siWriteCropSummary(emon.Port.Cells w, emon.Port.Cells on, emon.Port.Cells orr, int n, int v, int parent, int offset, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells nm) {
         int table = Model.nodeNew(nodes, Model.nkTable(), parent);
         int g = 0;
         int row = 0;
@@ -13742,6 +14013,7 @@ public final class Semantic {
         int old = 0;
         int r = 0;
         int word = v;
+        int start = offset;
         int page = 0;
         int x0 = 0;
         int y0 = 0;
@@ -13772,6 +14044,12 @@ public final class Semantic {
             } else {
                 old = n + 1;
             }
+            if (start >= 0) {
+                old = n + (i / 2);
+                if ((i % 2) == 1) {
+                    old = n + 2;
+                }
+            }
             c = Model.nodeNew(nodes, Model.nkCell(), row);
             if (c < 0) {
                 return 0;
@@ -13782,7 +14060,11 @@ public final class Semantic {
             Model.nodeSetEngine(nodes, c, Model.nodeEngine(on, old));
             Model.nodeSetConf(nodes, c, Model.nodeConf(on, old));
             Model.nodeSetFlags(nodes, c, Model.nodeFlags(on, old));
-            if (old == (n + 1)) {
+            if ((i % 2) == 1) {
+                if (start >= 0) {
+                    Model.nodeSetText(nodes, c, start, Reading.rdGet(w, word, Evidence.hdTlen()));
+                    start += Reading.rdGet(w, word, Evidence.hdTlen());
+                }
                 Model.nodeSetAlign(nodes, attrs, c, Model.alEnd());
                 Model.nodeSetConf(nodes, c, Reading.rdGet(w, word, Evidence.hdConf()));
                 Model.nodeAddRegion(nodes, regions, c, Reading.rdGet(w, word, Evidence.hdPage()), Reading.rdGet(w, word, Evidence.hdX0()), Reading.rdGet(w, word, Evidence.hdY0()), Reading.rdGet(w, word, Evidence.hdX1()), Reading.rdGet(w, word, Evidence.hdY1()));
@@ -14081,6 +14363,8 @@ public final class Semantic {
         int sub = -1;
         int crop = -1;
         int cropNode = -1;
+        int cash = -1;
+        int priceStart = -1;
         int shift = -1;
         int restored = -1;
         emon.Port.Cells extra = emon.Port.newCells();
@@ -14125,6 +14409,13 @@ public final class Semantic {
         }
         while (i < emon.Port.cellsLen(repairs)) {
             k = emon.Port.cellsAt(repairs, i);
+            if (emon.Port.cellsAt(rows, k) == siCash()) {
+                if (cash == -1) {
+                    cash = k;
+                } else {
+                    cash = -2;
+                }
+            }
             if (emon.Port.cellsAt(rows, k) == siCount()) {
                 if (count == -1) {
                     count = k;
@@ -14158,6 +14449,17 @@ public final class Semantic {
                 changed += 1;
             } else {
                 shift = siSummaryShift(on, oa, orr, text, refs, rows, count, sub, total, slots, owners);
+            }
+        }
+        if ((crop < 0) && (shift < 0) && (total >= 0) && (cash >= 0)) {
+            cropNode = siCropTender(w, s, refs, on, oa, orr, text, rows, total, cash, slots, raw);
+            if (cropNode > 0) {
+                crop = emon.Port.cellsAt(rows, total + 6);
+                priceStart = original;
+                emon.Port.cellsSet(slots, cropNode, -1);
+                emon.Port.cellsSet(slots, cropNode + 1, -1);
+                emon.Port.cellsSet(slots, cropNode + 2, -1);
+                changed += 1;
             }
         }
         i = 0;
@@ -14222,7 +14524,7 @@ public final class Semantic {
                 }
             }
             if (n == cropNode) {
-                if (siWriteCropSummary(w, on, orr, n, crop, p, nodes, attrs, regions, nm) == 0) {
+                if (siWriteCropSummary(w, on, orr, n, crop, p, priceStart, nodes, attrs, regions, nm) == 0) {
                     return 0;
                 }
                 n += 2;
@@ -14326,6 +14628,18 @@ public final class Semantic {
                 }
             }
             n += 1;
+        }
+        if (priceStart >= 0) {
+            if ((required >= 0) || (emon.Port.cellsLen(extra) > 0)) {
+                return 0;
+            }
+            restored = crop;
+            required = crop + 1;
+            i = 0;
+            while (i < Reading.rdGet(w, crop, Evidence.hdTlen())) {
+                emon.Port.cellsPush(text, emon.Port.cellsAt(s, Reading.rdGet(w, crop, Evidence.hdTstart()) + i));
+                i += 1;
+            }
         }
         if (required >= 0) {
             i = 0;
@@ -14590,6 +14904,9 @@ public final class Semantic {
         if ((genre == 1) && (doc >= 0) && (siCollidedPayment(w, s, keys, idx, rows, raw, q, work, hits) == 0)) {
             siShiftedPayment(w, s, keys, idx, rows, raw, q, work, hits);
         }
+        if (genre == 1) {
+            siNetCaptions(w, keys, rows);
+        }
         siSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs);
         siChildren(w, s, votes, hits, raw);
         siCountSupport(w, s, rows, votes);
@@ -14604,6 +14921,7 @@ public final class Semantic {
                 siBindPayments(w, s, nodes, regions, text, rows, repairs, refs, raw);
                 siFeedback(w, s, keys, forms, rows, repairs, q, parts, refs, raw, nodes, attrs, regions, text, pages, ledger, layout);
                 siBindTax(w, s, nodes, regions, text, rows, repairs, refs, raw);
+                siBindPriceReadings(w, s, nodes, regions, rows, columns, repairs, refs);
             }
             emon.Port.textAscii(t, ",\"bindingLimited\":");
             if (i == 0) {

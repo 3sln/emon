@@ -1210,4 +1210,94 @@ public static class Semantictest {
         emon.Port.CellsSet(s, 4, 49);
         emon.Testport.AssertEq(Semantic.SiClippedPrice(w, s, rows, 0, 11), 0, "different price");
     }
+    [Xunit.Fact]
+    public static void TestTotalBeforeTax() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitBasketWord(w, 100, 100, 0, 0, 1);
+        SitBasketWord(w, 100, 240, 1, 1, 1);
+        SitBasketWord(w, 100, 380, 2, 2, 1);
+        SitBasketWord(w, 510, 380, 2, 3, 1);
+        SitBasketWord(w, 1600, 100, 0, 4, 1);
+        SitBasketWord(w, 1600, 240, 1, 5, 1);
+        SitBasketWord(w, 1600, 380, 2, 6, 1);
+        SitTip(rows, 0, 4, 10000);
+        emon.Port.CellsSet(rows, 0, 1);
+        emon.Port.CellsSet(rows, 5, 1);
+        SitTip(rows, 1, 5, 1000);
+        emon.Port.CellsSet(rows, 11, 3);
+        emon.Port.CellsSet(rows, 16, 2);
+        SitTip(rows, 2, 6, 11000);
+        emon.Port.CellsSet(rows, 22, 1);
+        emon.Port.CellsSet(rows, 27, 4);
+        emon.Testport.AssertEq(Semantic.SiNetCaption(w, rows, 0), 1, "net plus tax");
+        emon.Port.CellsSet(w, 2, 170);
+        emon.Port.CellsSet(w, 4, 270);
+        emon.Testport.AssertEq(Semantic.SiNetCaption(w, rows, 0), 0, "caption slope disagrees");
+        emon.Port.CellsSet(w, 21, 310);
+        emon.Port.CellsSet(w, 23, 410);
+        emon.Port.CellsSet(w, 40, 450);
+        emon.Port.CellsSet(w, 42, 550);
+        emon.Testport.AssertEq(Semantic.SiNetCaption(w, rows, 0), 1, "consistent slope across the price column");
+        emon.Port.CellsSet(rows, 30, 11001);
+        emon.Testport.AssertEq(Semantic.SiNetCaption(w, rows, 0), 0, "unexplained difference");
+        emon.Port.CellsSet(rows, 30, 11000);
+        emon.Port.CellsSet(rows, 18, 1);
+        emon.Testport.AssertEq(Semantic.SiNetCaption(w, rows, 0), 0, "different currency");
+        emon.Port.CellsSet(rows, 18, 0);
+        emon.Port.CellsSet(w, 111, 1);
+        emon.Testport.AssertEq(Semantic.SiNetCaption(w, rows, 0), 0, "another reading");
+        emon.Port.CellsSet(w, 111, 0);
+        emon.Port.CellsSet(w, 114, 2);
+        emon.Testport.AssertEq(Semantic.SiNetCaption(w, rows, 0), 0, "another page");
+    }
+    [Xunit.Fact]
+    public static void TestDamagedPricePrefix() {
+        emon.Port.Cells a = emon.Port.NewCells();
+        emon.Port.Cells b = emon.Port.NewCells();
+        SitLoad(a, emon.Testport.TextBlob("54 ,"));
+        SitLoad(b, emon.Testport.TextBlob("54,000"));
+        emon.Testport.AssertEq(Semantic.SiPriceStub(a, 0, 4, b, 0, 6), 1, "clipped at the separator");
+        emon.Testport.AssertEq(Semantic.SiPriceStub(a, 0, 2, b, 0, 6), 0, "complete integer");
+        emon.Port.CellsSet(a, 1, 53);
+        emon.Testport.AssertEq(Semantic.SiPriceStub(a, 0, 4, b, 0, 6), 0, "different digits");
+        SitLoad(a, emon.Testport.TextBlob("54 , X"));
+        emon.Testport.AssertEq(Semantic.SiPriceStub(a, 0, 6, b, 0, 6), 0, "preserve extra content");
+    }
+    [Xunit.Fact]
+    public static void TestBoundPriceAlternative() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("51,63651,536"));
+        SitPriceWord(w, 100, 200, 0, 0, 6);
+        SitPriceWord(w, 100, 200, 1, 6, 6);
+        emon.Testport.AssertEq(Semantic.SiPriceReading(w, s, 0, 1), 1, "aligned alternate reading");
+        emon.Port.CellsSet(s, 6, 54);
+        emon.Testport.AssertEq(Semantic.SiPriceReading(w, s, 0, 1), 0, "two digits differ");
+        emon.Port.CellsSet(s, 6, 53);
+        emon.Port.CellsSet(w, 35, 0);
+        emon.Testport.AssertEq(Semantic.SiPriceReading(w, s, 0, 1), 0, "another price in the same reading");
+        emon.Port.CellsSet(w, 35, 1);
+        emon.Port.CellsSet(w, 21, 300);
+        emon.Port.CellsSet(w, 23, 400);
+        emon.Testport.AssertEq(Semantic.SiPriceReading(w, s, 0, 1), 0, "another line");
+    }
+    [Xunit.Fact]
+    public static void TestSpacingAfterGroupingMark() {
+        emon.Port.Cells a = emon.Port.NewCells();
+        emon.Port.Cells b = emon.Port.NewCells();
+        SitLoad(a, emon.Testport.TextBlob("38. 000"));
+        SitLoad(b, emon.Testport.TextBlob("38,000"));
+        emon.Testport.AssertEq(Semantic.SiSpacedPrice(a, 0, 7, b), 1, "three digits");
+        emon.Port.CellsSet(a, 5, 49);
+        emon.Testport.AssertEq(Semantic.SiSpacedPrice(a, 0, 7, b), 0, "different number");
+        SitLoad(a, emon.Testport.TextBlob("38. 00"));
+        SitLoad(b, emon.Testport.TextBlob("38,00"));
+        emon.Testport.AssertEq(Semantic.SiSpacedPrice(a, 0, 6, b), 0, "decimal shift");
+        SitLoad(a, emon.Testport.TextBlob("-38.000"));
+        SitLoad(b, emon.Testport.TextBlob("-38,000"));
+        emon.Testport.AssertEq(Semantic.SiSpacedPrice(a, 0, 7, b), 1, "matching sign");
+        emon.Port.CellsSet(a, 0, 43);
+        emon.Testport.AssertEq(Semantic.SiSpacedPrice(a, 0, 7, b), 0, "opposite sign");
+    }
 }

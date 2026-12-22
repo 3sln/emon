@@ -1164,4 +1164,90 @@ public final class Semantictest {
         emon.Port.cellsSet(s, 4, 49);
         emon.Testport.assertEq(Semantic.siClippedPrice(w, s, rows, 0, 11), 0, "different price");
     }
+    public static void testTotalBeforeTax() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        sitBasketWord(w, 100, 100, 0, 0, 1);
+        sitBasketWord(w, 100, 240, 1, 1, 1);
+        sitBasketWord(w, 100, 380, 2, 2, 1);
+        sitBasketWord(w, 510, 380, 2, 3, 1);
+        sitBasketWord(w, 1600, 100, 0, 4, 1);
+        sitBasketWord(w, 1600, 240, 1, 5, 1);
+        sitBasketWord(w, 1600, 380, 2, 6, 1);
+        sitTip(rows, 0, 4, 10000);
+        emon.Port.cellsSet(rows, 0, 1);
+        emon.Port.cellsSet(rows, 5, 1);
+        sitTip(rows, 1, 5, 1000);
+        emon.Port.cellsSet(rows, 11, 3);
+        emon.Port.cellsSet(rows, 16, 2);
+        sitTip(rows, 2, 6, 11000);
+        emon.Port.cellsSet(rows, 22, 1);
+        emon.Port.cellsSet(rows, 27, 4);
+        emon.Testport.assertEq(Semantic.siNetCaption(w, rows, 0), 1, "net plus tax");
+        emon.Port.cellsSet(w, 2, 170);
+        emon.Port.cellsSet(w, 4, 270);
+        emon.Testport.assertEq(Semantic.siNetCaption(w, rows, 0), 0, "caption slope disagrees");
+        emon.Port.cellsSet(w, 21, 310);
+        emon.Port.cellsSet(w, 23, 410);
+        emon.Port.cellsSet(w, 40, 450);
+        emon.Port.cellsSet(w, 42, 550);
+        emon.Testport.assertEq(Semantic.siNetCaption(w, rows, 0), 1, "consistent slope across the price column");
+        emon.Port.cellsSet(rows, 30, 11001);
+        emon.Testport.assertEq(Semantic.siNetCaption(w, rows, 0), 0, "unexplained difference");
+        emon.Port.cellsSet(rows, 30, 11000);
+        emon.Port.cellsSet(rows, 18, 1);
+        emon.Testport.assertEq(Semantic.siNetCaption(w, rows, 0), 0, "different currency");
+        emon.Port.cellsSet(rows, 18, 0);
+        emon.Port.cellsSet(w, 111, 1);
+        emon.Testport.assertEq(Semantic.siNetCaption(w, rows, 0), 0, "another reading");
+        emon.Port.cellsSet(w, 111, 0);
+        emon.Port.cellsSet(w, 114, 2);
+        emon.Testport.assertEq(Semantic.siNetCaption(w, rows, 0), 0, "another page");
+    }
+    public static void testDamagedPricePrefix() {
+        emon.Port.Cells a = emon.Port.newCells();
+        emon.Port.Cells b = emon.Port.newCells();
+        sitLoad(a, emon.Testport.textBlob("54 ,"));
+        sitLoad(b, emon.Testport.textBlob("54,000"));
+        emon.Testport.assertEq(Semantic.siPriceStub(a, 0, 4, b, 0, 6), 1, "clipped at the separator");
+        emon.Testport.assertEq(Semantic.siPriceStub(a, 0, 2, b, 0, 6), 0, "complete integer");
+        emon.Port.cellsSet(a, 1, 53);
+        emon.Testport.assertEq(Semantic.siPriceStub(a, 0, 4, b, 0, 6), 0, "different digits");
+        sitLoad(a, emon.Testport.textBlob("54 , X"));
+        emon.Testport.assertEq(Semantic.siPriceStub(a, 0, 6, b, 0, 6), 0, "preserve extra content");
+    }
+    public static void testBoundPriceAlternative() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("51,63651,536"));
+        sitPriceWord(w, 100, 200, 0, 0, 6);
+        sitPriceWord(w, 100, 200, 1, 6, 6);
+        emon.Testport.assertEq(Semantic.siPriceReading(w, s, 0, 1), 1, "aligned alternate reading");
+        emon.Port.cellsSet(s, 6, 54);
+        emon.Testport.assertEq(Semantic.siPriceReading(w, s, 0, 1), 0, "two digits differ");
+        emon.Port.cellsSet(s, 6, 53);
+        emon.Port.cellsSet(w, 35, 0);
+        emon.Testport.assertEq(Semantic.siPriceReading(w, s, 0, 1), 0, "another price in the same reading");
+        emon.Port.cellsSet(w, 35, 1);
+        emon.Port.cellsSet(w, 21, 300);
+        emon.Port.cellsSet(w, 23, 400);
+        emon.Testport.assertEq(Semantic.siPriceReading(w, s, 0, 1), 0, "another line");
+    }
+    public static void testSpacingAfterGroupingMark() {
+        emon.Port.Cells a = emon.Port.newCells();
+        emon.Port.Cells b = emon.Port.newCells();
+        sitLoad(a, emon.Testport.textBlob("38. 000"));
+        sitLoad(b, emon.Testport.textBlob("38,000"));
+        emon.Testport.assertEq(Semantic.siSpacedPrice(a, 0, 7, b), 1, "three digits");
+        emon.Port.cellsSet(a, 5, 49);
+        emon.Testport.assertEq(Semantic.siSpacedPrice(a, 0, 7, b), 0, "different number");
+        sitLoad(a, emon.Testport.textBlob("38. 00"));
+        sitLoad(b, emon.Testport.textBlob("38,00"));
+        emon.Testport.assertEq(Semantic.siSpacedPrice(a, 0, 6, b), 0, "decimal shift");
+        sitLoad(a, emon.Testport.textBlob("-38.000"));
+        sitLoad(b, emon.Testport.textBlob("-38,000"));
+        emon.Testport.assertEq(Semantic.siSpacedPrice(a, 0, 7, b), 1, "matching sign");
+        emon.Port.cellsSet(a, 0, 43);
+        emon.Testport.assertEq(Semantic.siSpacedPrice(a, 0, 7, b), 0, "opposite sign");
+    }
 }

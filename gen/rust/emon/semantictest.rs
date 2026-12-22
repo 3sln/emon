@@ -1213,3 +1213,93 @@ fn test_rate_is_not_a_payment() {
     crate::port::cells_set(s, 4, 49);
     crate::testport::assert_eq(si_clipped_price(w, s, rows, 0, 11), 0, "different price");
 }
+#[test]
+fn test_total_before_tax() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_basket_word(w, 100, 100, 0, 0, 1);
+    sit_basket_word(w, 100, 240, 1, 1, 1);
+    sit_basket_word(w, 100, 380, 2, 2, 1);
+    sit_basket_word(w, 510, 380, 2, 3, 1);
+    sit_basket_word(w, 1600, 100, 0, 4, 1);
+    sit_basket_word(w, 1600, 240, 1, 5, 1);
+    sit_basket_word(w, 1600, 380, 2, 6, 1);
+    sit_tip(rows, 0, 4, 10000);
+    crate::port::cells_set(rows, 0, 1);
+    crate::port::cells_set(rows, 5, 1);
+    sit_tip(rows, 1, 5, 1000);
+    crate::port::cells_set(rows, 11, 3);
+    crate::port::cells_set(rows, 16, 2);
+    sit_tip(rows, 2, 6, 11000);
+    crate::port::cells_set(rows, 22, 1);
+    crate::port::cells_set(rows, 27, 4);
+    crate::testport::assert_eq(si_net_caption(w, rows, 0), 1, "net plus tax");
+    crate::port::cells_set(w, 2, 170);
+    crate::port::cells_set(w, 4, 270);
+    crate::testport::assert_eq(si_net_caption(w, rows, 0), 0, "caption slope disagrees");
+    crate::port::cells_set(w, 21, 310);
+    crate::port::cells_set(w, 23, 410);
+    crate::port::cells_set(w, 40, 450);
+    crate::port::cells_set(w, 42, 550);
+    crate::testport::assert_eq(si_net_caption(w, rows, 0), 1, "consistent slope across the price column");
+    crate::port::cells_set(rows, 30, 11001);
+    crate::testport::assert_eq(si_net_caption(w, rows, 0), 0, "unexplained difference");
+    crate::port::cells_set(rows, 30, 11000);
+    crate::port::cells_set(rows, 18, 1);
+    crate::testport::assert_eq(si_net_caption(w, rows, 0), 0, "different currency");
+    crate::port::cells_set(rows, 18, 0);
+    crate::port::cells_set(w, 111, 1);
+    crate::testport::assert_eq(si_net_caption(w, rows, 0), 0, "another reading");
+    crate::port::cells_set(w, 111, 0);
+    crate::port::cells_set(w, 114, 2);
+    crate::testport::assert_eq(si_net_caption(w, rows, 0), 0, "another page");
+}
+#[test]
+fn test_damaged_price_prefix() {
+    let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let b: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(a, &crate::testport::text_blob("54 ,")[..]);
+    sit_load(b, &crate::testport::text_blob("54,000")[..]);
+    crate::testport::assert_eq(si_price_stub(a, 0, 4, b, 0, 6), 1, "clipped at the separator");
+    crate::testport::assert_eq(si_price_stub(a, 0, 2, b, 0, 6), 0, "complete integer");
+    crate::port::cells_set(a, 1, 53);
+    crate::testport::assert_eq(si_price_stub(a, 0, 4, b, 0, 6), 0, "different digits");
+    sit_load(a, &crate::testport::text_blob("54 , X")[..]);
+    crate::testport::assert_eq(si_price_stub(a, 0, 6, b, 0, 6), 0, "preserve extra content");
+}
+#[test]
+fn test_bound_price_alternative() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("51,63651,536")[..]);
+    sit_price_word(w, 100, 200, 0, 0, 6);
+    sit_price_word(w, 100, 200, 1, 6, 6);
+    crate::testport::assert_eq(si_price_reading(w, s, 0, 1), 1, "aligned alternate reading");
+    crate::port::cells_set(s, 6, 54);
+    crate::testport::assert_eq(si_price_reading(w, s, 0, 1), 0, "two digits differ");
+    crate::port::cells_set(s, 6, 53);
+    crate::port::cells_set(w, 35, 0);
+    crate::testport::assert_eq(si_price_reading(w, s, 0, 1), 0, "another price in the same reading");
+    crate::port::cells_set(w, 35, 1);
+    crate::port::cells_set(w, 21, 300);
+    crate::port::cells_set(w, 23, 400);
+    crate::testport::assert_eq(si_price_reading(w, s, 0, 1), 0, "another line");
+}
+#[test]
+fn test_spacing_after_grouping_mark() {
+    let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let b: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(a, &crate::testport::text_blob("38. 000")[..]);
+    sit_load(b, &crate::testport::text_blob("38,000")[..]);
+    crate::testport::assert_eq(si_spaced_price(a, 0, 7, b), 1, "three digits");
+    crate::port::cells_set(a, 5, 49);
+    crate::testport::assert_eq(si_spaced_price(a, 0, 7, b), 0, "different number");
+    sit_load(a, &crate::testport::text_blob("38. 00")[..]);
+    sit_load(b, &crate::testport::text_blob("38,00")[..]);
+    crate::testport::assert_eq(si_spaced_price(a, 0, 6, b), 0, "decimal shift");
+    sit_load(a, &crate::testport::text_blob("-38.000")[..]);
+    sit_load(b, &crate::testport::text_blob("-38,000")[..]);
+    crate::testport::assert_eq(si_spaced_price(a, 0, 7, b), 1, "matching sign");
+    crate::port::cells_set(a, 0, 43);
+    crate::testport::assert_eq(si_spaced_price(a, 0, 7, b), 0, "opposite sign");
+}

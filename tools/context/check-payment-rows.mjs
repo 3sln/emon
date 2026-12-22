@@ -190,13 +190,21 @@ for (const [id, expected] of [
 summary('cordvalidation_47', { cash: 50000, change: 8000 }, 'list')
 
 // Keep a viable two-crop plan intact even if the first band looks tall.
+summary('cordtest_35', { total: 54000, cash: 104000 }, 'table')
 {
-  const { index } = JSON.parse(readFileSync(join(root, 'cordtest_35.resolved.json')))
+  const { index, document } = JSON.parse(readFileSync(join(root, 'cordtest_35.resolved.json')))
+  const nodes = collectNodes(document)
   for (const [role, amount, kind] of [['total', '54000.00', 'upper'], ['cash', '104000.00', 'lower']]) {
     const rows = index.context.rows.filter(r => r.selected && r.role === role)
     assert.deepEqual(rows.map(r => r.amount), [amount], role)
     const source = index.priceRows.sourceIds[rows[0].valueWord]
-    assert.equal(index.priceRows.observations.find(o => o.id === source).kind, kind)
+    const reading = index.priceRows.observations.find(o => o.id === source)
+    assert.equal(reading.kind, kind)
+    const { node } = nodes.get(index.facets.find(f => f.key === role).node)
+    assert.equal(node.text, reading.text)
+    assert.deepEqual(node.at, [[reading.page, ...reading.box.map(n => n / 100)]])
+    assert(index.priceRows.observations.some(o => o.region === reading.region && o.kind === 'merged'))
+    assert(index.priceRows.observations.some(o => o.region === reading.region && o.kind === 'alternative'))
   }
 }
 
@@ -234,3 +242,52 @@ for (const [id, key, amount, rival] of [
   assert(node.metadata.some(m => m.kind === 'alternative' && m.key === key &&
     m.fieldId === field.fieldId && m.amount === rival), id)
 }
+
+// A printed total before a tax line and a grand total is the subtotal.
+// The two roles have their own fields and their own physical source cells.
+for (const [id, net, tax, gross] of [
+  ['cordtest_95', 56181, 5618, 61799],
+  ['cordvalidation_63', 51636, 5164, 56800],
+  ['cordvalidation_65', 49636, 4964, 54600]
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const used = new Set()
+  for (const [key, amount] of [['subtotal', net], ['tax', tax], ['total', gross]]) {
+    const rows = index.context.rows.filter(r => r.selected && r.role === key)
+    assert.deepEqual(rows.map(r => r.amount), [amount.toFixed(2)], id + ' ' + key)
+    const facets = index.facets.filter(f => f.key === key)
+    assert.equal(facets.length, 1, id)
+    const { node, row } = nodes.get(facets[0].node)
+    const field = node.metadata[facets[0].metadata]
+    assert.equal(field.fieldId, rows[0].fieldId, id)
+    assert.equal(field.amount, rows[0].amount, id)
+    assert.equal(field.sourceNode, node.id, id)
+    assert(row != null && !used.has(row), id)
+    used.add(row)
+    if (key !== 'tax') assert.equal(field.label, key === 'subtotal' ? 'TOTAL' : 'GRAND TOTAL', id)
+    if (field.labelNode != null) assert.equal(nodes.get(field.labelNode).row, row, id)
+  }
+}
+
+// A competing OCR pass locates the source cell without rewriting its text.
+for (const [id, key, picked, printed] of [
+  ['cordtest_49', 'cash', '50,000', '80,000'],
+  ['cordvalidation_27', 'tax', '1,636', '1,635'],
+  ['cordvalidation_27', 'total', '17,999', '17,979'],
+  ['cordvalidation_63', 'subtotal', '51,636', '51,536']
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const facets = index.facets.filter(f => f.key === key)
+  assert.equal(facets.length, 1, id)
+  const { node, row } = nodes.get(facets[0].node)
+  const field = node.metadata[facets[0].metadata]
+  assert.equal(node.text.split(' ')[0], printed, id)
+  assert.equal(field.value, picked, id)
+  assert.equal(field.sourceNode, node.id, id)
+  assert(row != null && nodes.get(field.labelNode).row === row, id)
+  assert(node.metadata.some(m => m.kind === 'alternative' && m.key === key &&
+    m.fieldId === field.fieldId && m.value === printed && m.sourceNode === node.id), id)
+}
+summary('cordvalidation_62', { change: 38000 }, 'table')
