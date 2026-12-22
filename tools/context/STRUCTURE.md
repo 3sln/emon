@@ -1,5 +1,34 @@
 # Does interpretation change the reconstructed document?
 
+## Counts, card payments and subtotals without labels · D1136
+
+A total caption can contain a second field. For a layout such as
+`TOTAL (2 items)    120,000`, check that the first word means total
+and the caption without the quantity matches an item count key.
+Keep the quantity on the term and put the separate price in its
+definition. Zero is a valid count. Leave malformed counts and
+unknown units alone.
+
+On CORD test 12 the primary reconstruction reads the caption as
+`TOTAL 12 itemi`. Keep that text and the alternative total of 12.
+The receipt also has a card label, a second price equal to the total
+and a zero read twice in the change position. These observations
+allow the missing zero to be restored in free space with its source
+box. A balanced payment alone cannot supply missing text.
+
+On test 38 and validation 59 the price beside the count has no
+caption. Follow consecutive charge rows up from the total, checking
+positions and currency in one reading. Only accept a separate
+printed amount that reconciles exactly. Both scans show the same
+purchase of 561,800 plus 42,135 service and 60,394 tax for 664,329.
+The subtotal facet points to the original price. The count retains
+its own definition. No subtotal label is invented.
+
+On validation 77 the subtotal node reads `R058000,00`. A reading
+with a recognized two-letter currency prefix (`Rp58000,00`) can
+bind to it if the first letter and entire numeric suffix including
+separators match and the second letter was read as zero.
+
 ## Multiword payment labels and damaged currency prefixes · D1135
 
 The receipt shards include English customer cash, change and
@@ -231,6 +260,15 @@ on the same 100 test and 100 validation scans for each build. Keep the
 OCR engine, lexicon and input flags fixed. This measures agreement with
 labelled values on a development corpus. It does not measure false
 positives on unlabelled fields or generalization to unseen merchants.
+
+Pass `--additional` before the paths to score a separate set of
+references for service charge, signed discount, card payment,
+electronic payment and quantity. Quantity uses `menuqty_cnt`
+(total units), excluding `menutype_cnt` (distinct types). Accept
+integer counts with optional .00, parentheses or the quantity
+markers found in CORD. Require the exact selected text in the
+indexed metadata even when the reference uses a different format.
+The two reports have different denominators and overlap in receipts.
 
 Each numeric subtotal, tax, total, cash or change reference requires
 exactly one selected reading of that role with the same amount. Keep

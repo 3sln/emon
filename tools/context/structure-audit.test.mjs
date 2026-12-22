@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { audit } from './structure-audit.mjs'
-import { bodyAmounts, matches, paymentSources, reason, rupiah } from './score-cord-payments.mjs'
+import { bodyAmounts, matches, paymentSources, quantity, reason, rupiah } from './score-cord-payments.mjs'
 
 test('CORD payment references distinguish thousands, cents and absent values', () => {
   for (const raw of ['Rp. 19,500', '19.500,00', '19500.00', '19 500']) {
@@ -11,6 +11,22 @@ test('CORD payment references distinguish thousands, cents and absent values', (
   assert.equal(rupiah('-4,500'), '-4500.00')
   assert.equal(rupiah('-'), null)
   assert.equal(rupiah(['10', '20']), null)
+})
+
+test('quantity labels and prices have distinct comparisons', () => {
+  for (const value of ['4', '(4', '4.00xITEMS', '(Qty=4.00)']) assert.equal(quantity(value), '4')
+  assert.equal(quantity('0'), '0')
+  for (const value of ['4.50', '1,260.00', '4%', ['4'], '-4']) assert.equal(quantity(value), null)
+  const row = { role: 'item_count', selected: true, value: '04', fieldId: 7 }
+  assert(matches([row], 'item_count', '4'))
+  assert(!matches([row, row], 'item_count', '4'))
+  assert.equal(reason([row], 'total', '4.00'), 'missing')
+  const field = { kind: 'field', key: row.role, fieldId: 7, sourceNode: 1, value: '04' }
+  const body = { id: 1, text: 'TOTAL (04 items)', metadata: [field] }
+  const data = { document: { body }, index: { context: { rows: [row] }, facets: [{ node: 1, key: row.role, metadata: 0 }] } }
+  assert.deepEqual([...paymentSources(data)], [7])
+  field.value = '4'
+  assert.equal(paymentSources(data).size, 0)
 })
 
 test('one selected amount must agree with the reference', () => {

@@ -427,3 +427,57 @@ summary('cordvalidation_82', { change: 65000 }, 'list')
     assert.equal(rupiah(row.value), picked)
   }
 }
+
+// A quantity in the total caption and a separate card amount are distinct
+// fields even when the source text has the wrong opening parenthesis.
+summary('cordtest_12', { total: 120000, card_payment: 120000, change: 0 }, 'list')
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordtest_12.resolved.json')))
+  const nodes = collectNodes(document)
+  const counts = index.facets.filter(f => f.key === 'item_count')
+  assert.equal(counts.length, 1)
+  const { node } = nodes.get(counts[0].node)
+  const field = node.metadata[counts[0].metadata]
+  assert.equal(field.value, '2')
+  assert.equal(field.valueStartScalar, 1)
+  assert.equal(field.sourceNode, node.id)
+  assert.equal(node.kind, 'term')
+  const total = index.facets.find(f => f.key === 'total')
+  assert.equal(nodes.get(total.node).node.metadata[total.metadata].labelNode, node.id)
+  assert(node.metadata.some(m => m.kind === 'alternative' && m.key === 'total' && m.value === '12'))
+  const change = index.context.rows.find(r => r.selected && r.role === 'change')
+  assert.equal(change.value, '0')
+  assert(change.sources?.length && change.alternatives.some(a => a.run !== change.run && a.value === '0'))
+}
+
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordvalidation_77.resolved.json')))
+  const { node, metadata } = index.facets.find(f => f.key === 'subtotal')
+  const { node: price, parent } = collectNodes(document).get(node)
+  const field = price.metadata[metadata]
+  assert.equal(price.kind, 'definition')
+  assert.equal(price.text, 'R058000,00')
+  assert.equal(field.amount, '58000.00')
+  assert.equal(field.sourceNode, node)
+  assert.equal(parent.children[parent.children.indexOf(price) - 1].id, field.labelNode)
+}
+
+// Two scans of the same purchase. No printed subtotal caption exists.
+for (const id of ['cordtest_38', 'cordvalidation_59']) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const facets = index.facets.filter(f => f.key === 'subtotal')
+  assert.equal(facets.length, 1, id)
+  const { node } = nodes.get(facets[0].node)
+  const field = node.metadata[facets[0].metadata]
+  assert.equal(field.amount, '561800.00', id)
+  assert.equal(field.sourceNode, node.id, id)
+  assert.equal(node.text, '561,800', id)
+  assert.equal(field.label, '', id)
+  const selected = index.context.rows.find(r => r.selected && r.fieldId === field.fieldId)
+  assert.equal(selected.check, 'subtotal-plus-charges', id)
+  assert.equal(selected.inference, undefined, id)
+  const count = index.facets.find(f => f.key === 'item_count')
+  assert.notEqual(count.node, node.id, id)
+  assert.equal(nodes.get(count.node).node.metadata[count.metadata].value, '13', id)
+}

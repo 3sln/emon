@@ -1539,3 +1539,90 @@ fn test_repeated_prefix_settlement() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 52), 5800000, "observed total");
     crate::testport::assert_eq(crate::port::cells_at(rows, 63), 4200000, "observed change");
 }
+#[test]
+fn test_count_inside_total() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n081en--\ttotal items\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("TOTAL(23items)")[..]);
+    sit_basket_word(w, 10, 100, 0, 0, 5);
+    sit_basket_word(w, 420, 100, 0, 5, 3);
+    sit_basket_word(w, 830, 100, 0, 8, 6);
+    crate::testport::assert_eq(si_parenthesized_count(w, s, 0, 3, keys, idx, raw, q, work, hits), 23, "count in caption");
+    crate::port::cells_set(s, 6, 48);
+    crate::port::cells_set(s, 7, 48);
+    crate::testport::assert_eq(si_parenthesized_count(w, s, 0, 3, keys, idx, raw, q, work, hits), 0, "explicit zero count");
+    crate::port::cells_set(s, 13, 58);
+    crate::testport::assert_eq(si_parenthesized_count(w, s, 0, 3, keys, idx, raw, q, work, hits), -1, "unclosed count");
+    crate::port::cells_set(s, 13, 41);
+    crate::port::cells_set(s, 6, 45);
+    crate::testport::assert_eq(si_parenthesized_count(w, s, 0, 3, keys, idx, raw, q, work, hits), -1, "signed value");
+    crate::port::cells_set(s, 6, 50);
+    crate::port::cells_set(s, 9, 120);
+    crate::testport::assert_eq(si_parenthesized_count(w, s, 0, 3, keys, idx, raw, q, work, hits), -1, "unknown count key");
+}
+#[test]
+fn test_currency_variant() {
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(text, &crate::testport::text_blob("R058000,00")[..]);
+    sit_load(raw, &crate::testport::text_blob("Rp58000,00")[..]);
+    crate::testport::assert_eq(si_currency_variant(text, 0, 10, raw), 1, "same price and damaged currency");
+    crate::port::cells_set(text, 9, 49);
+    crate::testport::assert_eq(si_currency_variant(text, 0, 10, raw), 0, "changed price");
+    crate::port::cells_set(text, 9, 48);
+    crate::port::cells_set(text, 0, 49);
+    crate::testport::assert_eq(si_currency_variant(text, 0, 10, raw), 0, "digit prefix");
+}
+#[test]
+fn test_count_row_before_charges() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("021en--\tsubtotal\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("ITEMS2FEETAXTOTAL100.005.0010.00115.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 550, 100, 0, 5, 1);
+    sit_basket_word(w, 100, 220, 1, 6, 3);
+    sit_basket_word(w, 100, 340, 2, 9, 3);
+    sit_basket_word(w, 100, 460, 3, 12, 5);
+    sit_basket_word(w, 1500, 100, 0, 17, 6);
+    sit_basket_word(w, 1500, 220, 1, 23, 4);
+    sit_basket_word(w, 1500, 340, 2, 27, 5);
+    sit_basket_word(w, 1500, 460, 3, 32, 6);
+    sit_tip(rows, 0, 1, 200);
+    crate::port::cells_set(rows, 0, 8);
+    sit_tip(rows, 2, 6, 500);
+    crate::port::cells_set(rows, 11, 56);
+    crate::port::cells_set(rows, 16, 3);
+    sit_tip(rows, 3, 7, 1000);
+    crate::port::cells_set(rows, 22, 3);
+    crate::port::cells_set(rows, 27, 4);
+    sit_tip(rows, 4, 8, 11501);
+    crate::port::cells_set(rows, 33, 1);
+    crate::port::cells_set(rows, 38, 5);
+    crate::testport::assert_eq(si_count_charges(w, s, keys, rows, raw), 0, "unexplained cent");
+    crate::port::cells_set(rows, 41, 11500);
+    crate::port::cells_set(rows, 18, 1);
+    crate::testport::assert_eq(si_count_charges(w, s, keys, rows, raw), 0, "mixed currency");
+    crate::port::cells_set(rows, 18, 0);
+    crate::port::cells_set(w, 130, 1);
+    crate::testport::assert_eq(si_count_charges(w, s, keys, rows, raw), 0, "different reading");
+    crate::port::cells_set(w, 130, 0);
+    crate::testport::assert_eq(si_count_charges(w, s, keys, rows, raw), 1, "subtotal plus service and tax");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 52), 10000, "observed subtotal");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 50), 5, "price beside count");
+    crate::testport::assert_eq(si_count_charges(w, s, keys, rows, raw), 0, "no duplicate");
+}

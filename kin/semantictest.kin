@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -1106,3 +1106,61 @@
     (assert-eq (si-prefix-settlement w s rows 11 1204818 raw) 1 "two observed prices agree")
     (assert-eq (cells-at rows 52) 5800000 "observed total")
     (assert-eq (cells-at rows 63) 4200000 "observed change")))
+
+(deftest test-count-inside-total
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells raw (new-cells) ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells)]
+    (sit-load s (text-blob "010en--\ttotal\n081en--\ttotal items\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "TOTAL(23items)"))
+    (sit-basket-word w 10 100 0 0 5)
+    (sit-basket-word w 420 100 0 5 3)
+    (sit-basket-word w 830 100 0 8 6)
+    (assert-eq (si-parenthesized-count w s 0 3 keys idx raw q work hits) 23 "count in caption")
+    (cells-set s 6 48) (cells-set s 7 48)
+    (assert-eq (si-parenthesized-count w s 0 3 keys idx raw q work hits) 0 "explicit zero count")
+    (cells-set s 13 58)
+    (assert-eq (si-parenthesized-count w s 0 3 keys idx raw q work hits) -1 "unclosed count")
+    (cells-set s 13 41) (cells-set s 6 45)
+    (assert-eq (si-parenthesized-count w s 0 3 keys idx raw q work hits) -1 "signed value")
+    (cells-set s 6 50) (cells-set s 9 120)
+    (assert-eq (si-parenthesized-count w s 0 3 keys idx raw q work hits) -1 "unknown count key")))
+
+(deftest test-currency-variant
+  (let [^Cells text (new-cells) ^Cells raw (new-cells)]
+    (sit-load text (text-blob "R058000,00")) (sit-load raw (text-blob "Rp58000,00"))
+    (assert-eq (si-currency-variant text 0 10 raw) 1 "same price and damaged currency")
+    (cells-set text 9 49)
+    (assert-eq (si-currency-variant text 0 10 raw) 0 "changed price")
+    (cells-set text 9 48) (cells-set text 0 49)
+    (assert-eq (si-currency-variant text 0 10 raw) 0 "digit prefix")))
+
+(deftest test-count-row-before-charges
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells work (new-cells) ^Cells rows (new-cells) ^Cells raw (new-cells)]
+    (sit-load s (text-blob "021en--\tsubtotal\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "ITEMS2FEETAXTOTAL100.005.0010.00115.00"))
+    (sit-basket-word w 100 100 0 0 5)
+    (sit-basket-word w 550 100 0 5 1)
+    (sit-basket-word w 100 220 1 6 3)
+    (sit-basket-word w 100 340 2 9 3)
+    (sit-basket-word w 100 460 3 12 5)
+    (sit-basket-word w 1500 100 0 17 6)
+    (sit-basket-word w 1500 220 1 23 4)
+    (sit-basket-word w 1500 340 2 27 5)
+    (sit-basket-word w 1500 460 3 32 6)
+    (sit-tip rows 0 1 200) (cells-set rows 0 8)
+    (sit-tip rows 2 6 500) (cells-set rows 11 56) (cells-set rows 16 3)
+    (sit-tip rows 3 7 1000) (cells-set rows 22 3) (cells-set rows 27 4)
+    (sit-tip rows 4 8 11501) (cells-set rows 33 1) (cells-set rows 38 5)
+    (assert-eq (si-count-charges w s keys rows raw) 0 "unexplained cent")
+    (cells-set rows 41 11500) (cells-set rows 18 1)
+    (assert-eq (si-count-charges w s keys rows raw) 0 "mixed currency")
+    (cells-set rows 18 0) (cells-set w 130 1)
+    (assert-eq (si-count-charges w s keys rows raw) 0 "different reading")
+    (cells-set w 130 0)
+    (assert-eq (si-count-charges w s keys rows raw) 1 "subtotal plus service and tax")
+    (assert-eq (cells-at rows 52) 10000 "observed subtotal")
+    (assert-eq (cells-at rows 50) 5 "price beside count")
+    (assert-eq (si-count-charges w s keys rows raw) 0 "no duplicate")))

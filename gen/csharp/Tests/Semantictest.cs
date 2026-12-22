@@ -1536,4 +1536,91 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 52), 5800000, "observed total");
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 63), 4200000, "observed change");
     }
+    [Xunit.Fact]
+    public static void TestCountInsideTotal() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("010en--\ttotal\n081en--\ttotal items\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("TOTAL(23items)"));
+        SitBasketWord(w, 10, 100, 0, 0, 5);
+        SitBasketWord(w, 420, 100, 0, 5, 3);
+        SitBasketWord(w, 830, 100, 0, 8, 6);
+        emon.Testport.AssertEq(Semantic.SiParenthesizedCount(w, s, 0, 3, keys, idx, raw, q, work, hits), 23, "count in caption");
+        emon.Port.CellsSet(s, 6, 48);
+        emon.Port.CellsSet(s, 7, 48);
+        emon.Testport.AssertEq(Semantic.SiParenthesizedCount(w, s, 0, 3, keys, idx, raw, q, work, hits), 0, "explicit zero count");
+        emon.Port.CellsSet(s, 13, 58);
+        emon.Testport.AssertEq(Semantic.SiParenthesizedCount(w, s, 0, 3, keys, idx, raw, q, work, hits), -1, "unclosed count");
+        emon.Port.CellsSet(s, 13, 41);
+        emon.Port.CellsSet(s, 6, 45);
+        emon.Testport.AssertEq(Semantic.SiParenthesizedCount(w, s, 0, 3, keys, idx, raw, q, work, hits), -1, "signed value");
+        emon.Port.CellsSet(s, 6, 50);
+        emon.Port.CellsSet(s, 9, 120);
+        emon.Testport.AssertEq(Semantic.SiParenthesizedCount(w, s, 0, 3, keys, idx, raw, q, work, hits), -1, "unknown count key");
+    }
+    [Xunit.Fact]
+    public static void TestCurrencyVariant() {
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(text, emon.Testport.TextBlob("R058000,00"));
+        SitLoad(raw, emon.Testport.TextBlob("Rp58000,00"));
+        emon.Testport.AssertEq(Semantic.SiCurrencyVariant(text, 0, 10, raw), 1, "same price and damaged currency");
+        emon.Port.CellsSet(text, 9, 49);
+        emon.Testport.AssertEq(Semantic.SiCurrencyVariant(text, 0, 10, raw), 0, "changed price");
+        emon.Port.CellsSet(text, 9, 48);
+        emon.Port.CellsSet(text, 0, 49);
+        emon.Testport.AssertEq(Semantic.SiCurrencyVariant(text, 0, 10, raw), 0, "digit prefix");
+    }
+    [Xunit.Fact]
+    public static void TestCountRowBeforeCharges() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("021en--\tsubtotal\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("ITEMS2FEETAXTOTAL100.005.0010.00115.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 5);
+        SitBasketWord(w, 550, 100, 0, 5, 1);
+        SitBasketWord(w, 100, 220, 1, 6, 3);
+        SitBasketWord(w, 100, 340, 2, 9, 3);
+        SitBasketWord(w, 100, 460, 3, 12, 5);
+        SitBasketWord(w, 1500, 100, 0, 17, 6);
+        SitBasketWord(w, 1500, 220, 1, 23, 4);
+        SitBasketWord(w, 1500, 340, 2, 27, 5);
+        SitBasketWord(w, 1500, 460, 3, 32, 6);
+        SitTip(rows, 0, 1, 200);
+        emon.Port.CellsSet(rows, 0, 8);
+        SitTip(rows, 2, 6, 500);
+        emon.Port.CellsSet(rows, 11, 56);
+        emon.Port.CellsSet(rows, 16, 3);
+        SitTip(rows, 3, 7, 1000);
+        emon.Port.CellsSet(rows, 22, 3);
+        emon.Port.CellsSet(rows, 27, 4);
+        SitTip(rows, 4, 8, 11501);
+        emon.Port.CellsSet(rows, 33, 1);
+        emon.Port.CellsSet(rows, 38, 5);
+        emon.Testport.AssertEq(Semantic.SiCountCharges(w, s, keys, rows, raw), 0, "unexplained cent");
+        emon.Port.CellsSet(rows, 41, 11500);
+        emon.Port.CellsSet(rows, 18, 1);
+        emon.Testport.AssertEq(Semantic.SiCountCharges(w, s, keys, rows, raw), 0, "mixed currency");
+        emon.Port.CellsSet(rows, 18, 0);
+        emon.Port.CellsSet(w, 130, 1);
+        emon.Testport.AssertEq(Semantic.SiCountCharges(w, s, keys, rows, raw), 0, "different reading");
+        emon.Port.CellsSet(w, 130, 0);
+        emon.Testport.AssertEq(Semantic.SiCountCharges(w, s, keys, rows, raw), 1, "subtotal plus service and tax");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 52), 10000, "observed subtotal");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 50), 5, "price beside count");
+        emon.Testport.AssertEq(Semantic.SiCountCharges(w, s, keys, rows, raw), 0, "no duplicate");
+    }
 }

@@ -13,6 +13,26 @@ const roles = {
   change: ['total', 'changeprice']
 }
 
+const additionalRoles = {
+  service_charge: ['sub_total', 'service_price'],
+  discount: ['sub_total', 'discount_price'],
+  card_payment: ['total', 'creditcardprice'],
+  electronic_payment: ['total', 'emoneyprice'],
+  item_count: ['total', 'menuqty_cnt']
+}
+
+// CORD sometimes includes the opening parenthesis or quantity caption.
+// Only complete integer quantities qualify. Never treat a price as a count.
+export function quantity(raw) {
+  if (typeof raw !== 'string') return null
+  const parts = /^(?:\((?:Qty=)?)?(\d+)(?:\.00)?(?:xITEMS)?\)?$/i.exec(raw.trim())
+  return parts ? String(Number(parts[1])) : null
+}
+
+function comparable(row) {
+  return row.role === 'item_count' ? quantity(row.value) : row.amount
+}
+
 export function rupiah(raw) {
   if (typeof raw !== 'string') return null
   const value = raw.trim().replace(/^(?:Rp\.?|[:*])\s*/i, '')
@@ -23,16 +43,16 @@ export function rupiah(raw) {
 
 export function matches(rows, role, amount) {
   const hits = rows.filter(r => r.selected && r.role === role)
-  return hits.length === 1 && hits[0].amount === amount
+  return hits.length === 1 && comparable(hits[0]) === amount
 }
 
 // A matching amount under a different role is a lead for review. Cash
 // and total often have the same amount, so this cannot prove a mix-up.
 export function reason(rows, role, amount) {
   const selected = rows.filter(r => r.selected)
-  if (selected.some(r => r.role === role && r.amount === amount)) return 'duplicate'
-  if (selected.some(r => r.alternatives?.some(a => a.role === role && a.amount === amount))) return 'alternative'
-  if (selected.some(r => r.role !== role && r.amount === amount)) return 'otherRole'
+  if (selected.some(r => r.role === role && comparable(r) === amount)) return 'duplicate'
+  if (selected.some(r => r.alternatives?.some(a => a.role === role && comparable(a) === amount))) return 'alternative'
+  if (selected.some(r => r.role !== role && role !== 'item_count' && r.role !== 'item_count' && comparable(r) === amount)) return 'otherRole'
   return selected.some(r => r.role === role) ? 'wrong' : 'missing'
 }
 
@@ -51,7 +71,7 @@ export function paymentSources({ document, index }) {
     const node = nodes.get(facet.node)
     const field = node?.metadata?.[facet.metadata]
     const row = selected.get(field?.fieldId)
-    if (row && row.role === facet.key && row.amount != null && row.amount === field.amount &&
+    if (row && row.role === facet.key && comparable(row) != null && row.amount === field.amount &&
         row.value === field.value && node?.text?.trim() && field?.kind === 'field' && field.key === facet.key &&
         field.sourceNode === node.id && field.binding !== 'unbound') ids.add(field.fieldId)
   }
@@ -82,10 +102,10 @@ function reading(path) {
 }
 
 function sourced({ rows, sources }, role, amount) {
-  return rows.some(r => r.selected && r.role === role && r.amount === amount && sources.has(r.fieldId))
+  return rows.some(r => r.selected && r.role === role && comparable(r) === amount && sources.has(r.fieldId))
 }
 
-function compare(labels, current, baseline) {
+function compare(labels, current, baseline, fields) {
   const read = path => JSON.parse(readFileSync(path, 'utf8'))
   const stats = {}, misses = {}
   const gains = [], losses = [], sourceGains = [], sourceLosses = [], visibleMisses = {}
@@ -99,11 +119,11 @@ function compare(labels, current, baseline) {
       const now = load(current), old = baseline && load(baseline)
       const { rows } = now
       let scored = 0, correct = 0, previous = 0
-      for (const [role, [group, key]] of Object.entries(roles)) {
+      for (const [role, [group, key]] of Object.entries(fields)) {
         const raw = truth[group]?.[key]
         if (raw == null) continue
         const stat = stats[role] ??= { numeric: 0, skipped: 0, correct: 0, sourced: 0, ...(old && { previous: 0, previousSourced: 0 }) }
-        const amount = rupiah(raw)
+        const amount = role === 'item_count' ? quantity(raw) : rupiah(raw)
         if (amount === null) {
           stat.skipped++
           continue
@@ -118,7 +138,7 @@ function compare(labels, current, baseline) {
         } else {
           const counts = misses[role] ??= { duplicate: 0, alternative: 0, otherRole: 0, wrong: 0, missing: 0 }
           counts[reason(rows, role, amount)]++
-          if (now.body.has(amount)) (visibleMisses[role] ??= []).push(name)
+          if (role !== 'item_count' && now.body.has(amount)) (visibleMisses[role] ??= []).push(name)
         }
         if (old) {
           const before = matches(old.rows, role, amount)
@@ -148,7 +168,10 @@ function compare(labels, current, baseline) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , labels, current, baseline] = process.argv
-  if (!current) throw new Error('Pass CORD_ROOT AUDIT_DIR [BASELINE_DIR]')
-  compare(labels, current, baseline)
+  const args = process.argv.slice(2)
+  const additional = args[0] === '--additional'
+  if (additional) args.shift()
+  const [labels, current, baseline] = args
+  if (!current) throw new Error('Pass [--additional] CORD_ROOT AUDIT_DIR [BASELINE_DIR]')
+  compare(labels, current, baseline, additional ? additionalRoles : roles)
 }

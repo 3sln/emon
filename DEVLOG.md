@@ -19463,9 +19463,44 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   The 110-document resolution check, 88 SDK tests, 57 engine tests,
   12 audit tests, payment and scan checks, generated drift and
   1,783 laws per native target passed.
-- [ ] Investigate test 12. The new zero-change field has an OCR box
+- [x] Investigate test 12. The new zero-change field has an OCR box
   but no corresponding text node. Unbound fields rose from 145
   to 146 and missing captions from 259 to 260. The item count
   also competes with the printed total. Review validation 77's
-  unbound subtotal alongside other damaged currency prefixes.
+  unbound subtotal alongside other damaged currency prefixes. See D1136.
+- [ ] **Signed off** (maintainer)
+
+### D1136 — Separate quantities, prices and payment sources
+
+- [x] [Recover parenthesized item counts and printed subtotals](tools/context/STRUCTURE.md)
+  in shared Kin. Test 12 now has two items, a total and card
+  payment of 120,000 each and zero change. Preserve the caption
+  and competing readings. Restore only the independently observed
+  zero. Check explicit zero counts and reject unknown units.
+- [x] Bind validation 77's subtotal to its damaged currency text.
+  Test 38 and validation 59 both show the same purchase. Verify
+  the unlabelled price beside the count against service, tax and
+  total. Retain separate sources for the count and the subtotal.
+- [x] Four of 935 outputs changed. Definition pairs rose from 266
+  to 270. Unbound fields fell from 146 to 144 and missing captions
+  from 260 to 258. No broken links or lost purchase pairs. The only
+  text inventory change was the restored zero.
+- [x] On the CORD development set, correct payment fields rose
+  from 545 to 548 of 660, correct fields with indexed text from
+  521 to 526 and complete payment sets from 125 to 128 of 199.
+  The separate `--additional` report covers quantities, card and
+  electronic payments, service and discounts. Correct fields rose
+  from 73 to 75 of 123, with 69 linked. Neither report lost a
+  correct answer or source.
+- [x] All 136 archived replays, 110 resolution cases, 88 SDK tests,
+  57 engine tests, 13 audit tests, payment and scan checks, generated
+  drift and 1,786 laws per native target passed. All 332 layout
+  comparisons and the 180-statement holdout were unchanged.
+- [ ] Distinguish counts of products from units when both captions
+  are present. Test 59 shows nine products and 21 units. Validation
+  76 shows two and 11. Both currently emit two item_count fields.
+  Keep ambiguous quantities visible in the additional score.
+- [ ] Review fused quantities and prices on test 92 and incomplete
+  total captions on test 0. Recheck the displaced service charge
+  and partial total on validation 70.
 - [ ] **Signed off** (maintainer)
