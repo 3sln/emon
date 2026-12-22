@@ -442,4 +442,14 @@ public final class Adapters {
         }
         return estUnavailable();
     }
+    public static int adReadingLine(emon.Port.Cells c, int at, int count) {
+        // App adapters supply one block per nonempty line. After all blocks, append the lines in the same order, then all words.
+        int n = Oil.oilNlines(c, at);
+        int p = Oil.oilBlockAt(c, at, n);
+        int x = emon.Port.cellsAt(c, p);
+        int y = emon.Port.cellsAt(c, p + 1);
+        int w = emon.Port.cellsAt(c, p + 2);
+        int h = emon.Port.cellsAt(c, p + 3);
+        return Oil.oilLine(c, at, x, y, w, h, n, count, -1, 0, x, y + h, x + w, y + h, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    }
 }

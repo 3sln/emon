@@ -3839,6 +3839,7 @@
  [:rust :public "emon::interpretation::Row::selected" "field bool"]
  [:rust :public "emon::interpretation::Row::sensitivity" "field String"]
  [:rust :public "emon::interpretation::Row::support" "field Option<Support>"]
+ [:rust :public "emon::interpretation::Row::support_word" "field Option<i32>"]
  [:rust :public "emon::interpretation::Row::value" "field String"]
  [:rust :public "emon::interpretation::Row::value_words" "field std::ops::Range<i32>"]
  [:rust :public "emon::interpretation::SemanticCell" "struct derive(Clone,Debug,Eq,PartialEq)"]

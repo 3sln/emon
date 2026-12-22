@@ -2,6 +2,7 @@
 // source: emon.adapters
 
 use crate::emon::engines::*;
+use crate::emon::oil::*;
 use crate::emon::plan::*;
 
 pub fn ad_abi() -> i32 {
@@ -440,4 +441,14 @@ pub fn ad_engine_state(registered: i32, r#impl: i32, needs: i32, missing: i32, m
         return est_downloadable();
     }
     return est_unavailable();
+}
+pub fn ad_reading_line(mut c: &mut crate::port::Cells, at: i32, count: i32) -> i32 {
+    // App adapters supply one block per nonempty line. After all blocks, append the lines in the same order, then all words.
+    let n: i32 = oil_nlines(c, at);
+    let p: i32 = oil_block_at(c, at, n);
+    let x: i32 = crate::port::cells_at(c, p);
+    let y: i32 = crate::port::cells_at(c, p + 1);
+    let w: i32 = crate::port::cells_at(c, p + 2);
+    let h: i32 = crate::port::cells_at(c, p + 3);
+    return oil_line(c, at, x, y, w, h, n, count, -1, 0, x, y + h, x + w, y + h, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 }

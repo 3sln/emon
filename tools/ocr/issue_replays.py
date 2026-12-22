@@ -22,7 +22,8 @@ PREVIEW5_PPOCR_POLICY = "ppocr5-en-ef9e8861b652448ad2cb3d1277cd8d6f7341f384afb49
 PREVIEW8_PPOCR_POLICY = "ppocr5-en-e3d059edd13e17ba892f2ec0f94728d879060e2b611975882e5a590890f631bb"
 PREVIEW9_PPOCR_POLICY = "ppocr5-en-891f7a5a6d7c046b5484e2c133810025238b32cbcc79848e24a7f07a7e9f2a32"
 PREVIEW11_PPOCR_POLICY = "ppocr5-en-f2454a665cf8f42013d5ecb133eddae77aec8c52113d092c8feef1b67a72438d"
-CURRENT_PPOCR_POLICY = "ppocr5-en-dc65306531fd1dac48a2164cb761d099762ae0682e1ef8bc29837fa85c3dde98"
+CURRENT_PPOCR_POLICY = "ppocr5-en-67249b614c6fc5e74a31b42498ca55991d4a455a2af3882530411be73b2e5d55"
+PREVIEW16_PPOCR_POLICY = "ppocr5-en-dc65306531fd1dac48a2164cb761d099762ae0682e1ef8bc29837fa85c3dde98"
 PREVIEW13_PPOCR_POLICY = "ppocr5-en-fb767d8b8ace6a86422daada8bc575a55ba060671ebec744c49c66db38ecb88b"
 
 
@@ -127,7 +128,7 @@ def display_diff(expected, actual, output):
 
 def ppocr_replay_directory(transcript, scratch):
     recording = (transcript / "transcript.edn").read_text(encoding="utf-8")
-    aliases = (PREVIEW5_PPOCR_POLICY, PREVIEW8_PPOCR_POLICY, PREVIEW9_PPOCR_POLICY, PREVIEW11_PPOCR_POLICY, PREVIEW13_PPOCR_POLICY)
+    aliases = (PREVIEW5_PPOCR_POLICY, PREVIEW8_PPOCR_POLICY, PREVIEW9_PPOCR_POLICY, PREVIEW11_PPOCR_POLICY, PREVIEW13_PPOCR_POLICY, PREVIEW16_PPOCR_POLICY)
     source = next((policy for policy in aliases
                    if f':engine "ppocr" :config "{policy}"' in recording), None)
     if source is None:

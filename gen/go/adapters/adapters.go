@@ -5,6 +5,7 @@ package adapters
 
 import (
 	"emon/engines"
+	"emon/oil"
 	"emon/plan"
 	"emon/port"
 	"strings"
@@ -472,4 +473,15 @@ func AdEngineState(registered int32, impl int32, needs int32, missing int32, mod
 		return EstDownloadable()
 	}
 	return EstUnavailable()
+}
+
+func AdReadingLine(c *port.Cells, at int32, count int32) int32 {
+	// App adapters supply one block per nonempty line. After all blocks, append the lines in the same order, then all words.
+	var n int32 = oil.OilNlines(c, at)
+	var p int32 = oil.OilBlockAt(c, at, n)
+	var x int32 = port.CellsAt(c, p)
+	var y int32 = port.CellsAt(c, p+1)
+	var w int32 = port.CellsAt(c, p+2)
+	var h int32 = port.CellsAt(c, p+3)
+	return oil.OilLine(c, at, x, y, w, h, n, count, -1, 0, x, y+h, x+w, y+h, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 }

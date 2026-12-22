@@ -19173,3 +19173,14 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   checks, the 110-document resolution check, 57 engine tests, seven
   audit tests and 1,756 native laws on each target passed.
 - [ ] **Signed off** (maintainer)
+
+### D1126 — Preview 17 verification
+
+- [x] Move the helper that assembles app-supplied lines into the Kin
+  adapter module. The Tesseract request contract stays byte-identical.
+- [x] Regenerate the PP-OCR identity for the receipt postprocessing
+  changes in scan and pageunit. Preserve archived answers and accept the
+  previous request trailer only in the pinned issue replay harness.
+- [x] Record the additive Rust Row support_word field. The API comparison
+  found no removals or changes. Oil checks and generated source drift pass.
+- [ ] **Signed off** (maintainer)

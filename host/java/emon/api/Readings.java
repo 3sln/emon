@@ -35,7 +35,7 @@ public final class Readings {
             emon.Oil.oilTessBlock(c, at, x0, y0, x1 - x0, y1 - y0, -1, 0, 0, 0, 0);
         }
         for (List<Word> words : lines) {
-            if (!words.isEmpty()) emon.Oil.oilReadingLine(c, at, words.size());
+            if (!words.isEmpty()) emon.Adapters.adReadingLine(c, at, words.size());
         }
         int n = 0;
         for (List<Word> words : lines) {

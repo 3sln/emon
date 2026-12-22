@@ -5,6 +5,7 @@ package emon
 // `ad-answer-check`) hold it exactly as they hold a library's.
 
 import (
+	"emon/adapters"
 	"emon/oil"
 	"emon/plan"
 	"emon/port"
@@ -35,7 +36,7 @@ func LinesReading(req port.PlanRequest, lines [][]ReadWord) Reading {
 	}
 	for _, words := range lines {
 		if len(words) > 0 {
-			oil.OilReadingLine(c, at, int32(len(words)))
+			adapters.AdReadingLine(c, at, int32(len(words)))
 		}
 	}
 	n := int32(0)

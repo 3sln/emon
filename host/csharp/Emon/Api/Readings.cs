@@ -28,7 +28,7 @@ public static class Readings {
             emon.Oil.OilTessBlock(c, at, x0, y0, x1 - x0, y1 - y0, -1, 0, 0, 0, 0);
             rows.Add(words);
         }
-        foreach (var words in rows) emon.Oil.OilReadingLine(c, at, words.Count);
+        foreach (var words in rows) emon.Adapters.AdReadingLine(c, at, words.Count);
         int n = 0;
         foreach (var words in rows) {
             foreach (ReadWord w in words) {

@@ -20,6 +20,7 @@
 ;;   ENGINES        `ad-engine-state`: what `engines()` says of one engine: built in, installed, downloadable or unavailable.
 (ns emon.adapters
   (:require [emon.lang :refer [I32 Cells defenum]]
+            [emon.oil :refer [oil-nlines oil-block-at oil-line]]
             [emon.port :refer [cells-len cells-at]]
             [emon.plan :refer [pk-ocr ps-failed ps-unsupported an-fail]]
             [emon.engines :refer [ekind-ocr eimpl-builtin pfetch-never pfetch-cache pfetch-auto pstate-missing pstate-unsupported
@@ -212,3 +213,10 @@
   (if (== missing 0) (return (est-installed)))
   (if (and (== mode (pfetch-auto)) (== offline 0)) (return (est-downloadable)))
   (return (est-unavailable)))
+
+(defn ^:pub ^I32 ad-reading-line [^:mut ^Cells c ^I32 at ^I32 count]
+  (comment "App adapters supply one block per nonempty line. After all blocks, append the lines in the same order, then all words.")
+  (let [^I32 n (oil-nlines c at) ^I32 p (oil-block-at c at n)
+        ^I32 x (cells-at c p) ^I32 y (cells-at c (+ p 1))
+        ^I32 w (cells-at c (+ p 2)) ^I32 h (cells-at c (+ p 3))]
+    (return (oil-line c at x y w h n count -1 0 x (+ y h) (+ x w) (+ y h) -1 -1 -1 0 0 0 0 0 0 0 0 0))))
