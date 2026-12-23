@@ -3363,6 +3363,7 @@
         "--detail=lines"
       ],
       "model_sha256": "a8e8fd29f787003b86bb05edc69ee604f0c2b5cb2335afb38b50649204f3da93",
+      "annotations_sha256": "8a9634c3cd47d6339ada8abbff354a22b8d1232005ef3e6ab8888ccf35d3f473",
       "sha256": {
         "inputs/image_prepped.jpg": "bc8aa9701222da687afeae6fccfefd1dad2706eea3931aea811084244647e675",
         "transcript/bitmap-0001.png": "d8b164aa8af2fe305c43a37b158f2b6caa26f8f08488ee703f5bdc4a661c2a35",
@@ -3392,6 +3393,7 @@
         "--detail=lines"
       ],
       "model_sha256": "399af8443ca37bde1d9c55db37da18c0b898d42dfdd83d8378c2ffd9ae88e7ad",
+      "annotations_sha256": "866e45947f88eea037db9e3c3494be33efa445a2715189f649b4ffebd6618957",
       "sha256": {
         "inputs/image_prepped.jpg": "bc8aa9701222da687afeae6fccfefd1dad2706eea3931aea811084244647e675",
         "transcript/bitmap-0001.png": "d8b164aa8af2fe305c43a37b158f2b6caa26f8f08488ee703f5bdc4a661c2a35",

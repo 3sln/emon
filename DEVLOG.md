@@ -19821,11 +19821,44 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   OCR runs disagree on punctuation. Keep the printed text and the
   selection. Reject shifted decimals and ambiguous sources.
 - [x] Pin nine bindings across five CORD receipts and three issue
-  replays. Across 935 documents, unbound payments fell from 137 to
+  replays. Across 935 documents, unbound fields fell from 137 to
   128 and same-row fields rose from 2,879 to 2,881. No broken links
   or changed selections. Complete receipts held at 133 of 199.
 - [x] Passed 1,809 laws on each target, drift, 136 pinned replays,
   110 resolution checks, 88 SDK tests, 57 engine tests, 17 audit
   tests, payment rows and scanned ledger regressions. Unchanged
   332 general layout reports and 180-statement holdout.
+- [ ] **Signed off** (maintainer)
+
+### D1150 — Reconcile disputed prices and recovered baskets
+
+- [x] [Keep alternative readings attached to their source](tools/context/STRUCTURE.md).
+  Eight more selected prices link to the printed competitor. Keep
+  both readings and the score margin. A link does not certify the
+  selection. On test 35 neither reading matches the reference.
+- [x] Recover .17 tax, $3.00 cash and $.83 change on issue 49
+  English 03 from separate observations checked against $2.17 due.
+  Keep 17, $217 and $300 as alternatives. Removing a spurious
+  cashier payment also exposes the $2.00 HAMB purchase. Its
+  semantic table still has no corresponding document table.
+- [x] Reject phone, VAT registration, and total rows in recovered
+  baskets. Issue 58 ticket 675 now yields six ML Kit and five PP
+  purchase candidates. Prices and item names still contain OCR
+  errors. Updated only the two interpretation pins. The archived
+  source, transcript, model and HTML hashes are unchanged.
+- [x] Compared 935 documents with D1149. Eleven outputs changed,
+  unbound fields fell from 128 to 118, intact pairs rose from 801
+  to 804, no broken links. Removing the café phone item renumbered
+  its other table. Verified all three linked pairs by source word
+  and physical row. The fourth description remains unbound.
+  CORD retains 556 correct primary payments out of 660 and 133
+  complete receipts of 199. Correct sourced payments rose from
+  541 to 544. These examples informed development.
+- [x] Compared 332 general layouts. Three reports lost spurious
+  fields, including poetry classified as change. Text and geometry
+  are unchanged. An IRS proof timestamp lost one field occurrence
+  and remains indexed twice. The 180-statement holdout is unchanged.
+- [x] Passed 1,815 laws per target, drift, 136 pinned replays, 110
+  resolution checks, 88 SDK tests, 57 engine tests, 17 audit tests,
+  payment rows and scanned ledger regressions.
 - [ ] **Signed off** (maintainer)

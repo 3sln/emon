@@ -2218,6 +2218,62 @@ pub fn si_attach_label(mut rows: &mut crate::port::Cells, i: i32, a: i32, b: i32
     }
     return 0;
 }
+pub(crate) fn si_digits(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, max0: i32) -> i32 {
+    let mut j: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let end: i32 = j + n;
+    let mut c: i32 = 0;
+    let mut v: i32 = 0;
+    if (n < 1) || (n > max0) {
+        return -1;
+    }
+    while j < end {
+        c = crate::port::cells_at(s, j);
+        if (c < 48) || (c > 57) {
+            return -1;
+        }
+        v = (v * 10) + (c - 48);
+        j += 1;
+    }
+    return v;
+}
+pub fn si_id_fragment(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    let next: i32 = i + 1;
+    let n: i32 = rd_get(w, i, hd_tlen());
+    if (next >= rd_count(w)) || (n < 2) || (n > 4) || (crate::port::cells_at(s, rd_get(w, i, hd_tstart())) != 48) || (rd_neighbor(w, i, next) == 0) || (rd_get(w, next, hd_tlen()) < 4) || (rd_get(w, next, hd_tlen()) > 8) || (si_digits(w, s, i, 4) < 0) || (si_digits(w, s, next, 8) < 0) {
+        return 0;
+    }
+    return 1;
+}
+pub fn si_currency_caption(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32) -> i32 {
+    if (first < 0) || (end > rd_count(w)) || (end != (first + 2)) {
+        return 0;
+    }
+    let i: i32 = first + 1;
+    let a: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    if (n <= 3) && (si_code(w, s, i) != 0) {
+        return 1;
+    }
+    if (n == 4) && (crate::port::cells_at(s, a) == 69) && ((crate::port::cells_at(s, a + 1) == 85) || (crate::port::cells_at(s, a + 1) == 86)) && (crate::port::cells_at(s, a + 2) == 82) && (crate::port::cells_at(s, a + 3) == 79) {
+        return 1;
+    }
+    return 0;
+}
+pub fn si_payment_digits(raw: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut digits: i32 = 0;
+    while i < crate::port::cells_len(raw) {
+        if (crate::port::cells_at(raw, i) >= 48) && (crate::port::cells_at(raw, i) <= 57) {
+            digits += 1;
+        }
+        i += 1;
+    }
+    if (digits == 0) || ((digits > 10) && (digits == crate::port::cells_len(raw))) {
+        return 0;
+    }
+    return 1;
+}
 pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut at: i32 = 0;
     let mut first: i32 = 0;
@@ -2357,6 +2413,10 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
                 crate::port::cells_drop(rows, base);
                 role = 0;
             }
+        }
+        if ((role == si_tax()) || (role == si_cash()) || (role == si_change())) && (crate::port::cells_at(rows, base + 1) > 0) && (((si_number(raw, role) < 0) && (si_payment_digits(raw) == 0)) || ((role == si_tax()) && (si_id_fragment(w, s, value) == 1))) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
         }
         // Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.
         if (si_summary_amount(role) == 1) && (rd_number(w, s, value) == 0) && (si_number(raw, role) < 0) && (si_number(raw, si_discount()) < 0) {
@@ -2740,25 +2800,6 @@ pub(crate) fn si_letters(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
         i += 1;
     }
     return n;
-}
-pub(crate) fn si_digits(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, max0: i32) -> i32 {
-    let mut j: i32 = rd_get(w, i, hd_tstart());
-    let n: i32 = rd_get(w, i, hd_tlen());
-    let end: i32 = j + n;
-    let mut c: i32 = 0;
-    let mut v: i32 = 0;
-    if (n < 1) || (n > max0) {
-        return -1;
-    }
-    while j < end {
-        c = crate::port::cells_at(s, j);
-        if (c < 48) || (c > 57) {
-            return -1;
-        }
-        v = (v * 10) + (c - 48);
-        j += 1;
-    }
-    return v;
 }
 pub(crate) fn si_day_start(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, month: i32) -> i32 {
     // The day before a dictionary month can include a correctly inflected ordinal.
@@ -5532,6 +5573,61 @@ pub(crate) fn si_later_decimals(w: &mut crate::port::Cells, s: &mut crate::port:
             }
         }
         i += 10;
+    }
+    return 0;
+}
+pub fn si_basket_fields(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut out: i32 = 0;
+    let mut keep: i32 = 1;
+    let mut page: i32 = -1;
+    let mut leading: i32 = 1;
+    let mut role: i32 = 0;
+    while i < crate::port::cells_len(items) {
+        let a: i32 = crate::port::cells_at(items, i);
+        let b: i32 = crate::port::cells_at(items, i + 1);
+        let p: i32 = crate::port::cells_at(items, i + 2);
+        if page != rd_get(w, p, hd_page()) {
+            page = rd_get(w, p, hd_page());
+            leading = 1;
+        }
+        keep = 1;
+        if (leading == 1) && (a >= 0) && (b == (a + 1)) && (((p == (b + 1)) && (crate::port::cells_at(items, i + 4) == b) && (si_id_fragment(w, s, b) == 1)) || ((rd_get(w, p, hd_tlen()) >= 3) && (crate::port::cells_at(s, rd_get(w, p, hd_tstart())) == 48) && (si_digits(w, s, p, 7) >= 0) && ((si_id_fragment(w, s, p) == 1) || (si_part(w, s, a, keys, idx, q, work, hits) == si_phone())))) && (si_later_decimals(w, s, items, i, p) == 1) {
+            keep = 0;
+        }
+        if si_currency_caption(w, s, a, b) == 1 {
+            role = si_part(w, s, a, keys, idx, q, work, hits);
+            if (role == si_total()) || (role == si_due()) {
+                keep = 0;
+            }
+        }
+        if keep == 1 {
+            leading = 0;
+            if out != i {
+                j = 0;
+                while j < 10 {
+                    crate::port::cells_set(items, out + j, crate::port::cells_at(items, i + j));
+                    j += 1;
+                }
+            }
+            out += 10;
+        }
+        i += 10;
+    }
+    crate::port::cells_drop(items, out);
+    i = 0;
+    while (out >= 20) && (i < crate::port::cells_len(rows)) {
+        if (crate::port::cells_at(rows, i) == si_organization()) && (crate::port::cells_at(rows, i + 4) == crate::port::cells_at(rows, i + 5)) && (crate::port::cells_at(rows, i + 6) == crate::port::cells_at(items, 0)) && (crate::port::cells_at(rows, i + 10) == crate::port::cells_at(items, 1)) {
+            j = i;
+            while (j + 11) < crate::port::cells_len(rows) {
+                crate::port::cells_set(rows, j, crate::port::cells_at(rows, j + 11));
+                j += 1;
+            }
+            crate::port::cells_drop(rows, j);
+            return 1;
+        }
+        i += 11;
     }
     return 0;
 }
@@ -9206,8 +9302,7 @@ pub(crate) fn si_pair_inside(w: &mut crate::port::Cells, nodes: &mut crate::port
     }
     return 1;
 }
-pub fn si_price_punctuation(text: &mut crate::port::Cells, start: i32, size: i32, raw: &mut crate::port::Cells) -> i32 {
-    let n: i32 = crate::port::cells_len(raw);
+pub(crate) fn si_punctuated_span(text: &mut crate::port::Cells, start: i32, size: i32, raw: &mut crate::port::Cells, off: i32, n: i32) -> i32 {
     let mut i: i32 = 0;
     let mut j: i32 = 0;
     let mut x: i32 = 0;
@@ -9217,7 +9312,7 @@ pub fn si_price_punctuation(text: &mut crate::port::Cells, start: i32, size: i32
     if (n < 4) || (n > 12) || (size < n) || (size > (n + 2)) {
         return 0;
     }
-    if (crate::port::cells_at(raw, 0) == 45) && (crate::port::cells_at(text, start) == 45) {
+    if (crate::port::cells_at(raw, off) == 45) && (crate::port::cells_at(text, start) == 45) {
         i = 1;
         j = 1;
     }
@@ -9226,7 +9321,7 @@ pub fn si_price_punctuation(text: &mut crate::port::Cells, start: i32, size: i32
             return 0;
         }
         x = crate::port::cells_at(text, start + j);
-        y = crate::port::cells_at(raw, i);
+        y = crate::port::cells_at(raw, off + i);
         if (y == 44) || (y == 46) {
             if (after > 0) || (digits == 0) {
                 return 0;
@@ -9263,6 +9358,40 @@ pub fn si_price_punctuation(text: &mut crate::port::Cells, start: i32, size: i32
     }
     return 0;
 }
+pub fn si_price_punctuation(text: &mut crate::port::Cells, start: i32, size: i32, raw: &mut crate::port::Cells) -> i32 {
+    return si_punctuated_span(text, start, size, raw, 0, crate::port::cells_len(raw));
+}
+pub fn si_price_witness(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, k: i32, j: i32) -> i32 {
+    let a: i32 = crate::port::cells_at(rows, k + 6);
+    let b: i32 = crate::port::cells_at(rows, j + 6);
+    let l: i32 = crate::port::cells_at(rows, k + 4);
+    let r: i32 = crate::port::cells_at(rows, j + 4);
+    let width: i32 = crate::port::cells_at(rows, k + 5) - l;
+    if (l < 0) || (r < 0) || (width < 1) || (width > 4) || (crate::port::cells_at(rows, j + 5) != (r + width)) || (crate::port::cells_at(rows, k) != crate::port::cells_at(rows, j)) || (crate::port::cells_at(rows, k + 10) != (a + 1)) || (crate::port::cells_at(rows, j + 10) != (b + 1)) || (crate::port::cells_at(rows, k + 8) < 0) || (crate::port::cells_at(rows, j + 8) < 0) || (crate::port::cells_at(rows, k + 7) == -4) || (crate::port::cells_at(rows, k + 7) != crate::port::cells_at(rows, j + 7)) || (si_price_reading(w, s, a, b) == 0) || (si_same(w, b, a) == 0) || (rd_align(w, l, r) == 0) || (si_same_name(w, s, l, r, width) == 0) {
+        return 0;
+    }
+    return 1;
+}
+pub(crate) fn si_printed_witness(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, k: i32, text: &mut crate::port::Cells, start: i32, size: i32, regions: &mut crate::port::Cells, region: i32) -> i32 {
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut j: i32 = crate::port::cells_at(groups, (5 * (k / 11)) + 1);
+    let mut b: i32 = 0;
+    let mut limit: i32 = 8;
+    while (j >= 0) && (limit > 0) {
+        if si_price_witness(w, s, rows, k, j) == 1 {
+            b = crate::port::cells_at(rows, j + 6);
+            x = (rd_get(w, b, hd_x0()) + rd_get(w, b, hd_x1())) / 2;
+            y = (rd_get(w, b, hd_y0()) + rd_get(w, b, hd_y1())) / 2;
+            if (x >= region_x0(regions, region)) && (x < region_x1(regions, region)) && (y >= region_y0(regions, region)) && (y < region_y1(regions, region)) && (si_punctuated_span(text, start, size, s, rd_get(w, b, hd_tstart()), rd_get(w, b, hd_tlen())) == 1) {
+                return 1;
+            }
+        }
+        j = crate::port::cells_at(groups, (5 * (j / 11)) + 1);
+        limit -= 1;
+    }
+    return 0;
+}
 pub(crate) fn si_bind_punctuated(w: &mut crate::port::Cells, s: &mut crate::port::Cells, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Only a selected payment with no complete owner. Both word centres must point to one unambiguous OCR leaf.
     let nn: i32 = node_count(nodes);
@@ -9294,7 +9423,7 @@ pub(crate) fn si_bind_punctuated(w: &mut crate::port::Cells, s: &mut crate::port
                 kind = node_kind(nodes, n);
                 if ((kind == nk_cell()) || (kind == nk_paragraph()) || (kind == nk_definition())) && (node_region_count(nodes, n) == 1) && (node_first_child(nodes, n) < 0) && ((node_flags(nodes, n) & fl_ocr_only()) != 0) {
                     r = node_region_head(nodes, n);
-                    if (region_page(regions, r) == rd_get(w, a, hd_page())) && (x >= region_x0(regions, r)) && (x < region_x1(regions, r)) && (y >= region_y0(regions, r)) && (y < region_y1(regions, r)) && ((end == (a + 1)) || (si_pair_inside(w, nodes, regions, refs, a, n) == 1)) && (si_price_punctuation(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 1) {
+                    if (region_page(regions, r) == rd_get(w, a, hd_page())) && (x >= region_x0(regions, r)) && (x < region_x1(regions, r)) && (y >= region_y0(regions, r)) && (y < region_y1(regions, r)) && ((end == (a + 1)) || (si_pair_inside(w, nodes, regions, refs, a, n) == 1)) && ((si_price_punctuation(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 1) || ((end == (a + 1)) && (si_printed_witness(w, s, rows, groups, k, text, node_text_start(nodes, n), node_text_len(nodes, n), regions, r) == 1))) {
                         if owner < 0 {
                             owner = n;
                         } else {
@@ -10967,6 +11096,169 @@ pub fn si_unlabelled_cash(w: &mut crate::port::Cells, top: i32, paid: i32, botto
         return 0;
     }
     return 1;
+}
+pub fn si_observed_cents(s: &mut crate::port::Cells, start: i32, size: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut c: i32 = 0;
+    let mut amount: i32 = 0;
+    if (size < 3) || (size > 9) {
+        return -1;
+    }
+    if (crate::port::cells_at(s, start) == 36) || (crate::port::cells_at(s, start) == 8364) || (crate::port::cells_at(s, start) == 163) {
+        i = 1;
+    }
+    if i > (size - 3) {
+        return -1;
+    }
+    while i < size {
+        c = crate::port::cells_at(s, start + i);
+        if i == (size - 3) {
+            if (c != 46) && (c != 44) {
+                return -1;
+            }
+        } else {
+            if (c < 48) || (c > 57) {
+                return -1;
+            }
+            amount = (amount * 10) + (c - 48);
+        }
+        i += 1;
+    }
+    return amount;
+}
+pub fn si_cent_reading(w: &mut crate::port::Cells, s: &mut crate::port::Cells, old: i32, amount: i32) -> i32 {
+    let start: i32 = rd_get(w, old, hd_tstart());
+    let size: i32 = rd_get(w, old, hd_tlen());
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut p: i32 = 0;
+    let mut best: i32 = -1;
+    if (size < 2) || (size > 8) || (amount <= 0) {
+        return -1;
+    }
+    while i < rd_count(w) {
+        if (rd_get(w, i, hd_tlen()) == (size + 1)) && (rd_get(w, i, 16) != rd_get(w, old, 16)) && (si_same(w, i, old) == 1) && (si_same(w, old, i) == 1) && (si_observed_cents(s, rd_get(w, i, hd_tstart()), size + 1) == amount) {
+            j = 0;
+            p = rd_get(w, i, hd_tstart());
+            if size == 2 {
+                p += 1;
+            }
+            while (j < size) && (crate::port::cells_at(s, start + j) == crate::port::cells_at(s, p)) {
+                j += 1;
+                p += 1;
+                if j == (size - 2) {
+                    p += 1;
+                }
+            }
+            if (j == size) && ((best < 0) || (rd_get(w, i, hd_conf()) > rd_get(w, best, hd_conf()))) {
+                best = i;
+            }
+        }
+        i += 1;
+    }
+    return best;
+}
+pub fn si_cent_payments(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    let limit: i32 = crate::port::cells_len(rows);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut role: i32 = 0;
+    let mut due: i32 = -1;
+    let mut net: i32 = -1;
+    let mut change: i32 = -1;
+    let mut money: i32 = 0;
+    let mut old: i32 = 0;
+    let mut value: i32 = 0;
+    let mut other: i32 = 0;
+    let mut amount: i32 = 0;
+    let mut alt: i32 = 0;
+    let mut label: i32 = -1;
+    let mut at: i32 = 0;
+    let mut valid: i32 = 0;
+    if (limit < 22) || (limit > 704) || (rd_count(w) > 2048) {
+        return 0;
+    }
+    while i < limit {
+        role = crate::port::cells_at(rows, i);
+        if ((role == si_total()) || (role == si_due())) && (crate::port::cells_at(rows, i + 8) > 0) && (crate::port::cells_at(rows, i + 1) == 0) && (crate::port::cells_at(rows, i + 4) < crate::port::cells_at(rows, i + 5)) {
+            if (net >= 0) && ((net != crate::port::cells_at(rows, i + 8)) || (money != crate::port::cells_at(rows, i + 7))) {
+                return 0;
+            }
+            due = crate::port::cells_at(rows, i + 6);
+            net = crate::port::cells_at(rows, i + 8);
+            money = crate::port::cells_at(rows, i + 7);
+        }
+        if (role == si_change()) || (role == si_card_payment()) || (role == si_electronic_payment()) {
+            change = -2;
+        }
+        i += 11;
+    }
+    if (due < 0) || (money == -4) || (si_observed_cents(s, rd_get(w, due, hd_tstart()), rd_get(w, due, hd_tlen())) != net) {
+        return 0;
+    }
+    i = 0;
+    while i < limit {
+        role = crate::port::cells_at(rows, i);
+        old = crate::port::cells_at(rows, i + 6);
+        value = crate::port::cells_at(rows, i + 8);
+        if ((role == si_tax()) || ((role == si_cash()) && (change == -1))) && (crate::port::cells_at(rows, i + 4) < crate::port::cells_at(rows, i + 5)) && (crate::port::cells_at(rows, i + 10) == (old + 1)) && (value > 0) && ((value % 100) == 0) && ((crate::port::cells_at(rows, i + 7) == 0) || (crate::port::cells_at(rows, i + 7) == money)) && (si_under(w, old, due) == 1) && ((crate::port::cells_at(rows, i + 1) == 0) || ((role == si_cash()) && ((crate::port::cells_at(rows, i + 4) + 2) == crate::port::cells_at(rows, i + 5)) && (si_part(w, s, crate::port::cells_at(rows, i + 4), keys, idx, q, work, hits) == role))) {
+            amount = value / 100;
+            alt = si_cent_reading(w, s, old, amount);
+            valid = 0;
+            if (alt >= 0) && (si_local(w, s, alt) != 0) && (si_local(w, s, alt) != money) {
+                alt = -1;
+            }
+            if (alt >= 0) && (role == si_tax()) && (alt > 0) && ((alt + 1) == due) && (si_close_row(w, alt - 1, alt, 3) == 1) && (si_close_row(w, alt, due, 3) == 1) && (si_under(w, alt - 1, alt) == 1) && (amount < net) && ((si_local(w, s, alt - 1) == 0) || (si_local(w, s, alt - 1) == money)) && (si_observed_cents(s, rd_get(w, alt - 1, hd_tstart()), rd_get(w, alt - 1, hd_tlen())) == (net - amount)) {
+                valid = 1;
+            }
+            if (alt >= 0) && (role == si_cash()) && (amount > net) && ((old + 1) < rd_count(w)) && (si_close_row(w, old, old + 1, 3) == 1) && (si_under(w, old + 1, old) == 1) && (rd_get(w, old, hd_page()) == rd_get(w, due, hd_page())) && (rd_get(w, old, hd_y0()) > rd_get(w, due, hd_y0())) && ((rd_get(w, old, hd_y0()) - rd_get(w, due, hd_y0())) <= (5 * (rd_get(w, due, hd_y1()) - rd_get(w, due, hd_y0())))) {
+                other = old + 1;
+                if (si_observed_cents(s, rd_get(w, other, hd_tstart()), rd_get(w, other, hd_tlen())) == (amount - net)) && ((si_local(w, s, other) == 0) || (si_local(w, s, other) == money)) {
+                    j = 0;
+                    label = -1;
+                    while j < rd_count(w) {
+                        if (rd_get(w, j, 16) == rd_get(w, other, 16)) && (rd_align(w, j, other) == 1) && (rd_get(w, j, hd_x1()) < rd_get(w, other, hd_x0())) && (si_part(w, s, j, keys, idx, q, work, hits) == si_change()) {
+                            if label == -1 {
+                                label = j;
+                            } else {
+                                label = -2;
+                            }
+                        }
+                        j += 1;
+                    }
+                    if label >= 0 {
+                        valid = 1;
+                    }
+                }
+            }
+            if valid == 1 {
+                j = 0;
+                while j < crate::port::cells_len(rows) {
+                    if (crate::port::cells_at(rows, j) == role) && (crate::port::cells_at(rows, j + 8) == amount) && (si_same(w, alt, crate::port::cells_at(rows, j + 6)) == 1) {
+                        valid = 0;
+                    }
+                    j += 11;
+                }
+            }
+            if valid == 1 {
+                at = crate::port::cells_len(rows);
+                si_infer(rows, role, alt, alt + 1, 1280, money, amount);
+                j = crate::port::cells_at(rows, i + 4);
+                value = crate::port::cells_at(rows, i + 5);
+                si_attach_label(rows, at, j, value);
+                if role == si_cash() {
+                    crate::port::cells_set(rows, at + 9, si_settled_request());
+                    at = crate::port::cells_len(rows);
+                    change = at;
+                    si_infer(rows, si_change(), other, other + 1, 1180, money, amount - net);
+                    si_attach_label(rows, at, label, label + 1);
+                    crate::port::cells_set(rows, at + 9, si_settled_request());
+                }
+            }
+        }
+        i += 11;
+    }
+    return crate::port::cells_len(rows) - limit;
 }
 pub(crate) fn si_cash_gap(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, total: i32, change: i32, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // A tilted cash line can be closer to the change amount than to its own amount.
@@ -18679,6 +18971,9 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
         genre = 1;
         family = 1;
     }
+    if genre != 2 {
+        si_basket_fields(w, s, keys, idx, rows, votes, q, work, hits);
+    }
     si_footer_counts(w, s, keys, idx, rows, votes, q, work, hits);
     crate::port::text_ascii(t, "{\"emon-interpretation\":2,\"genre\":");
     if genre == 1 {
@@ -18792,6 +19087,9 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     }
     if (genre != 2) && (si_separated_payment(w, s, keys, idx, rows, raw, q, work, hits) == 1) {
         si_prefer_equation(rows, raw);
+    }
+    if (genre != 2) && (doc >= 0) {
+        si_cent_payments(w, s, keys, idx, rows, q, work, hits);
     }
     si_select(w, s, rows, work, doc, columns, q, hits, mode, repairs);
     i = si_single_wrap(w, s, votes, keys, idx, raw, q, work, hits);

@@ -1,5 +1,57 @@
 # Does interpretation change the reconstructed document?
 
+## Reconciling printed prices and purchase rows · D1150
+
+For a selected price without a source, inspect up to eight alternatives
+from its own decision. Require matching captions, field roles and
+currencies, and one aligned price word per reading from different
+OCR runs. A single digit may differ. Both centres must land in the
+same unique OCR leaf and its text must support the alternative.
+Keep the original selection, printed text, alternatives and margin.
+For example, test 35 links 51,000 to the printed 56,000. Neither
+matches the reference of 50,000. Count this as an extraction error.
+
+After assembling the basket, use the final rows to check header
+and payment boundaries. A leading phone prefix or split numeric ID
+needs two later decimal prices before removal. This covers cases
+where recovery treated an ID prefix as a unit price. Exclude exact
+total captions followed by a currency unit, including the U/V
+confusion in EURO. Suppress an inferred merchant when its entire
+source span is the first product description in a multi-row basket.
+
+Issue 58 purchase ticket 675 exercises two OCR engines. Neither
+should emit the VAT registration number as tax, treat it as a
+purchase, or include the total in the basket. The two engines
+recover different products. Several prices and descriptions are
+still damaged. No reference accuracy is claimed for these rows.
+
+## Recovering a missing decimal from another OCR run · D1150
+
+On the issue 49 English hamburger receipt, the image has one
+price column. Some OCR runs lose decimal points. Use a different
+run at the same position only if it supplies the same digits and
+prefix with a decimal mark before the last two digits. Never divide
+an amount by 100 on the strength of arithmetic alone.
+
+- Tax needs three successive prices in one run. Here 2.00 plus .17
+  agrees with the labelled amount due of $2.17.
+- Cash needs a nearby amount due and a uniquely labelled change
+  amount in the original tender run. Here $3.00 minus $.83 agrees
+  with $2.17. An exact first word can support a two-word cash caption.
+  Skip the tender repair if a change or another payment method is
+  already present.
+- Reject conflicting totals or currencies. Bound the search to
+  64 proposals and 2,048 words. The winning amounts retain their
+  OCR word ranges. The printed values, caption links, competing
+  readings and score margins remain available in the resolved model.
+
+A fuzzy cash, change or tax caption also needs a plausible value.
+When the value cannot be parsed, reject digitless text and ungrouped
+strings of more than ten digits. For fuzzy tax captions, also reject
+a short zero-padded number followed by another long digit group. This removes a cashier's name and
+two misclassified VAT registration numbers. It does not identify the
+registration numbers as tax IDs.
+
 ## Price punctuation and source ownership · D1149
 
 The selected OCR amount and the visible amount can use different

@@ -1483,6 +1483,169 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiNetCaption(w, rows, 0), 0, "another page");
     }
     [Xunit.Fact]
+    public static void TestFuzzyPaymentEvidence() {
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(raw, emon.Testport.TextBlob("Alex"));
+        emon.Testport.AssertEq(Semantic.SiPaymentDigits(raw), 0, "staff name");
+        SitLoad(raw, emon.Testport.TextBlob("01234567891"));
+        emon.Testport.AssertEq(Semantic.SiPaymentDigits(raw), 0, "unformatted identifier");
+        SitLoad(raw, emon.Testport.TextBlob("1,234,567,890.00"));
+        emon.Testport.AssertEq(Semantic.SiPaymentDigits(raw), 1, "grouped amount");
+        SitLoad(raw, emon.Testport.TextBlob("$3.OO"));
+        emon.Testport.AssertEq(Semantic.SiPaymentDigits(raw), 1, "damaged amount");
+    }
+    internal static int SitLabelledMoney(emon.Port.Cells rows, int role, int label, int word, int amount) {
+        emon.Port.CellsPush(rows, role);
+        emon.Port.CellsPush(rows, 0);
+        emon.Port.CellsPush(rows, 0);
+        emon.Port.CellsPush(rows, 950);
+        emon.Port.CellsPush(rows, label);
+        emon.Port.CellsPush(rows, label + 1);
+        emon.Port.CellsPush(rows, word);
+        emon.Port.CellsPush(rows, -1);
+        emon.Port.CellsPush(rows, amount);
+        emon.Port.CellsPush(rows, 0);
+        emon.Port.CellsPush(rows, word + 1);
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestSplitIdentifierBeforeBasket() {
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("ID012345671.002.00"));
+        SitBasketWord(w, 0, 100, 0, 0, 2);
+        SitBasketWord(w, 420, 100, 0, 2, 3);
+        SitBasketWord(w, 840, 100, 0, 5, 5);
+        SitBasketWord(w, 840, 300, 1, 10, 4);
+        SitBasketWord(w, 840, 500, 2, 14, 4);
+        SitSimplePrice(items, 2);
+        emon.Port.CellsSet(items, 0, 0);
+        emon.Port.CellsSet(items, 1, 1);
+        emon.Port.CellsSet(items, 4, 1);
+        SitSimplePrice(items, 3);
+        Semantic.SiBasketFields(w, s, keys, idx, rows, items, q, work, hits);
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 20, "one later price is insufficient");
+        SitSimplePrice(items, 4);
+        Semantic.SiBasketFields(w, s, keys, idx, rows, items, q, work, hits);
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 20, "unit and total are identifier fragments");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 2), 3, "first real price");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 12), 4, "second real price");
+    }
+    [Xunit.Fact]
+    public static void TestPaymentFragments() {
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("01234567TotalEURO"));
+        SitBasketWord(w, 0, 100, 0, 0, 3);
+        SitBasketWord(w, 420, 100, 0, 3, 5);
+        emon.Testport.AssertEq(Semantic.SiIdFragment(w, s, 0), 1, "zero-padded prefix");
+        emon.Port.CellsSet(s, 1, 46);
+        emon.Testport.AssertEq(Semantic.SiIdFragment(w, s, 0), 0, "fraction");
+        emon.Port.CellsSet(s, 1, 49);
+        emon.Port.CellsSet(w, 35, 1);
+        emon.Testport.AssertEq(Semantic.SiIdFragment(w, s, 0), 0, "unrelated run");
+        SitBasketWord(w, 0, 300, 1, 8, 5);
+        SitBasketWord(w, 420, 300, 1, 13, 4);
+        emon.Testport.AssertEq(Semantic.SiCurrencyCaption(w, s, 2, 4), 1, "spelled unit");
+        emon.Port.CellsSet(s, 14, 86);
+        emon.Testport.AssertEq(Semantic.SiCurrencyCaption(w, s, 2, 4), 1, "U and V confusion");
+        emon.Port.CellsSet(s, 14, 85);
+        emon.Port.CellsSet(s, 16, 88);
+        emon.Testport.AssertEq(Semantic.SiCurrencyCaption(w, s, 2, 4), 0, "longer product word");
+        emon.Port.CellsSet(w, 69, 3);
+        emon.Testport.AssertEq(Semantic.SiCurrencyCaption(w, s, 2, 4), 1, "ISO unit");
+    }
+    [Xunit.Fact]
+    public static void TestPriceWitness() {
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Due23.90Due23.80"));
+        SitBasketWord(w, 0, 100, 0, 0, 3);
+        SitBasketWord(w, 800, 100, 0, 3, 5);
+        SitBasketWord(w, 0, 100, 1, 8, 3);
+        SitBasketWord(w, 800, 100, 1, 11, 5);
+        emon.Port.CellsSet(w, 54, 1);
+        emon.Port.CellsSet(w, 73, 1);
+        SitLabelledMoney(rows, 1, 0, 1, 2390);
+        SitLabelledMoney(rows, 1, 2, 3, 2380);
+        emon.Testport.AssertEq(Semantic.SiPriceWitness(w, s, rows, 0, 11), 1, "independent rival");
+        emon.Port.CellsSet(rows, 18, 0);
+        emon.Testport.AssertEq(Semantic.SiPriceWitness(w, s, rows, 0, 11), 0, "different currency evidence");
+        emon.Port.CellsSet(rows, 18, -1);
+        emon.Port.CellsSet(rows, 11, 2);
+        emon.Testport.AssertEq(Semantic.SiPriceWitness(w, s, rows, 0, 11), 0, "different role");
+        emon.Port.CellsSet(rows, 11, 1);
+        emon.Port.CellsSet(s, 8, 70);
+        emon.Testport.AssertEq(Semantic.SiPriceWitness(w, s, rows, 0, 11), 0, "different caption");
+    }
+    [Xunit.Fact]
+    public static void TestTenderNeedsObservedChange() {
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("050en--\tchange\n"));
+        emon.Testport.AssertEq(Lexicon.LxBuild(s, keys, idx, work), 1, "change shard");
+        SitLoad(s, emon.Testport.TextBlob("DueCashChange$4.75$500$.26$5.00"));
+        SitBasketWord(w, 0, 100, 0, 0, 3);
+        SitBasketWord(w, 0, 240, 1, 3, 4);
+        SitBasketWord(w, 0, 380, 2, 7, 6);
+        SitBasketWord(w, 800, 100, 0, 13, 5);
+        SitBasketWord(w, 800, 240, 1, 18, 4);
+        SitBasketWord(w, 800, 380, 2, 22, 4);
+        SitBasketWord(w, 800, 240, 1, 26, 5);
+        emon.Port.CellsSet(w, 130, 1);
+        SitLabelledMoney(rows, 11, 0, 3, 475);
+        SitLabelledMoney(rows, 4, 1, 4, 50000);
+        emon.Testport.AssertEq(Semantic.SiCentPayments(w, s, keys, idx, rows, q, work, hits), 0, "one cent out");
+        emon.Port.CellsSet(s, 25, 53);
+        emon.Port.CellsSet(s, 22, 8364);
+        emon.Testport.AssertEq(Semantic.SiCentPayments(w, s, keys, idx, rows, q, work, hits), 0, "different currency");
+        emon.Port.CellsSet(s, 22, 36);
+        emon.Port.CellsSet(s, 7, 82);
+        emon.Testport.AssertEq(Semantic.SiCentPayments(w, s, keys, idx, rows, q, work, hits), 0, "missing caption");
+        emon.Port.CellsSet(s, 7, 67);
+        emon.Testport.AssertEq(Semantic.SiCentPayments(w, s, keys, idx, rows, q, work, hits), 22, "two observations");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 19), 50000, "keep original");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 28), 6, "independent tender source");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 41), 25, "change from print");
+    }
+    [Xunit.Fact]
+    public static void TestObservedFractionalPrices() {
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("$300$3.00$.83.1717"));
+        emon.Testport.AssertEq(Semantic.SiObservedCents(s, 0, 4), -1, "missing decimal");
+        emon.Testport.AssertEq(Semantic.SiObservedCents(s, 4, 5), 300, "observed amount");
+        emon.Testport.AssertEq(Semantic.SiObservedCents(s, 9, 4), 83, "fractional change");
+        emon.Testport.AssertEq(Semantic.SiObservedCents(s, 13, 3), 17, "fractional tax");
+        emon.Testport.AssertEq(Semantic.SiObservedCents(s, 4, 4), -1, "incomplete fraction");
+        SitBasketWord(w, 200, 100, 0, 0, 4);
+        SitBasketWord(w, 200, 100, 0, 4, 5);
+        emon.Testport.AssertEq(Semantic.SiCentReading(w, s, 0, 300), -1, "same observation");
+        emon.Port.CellsSet(w, 35, 1);
+        emon.Testport.AssertEq(Semantic.SiCentReading(w, s, 0, 300), 1, "alternate reading");
+        emon.Testport.AssertEq(Semantic.SiCentReading(w, s, 0, 301), -1, "different amount");
+        SitBasketWord(w, 200, 400, 1, 13, 3);
+        SitBasketWord(w, 200, 400, 1, 16, 2);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Testport.AssertEq(Semantic.SiCentReading(w, s, 3, 17), 2, "leading decimal");
+        emon.Port.CellsSet(s, 16, 50);
+        emon.Testport.AssertEq(Semantic.SiCentReading(w, s, 3, 17), -1, "different digits");
+    }
+    [Xunit.Fact]
     public static void TestPunctuatedPriceOwners() {
         emon.Port.Cells a = emon.Port.NewCells();
         emon.Port.Cells b = emon.Port.NewCells();

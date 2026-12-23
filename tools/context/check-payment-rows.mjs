@@ -1034,3 +1034,105 @@ for (const [id, key, selected, printed] of [
       t * 200 <= y + bottom && y + bottom < b * 200), id)
   }
 }
+
+// The alternate OCR pass drops decimal points in all three amounts.
+// Keep those readings as alternatives and bind the selected amounts
+// to separate nodes with their own captions.
+{
+  const id = 'issue_49-english-03-single-mlkit'
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const owners = new Set()
+  for (const [key, label, printed, amount, rival] of [
+    ['tax', 'TAX 8.25%', '.17', '0.17', '17.00'],
+    ['amount_due', 'Amount Due', '$2.17', '2.17', '217.00'],
+    ['cash', 'Cash Tender', '$3.00', '3.00', '300.00'],
+    ['change', 'Change', '$.83', '0.83']
+  ]) {
+    const matches = index.context.rows.filter(r => r.selected && r.role === key)
+    assert.equal(matches.length, 1, key)
+    const [r] = matches
+    assert.equal(r.label, label)
+    assert.equal(r.amount, amount)
+    if (key !== 'tax') assert.equal(r.check, 'cash-change')
+    if (rival) assert(r.alternatives.some(a => !a.selected && a.amount === rival && a.run !== r.run), key)
+    const facets = index.facets.filter(f => f.key === key)
+    assert.equal(facets.length, 1, key)
+    const [f] = facets
+    const { node } = nodes.get(f.node)
+    const m = node.metadata[f.metadata]
+    assert.equal(node.text, printed)
+    assert.equal(m.sourceNode, f.node)
+    assert.equal(m.valueWord, r.valueWord)
+    assert.equal(m.amount, amount)
+    assert.equal(nodes.get(m.labelNode).node.text, label)
+    owners.add(f.node)
+  }
+  assert.equal(owners.size, 4)
+}
+
+for (const engine of ['mlkit', 'pp']) {
+  const id = 'issue_58-rb-1-purchaseticket-675-' + engine
+  const { index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  assert(!index.context.rows.some(r => r.role === 'tax' && /^(?:\d{11}|016)$/.test(r.value)), id)
+  const products = purchaseRows(index)
+  assert(products.length >= 5, id)
+  assert(!products.some(r => r.cells.some(c => /^(?:TEL|P,IVA|TOTALE\b)/i.test(c.value))), id)
+  assert(!index.context.rows.some(r => r.role === 'organization' && r.value === 'COPERT0'), id)
+}
+
+// A one-digit dispute can still have a definite source. Linking a
+// source must not silently break ties or discard the visible reading.
+for (const [id, key, printed] of [
+  ['cordtest_24', 'card_payment', '112,000'],
+  ['cordtest_35', 'change', '56,000'],
+  ['cordtest_59', 'subtotal', '618,490'],
+  ['cordtest_59', 'tax', '61,349'],
+  ['cordtest_61', 'total', '24,510'],
+  ['cordvalidation_25', 'subtotal', '100,000'],
+  ['issue_47-cord059-mlkit', 'subtotal', '618,490'],
+  ['issue_58-sroie-x51005806720-pp', 'total', '18.87']
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const matches = index.facets.filter(f => f.key === key && f.node > 0 && nodes.get(f.node).node.text === printed)
+  assert.equal(matches.length, 1, id)
+  const [facet] = matches
+  const { node } = nodes.get(facet.node)
+  const m = node.metadata[facet.metadata]
+  const r = index.context.rows.find(r => r.fieldId === m.fieldId && r.selected)
+  assert.equal(node.text, printed)
+  assert.equal(m.value, r.value)
+  assert.equal(m.amount, r.amount)
+  assert.equal(m.conflict, 1)
+  assert.equal(m.scoreMargin, r.scoreMargin)
+  assert(r.alternatives.some(a => a.run !== r.run && a.role === key &&
+    a.label === r.label && rupiah(a.value) === rupiah(printed)), id)
+}
+
+function purchaseRows(index) {
+  return index.context.sections.flatMap(s => s.tables
+    .filter(t => t.annotations.role === 'line_items').flatMap(t => t.rows))
+}
+
+// The phone field and the basket must agree about the last phone group.
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'financial_7d154929d29b620d.resolved.json')))
+  assert(index.context.rows.some(r => r.selected && r.role === 'phone' && r.value === '0100 555 0142'))
+  const products = purchaseRows(index)
+  assert.equal(products.length, 4)
+  assert.equal(products[0].cells.find(c => c.column === 'description').value, 'Flat white')
+  assert(!products.some(r => r.cells.some(c => c.value === '0142')))
+  const nodes = [...collectNodes(document).values()]
+  for (const product of products.slice(0, 3)) {
+    const pair = ['description', 'line_total'].map(key => {
+      const cell = product.cells.find(c => c.column === key)
+      const found = nodes.filter(({ node }) => node.metadata?.some(m =>
+        m.key === key && m.valueWord === cell.valueWord && m.valueEnd === cell.valueEnd))
+      assert.equal(found.length, 1, cell.value)
+      return found[0]
+    })
+    assert(pair[0].row && pair[0].row === pair[1].row)
+    assert.notEqual(pair[0].node.id, pair[1].node.id)
+  }
+}

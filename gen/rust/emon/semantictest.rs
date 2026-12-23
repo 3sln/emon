@@ -1487,6 +1487,169 @@ fn test_total_before_tax() {
     crate::testport::assert_eq(si_net_caption(w, rows, 0), 0, "another page");
 }
 #[test]
+fn test_fuzzy_payment_evidence() {
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(raw, &crate::testport::text_blob("Alex")[..]);
+    crate::testport::assert_eq(si_payment_digits(raw), 0, "staff name");
+    sit_load(raw, &crate::testport::text_blob("01234567891")[..]);
+    crate::testport::assert_eq(si_payment_digits(raw), 0, "unformatted identifier");
+    sit_load(raw, &crate::testport::text_blob("1,234,567,890.00")[..]);
+    crate::testport::assert_eq(si_payment_digits(raw), 1, "grouped amount");
+    sit_load(raw, &crate::testport::text_blob("$3.OO")[..]);
+    crate::testport::assert_eq(si_payment_digits(raw), 1, "damaged amount");
+}
+pub(crate) fn sit_labelled_money(mut rows: &mut crate::port::Cells, role: i32, label: i32, word: i32, amount: i32) -> i32 {
+    crate::port::cells_push(rows, role);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, 950);
+    crate::port::cells_push(rows, label);
+    crate::port::cells_push(rows, label + 1);
+    crate::port::cells_push(rows, word);
+    crate::port::cells_push(rows, -1);
+    crate::port::cells_push(rows, amount);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, word + 1);
+    return 0;
+}
+#[test]
+fn test_split_identifier_before_basket() {
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("ID012345671.002.00")[..]);
+    sit_basket_word(w, 0, 100, 0, 0, 2);
+    sit_basket_word(w, 420, 100, 0, 2, 3);
+    sit_basket_word(w, 840, 100, 0, 5, 5);
+    sit_basket_word(w, 840, 300, 1, 10, 4);
+    sit_basket_word(w, 840, 500, 2, 14, 4);
+    sit_simple_price(items, 2);
+    crate::port::cells_set(items, 0, 0);
+    crate::port::cells_set(items, 1, 1);
+    crate::port::cells_set(items, 4, 1);
+    sit_simple_price(items, 3);
+    si_basket_fields(w, s, keys, idx, rows, items, q, work, hits);
+    crate::testport::assert_eq(crate::port::cells_len(items), 20, "one later price is insufficient");
+    sit_simple_price(items, 4);
+    si_basket_fields(w, s, keys, idx, rows, items, q, work, hits);
+    crate::testport::assert_eq(crate::port::cells_len(items), 20, "unit and total are identifier fragments");
+    crate::testport::assert_eq(crate::port::cells_at(items, 2), 3, "first real price");
+    crate::testport::assert_eq(crate::port::cells_at(items, 12), 4, "second real price");
+}
+#[test]
+fn test_payment_fragments() {
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("01234567TotalEURO")[..]);
+    sit_basket_word(w, 0, 100, 0, 0, 3);
+    sit_basket_word(w, 420, 100, 0, 3, 5);
+    crate::testport::assert_eq(si_id_fragment(w, s, 0), 1, "zero-padded prefix");
+    crate::port::cells_set(s, 1, 46);
+    crate::testport::assert_eq(si_id_fragment(w, s, 0), 0, "fraction");
+    crate::port::cells_set(s, 1, 49);
+    crate::port::cells_set(w, 35, 1);
+    crate::testport::assert_eq(si_id_fragment(w, s, 0), 0, "unrelated run");
+    sit_basket_word(w, 0, 300, 1, 8, 5);
+    sit_basket_word(w, 420, 300, 1, 13, 4);
+    crate::testport::assert_eq(si_currency_caption(w, s, 2, 4), 1, "spelled unit");
+    crate::port::cells_set(s, 14, 86);
+    crate::testport::assert_eq(si_currency_caption(w, s, 2, 4), 1, "U and V confusion");
+    crate::port::cells_set(s, 14, 85);
+    crate::port::cells_set(s, 16, 88);
+    crate::testport::assert_eq(si_currency_caption(w, s, 2, 4), 0, "longer product word");
+    crate::port::cells_set(w, 69, 3);
+    crate::testport::assert_eq(si_currency_caption(w, s, 2, 4), 1, "ISO unit");
+}
+#[test]
+fn test_price_witness() {
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Due23.90Due23.80")[..]);
+    sit_basket_word(w, 0, 100, 0, 0, 3);
+    sit_basket_word(w, 800, 100, 0, 3, 5);
+    sit_basket_word(w, 0, 100, 1, 8, 3);
+    sit_basket_word(w, 800, 100, 1, 11, 5);
+    crate::port::cells_set(w, 54, 1);
+    crate::port::cells_set(w, 73, 1);
+    sit_labelled_money(rows, 1, 0, 1, 2390);
+    sit_labelled_money(rows, 1, 2, 3, 2380);
+    crate::testport::assert_eq(si_price_witness(w, s, rows, 0, 11), 1, "independent rival");
+    crate::port::cells_set(rows, 18, 0);
+    crate::testport::assert_eq(si_price_witness(w, s, rows, 0, 11), 0, "different currency evidence");
+    crate::port::cells_set(rows, 18, -1);
+    crate::port::cells_set(rows, 11, 2);
+    crate::testport::assert_eq(si_price_witness(w, s, rows, 0, 11), 0, "different role");
+    crate::port::cells_set(rows, 11, 1);
+    crate::port::cells_set(s, 8, 70);
+    crate::testport::assert_eq(si_price_witness(w, s, rows, 0, 11), 0, "different caption");
+}
+#[test]
+fn test_tender_needs_observed_change() {
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("050en--\tchange\n")[..]);
+    crate::testport::assert_eq(lx_build(s, keys, idx, work), 1, "change shard");
+    sit_load(s, &crate::testport::text_blob("DueCashChange$4.75$500$.26$5.00")[..]);
+    sit_basket_word(w, 0, 100, 0, 0, 3);
+    sit_basket_word(w, 0, 240, 1, 3, 4);
+    sit_basket_word(w, 0, 380, 2, 7, 6);
+    sit_basket_word(w, 800, 100, 0, 13, 5);
+    sit_basket_word(w, 800, 240, 1, 18, 4);
+    sit_basket_word(w, 800, 380, 2, 22, 4);
+    sit_basket_word(w, 800, 240, 1, 26, 5);
+    crate::port::cells_set(w, 130, 1);
+    sit_labelled_money(rows, 11, 0, 3, 475);
+    sit_labelled_money(rows, 4, 1, 4, 50000);
+    crate::testport::assert_eq(si_cent_payments(w, s, keys, idx, rows, q, work, hits), 0, "one cent out");
+    crate::port::cells_set(s, 25, 53);
+    crate::port::cells_set(s, 22, 8364);
+    crate::testport::assert_eq(si_cent_payments(w, s, keys, idx, rows, q, work, hits), 0, "different currency");
+    crate::port::cells_set(s, 22, 36);
+    crate::port::cells_set(s, 7, 82);
+    crate::testport::assert_eq(si_cent_payments(w, s, keys, idx, rows, q, work, hits), 0, "missing caption");
+    crate::port::cells_set(s, 7, 67);
+    crate::testport::assert_eq(si_cent_payments(w, s, keys, idx, rows, q, work, hits), 22, "two observations");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 19), 50000, "keep original");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 28), 6, "independent tender source");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 41), 25, "change from print");
+}
+#[test]
+fn test_observed_fractional_prices() {
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("$300$3.00$.83.1717")[..]);
+    crate::testport::assert_eq(si_observed_cents(s, 0, 4), -1, "missing decimal");
+    crate::testport::assert_eq(si_observed_cents(s, 4, 5), 300, "observed amount");
+    crate::testport::assert_eq(si_observed_cents(s, 9, 4), 83, "fractional change");
+    crate::testport::assert_eq(si_observed_cents(s, 13, 3), 17, "fractional tax");
+    crate::testport::assert_eq(si_observed_cents(s, 4, 4), -1, "incomplete fraction");
+    sit_basket_word(w, 200, 100, 0, 0, 4);
+    sit_basket_word(w, 200, 100, 0, 4, 5);
+    crate::testport::assert_eq(si_cent_reading(w, s, 0, 300), -1, "same observation");
+    crate::port::cells_set(w, 35, 1);
+    crate::testport::assert_eq(si_cent_reading(w, s, 0, 300), 1, "alternate reading");
+    crate::testport::assert_eq(si_cent_reading(w, s, 0, 301), -1, "different amount");
+    sit_basket_word(w, 200, 400, 1, 13, 3);
+    sit_basket_word(w, 200, 400, 1, 16, 2);
+    crate::port::cells_set(w, 73, 1);
+    crate::testport::assert_eq(si_cent_reading(w, s, 3, 17), 2, "leading decimal");
+    crate::port::cells_set(s, 16, 50);
+    crate::testport::assert_eq(si_cent_reading(w, s, 3, 17), -1, "different digits");
+}
+#[test]
 fn test_punctuated_price_owners() {
     let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let b: &mut crate::port::Cells = &mut crate::port::Cells::new();
