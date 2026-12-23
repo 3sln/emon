@@ -112,7 +112,7 @@ function receipt() {
   }
   const document = { body, pages: [{}] }
   const base = structuredClone(document)
-  const run = () => audit(base, { document, index }, [{ nm: 'TEA', price: '10000' }])
+  const run = (menu = [{ nm: 'TEA', price: '10000' }]) => audit(base, { document, index }, menu)
   return { cells, table, body, document, index, rows, run }
 }
 
@@ -260,4 +260,26 @@ test('a coded purchase spans exactly two adjacent rows without inflating same-ro
   lower.children[1].text = '123456'
   table.children.splice(1, 0, { id: 9, kind: 'row', children: [] })
   assert.equal(run().codedPairs, 0)
+})
+
+test('a quantity needs a third cell on the same physical row', () => {
+  const { cells, rows, table, run } = receipt()
+  assert.equal(run().countedPairs, 0)
+  const m = { kind: 'cell', key: 'quantity', tableId: 0, row: 0, value: '2', valueWord: 2, valueEnd: 3 }
+  rows[0].cells.push({ ...m, column: 'quantity' })
+  cells[0].metadata.push(m)
+  assert.equal(run().countedPairs, 1)
+  assert.equal(run().intact, 1)
+  assert.equal(run().separateCounts, 0)
+  cells.push({ id: 5, kind: 'cell', metadata: [cells[0].metadata.pop()], text: '2' })
+  assert.equal(run().separateCounts, 1)
+  const tea = { nm: 'Tea', price: '10,000', cnt: '2' }
+  const other = { ...tea, cnt: '3' }
+  assert.equal(run([tea]).referenceCounts, 1)
+  assert.equal(run([tea]).correctCounts, 1)
+  assert.equal(run([tea]).separateCorrectCounts, 1)
+  assert.equal(run([other]).wrongCounts, 1)
+  assert.equal(run([tea, other]).referenceCounts, 0)
+  table.children.push({ id: 6, kind: 'row', children: [cells.pop()] })
+  assert.equal(run().separateCounts, 0)
 })

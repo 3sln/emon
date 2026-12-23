@@ -19926,3 +19926,23 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   resolution checks, 88 SDK tests, 57 engine tests, 17 audit tests,
   payment rows and scanned ledger regressions.
 - [ ] **Signed off** (maintainer)
+
+### D1153 — Restore count columns and numeric product names
+
+- [x] [Check count evidence and reconstruct the table](tools/context/STRUCTURE.md).
+  Require independent observations before extending a price or
+  restoring the final row. Singapore 018 now has three purchases
+  totaling 62.70 with nine linked cells. Verified both changed
+  Singapore annotation pins against photos. Archive hashes stand.
+- [x] Compared 935 documents with D1152. 23 changed. Separate counts
+  rose from 229/750 to 280/756. Intact name and price pairs rose
+  from 816 to 817 with no loss. Strict rows rose by 46 overall.
+  Four cases lost strict credit for newly recognized counts sharing
+  a cell or missing one (CORD validation 47, issue 26 PP, issue 49
+  blind2 and Singapore 066 ML Kit). No broken links or token loss.
+- [x] CORD correct counts rose from 218 to 220 of 261 independently
+  matched references. Payment scores and 180 holdout statements
+  unchanged. Passed 1,825 laws per target, drift, 136 pinned replays,
+  110 resolution checks, 332 general layouts, 88 SDK, 57 engine,
+  18 audit tests, payment rows and scanned ledger checks.
+- [ ] **Signed off** (maintainer)

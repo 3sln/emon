@@ -1,5 +1,43 @@
 # Does interpretation change the reconstructed document?
 
+## Quantities in the reconstructed table · D1153
+
+A quantity can be reported after the descriptions or in a separate
+crop. Look just to the left of each name on the same printed line.
+Require a matching count column on another product in that OCR run,
+or an explicit one-item summary for a single purchase. Compare the
+offset to each name so a tilted receipt can still qualify. Only
+interpret a speck after a single unit between two observed ones in
+the same column. Keep the punctuation in the document. The search
+stops at 64 purchases or 2,048 OCR words.
+
+A repeated count at the start of a merged cell can become its own
+column in a simple two-column whitespace table. The printed count,
+space and description must account for the entire cell. Keep all
+other captions and summaries spanning the original width. Check the
+model and rebind the original OCR sources before accepting a change.
+
+Issue 58 Singapore 018 also has a duplicate reading of the suffix of
+“Blanc 1664” as an extra purchase. The other prices must explain the
+printed subtotal without that token. A second reading supplies the
+trailing zero in 18.90. With a second observation of the missing final
+price, the partial table and following paragraphs become three rows
+of three cells. The prices 21.90, 18.90 and 21.90 sum to 62.70. The
+document keeps the OCR spelling “Parmesan Truffla Fries”.
+
+The audit reports `countedPairs` for interpreted rows with a quantity,
+description and line total. `separateCounts` counts those with three
+distinct cells in one physical row. These measure reconstruction
+given an interpretation. They cannot establish whether the printed
+quantity itself was recognized correctly.
+
+For a separate recognition check, match each CORD name and price
+first. Score a parseable reference count only if all references for
+that pair agree. Of 261 eligible matches, 220 counts are correct
+(previously 218), two are wrong and 39 are absent. Correct counts in
+separate cells rose from 20 to 57. These are development results on
+a subset of products. Full receipt accuracy remains unmeasured.
+
 ## Reading prices at the ends of product descriptions · D1152
 
 Some OCR engines return a block of captions and a separate block

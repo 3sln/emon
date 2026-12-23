@@ -1265,3 +1265,80 @@ summary('cordvalidation_51', { subtotal: 57200, total: 57200 }, 'table')
   assert(printed.includes('1 Jugo de Chinola'))
   assert(!payments.some(r => ['7.57', '9.09', '10.10', '11.11'].includes(r.value)))
 }
+
+// A count can arrive outside the product's OCR run or reading order.
+// Each accepted quantity must still be attached to a physical cell.
+for (const [id, expected] of [
+  ['issue_49-blind2-en-00-single-mlkit', [null, '1', null, null, '1']],
+  ['issue_26-pp', [null, '1', '2']],
+  ['cordvalidation_47', ['1']],
+  ['cordvalidation_75', ['2', '1', null, '1', '1']],
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = [...collectNodes(document).values()]
+  const counts = purchaseRows(index).map(r => r.cells.find(c => c.column === 'quantity'))
+  assert.deepEqual(counts.map(c => c?.value ?? null), expected, id)
+  for (const c of counts.filter(Boolean)) {
+    const source = nodes.filter(({ node }) => node.metadata?.some(m =>
+      m.key === 'quantity' && m.valueWord === c.valueWord && m.valueEnd === c.valueEnd))
+    assert.equal(source.length, 1, id)
+    assert.equal(source[0].node.kind, 'cell', id)
+    assert.equal(source[0].node.text.split(' ')[0], c.value, id)
+  }
+}
+
+// A numeric name ending and a missing last price used to produce four
+// purchases in the index but only two rows in the document.
+{
+  const id = 'issue_58-sg-018-pp'
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const products = purchaseRows(index)
+  assert.equal(products.length, 3)
+  checkProductLinks(document, products)
+  const nodes = collectNodes(document)
+  const tables = index.facets.filter(f => f.key === 'line_items')
+  assert.equal(tables.length, 1)
+  const table = nodes.get(tables[0].node).node
+  assert.equal(table.columns, 3)
+  const rows = table.children[0].children
+  assert.deepEqual(rows.map(r => r.children.map(c => c.text)), [
+    ['1', 'Blanc 1664', '21.90'],
+    ['1.', 'Asahi', '18.90'],
+    ['1', 'Parmesan Truffla Fries', '21.90'],
+  ])
+  rows.forEach((row, i) => {
+    for (const [j, key] of ['quantity', 'description', 'line_total'].entries()) {
+      const cell = row.children[j]
+      const value = products[i].cells.find(c => c.column === key)
+      assert.equal(value.value, j === 0 ? '1' : cell.text)
+      assert(cell.at?.length)
+      assert(cell.metadata.some(m => m.key === key && m.valueWord === value.valueWord &&
+        m.valueEnd === value.valueEnd))
+    }
+  })
+}
+
+// Whole-caption matches can split. A category summary or a longer
+// caption with more printed words must still span the original width.
+for (const [id, count] of [['cordtest_74', 3], ['issue_33-split', 6], ['issue_7-pp', 2]]) {
+  const { document } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const rows = [...collectNodes(document).values()].filter(({ node }) => node.kind === 'row')
+    .map(({ node }) => node.children)
+  const split = rows.filter(cells => cells.length === 3 &&
+    ['quantity', 'description', 'line_total'].every((key, i) =>
+      cells[i].metadata?.some(m => m.key === key)))
+  assert.equal(split.length, count, id)
+  for (const [q, name, price] of split) {
+    assert.equal(q.text, q.metadata.find(m => m.key === 'quantity').value)
+    assert.equal(name.text, name.metadata.find(m => m.key === 'description').value)
+    assert(q.at[0][3] <= name.at[0][1])
+    assert(price.at?.length)
+  }
+  if (id === 'cordtest_74') {
+    for (const prefix of ['** BEVERAGE', '1 DINE FOR 2', '** FOOD', 'SUBTTL', 'Service Charge', 'TAX']) {
+      const row = rows.find(cells => cells[0].text?.startsWith(prefix))
+      assert.equal(row.length, 2, prefix)
+      assert.equal(row[0].colspan, 2, prefix)
+    }
+  }
+}

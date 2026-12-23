@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { quantity } from './score-cord-payments.mjs'
 
 const read = path => JSON.parse(readFileSync(path, 'utf8'))
 const distinct = xs => new Set(xs).size
@@ -59,6 +60,7 @@ export function audit(before, { document, index }, menu = []) {
     fields: 0, unbound: 0, multipart: 0, labelled: 0, missingLabel: 0, splitField: 0, headerField: 0, summaryConflict: 0,
     tables: 0, rooted: 0, transactions: 0, ledgers: 0, furnitureRows: 0, bodyRows: 0, columns: 0, mapped: 0, wrongColumn: 0, complete: 0, fragmented: 0,
     rows: 0, missing: 0, outside: 0, split: 0, together: 0, collapsed: 0, shared: 0, reversed: 0, strict: 0,
+    countedPairs: 0, separateCounts: 0, referenceCounts: 0, correctCounts: 0, wrongCounts: 0, separateCorrectCounts: 0,
     modifiers: 0, detached: 0, pairs: 0, codedPairs: 0, goldCodedPairs: 0, intact: 0, reversedPairs: 0, adjacent: 0, priceFirst: 0, goldAdjacent: 0, goldPriceFirst: 0, gold: menu.length, matched: 0, preserved: 0, goldMissing: 0, goldOutside: 0, goldSplit: 0, goldMerged: 0, inText: 0, uniqueGold: 0
   }
   const nodes = new Map(), meta = [], tables = new Map(), owners = new Map(), summaries = new Set()
@@ -228,6 +230,11 @@ export function audit(before, { document, index }, menu = []) {
       out.pairs++
       const intact = a.cell != null && b.cell != null && a.cell !== b.cell && a.row === b.row
       if (intact) out.intact++
+      const count = cells.find(c => c.m.key === 'quantity')
+      const separate = count && intact && count.row === a.row && count.cell != null &&
+        count.cell !== a.cell && count.cell !== b.cell && count.m.binding !== 'unbound'
+      if (count) out.countedPairs++
+      if (separate) out.separateCounts++
       const coded = !intact && codedPair(cells, a, b, nodes, owners)
       if (coded) out.codedPairs++
       if (a.n.id && b.n.id && a.order > b.order) out.reversedPairs++
@@ -240,6 +247,17 @@ export function audit(before, { document, index }, menu = []) {
       if (k < 0) continue
       used.add(k)
       out.matched++
+      // Score quantities only after matching the name and price independently.
+      // Duplicate labels with different counts have no unambiguous pairing.
+      const expectedCount = quantity(menu[k].cnt)
+      if (expectedCount !== null && !menu.some((x, j) => j !== k && norm(x.nm) === norm(menu[k].nm) &&
+          price(x.price) === price(menu[k].price) && quantity(x.cnt) !== expectedCount)) {
+        out.referenceCounts++
+        if (count && quantity(count.m.value) === expectedCount) {
+          out.correctCounts++
+          if (separate) out.separateCorrectCounts++
+        } else if (count) out.wrongCounts++
+      }
       if (coded) out.goldCodedPairs++
       if (aligned) {
         out.goldAdjacent++

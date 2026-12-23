@@ -1584,6 +1584,62 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestCroppedNumericName() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Brew19842.001.003.006.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 4);
+        SitBasketWord(w, 550, 100, 0, 4, 4);
+        SitBasketWord(w, 1600, 100, 0, 8, 4);
+        SitBasketWord(w, 100, 100, 1, 0, 4);
+        SitBasketWord(w, 550, 100, 1, 4, 4);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Port.CellsSet(w, 92, 1);
+        SitBasketWord(w, 1600, 300, 2, 12, 4);
+        SitBasketWord(w, 1600, 500, 3, 16, 4);
+        SitBasketWord(w, 1600, 700, 4, 20, 4);
+        SitSimplePrice(items, 2);
+        emon.Port.CellsSet(items, 0, 0);
+        emon.Port.CellsSet(items, 1, 1);
+        SitSimplePrice(items, 4);
+        emon.Port.CellsSet(items, 10, 3);
+        emon.Port.CellsSet(items, 11, 4);
+        SitSimplePrice(items, 5);
+        SitSimplePrice(items, 6);
+        SitLabelledMoney(rows, 2, 7, 7, 601);
+        emon.Testport.AssertEq(Semantic.SiNumericSuffix(w, s, rows, items), 0, "unbalanced subtotal");
+        emon.Port.CellsSet(rows, 8, 600);
+        emon.Port.CellsSet(w, 92, 0);
+        emon.Testport.AssertEq(Semantic.SiNumericSuffix(w, s, rows, items), 0, "same observation");
+        emon.Port.CellsSet(w, 92, 1);
+        emon.Testport.AssertEq(Semantic.SiNumericSuffix(w, s, rows, items), 1, "cropped numeric suffix");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 1), 2, "include digits in description");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 30, "three real purchases");
+    }
+    [Xunit.Fact]
+    public static void TestDetachedCountColumn() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("MilkTea123"));
+        SitBasketWord(w, 600, 100, 0, 0, 4);
+        SitBasketWord(w, 600, 300, 1, 4, 3);
+        SitBasketWord(w, 100, 100, 2, 7, 1);
+        SitBasketWord(w, 100, 300, 3, 8, 1);
+        SitBasketWord(w, 100, 300, 4, 9, 1);
+        SitSimplePrice(items, 0);
+        SitSimplePrice(items, 1);
+        emon.Testport.AssertEq(Semantic.SiDetachedCounts(w, s, rows, items), 0, "no observed count column");
+        emon.Port.CellsSet(items, 3, 2);
+        emon.Testport.AssertEq(Semantic.SiDetachedCounts(w, s, rows, items), 0, "two competing counts");
+        emon.Port.CellsSet(w, 76, 2);
+        emon.Testport.AssertEq(Semantic.SiDetachedCounts(w, s, rows, items), 1, "one count on the same page");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 13), 3, "retain detached source word");
+    }
+    [Xunit.Fact]
     public static void TestCategoryTotals() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

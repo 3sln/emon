@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-numeric-suffix si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -1155,6 +1155,46 @@
   (cells-push rows label) (cells-push rows (+ label 1)) (cells-push rows word)
   (cells-push rows -1) (cells-push rows amount) (cells-push rows 0) (cells-push rows (+ word 1))
   (return 0))
+
+(deftest test-cropped-numeric-name
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells items (new-cells)]
+    (sit-load s (text-blob "Brew19842.001.003.006.00"))
+    (sit-basket-word w 100 100 0 0 4)
+    (sit-basket-word w 550 100 0 4 4)
+    (sit-basket-word w 1600 100 0 8 4)
+    (sit-basket-word w 100 100 1 0 4)
+    (sit-basket-word w 550 100 1 4 4)
+    (cells-set w 73 1) (cells-set w 92 1)
+    (sit-basket-word w 1600 300 2 12 4)
+    (sit-basket-word w 1600 500 3 16 4)
+    (sit-basket-word w 1600 700 4 20 4)
+    (sit-simple-price items 2) (cells-set items 0 0) (cells-set items 1 1)
+    (sit-simple-price items 4) (cells-set items 10 3) (cells-set items 11 4)
+    (sit-simple-price items 5) (sit-simple-price items 6)
+    (sit-labelled-money rows 2 7 7 601)
+    (assert-eq (si-numeric-suffix w s rows items) 0 "unbalanced subtotal")
+    (cells-set rows 8 600) (cells-set w 92 0)
+    (assert-eq (si-numeric-suffix w s rows items) 0 "same observation")
+    (cells-set w 92 1)
+    (assert-eq (si-numeric-suffix w s rows items) 1 "cropped numeric suffix")
+    (assert-eq (cells-at items 1) 2 "include digits in description")
+    (assert-eq (cells-len items) 30 "three real purchases")))
+
+(deftest test-detached-count-column
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells items (new-cells) ^Cells rows (new-cells)]
+    (sit-load s (text-blob "MilkTea123"))
+    (sit-basket-word w 600 100 0 0 4)
+    (sit-basket-word w 600 300 1 4 3)
+    (sit-basket-word w 100 100 2 7 1)
+    (sit-basket-word w 100 300 3 8 1)
+    (sit-basket-word w 100 300 4 9 1)
+    (sit-simple-price items 0) (sit-simple-price items 1)
+    (assert-eq (si-detached-counts w s rows items) 0 "no observed count column")
+    (cells-set items 3 2)
+    (assert-eq (si-detached-counts w s rows items) 0 "two competing counts")
+    (cells-set w 76 2)
+    (assert-eq (si-detached-counts w s rows items) 1 "one count on the same page")
+    (assert-eq (cells-at items 13) 3 "retain detached source word")))
 
 (deftest test-category-totals
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells items (new-cells)

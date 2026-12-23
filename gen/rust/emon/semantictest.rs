@@ -1588,6 +1588,62 @@ pub(crate) fn sit_labelled_money(mut rows: &mut crate::port::Cells, role: i32, l
     return 0;
 }
 #[test]
+fn test_cropped_numeric_name() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Brew19842.001.003.006.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 4);
+    sit_basket_word(w, 550, 100, 0, 4, 4);
+    sit_basket_word(w, 1600, 100, 0, 8, 4);
+    sit_basket_word(w, 100, 100, 1, 0, 4);
+    sit_basket_word(w, 550, 100, 1, 4, 4);
+    crate::port::cells_set(w, 73, 1);
+    crate::port::cells_set(w, 92, 1);
+    sit_basket_word(w, 1600, 300, 2, 12, 4);
+    sit_basket_word(w, 1600, 500, 3, 16, 4);
+    sit_basket_word(w, 1600, 700, 4, 20, 4);
+    sit_simple_price(items, 2);
+    crate::port::cells_set(items, 0, 0);
+    crate::port::cells_set(items, 1, 1);
+    sit_simple_price(items, 4);
+    crate::port::cells_set(items, 10, 3);
+    crate::port::cells_set(items, 11, 4);
+    sit_simple_price(items, 5);
+    sit_simple_price(items, 6);
+    sit_labelled_money(rows, 2, 7, 7, 601);
+    crate::testport::assert_eq(si_numeric_suffix(w, s, rows, items), 0, "unbalanced subtotal");
+    crate::port::cells_set(rows, 8, 600);
+    crate::port::cells_set(w, 92, 0);
+    crate::testport::assert_eq(si_numeric_suffix(w, s, rows, items), 0, "same observation");
+    crate::port::cells_set(w, 92, 1);
+    crate::testport::assert_eq(si_numeric_suffix(w, s, rows, items), 1, "cropped numeric suffix");
+    crate::testport::assert_eq(crate::port::cells_at(items, 1), 2, "include digits in description");
+    crate::testport::assert_eq(crate::port::cells_len(items), 30, "three real purchases");
+}
+#[test]
+fn test_detached_count_column() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("MilkTea123")[..]);
+    sit_basket_word(w, 600, 100, 0, 0, 4);
+    sit_basket_word(w, 600, 300, 1, 4, 3);
+    sit_basket_word(w, 100, 100, 2, 7, 1);
+    sit_basket_word(w, 100, 300, 3, 8, 1);
+    sit_basket_word(w, 100, 300, 4, 9, 1);
+    sit_simple_price(items, 0);
+    sit_simple_price(items, 1);
+    crate::testport::assert_eq(si_detached_counts(w, s, rows, items), 0, "no observed count column");
+    crate::port::cells_set(items, 3, 2);
+    crate::testport::assert_eq(si_detached_counts(w, s, rows, items), 0, "two competing counts");
+    crate::port::cells_set(w, 76, 2);
+    crate::testport::assert_eq(si_detached_counts(w, s, rows, items), 1, "one count on the same page");
+    crate::testport::assert_eq(crate::port::cells_at(items, 13), 3, "retain detached source word");
+}
+#[test]
 fn test_category_totals() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

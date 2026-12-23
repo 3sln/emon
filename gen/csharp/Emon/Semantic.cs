@@ -7299,6 +7299,9 @@ public static class Semantic {
                             money = SiLocal(w, s, a);
                         }
                         SiAddCell(tape, at, 78 + j, a, b, -1, money, 0, -1);
+                        if ((j == 3) && (Reading.RdGet(w, a, Evidence.HdTlen()) == 2) && (emon.Port.CellsAt(s, Reading.RdGet(w, a, Evidence.HdTstart())) == 49) && (emon.Port.CellsAt(s, Reading.RdGet(w, a, Evidence.HdTstart()) + 1) == 46)) {
+                            emon.Port.CellsSet(tape, emon.Port.CellsLen(tape) - 1, -3);
+                        }
                         if ((j == 2) && (emon.Port.CellsAt(items, i + 7) == -4)) {
                             emon.Port.CellsSet(tape, emon.Port.CellsLen(tape) - 1, -2);
                             emon.Port.CellsPush(tape, a + 2);
@@ -12743,6 +12746,142 @@ public static class Semantic {
         emon.Port.CellsPush(repairs, a);
         return 1;
     }
+    internal static int SiCountWitness(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i, int q) {
+        int a = emon.Port.CellsAt(items, i);
+        int h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
+        int gap = Reading.RdGet(w, a, Evidence.HdX0()) - Reading.RdGet(w, q, Evidence.HdX0());
+        int j = 0;
+        int b = 0;
+        int digit = 0;
+        int dx = 0;
+        int dy = 0;
+        while (j < emon.Port.CellsLen(items)) {
+            digit = emon.Port.CellsAt(items, j + 3);
+            b = emon.Port.CellsAt(items, j);
+            if ((digit >= 0) && (i != j) && (digit != q) && (Reading.RdGet(w, q, 16) == Reading.RdGet(w, digit, 16)) && (Reading.RdGet(w, b, Evidence.HdPage()) == Reading.RdGet(w, a, Evidence.HdPage())) && (Reading.RdGet(w, digit, Evidence.HdX1()) < Reading.RdGet(w, b, Evidence.HdX0())) && (Physical.RdAlign(w, digit, b) == 1) && (SiDigits(w, s, digit, 2) > 0)) {
+                dx = (Reading.RdGet(w, b, Evidence.HdX0()) - Reading.RdGet(w, digit, Evidence.HdX0())) - gap;
+                dy = SiRowDistance(w, a, b);
+                if (((2 * dx) <= h) && ((2 * dx) >= (0 - h)) && (dy > h) && (dy < (20 * h)) && (SiUnder(w, emon.Port.CellsAt(items, j + 2), emon.Port.CellsAt(items, i + 2)) == 1)) {
+                    return 1;
+                }
+            }
+            j += 10;
+        }
+        return 0;
+    }
+    public static int SiDetachedCounts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items) {
+        int n = Reading.RdCount(w);
+        int size = emon.Port.CellsLen(items);
+        emon.Port.Cells plan = emon.Port.NewCells();
+        int i = 0;
+        int j = 0;
+        int a = 0;
+        int h = 0;
+        int dx = 0;
+        int found = -1;
+        int single = 0;
+        int anchors = 0;
+        int value = 0;
+        if ((size < 10) || (size > 640) || (n > 2048) || (Reading.RdGet(w, 0, 16) < 0)) {
+            return 0;
+        }
+        if (size == 10) {
+            while (j < emon.Port.CellsLen(rows)) {
+                if ((emon.Port.CellsAt(rows, j) == SiCount()) && (Reading.RdGet(w, emon.Port.CellsAt(rows, j + 6), Evidence.HdPage()) == Reading.RdGet(w, emon.Port.CellsAt(items, 0), Evidence.HdPage()))) {
+                    if (emon.Port.CellsAt(rows, j + 8) != 100) {
+                        return 0;
+                    }
+                    single = 1;
+                }
+                j += 11;
+            }
+        } else {
+            while (i < size) {
+                if (emon.Port.CellsAt(items, i + 3) >= 0) {
+                    anchors += 1;
+                }
+                i += 10;
+            }
+        }
+        if ((single + anchors) == 0) {
+            return 0;
+        }
+        i = 0;
+        while (i < size) {
+            a = emon.Port.CellsAt(items, i);
+            h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
+            if ((emon.Port.CellsAt(items, i + 3) < 0) && (emon.Port.CellsAt(items, i + 4) < 0) && (emon.Port.CellsAt(items, i + 5) < 0) && (h > 0) && (SiLetters(w, s, a) >= 1)) {
+                found = -1;
+                j = 0;
+                while ((j < n) && (found != -2)) {
+                    dx = Reading.RdGet(w, a, Evidence.HdX0()) - Reading.RdGet(w, j, Evidence.HdX1());
+                    if ((dx > 0) && (dx <= (2 * h)) && (Reading.RdGet(w, a, Evidence.HdPage()) == Reading.RdGet(w, j, Evidence.HdPage())) && (SiRowDistance(w, a, j) < h) && (Physical.RdAlign(w, a, j) == 1) && (Reading.RdGet(w, j, Evidence.HdTlen()) <= 2)) {
+                        value = SiDigits(w, s, j, 2);
+                        if ((value > 0) && (emon.Port.CellsAt(s, Reading.RdGet(w, j, Evidence.HdTstart())) != 48) && (((single == 1) && (value == 1) && (Reading.RdGet(w, j, 16) == Reading.RdGet(w, a, 16))) || ((single == 0) && (SiCountWitness(w, s, items, i, j) == 1)))) {
+                            if (found < 0) {
+                                found = j;
+                            } else if ((SiDigits(w, s, found, 2) != value) || (SiSame(w, j, found) == 0)) {
+                                found = -2;
+                            }
+                        }
+                    }
+                    j += 1;
+                }
+                if (found >= 0) {
+                    emon.Port.CellsPush(plan, i + 3);
+                    emon.Port.CellsPush(plan, found);
+                }
+            }
+            i += 10;
+        }
+        i = 0;
+        while (i < emon.Port.CellsLen(plan)) {
+            emon.Port.CellsSet(items, emon.Port.CellsAt(plan, i), emon.Port.CellsAt(plan, i + 1));
+            i += 2;
+        }
+        return emon.Port.CellsLen(plan) / 2;
+    }
+    internal static int SiBetweenUnits(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items) {
+        int i = 10;
+        int a = 0;
+        int u = 0;
+        int v = 0;
+        int j = 0;
+        int x = 0;
+        int h = 0;
+        int off = 0;
+        int found = -1;
+        if ((emon.Port.CellsLen(items) > 640) || (Reading.RdCount(w) > 2048)) {
+            return 0;
+        }
+        while ((i + 10) < emon.Port.CellsLen(items)) {
+            a = emon.Port.CellsAt(items, i);
+            u = emon.Port.CellsAt(items, i - 7);
+            v = emon.Port.CellsAt(items, i + 13);
+            if ((emon.Port.CellsAt(items, i + 3) < 0) && (emon.Port.CellsAt(items, i + 4) < 0) && (u >= 0) && (v >= 0) && (Reading.RdGet(w, u, 16) == Reading.RdGet(w, v, 16)) && (SiDigits(w, s, u, 1) == 1) && (SiDigits(w, s, v, 1) == 1) && (SiCloseRow(w, u, v, 5) == 1) && (SiUnder(w, u, v) == 1) && (Reading.RdGet(w, u, Evidence.HdX1()) < Reading.RdGet(w, a, Evidence.HdX0()))) {
+                j = 0;
+                found = -1;
+                h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
+                while ((j < Reading.RdCount(w)) && (found != -2)) {
+                    x = Reading.RdGet(w, u, Evidence.HdX0()) - Reading.RdGet(w, j, Evidence.HdX0());
+                    if ((Reading.RdGet(w, u, 16) == Reading.RdGet(w, j, 16)) && (Reading.RdGet(w, a, Evidence.HdPage()) == Reading.RdGet(w, j, Evidence.HdPage())) && ((2 * x) < h) && ((2 * x) > (0 - h)) && (SiRowDistance(w, a, j) < h) && (Reading.RdGet(w, j, Evidence.HdX1()) < Reading.RdGet(w, a, Evidence.HdX0())) && (SiCloseRow(w, u, j, 3) == 1) && (SiCloseRow(w, j, v, 3) == 1)) {
+                        off = Reading.RdGet(w, j, Evidence.HdTstart());
+                        if ((found < 0) && (Reading.RdGet(w, j, Evidence.HdTlen()) == 2) && (emon.Port.CellsAt(s, off) == 49) && (emon.Port.CellsAt(s, off + 1) == 46)) {
+                            found = j;
+                        } else {
+                            found = -2;
+                        }
+                    }
+                    j += 1;
+                }
+                if (found >= 0) {
+                    emon.Port.CellsSet(items, i + 3, found);
+                }
+            }
+            i += 10;
+        }
+        return 0;
+    }
     internal static int SiCountSupport(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items) {
         // Only distinguish row count from units for a single complete, non-ambiguous purchase table.
         int first = 0;
@@ -13969,6 +14108,119 @@ public static class Semantic {
             return 1;
         }
         return 0;
+    }
+    internal static int SiFullCentWord(emon.Port.Cells w, emon.Port.Cells s, int p) {
+        int a = Reading.RdGet(w, p, Evidence.HdTstart());
+        int n = Reading.RdGet(w, p, Evidence.HdTlen());
+        int j = 0;
+        int b = 0;
+        int k = 0;
+        int found = -1;
+        if (SiObservedCents(s, a, n) > 0) {
+            return p;
+        }
+        if ((n < 3) || (n > 8) || ((emon.Port.CellsAt(s, a + n + -2) != 46) && (emon.Port.CellsAt(s, a + n + -2) != 44))) {
+            return -1;
+        }
+        while (j < Reading.RdCount(w)) {
+            if ((Reading.RdGet(w, j, Evidence.HdTlen()) == (n + 1)) && (Reading.RdGet(w, j, 16) != Reading.RdGet(w, p, 16)) && (Reading.RdGet(w, j, Evidence.HdPage()) == Reading.RdGet(w, p, Evidence.HdPage())) && (SiSame(w, j, p) == 1)) {
+                b = Reading.RdGet(w, j, Evidence.HdTstart());
+                k = 0;
+                while ((k < n) && (emon.Port.CellsAt(s, a + k) == emon.Port.CellsAt(s, b + k))) {
+                    k += 1;
+                }
+                if (k == n) {
+                    if (emon.Port.CellsAt(s, b + n) != 48) {
+                        return -1;
+                    }
+                    found = j;
+                }
+            }
+            j += 1;
+        }
+        return found;
+    }
+    public static int SiNumericSuffix(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items) {
+        int n = emon.Port.CellsLen(items);
+        emon.Port.Cells prices = emon.Port.NewCells();
+        int i = 10;
+        int skip = -1;
+        int a = 0;
+        int b = 0;
+        int p = 0;
+        int j = 0;
+        int k = 0;
+        int sum = 0;
+        int amount = 0;
+        int first = 0;
+        int proof = 0;
+        if ((n < 40) || (n > 320) || (Reading.RdCount(w) > 1024)) {
+            return 0;
+        }
+        while (i < n) {
+            a = emon.Port.CellsAt(items, i - 9);
+            b = emon.Port.CellsAt(items, i + 2);
+            p = emon.Port.CellsAt(items, i - 8);
+            if ((a > 0) && (a < Reading.RdCount(w)) && (emon.Port.CellsAt(items, i + 1) == b) && (Reading.RdGet(w, b, 16) == Reading.RdGet(w, emon.Port.CellsAt(items, i), 16)) && (Reading.RdGet(w, b, Evidence.HdTlen()) >= 3) && (SiDigits(w, s, b, 6) > 0) && (SiOverlayName(w, s, items, i - 10, i) == 1) && (Reading.RdGet(w, a, Evidence.HdLine()) == Reading.RdGet(w, a - 1, Evidence.HdLine())) && (SiObservation(w, s, a, b) == 1) && ((Reading.RdGet(w, a, Evidence.HdX1()) + (2 * (Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0())))) < Reading.RdGet(w, p, Evidence.HdX0()))) {
+                if (skip >= 0) {
+                    return 0;
+                }
+                skip = i;
+            }
+            i += 10;
+        }
+        if (skip < 0) {
+            return 0;
+        }
+        first = emon.Port.CellsAt(items, 2);
+        i = 0;
+        while (i < n) {
+            p = emon.Port.CellsAt(items, i + 2);
+            if ((emon.Port.CellsAt(items, i + 8) != (p + 1)) || (emon.Port.CellsAt(items, i + 4) >= 0) || (emon.Port.CellsAt(items, i + 5) >= 0) || (emon.Port.CellsAt(items, i + 6) >= 0) || (emon.Port.CellsAt(items, i + 7) >= 0)) {
+                return 0;
+            }
+            if (i != skip) {
+                p = SiFullCentWord(w, s, p);
+                if ((p < 0) || (SiUnder(w, p, first) == 0) || (Reading.RdGet(w, p, Evidence.HdPage()) != Reading.RdGet(w, first, Evidence.HdPage())) || (SiLocal(w, s, p) != SiLocal(w, s, first))) {
+                    return 0;
+                }
+                amount = SiObservedCents(s, Reading.RdGet(w, p, Evidence.HdTstart()), Reading.RdGet(w, p, Evidence.HdTlen()));
+                if ((amount <= 0) || (amount > (2147483647 - sum))) {
+                    return 0;
+                }
+                sum += amount;
+            }
+            emon.Port.CellsPush(prices, p);
+            i += 10;
+        }
+        i = 0;
+        while (i < emon.Port.CellsLen(rows)) {
+            if ((emon.Port.CellsAt(rows, i) == SiSubtotal()) && (emon.Port.CellsAt(rows, i + 8) == sum) && (Reading.RdGet(w, first, Evidence.HdPage()) == Reading.RdGet(w, emon.Port.CellsAt(rows, i + 6), Evidence.HdPage())) && (Reading.RdGet(w, emon.Port.CellsAt(rows, i + 6), Evidence.HdY0()) > Reading.RdGet(w, p, Evidence.HdY0()))) {
+                proof = 1;
+            }
+            i += 11;
+        }
+        if (proof == 0) {
+            return 0;
+        }
+        emon.Port.CellsSet(items, skip - 9, emon.Port.CellsAt(items, skip - 9) + 1);
+        i = 0;
+        while (i < n) {
+            if (i != skip) {
+                k = 0;
+                while (k < 10) {
+                    emon.Port.CellsSet(items, j + k, emon.Port.CellsAt(items, i + k));
+                    k += 1;
+                }
+                p = emon.Port.CellsAt(prices, i / 10);
+                emon.Port.CellsSet(items, j + 2, p);
+                emon.Port.CellsSet(items, j + 8, p + 1);
+                j += 10;
+            }
+            i += 10;
+        }
+        emon.Port.CellsDrop(items, j);
+        return 1;
     }
     public static int SiOverlayItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, emon.Port.Cells rows, emon.Port.Cells raw) {
         int i = 0;
@@ -16711,7 +16963,7 @@ public static class Semantic {
         }
         return 0;
     }
-    internal static int SiPlainBlock(emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
+    internal static int SiSimpleBlock(emon.Port.Cells nodes, emon.Port.Cells attrs, int n, int keepLines) {
         int a = 0;
         int p = 0;
         if ((n <= 0) || (Model.NodeKind(nodes, n) != Model.NkParagraph()) || (Model.NodeFirstChild(nodes, n) >= 0) || (Model.NodeRegionCount(nodes, n) != 1)) {
@@ -16724,12 +16976,15 @@ public static class Semantic {
         }
         a = Model.NodeAttrHead(nodes, n);
         while (a >= 0) {
-            if (Model.AttrKey(attrs, a) != Model.FkAlign()) {
+            if ((Model.AttrKey(attrs, a) != Model.FkAlign()) && ((keepLines == 0) || ((Model.AttrKey(attrs, a) != Model.FkLineRows()) && (Model.AttrKey(attrs, a) != Model.FkLineRun())))) {
                 return 0;
             }
             a = Model.AttrNext(attrs, a);
         }
         return 1;
+    }
+    internal static int SiPlainBlock(emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
+        return SiSimpleBlock(nodes, attrs, n, 0);
     }
     internal static int SiCodedCaption(emon.Port.Cells text, int at, int size, emon.Port.Cells raw) {
         int n = size - emon.Port.CellsLen(raw) - 1;
@@ -18079,6 +18334,331 @@ public static class Semantic {
             j += 1;
         }
         return c;
+    }
+    internal static int SiCountPrefix(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i, emon.Port.Cells refs, emon.Port.Cells on, emon.Port.Cells oa, emon.Port.Cells orr, emon.Port.Cells text, emon.Port.Cells raw) {
+        int a = emon.Port.CellsAt(items, i);
+        int b = emon.Port.CellsAt(items, i + 1);
+        int p = emon.Port.CellsAt(items, i + 2);
+        int q = emon.Port.CellsAt(items, i + 3);
+        int c = emon.Port.CellsAt(refs, a);
+        int k = 0;
+        int r = 0;
+        int start = 0;
+        int size = 0;
+        if ((q < 0) || (c <= 0) || (emon.Port.CellsAt(refs, q) != c) || (Model.NodeKind(on, c) != Model.NkCell()) || (Model.NodePrev(on, c) >= 0) || (Model.NodeNext(on, c) < 0) || (Model.NodeNext(on, c) != emon.Port.CellsAt(refs, p)) || (Model.NodeRegionCount(on, c) != 1) || (Model.NodeFirstChild(on, c) >= 0) || ((Model.NodeFlags(on, c) & Model.FlOcrOnly()) == 0) || (SiDigits(w, s, q, 2) <= 0) || (SiSpanNode(refs, a, b) != c) || (Reading.RdGet(w, a, Evidence.HdPage()) != Reading.RdGet(w, q, Evidence.HdPage())) || (Reading.RdGet(w, a, Evidence.HdPage()) != Reading.RdGet(w, p, Evidence.HdPage())) || (Physical.RdAlign(w, a, q) == 0) || (Physical.RdAlign(w, a, p) == 0) || (Reading.RdGet(w, q, Evidence.HdX1()) >= Reading.RdGet(w, a, Evidence.HdX0()))) {
+            return -1;
+        }
+        k = Model.NodeAttrHead(on, c);
+        while (k >= 0) {
+            if (Model.AttrKey(oa, k) != Model.FkAlign()) {
+                return -1;
+            }
+            k = Model.AttrNext(oa, k);
+        }
+        r = Model.NodeRegionHead(on, c);
+        if ((Reading.RdGet(w, q, Evidence.HdX1()) <= Model.RegionX0(orr, r)) || (Reading.RdGet(w, a, Evidence.HdX0()) >= Model.RegionX1(orr, r))) {
+            return -1;
+        }
+        start = Model.NodeTextStart(on, c);
+        size = Reading.RdGet(w, q, Evidence.HdTlen());
+        if ((Model.NodeTextLen(on, c) <= (size + 1)) || (emon.Port.CellsAt(text, start + size) != 32) || (SiLabel(w, s, q, q + 1, 0, raw) == 0) || (SiExactRun(text, start, size, raw) == 0) || (SiLabel(w, s, a, b, 1, raw) == 0) || (SiExactRun(text, start + size + 1, Model.NodeTextLen(on, c) - (size + 1), raw) == 0)) {
+            return -1;
+        }
+        return c;
+    }
+    internal static int SiCountColumns(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, emon.Port.Cells rows, emon.Port.Cells repairs, emon.Port.Cells refs, emon.Port.Cells raw, emon.Port.Cells on, emon.Port.Cells oa, emon.Port.Cells orr, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout) {
+        int nn = Model.NodeCount(on);
+        emon.Port.Cells nm = emon.Port.NewCells();
+        emon.Port.Cells plan = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        int i = 0;
+        int c = 0;
+        int t = 0;
+        int j = 0;
+        int q = 0;
+        int k = 0;
+        int parent = 0;
+        int start = 0;
+        int size = 0;
+        int r = 0;
+        int changed = 0;
+        if ((emon.Port.CellsLen(items) < 20) || (emon.Port.CellsLen(items) > 640) || (nn > 10000) || (Reading.RdCount(w) > 2048)) {
+            return 0;
+        }
+        emon.Port.CellsGrow(plan, nn, -1);
+        emon.Port.CellsGrow(nm, nn, -1);
+        while (i < emon.Port.CellsLen(items)) {
+            c = SiCountPrefix(w, s, items, i, refs, on, oa, orr, text, raw);
+            if (c > 0) {
+                t = SiTableOf(on, c);
+                if ((t > 0) && (Model.NodeAttrIntOr(on, oa, t, Model.FkColumns(), 0) == 2)) {
+                    j = emon.Port.CellsAt(plan, t);
+                    if (j == -1) {
+                        if (SiSimpleGrid(on, oa, text, t) == 1) {
+                            emon.Port.CellsSet(plan, t, i);
+                        } else {
+                            emon.Port.CellsSet(plan, t, -2);
+                        }
+                    } else if (j >= 0) {
+                        q = emon.Port.CellsAt(items, i + 3);
+                        k = emon.Port.CellsAt(items, j + 3);
+                        if ((emon.Port.CellsAt(plan, c) >= 0) || (Reading.RdGet(w, k, Evidence.HdPage()) != Reading.RdGet(w, q, Evidence.HdPage())) || (SiUnder(w, q, k) == 0) || (Physical.RdAlign(w, q, k) == 1)) {
+                            emon.Port.CellsSet(plan, t, -2);
+                        } else {
+                            emon.Port.CellsSet(nm, t, -3);
+                            changed = 1;
+                        }
+                    }
+                    emon.Port.CellsSet(plan, c, i);
+                }
+            }
+            i += 10;
+        }
+        if (changed == 0) {
+            return 0;
+        }
+        i = 0;
+        while (i < nn) {
+            if ((emon.Port.CellsAt(nm, i) == -3) && (emon.Port.CellsAt(plan, i) >= 0)) {
+                emon.Port.CellsSet(plan, i, -3);
+            }
+            i += 1;
+        }
+        i = 0;
+        while (i < nn) {
+            parent = Model.NodeParent(on, i);
+            if (parent >= 0) {
+                parent = emon.Port.CellsAt(nm, parent);
+            }
+            t = -1;
+            if ((Model.NodeKind(on, i) == Model.NkCell()) && (Model.NodePrev(on, i) < 0)) {
+                t = SiTableOf(on, i);
+                if ((t > 0) && (emon.Port.CellsAt(plan, t) != -3)) {
+                    t = -1;
+                }
+            }
+            j = emon.Port.CellsAt(plan, i);
+            if ((t > 0) && (j >= 0)) {
+                q = emon.Port.CellsAt(items, j + 3);
+                r = Model.NodeRegionHead(on, i);
+                start = Model.NodeTextStart(on, i);
+                size = Reading.RdGet(w, q, Evidence.HdTlen());
+                k = Model.RegionX0(orr, r);
+                c = SiPiece(on, orr, i, parent, start, size, k, Reading.RdGet(w, q, Evidence.HdX1()), nodes, attrs, regions, Model.AlEnd());
+                if (c < 0) {
+                    return 0;
+                }
+                k = Model.NodeTextLen(on, i) - (size + 1);
+                r = Model.RegionX1(orr, r);
+                c = SiPiece(on, orr, i, parent, start + size + 1, k, Reading.RdGet(w, emon.Port.CellsAt(items, j), Evidence.HdX0()), r, nodes, attrs, regions, Model.AlStart());
+                if (c < 0) {
+                    return 0;
+                }
+                emon.Port.CellsSet(nm, i, c);
+            } else {
+                c = Restruct.RsNode(on, oa, orr, nodes, attrs, regions, nm, i, parent);
+                if (c < 0) {
+                    return 0;
+                }
+                Model.NodeSetEngine(nodes, c, Model.NodeEngine(on, i));
+                if (j == -3) {
+                    Model.NodeSetAttrInt(nodes, attrs, c, Model.FkColumns(), 3);
+                }
+                if (t > 0) {
+                    Model.NodeSetAttrInt(nodes, attrs, c, Model.FkColspan(), 2);
+                }
+            }
+            i += 1;
+        }
+        return SiCommit(w, s, refs, raw, on, oa, orr, text, pages, ledger, layout, nodes, attrs, regions, nm, 1, -1, -1, rows, repairs);
+    }
+    internal static int SiCountGrid(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, emon.Port.Cells rows, emon.Port.Cells refs, emon.Port.Cells on, emon.Port.Cells oa, emon.Port.Cells text, emon.Port.Cells raw) {
+        int n = emon.Port.CellsLen(items);
+        int i = 0;
+        int a = 0;
+        int b = 0;
+        int p = 0;
+        int q = 0;
+        int c = 0;
+        int table = -1;
+        int tail = 0;
+        int name = 0;
+        int sum = 0;
+        int amount = 0;
+        int last = -1;
+        int j = 0;
+        int proof = 0;
+        if ((n < 30) || (n > 320) || (Reading.RdCount(w) > 2048)) {
+            return -1;
+        }
+        tail = emon.Port.CellsAt(items, n - 7);
+        if ((tail < 0) || (emon.Port.CellsAt(refs, emon.Port.CellsAt(items, n - 8)) >= 0)) {
+            return -1;
+        }
+        tail = emon.Port.CellsAt(refs, tail);
+        if ((tail <= 0) || ((tail + 1) >= Model.NodeCount(on)) || (SiSimpleBlock(on, oa, tail, 1) == 0) || (SiSimpleBlock(on, oa, tail + 1, 1) == 0) || (Model.NodeNext(on, tail) != (tail + 1))) {
+            return -1;
+        }
+        table = SiTableOf(on, tail - 1);
+        if ((table <= 0) || (Model.NodeNext(on, table) != tail) || (Model.NodeChildCount(on, table) != 1) || (Model.NodeAttrIntOr(on, oa, table, Model.FkColumns(), 0) != 2) || (Model.NodeKind(on, table + 1) != Model.NkRowgroup()) || (Model.NodeSub(on, table + 1) != Model.RlBody()) || (tail != (table + 2 + (3 * ((n / 10) - 1))))) {
+            return -1;
+        }
+        while (i < n) {
+            a = emon.Port.CellsAt(items, i);
+            b = emon.Port.CellsAt(items, i + 1);
+            p = emon.Port.CellsAt(items, i + 2);
+            q = emon.Port.CellsAt(items, i + 3);
+            name = SiSpanNode(refs, a, b);
+            if ((q < 0) || (name <= 0) || (emon.Port.CellsAt(items, i + 8) != (p + 1)) || (emon.Port.CellsAt(items, i + 4) >= 0) || (emon.Port.CellsAt(items, i + 5) >= 0) || (Reading.RdGet(w, p, Evidence.HdPage()) != Reading.RdGet(w, q, Evidence.HdPage())) || (Reading.RdGet(w, a, Evidence.HdPage()) != Reading.RdGet(w, p, Evidence.HdPage())) || (Reading.RdGet(w, q, Evidence.HdX1()) >= Reading.RdGet(w, a, Evidence.HdX0())) || (Reading.RdGet(w, b - 1, Evidence.HdX1()) >= Reading.RdGet(w, p, Evidence.HdX0())) || (Physical.RdAlign(w, q, a) == 0) || (Physical.RdAlign(w, a, p) == 0) || ((last >= 0) && ((SiUnder(w, p, last) == 0) || (Reading.RdGet(w, p, Evidence.HdY0()) <= Reading.RdGet(w, last, Evidence.HdY0())))) || (SiLabel(w, s, a, b, 1, raw) == 0) || (SiExactRun(text, Model.NodeTextStart(on, name), Model.NodeTextLen(on, name), raw) == 0)) {
+                return -1;
+            }
+            last = p;
+            amount = SiObservedCents(s, Reading.RdGet(w, p, Evidence.HdTstart()), Reading.RdGet(w, p, Evidence.HdTlen()));
+            if ((amount <= 0) || (amount > (2147483647 - sum))) {
+                return -1;
+            }
+            sum += amount;
+            if ((i + 10) < n) {
+                c = table + 3 + (3 * (i / 10));
+                if ((c != name) || (emon.Port.CellsAt(refs, q) >= 0) || (emon.Port.CellsAt(refs, p) != (c + 1)) || (Model.NodeKind(on, c - 1) != Model.NkRow()) || (SiGridRow(on, oa, c - 1, 2) == 0) || ((Model.NodeFlags(on, name) & Model.FlOcrOnly()) == 0) || (SiLabel(w, s, p, p + 1, 0, raw) == 0) || (SiExactRun(text, Model.NodeTextStart(on, c + 1), Model.NodeTextLen(on, c + 1), raw) == 0)) {
+                    return -1;
+                }
+            } else {
+                if ((name != (tail + 1)) || (SiLabel(w, s, q, q + 1, 0, raw) == 0) || (SiExactRun(text, Model.NodeTextStart(on, tail), Model.NodeTextLen(on, tail), raw) == 0)) {
+                    return -1;
+                }
+                while (j < Reading.RdCount(w)) {
+                    if ((Reading.RdGet(w, p, 16) != Reading.RdGet(w, j, 16)) && (Reading.RdGet(w, p, Evidence.HdPage()) == Reading.RdGet(w, j, Evidence.HdPage())) && (SiObservation(w, s, p, j) == 1)) {
+                        proof = 1;
+                    }
+                    j += 1;
+                }
+            }
+            i += 10;
+        }
+        if (proof == 0) {
+            return -1;
+        }
+        i = 0;
+        while (i < emon.Port.CellsLen(rows)) {
+            if ((emon.Port.CellsAt(rows, i) == SiSubtotal()) && (emon.Port.CellsAt(rows, i + 8) == sum) && (Reading.RdGet(w, p, Evidence.HdPage()) == Reading.RdGet(w, emon.Port.CellsAt(rows, i + 6), Evidence.HdPage())) && (Reading.RdGet(w, emon.Port.CellsAt(rows, i + 6), Evidence.HdY0()) > Reading.RdGet(w, p, Evidence.HdY0()))) {
+                return table;
+            }
+            i += 11;
+        }
+        return -1;
+    }
+    internal static int SiExtendCountGrid(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, emon.Port.Cells rows, emon.Port.Cells repairs, emon.Port.Cells refs, emon.Port.Cells raw, emon.Port.Cells on, emon.Port.Cells oa, emon.Port.Cells orr, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout) {
+        int table = SiCountGrid(w, s, items, rows, refs, on, oa, text, raw);
+        int nn = Model.NodeCount(on);
+        int original = emon.Port.CellsLen(text);
+        emon.Port.Cells nm = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells plan = emon.Port.NewCells();
+        int i = 0;
+        int j = 0;
+        int k = 0;
+        int tail = 0;
+        int row = 0;
+        int c = 0;
+        int parent = 0;
+        int p = 0;
+        int changed = 0;
+        if ((table <= 0) || (nn > 10000)) {
+            return 0;
+        }
+        tail = Model.NodeNext(on, table);
+        emon.Port.CellsGrow(nm, nn, -1);
+        while (i < nn) {
+            parent = Model.NodeParent(on, i);
+            if (parent >= 0) {
+                parent = emon.Port.CellsAt(nm, parent);
+            }
+            if (i != tail) {
+                c = Restruct.RsNode(on, oa, orr, nodes, attrs, regions, nm, i, parent);
+                if (c < 0) {
+                    emon.Port.CellsDrop(text, original);
+                    return 0;
+                }
+                Model.NodeSetEngine(nodes, c, Model.NodeEngine(on, i));
+                if (i == table) {
+                    Model.NodeSetAttrInt(nodes, attrs, c, Model.FkColumns(), 3);
+                }
+                if ((i > table) && (i < tail) && (Model.NodeKind(on, i) == Model.NkRow())) {
+                    row = c;
+                    p = emon.Port.CellsAt(items, j + 3);
+                    c = Model.NodeNew(nodes, Model.NkCell(), row);
+                    Model.NodeSetAlign(nodes, attrs, c, Model.AlStart());
+                    Model.NodeSetSrc(nodes, c, Model.NodeSrc(on, tail));
+                    Model.NodeSetEngine(nodes, c, Model.NodeEngine(on, tail));
+                    Model.NodeSetConf(nodes, c, Reading.RdGet(w, p, Evidence.HdConf()));
+                    Model.NodeSetFlags(nodes, c, Model.NodeFlags(on, tail));
+                    Model.NodeSetText(nodes, c, emon.Port.CellsLen(text), Reading.RdGet(w, p, Evidence.HdTlen()));
+                    k = 0;
+                    while (k < Reading.RdGet(w, p, Evidence.HdTlen())) {
+                        emon.Port.CellsPush(text, emon.Port.CellsAt(s, Reading.RdGet(w, p, Evidence.HdTstart()) + k));
+                        k += 1;
+                    }
+                    Model.NodeAddRegion(nodes, regions, c, Reading.RdGet(w, p, Evidence.HdPage()), Reading.RdGet(w, p, Evidence.HdX0()), Reading.RdGet(w, p, Evidence.HdY0()), Reading.RdGet(w, p, Evidence.HdX1()), Reading.RdGet(w, p, Evidence.HdY1()));
+                    Model.NodeExtendRegion(nodes, regions, emon.Port.CellsAt(nm, table), Reading.RdGet(w, p, Evidence.HdPage()), Reading.RdGet(w, p, Evidence.HdX0()), Reading.RdGet(w, p, Evidence.HdY0()), Reading.RdGet(w, p, Evidence.HdX1()), Reading.RdGet(w, p, Evidence.HdY1()));
+                    j += 10;
+                }
+            } else {
+                row = Model.NodeNew(nodes, Model.NkRow(), emon.Port.CellsAt(nm, table + 1));
+                Model.NodeSetSrc(nodes, row, Model.SrInfer());
+                Model.NodeSetConf(nodes, row, 650);
+                p = emon.Port.CellsAt(items, j + 3);
+                emon.Port.CellsPush(plan, tail);
+                emon.Port.CellsPush(plan, Model.NodeTextStart(on, tail));
+                emon.Port.CellsPush(plan, Model.NodeTextLen(on, tail));
+                emon.Port.CellsPush(plan, p);
+                emon.Port.CellsPush(plan, p + 1);
+                emon.Port.CellsPush(plan, tail + 1);
+                emon.Port.CellsPush(plan, Model.NodeTextStart(on, tail + 1));
+                emon.Port.CellsPush(plan, Model.NodeTextLen(on, tail + 1));
+                emon.Port.CellsPush(plan, emon.Port.CellsAt(items, j));
+                emon.Port.CellsPush(plan, emon.Port.CellsAt(items, j + 1));
+                p = emon.Port.CellsAt(items, j + 2);
+                emon.Port.CellsPush(plan, tail - 1);
+                emon.Port.CellsPush(plan, emon.Port.CellsLen(text));
+                emon.Port.CellsPush(plan, Reading.RdGet(w, p, Evidence.HdTlen()));
+                emon.Port.CellsPush(plan, p);
+                emon.Port.CellsPush(plan, p + 1);
+                k = 0;
+                while (k < Reading.RdGet(w, p, Evidence.HdTlen())) {
+                    emon.Port.CellsPush(text, emon.Port.CellsAt(s, Reading.RdGet(w, p, Evidence.HdTstart()) + k));
+                    k += 1;
+                }
+                if ((SiColumnCell(w, plan, 0, Model.AlStart(), on, emon.Port.CellsAt(nm, table), row, nodes, attrs, regions, nm) < 0) || (SiColumnCell(w, plan, 5, Model.AlStart(), on, emon.Port.CellsAt(nm, table), row, nodes, attrs, regions, nm) < 0) || (SiColumnCell(w, plan, 10, Model.AlEnd(), on, emon.Port.CellsAt(nm, table), row, nodes, attrs, regions, nm) < 0)) {
+                    emon.Port.CellsDrop(text, original);
+                    return 0;
+                }
+                c = Model.NodeCount(nodes) - 1;
+                Model.NodeSetConf(nodes, c, Reading.RdGet(w, p, Evidence.HdConf()));
+                j = tail;
+                while (j <= (tail + 1)) {
+                    k = Model.NodeAttrHead(on, j);
+                    while (k >= 0) {
+                        if (Model.AttrKey(oa, k) != Model.FkAlign()) {
+                            Model.NodeAddAttrInt(nodes, attrs, emon.Port.CellsAt(nm, j), Model.AttrKey(oa, k), Model.AttrValue(oa, k));
+                        }
+                        k = Model.AttrNext(oa, k);
+                    }
+                    j += 1;
+                }
+                i += 1;
+            }
+            i += 1;
+        }
+        changed = SiCommit(w, s, refs, raw, on, oa, orr, text, pages, ledger, layout, nodes, attrs, regions, nm, 1, p, emon.Port.CellsAt(items, 3), rows, repairs);
+        if (changed == 0) {
+            emon.Port.CellsDrop(text, original);
+        }
+        return changed;
     }
     internal static int SiSidebarPrices(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells repairs, emon.Port.Cells items, int sub, int total, emon.Port.Cells refs, emon.Port.Cells raw, emon.Port.Cells on, emon.Port.Cells oa, emon.Port.Cells orr, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout) {
         int count = emon.Port.CellsLen(items) / 10;
@@ -20250,6 +20830,11 @@ public static class Semantic {
             }
         }
         SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs);
+        if (genre == 1) {
+            SiNumericSuffix(w, s, rows, votes);
+            SiDetachedCounts(w, s, rows, votes);
+            SiBetweenUnits(w, s, votes);
+        }
         i = SiSingleWrap(w, s, votes, keys, idx, raw, q, work, hits);
         SiChildren(w, s, votes, hits, raw);
         SiCountSupport(w, s, rows, votes);
@@ -20271,6 +20856,9 @@ public static class Semantic {
                     SiRebuildCharges(w, s, rows, 0, repairs, refs, raw, nodes, attrs, regions, text, pages, ledger, layout);
                     SiBindSeparated(w, s, rows, 33, nodes, regions, text, refs);
                 }
+                if (genre == 1) {
+                    SiExtendCountGrid(w, s, votes, rows, repairs, refs, raw, nodes, attrs, regions, text, pages, ledger, layout);
+                }
                 if (trailing == 1) {
                     SiTrailingTable(w, s, rows, repairs, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout);
                 }
@@ -20278,6 +20866,9 @@ public static class Semantic {
                     SiRebuildSlope(w, s, votes, rows, repairs, refs, raw, nodes, attrs, regions, text, pages, ledger, layout);
                 }
                 SiRestoreColumn(w, s, rows, repairs, columns, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout);
+                if (genre == 1) {
+                    SiCountColumns(w, s, votes, rows, repairs, refs, raw, nodes, attrs, regions, text, pages, ledger, layout);
+                }
                 SiBindTax(w, s, nodes, regions, text, rows, repairs, refs, raw);
                 SiBindPriceReadings(w, s, nodes, regions, rows, columns, repairs, refs, text, raw);
                 SiBindPunctuated(w, s, nodes, regions, text, rows, columns, refs, raw);
