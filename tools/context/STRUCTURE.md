@@ -1,5 +1,38 @@
 # Does interpretation change the reconstructed document?
 
+## Reuniting split OCR table rows · D1160
+
+The 935-record audit found 18 adjacent pairs of OCR rows with at
+least 70% vertical overlap relative to the shorter row and no column
+filled twice. Geometry alone would join feedback captions to a service
+charge and a total. Require the same semantic purchase to supply
+evidence on both sides of the split. Preserve column boundaries and
+the original nonempty cells. Reject headers, spans, competing text,
+nested content and ambiguous overlapping proposals.
+
+A separate case has wrapped product names, prices, and a middle
+quantity column. Require the whole two-column grid to agree with
+the purchase list, at least two isolated printed counts, aligned
+source digits for every row and a clear horizontal gap. Rebuild
+three columns with the original word boxes for counts. On CORD
+validation 40 this restores the first missing glyph and moves two
+standalone digits without losing either region of the wrapped names.
+
+Seven CORD scans and one Portuguese issue recording changed. Reran
+22 live candidates, PDFs and issue transcripts, reusing the remaining
+180 live records. No semantic purchase values changed. The only
+change to the indexed context was the node ID of a date after row
+compaction. Verify it against the document text. Split rows 32 → 24,
+misplaced counts 21 → 17, intact pairs 822 → 826, strict rows
+33,342 → 33,349, complete tables 308 → 309. Correct quantities
+in separate cells rose from 68 to 74 on eligible CORD matches.
+Two more rows have a shared caption cell.
+
+A physical merge does not guarantee a source binding. The two
+readings of Hotplate Tahu still disagree on the final word, so
+the price is now on the right row but the interpreted name and
+recovered quantity remain unbound.
+
 ## Decimal quantities and mixed reading order · D1159
 
 A restaurant receipt printed four leading 1.00 quantities. PP-OCR

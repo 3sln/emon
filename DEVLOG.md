@@ -20043,3 +20043,17 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   layouts, 88 SDK, 57 engine and 19 audit tests, payment rows
   and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1160 — Reunite OCR rows and restore middle quantity columns
+
+- [x] [Check complementary row fragments against source geometry](tools/context/STRUCTURE.md).
+  Add regression checks for all eight changed records and a feedback
+  prompt that overlaps unrelated charges. Preserve both regions of
+  wrapped descriptions and verify the date reference after compaction.
+- [x] Split rows 32 → 24, displaced quantities 21 → 17, intact pairs
+  822 → 826 without losing any existing pair in the 935-record audit.
+  Correct separate quantity cells 68 → 74. Purchase values unchanged.
+- [x] Passed 1,832 laws per target, drift, 136 unchanged issue pins,
+  110 resolution checks, 180 holdout statements, 332 general layouts,
+  88 SDK, 57 engine and 19 audit tests, payment rows and scanned ledgers.
+- [ ] **Signed off** (maintainer)

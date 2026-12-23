@@ -837,6 +837,73 @@ for (const id of ['cordtest_47', 'cordtest_97', 'cordtest_41', 'cordvalidation_4
   assert(index.context.rows.some(r => r.selected && r.role === 'subtotal' && Number(r.amount) === sum))
 }
 
+// Complementary OCR rows can share a baseline even when the price
+// was read first. Require the actual product and amount on one row.
+for (const [id, caption, price] of [
+  ['cordtest_41', 'Hot Chocolate Marshmallo', '30303.00'],
+  ['cordtest_8', '1 NATA DE COCO', '0'],
+  ['cordvalidation_75', 'KFC Winger HC', '40,000'],
+  ['cordtest_38', 'LM Pork Belly', '88,000'],
+  ['cordvalidation_59', 'LM Pork Belly', '88,000'],
+]) {
+  const { document } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const matches = [...collectNodes(document).values()].filter(({ node }) => node.text === caption)
+  assert.equal(matches.length, 1, id)
+  const { node, parent } = matches[0]
+  const name = node.metadata.find(m => m.kind === 'cell' && m.key === 'description')
+  assert.equal(parent.kind, 'row', id)
+  assert(parent.children.some(c => c.text === price && c.metadata?.some(m =>
+    m.kind === 'cell' && m.key === 'line_total' && m.row === name.row && m.tableId === name.tableId)), id)
+}
+
+// Collected values keep their original text. A later date must still
+// resolve to the same characters when two physical rows become one.
+for (const [id, expected] of [
+  ['cordtest_4', ['CUbECHIKEN KATSU FE', '1', '51,000']],
+  ['cordtest_38', ['', 'Hotplate Tahu', '58,000']],
+  ['cordvalidation_59', ['', 'Hotplate Tahu', '58,000']],
+  ['issue_49-portuguese-01-single-mlkit', ['2.00', '0 81 Arrancadores sl', '23%', '1.62']],
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const matches = [...nodes.values()].filter(({ node }) => node.kind === 'row' &&
+    node.children.length === expected.length && node.children.every((c, i) => (c.text ?? '') === expected[i]))
+  assert.equal(matches.length, 1, id)
+  if (id.startsWith('issue_49-')) {
+    const date = index.context.temporal.find(t => t.datetime === '2019-03-27')
+    const text = nodes.get(date.node).node.text
+    assert.equal(text.slice(date.start, date.start + date.text.length), '27.03.2019')
+  }
+}
+
+// A feedback prompt overlaps the service charge without belonging to it.
+{
+  const { document } = JSON.parse(readFileSync(join(root, 'cordtest_98.resolved.json')))
+  const nodes = [...collectNodes(document).values()]
+  const row = text => nodes.find(({ node }) => node.text?.startsWith(text)).row
+  assert.notEqual(row('Friendlin'), row('Service Charge'))
+  assert.notEqual(row('Attentiv'), row('250,690'))
+}
+
+// A quantity between a wrapped caption and price is a column, even
+// when one of its observed digits was absent from the first grid.
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordvalidation_40.resolved.json')))
+  const rows = [...collectNodes(document).values()].filter(({ node }) => node.kind === 'row')
+  const items = purchaseRows(index)
+  assert.equal(rows.length, 3)
+  for (const [i, { node }] of rows.entries()) {
+    assert.equal(node.children.length, 3)
+    const [name, count, price] = node.children
+    const source = items[i].cells.find(c => c.column === 'quantity')
+    assert.equal(count.text, '1')
+    assert(count.metadata.some(m => m.key === 'quantity' && m.row === i && m.valueWord === source.valueWord))
+    assert.equal(name.at.length, 2)
+    assert(name.at.every(r => r[3] <= count.at[0][1]))
+    assert(count.at[0][3] <= price.at[0][1])
+  }
+}
+
 // Wrapped purchase descriptions retain both physical regions on the priced row.
 for (const [file, expected] of [
   ['cordtest_17', [['Cheese Croquette', 14000], ['Plastik Putih Take Away', 0]]],
