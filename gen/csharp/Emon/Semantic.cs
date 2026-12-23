@@ -21984,6 +21984,41 @@ public static class Semantic {
         emon.Port.CellsDrop(items, @out);
         return (size - @out) / 10;
     }
+    public static int SiCaptionItems(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items) {
+        int size = emon.Port.CellsLen(items);
+        int i = 0;
+        int k = 0;
+        int @out = 0;
+        int e = 0;
+        int n = 0;
+        int c = 0;
+        if ((size == 0) || (size > 2560)) {
+            return 0;
+        }
+        while (i < size) {
+            e = emon.Port.CellsAt(items, i + 1) - 1;
+            c = 0;
+            if ((e >= 0) && (e >= emon.Port.CellsAt(items, i)) && (e < Reading.RdCount(w))) {
+                n = Reading.RdGet(w, e, Evidence.HdTlen());
+                if (n > 0) {
+                    c = emon.Port.CellsAt(s, Reading.RdGet(w, e, Evidence.HdTstart()) + (n - 1));
+                }
+            }
+            if ((c != 58) && (c != 65306)) {
+                if (@out < i) {
+                    k = 0;
+                    while (k < 10) {
+                        emon.Port.CellsSet(items, @out + k, emon.Port.CellsAt(items, i + k));
+                        k += 1;
+                    }
+                }
+                @out += 10;
+            }
+            i += 10;
+        }
+        emon.Port.CellsDrop(items, @out);
+        return (size - @out) / 10;
+    }
     public static int SiStripCounts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, int from) {
         emon.Port.Cells plan = emon.Port.NewCells();
         int i = 0;
@@ -22386,6 +22421,7 @@ public static class Semantic {
         SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs);
         SiContactPrices(w, s, rows, columns, votes);
         SiIntegerPrices(w, s, votes);
+        SiCaptionItems(w, s, votes);
         continuous = trailing;
         if ((genre != 2) && (trailing == 0)) {
             @decimal = SiDecimalCounts(w, s, rows, columns, votes);

@@ -1660,6 +1660,25 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siContactPrices(w, s, rows, groups, items), 1, "phone fragment is not a price");
         emon.Testport.assertEq(emon.Port.cellsLen(items), 10, "surviving row is intact");
     }
+    public static void testCaptionItems() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("Amount:25.34Tea2.00"));
+        sitBasketWord(w, 100, 100, 0, 0, 7);
+        sitBasketWord(w, 900, 100, 0, 7, 5);
+        sitBasketWord(w, 100, 200, 1, 12, 3);
+        sitBasketWord(w, 900, 200, 1, 15, 4);
+        sitSimplePrice(items, 1);
+        emon.Port.cellsSet(items, 0, 0);
+        emon.Port.cellsSet(items, 1, 1);
+        sitSimplePrice(items, 3);
+        emon.Port.cellsSet(items, 10, 2);
+        emon.Port.cellsSet(items, 11, 3);
+        emon.Testport.assertEq(Semantic.siCaptionItems(w, s, items), 1, "a colon caption is not a product");
+        emon.Testport.assertEq(emon.Port.cellsLen(items), 10, "the product remains");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 2), 3, "with its own price");
+    }
     public static void testIntegerPrices() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

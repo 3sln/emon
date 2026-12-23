@@ -1834,3 +1834,15 @@ for (const [id, junk] of [
   const { index } = JSON.parse(readFileSync(join(root, 'agami-indian-bank-statements_32ba48632afb8999.resolved.json')))
   assert(!index.context.rows.some(r => r.role === 'service_charge'), 'merchant name is not a charge caption')
 }
+
+// A description ending in a colon is a caption of the value beside it.
+// None of the 516 CORD gold products ends in one; every predicted item
+// that did was a caption (Amount:, Tax Rate:, CLIENT ID:, Table A.2:).
+for (const id of ['cordtest_1', 'cordtest_50', 'issue_39-expressexpense-004-split-2',
+  'issue_58-rb-3-taxiticket-769-pp', 'icdar2013_eac39899ecd14a16']) {
+  const { index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  for (const row of purchaseRows(index)) {
+    const name = row.cells.find(c => c.column === 'description')?.value ?? ''
+    assert(!/[:：]\s*$/.test(name), id + ' caption ' + name)
+  }
+}

@@ -21995,6 +21995,41 @@ pub fn si_integer_prices(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     crate::port::cells_drop(items, out);
     return (size - out) / 10;
 }
+pub fn si_caption_items(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
+    let size: i32 = crate::port::cells_len(items);
+    let mut i: i32 = 0;
+    let mut k: i32 = 0;
+    let mut out: i32 = 0;
+    let mut e: i32 = 0;
+    let mut n: i32 = 0;
+    let mut c: i32 = 0;
+    if (size == 0) || (size > 2560) {
+        return 0;
+    }
+    while i < size {
+        e = crate::port::cells_at(items, i + 1) - 1;
+        c = 0;
+        if (e >= 0) && (e >= crate::port::cells_at(items, i)) && (e < rd_count(w)) {
+            n = rd_get(w, e, hd_tlen());
+            if n > 0 {
+                c = crate::port::cells_at(s, rd_get(w, e, hd_tstart()) + (n - 1));
+            }
+        }
+        if (c != 58) && (c != 65306) {
+            if out < i {
+                k = 0;
+                while k < 10 {
+                    crate::port::cells_set(items, out + k, crate::port::cells_at(items, i + k));
+                    k += 1;
+                }
+            }
+            out += 10;
+        }
+        i += 10;
+    }
+    crate::port::cells_drop(items, out);
+    return (size - out) / 10;
+}
 pub fn si_strip_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, from: i32) -> i32 {
     let plan: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut i: i32 = 0;
@@ -22397,6 +22432,7 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     si_select(w, s, rows, work, doc, columns, q, hits, mode, repairs);
     si_contact_prices(w, s, rows, columns, votes);
     si_integer_prices(w, s, votes);
+    si_caption_items(w, s, votes);
     continuous = trailing;
     if (genre != 2) && (trailing == 0) {
         decimal = si_decimal_counts(w, s, rows, columns, votes);

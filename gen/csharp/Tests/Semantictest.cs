@@ -1725,6 +1725,26 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsLen(items), 10, "surviving row is intact");
     }
     [Xunit.Fact]
+    public static void TestCaptionItems() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Amount:25.34Tea2.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 7);
+        SitBasketWord(w, 900, 100, 0, 7, 5);
+        SitBasketWord(w, 100, 200, 1, 12, 3);
+        SitBasketWord(w, 900, 200, 1, 15, 4);
+        SitSimplePrice(items, 1);
+        emon.Port.CellsSet(items, 0, 0);
+        emon.Port.CellsSet(items, 1, 1);
+        SitSimplePrice(items, 3);
+        emon.Port.CellsSet(items, 10, 2);
+        emon.Port.CellsSet(items, 11, 3);
+        emon.Testport.AssertEq(Semantic.SiCaptionItems(w, s, items), 1, "a colon caption is not a product");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 10, "the product remains");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 2), 3, "with its own price");
+    }
+    [Xunit.Fact]
     public static void TestIntegerPrices() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

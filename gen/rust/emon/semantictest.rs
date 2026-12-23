@@ -1729,6 +1729,26 @@ fn test_contact_prices() {
     crate::testport::assert_eq(crate::port::cells_len(items), 10, "surviving row is intact");
 }
 #[test]
+fn test_caption_items() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Amount:25.34Tea2.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 7);
+    sit_basket_word(w, 900, 100, 0, 7, 5);
+    sit_basket_word(w, 100, 200, 1, 12, 3);
+    sit_basket_word(w, 900, 200, 1, 15, 4);
+    sit_simple_price(items, 1);
+    crate::port::cells_set(items, 0, 0);
+    crate::port::cells_set(items, 1, 1);
+    sit_simple_price(items, 3);
+    crate::port::cells_set(items, 10, 2);
+    crate::port::cells_set(items, 11, 3);
+    crate::testport::assert_eq(si_caption_items(w, s, items), 1, "a colon caption is not a product");
+    crate::testport::assert_eq(crate::port::cells_len(items), 10, "the product remains");
+    crate::testport::assert_eq(crate::port::cells_at(items, 2), 3, "with its own price");
+}
+#[test]
 fn test_integer_prices() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

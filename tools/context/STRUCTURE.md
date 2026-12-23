@@ -1,5 +1,14 @@
 # Does interpretation change the reconstructed document?
 
+## Captions are not products · D1167
+
+Purchase rows whose description ends in a colon were captions with the
+value beside them read as a price: “Amount:”, “Tax Rate:(9.00%):”,
+“CLIENT ID:”, “Fax:”, “Table A.2:”. None of the 516 CORD gold products
+ends in a colon, and all 27 predicted items that did were captions. Such
+an item is dropped before the basket is matched, so the caption keeps
+its own role and its row is no longer reported as a broken purchase.
+
 ## Rejecting numbers that are not prices · D1165
 
 The audit's multipart and outside-row reports exposed interpretations

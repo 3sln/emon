@@ -20141,3 +20141,18 @@ resolved to byte-identical results with both modules. Conversion took
   module, or raise the 6.5 MiB first-load cap (D536) and return to `"s"`.
   Interpretation keeps growing, so either choice needs a size plan.
 - [ ] **Signed off** (maintainer)
+
+### D1167 — Captions are not products
+
+- [x] [Drop purchase items whose description ends in a colon](tools/context/STRUCTURE.md)
+  (ASCII or fullwidth). 0 of 516 CORD gold products end in one; all 27
+  such predicted items were captions.
+- [x] 26 caption items removed across 20 records, nothing gained or lost
+  otherwise. Purchase tables 616 → 607, outside rows 246 → 230, missing
+  cells 230 → 224. Payment and product scores unchanged.
+- [x] Repinned five interpretation outputs after checking each by content.
+- [x] Passed 1,841 laws per target, drift, 136 issue pins, unchanged
+  resolution and holdout checks, 332 unchanged general layouts, 57 engine
+  and 19 audit tests, payment rows and scanned ledgers. One SDK test was
+  already failing since 4871408 and is fixed in D1168.
+- [ ] **Signed off** (maintainer)

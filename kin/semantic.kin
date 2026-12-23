@@ -12810,6 +12810,27 @@
     (cells-drop items out)
     (return (quot (- size out) 10))))
 
+;; A caption ends in a colon; a product name does not. "Amount:",
+;; "CLIENT ID:" and "Table A.2:" are labels of the value beside them.
+(defn ^:pub ^I32 si-caption-items [^Cells w ^Cells s ^:mut ^Cells items]
+  (let [^I32 size (cells-len items) ^:mut ^I32 i 0 ^:mut ^I32 k 0 ^:mut ^I32 out 0
+        ^:mut ^I32 e 0 ^:mut ^I32 n 0 ^:mut ^I32 c 0]
+    (if (or (== size 0) (> size 2560)) (return 0))
+    (while (< i size)
+      (do (set e (- (cells-at items (+ i 1)) 1)) (set c 0)
+          (if (and (>= e 0) (>= e (cells-at items i)) (< e (rd-count w)))
+            (do (set n (rd-get w e (hd-tlen)))
+                (if (> n 0) (set c (cells-at s (+ (rd-get w e (hd-tstart)) (- n 1)))))))
+          (if (and (!= c 58) (!= c 65306))
+            (do (if (< out i)
+                  (do (set k 0)
+                      (while (< k 10)
+                        (do (cells-set items (+ out k) (cells-at items (+ i k))) (set k (+ k 1))))))
+                (set out (+ out 10))))
+          (set i (+ i 10))))
+    (cells-drop items out)
+    (return (quot (- size out) 10))))
+
 ;; Match a single ordered column to the complete basket. A footer,
 ;; duplicate, quantity conflict or unmatched product cannot shift rows.
 (defn ^:pub ^I32 si-strip-counts [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items ^I32 from]
@@ -13006,6 +13027,7 @@
     (si-select w s rows work doc columns q hits mode repairs)
     (si-contact-prices w s rows columns votes)
     (si-integer-prices w s votes)
+    (si-caption-items w s votes)
     (set continuous trailing)
     (if (and (!= genre 2) (== trailing 0))
       (do (set decimal (si-decimal-counts w s rows columns votes))

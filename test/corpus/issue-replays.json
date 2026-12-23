@@ -2618,7 +2618,8 @@
         "model.json": "608934a904fab0a2ac610edd01c77b2833cc535033a3f28111033d780872d801",
         "model.html": "9870f23bf495e19afc4d12f78bf23183efd4f8b1e7b013cf82c3917a23141448",
         "annotations.json": "7d8b41dbe8cb071c10b66e4b6ad6ab26697a4a0c6913dcd74d6bee1cc6fb2ab7"
-      }
+      },
+      "annotations_sha256": "42ecb837f80b71200c754512094165676f42362b89ea6c94c208de2df3f9337f"
     },
     {
       "id": "58-sroie-x51005806720-pp",
@@ -2826,7 +2827,8 @@
         "model.json": "ef3f8bcd8ff992fd45fa313b8f1f4e250225e313d59cca731013b7de323bfb4d",
         "model.html": "f7ada48c542257b3079c014e90395c8398bad81d6c54d4155dfc29ceba5b96d5",
         "annotations.json": "e553a3ec8485c740ab71a26129b8c438636cdc0a0b172a5f09d01a65d41f9e42"
-      }
+      },
+      "annotations_sha256": "2c66a3b85604df7692c1bfe6c6df2511ede5cf6abc635e13ae198fb9129d37d1"
     },
     {
       "id": "58-bb-ch-p-00282-mlkit",
@@ -3060,7 +3062,8 @@
         "model.json": "460f52108f2ff07a9c5868f9b3295e80262fe1cebc175a0b783290ce92d6e38b",
         "model.html": "17075dc243a369aadbcb9b4a652696b3ee9d230ed5a404201d032cf511dc4cd2",
         "annotations.json": "499e45b9ec81c9f97883b1a1b19db6ac7cffe6b1577a27eb03c030d401dab57a"
-      }
+      },
+      "annotations_sha256": "07419b79da975ea31f55b7138f672b036bf86f50ad51a1a0f24e735e0a4fa4af"
     },
     {
       "id": "58-rb-2-purchaseticket-199-mlkit",
@@ -3668,7 +3671,7 @@
         "--detail=lines"
       ],
       "model_sha256": "1376e4efc396cf5bb82d9ded08f21710193884971fff8dcdf77ea94982d5dbd4",
-      "annotations_sha256": "d60c3f516b1a1f29480c4d936a326b0e5b2fd4a752235556cd354e3a559feba4",
+      "annotations_sha256": "6f9d44a8feafc51ff6607305af8839c829aa3f9bdfca8e86ed2b335f881b293d",
       "sha256": {
         "inputs/image_prepped.jpg": "5c59dbbfefc5563450d5535899f0fd9b552b07fff621f97dfc0227d7d81db300",
         "transcript/bitmap-0001.png": "afb850e53ffd1fcc18d04846788e949bf258d87966962aecf324c954f7f6cdbb",
@@ -3705,7 +3708,8 @@
         "model.json": "debef0cfee4d9b43bf1109c09b5c7b9622fd113d1fbb08c1cad3ecd96c867407",
         "model.html": "8e2948b1d090c540cebd52c22bf13a25d4ef47faca77cbf6cee23874dfa5c6b2",
         "annotations.json": "a7a03cdc55099da533caf181d968b66f226d96549b861c2155ced6efa3f7fd38"
-      }
+      },
+      "annotations_sha256": "58d0ad5823f63e0143f6f3d93edc5e009800e65c28fb131b2eb8f20b27c6861a"
     },
     {
       "id": "58-rb-1-purchaseticket-788-mlkit",

@@ -22475,6 +22475,42 @@ func SiIntegerPrices(w *port.Cells, s *port.Cells, items *port.Cells) int32 {
 	return (size - out) / 10
 }
 
+func SiCaptionItems(w *port.Cells, s *port.Cells, items *port.Cells) int32 {
+	var size int32 = port.CellsLen(items)
+	var i int32 = 0
+	var k int32 = 0
+	var out int32 = 0
+	var e int32 = 0
+	var n int32 = 0
+	var c int32 = 0
+	if (size == 0) || (size > 2560) {
+		return 0
+	}
+	for i < size {
+		e = port.CellsAt(items, i+1) - 1
+		c = 0
+		if (e >= 0) && (e >= port.CellsAt(items, i)) && (e < reading.RdCount(w)) {
+			n = reading.RdGet(w, e, evidence.HdTlen())
+			if n > 0 {
+				c = port.CellsAt(s, reading.RdGet(w, e, evidence.HdTstart())+(n-1))
+			}
+		}
+		if (c != 58) && (c != 65306) {
+			if out < i {
+				k = 0
+				for k < 10 {
+					port.CellsSet(items, out+k, port.CellsAt(items, i+k))
+					k += 1
+				}
+			}
+			out += 10
+		}
+		i += 10
+	}
+	port.CellsDrop(items, out)
+	return (size - out) / 10
+}
+
 func SiStripCounts(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, from int32) int32 {
 	var plan *port.Cells = port.NewCells()
 	var i int32 = 0
@@ -22878,6 +22914,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs)
 	SiContactPrices(w, s, rows, columns, votes)
 	SiIntegerPrices(w, s, votes)
+	SiCaptionItems(w, s, votes)
 	continuous = trailing
 	if (genre != 2) && (trailing == 0) {
 		decimal = SiDecimalCounts(w, s, rows, columns, votes)

@@ -1741,6 +1741,26 @@ func TestContactPrices(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsLen(items), 10, "surviving row is intact")
 }
 
+func TestCaptionItems(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var items *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("Amount:25.34Tea2.00"))
+	sitBasketWord(w, 100, 100, 0, 0, 7)
+	sitBasketWord(w, 900, 100, 0, 7, 5)
+	sitBasketWord(w, 100, 200, 1, 12, 3)
+	sitBasketWord(w, 900, 200, 1, 15, 4)
+	sitSimplePrice(items, 1)
+	port.CellsSet(items, 0, 0)
+	port.CellsSet(items, 1, 1)
+	sitSimplePrice(items, 3)
+	port.CellsSet(items, 10, 2)
+	port.CellsSet(items, 11, 3)
+	port.AssertEq(emonT, semantic.SiCaptionItems(w, s, items), 1, "a colon caption is not a product")
+	port.AssertEq(emonT, port.CellsLen(items), 10, "the product remains")
+	port.AssertEq(emonT, port.CellsAt(items, 2), 3, "with its own price")
+}
+
 func TestIntegerPrices(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()
