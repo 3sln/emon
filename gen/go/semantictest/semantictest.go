@@ -1497,6 +1497,35 @@ func TestTotalBeforeTax(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiNetCaption(w, rows, 0), 0, "another page")
 }
 
+func TestPunctuatedPriceOwners(emonT *testing.T) {
+	var a *port.Cells = port.NewCells()
+	var b *port.Cells = port.NewCells()
+	sitLoad(a, port.TextBlob("24.05"))
+	sitLoad(b, port.TextBlob("24,05"))
+	port.AssertEq(emonT, semantic.SiPricePunctuation(a, 0, 5, b), 1, "same decimals")
+	sitLoad(a, port.TextBlob("24:05"))
+	port.AssertEq(emonT, semantic.SiPricePunctuation(a, 0, 5, b), 0, "possible time")
+	sitLoad(a, port.TextBlob("24,50"))
+	port.AssertEq(emonT, semantic.SiPricePunctuation(a, 0, 5, b), 0, "different digits")
+	sitLoad(a, port.TextBlob("24.050"))
+	sitLoad(b, port.TextBlob("240.50"))
+	port.AssertEq(emonT, semantic.SiPricePunctuation(a, 0, 6, b), 0, "shifted decimals")
+	sitLoad(a, port.TextBlob("40 . 000"))
+	sitLoad(b, port.TextBlob("40,000"))
+	port.AssertEq(emonT, semantic.SiPricePunctuation(a, 0, 8, b), 1, "spaced grouping mark")
+	sitLoad(a, port.TextBlob("40 000"))
+	port.AssertEq(emonT, semantic.SiPricePunctuation(a, 0, 6, b), 1, "grouping space")
+	sitLoad(a, port.TextBlob("40: 000"))
+	port.AssertEq(emonT, semantic.SiPricePunctuation(a, 0, 7, b), 1, "damaged grouping mark")
+	sitLoad(a, port.TextBlob("-40,000"))
+	port.AssertEq(emonT, semantic.SiPricePunctuation(a, 0, 7, b), 0, "different sign")
+	sitLoad(a, port.TextBlob("40,0.00"))
+	port.AssertEq(emonT, semantic.SiPricePunctuation(a, 0, 7, b), 0, "additional separator")
+	sitLoad(a, port.TextBlob("$3.00"))
+	sitLoad(b, port.TextBlob("$300"))
+	port.AssertEq(emonT, semantic.SiPricePunctuation(a, 0, 5, b), 0, "missing decimal")
+}
+
 func TestMergedGridPrice(emonT *testing.T) {
 	var a *port.Cells = port.NewCells()
 	var b *port.Cells = port.NewCells()

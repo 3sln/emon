@@ -9196,6 +9196,115 @@ public static class Semantic {
         }
         return 1;
     }
+    public static int SiPricePunctuation(emon.Port.Cells text, int start, int size, emon.Port.Cells raw) {
+        int n = emon.Port.CellsLen(raw);
+        int i = 0;
+        int j = 0;
+        int x = 0;
+        int y = 0;
+        int after = 0;
+        int digits = 0;
+        if ((n < 4) || (n > 12) || (size < n) || (size > (n + 2))) {
+            return 0;
+        }
+        if ((emon.Port.CellsAt(raw, 0) == 45) && (emon.Port.CellsAt(text, start) == 45)) {
+            i = 1;
+            j = 1;
+        }
+        while (i < n) {
+            if (j >= size) {
+                return 0;
+            }
+            x = emon.Port.CellsAt(text, start + j);
+            y = emon.Port.CellsAt(raw, i);
+            if ((y == 44) || (y == 46)) {
+                if ((after > 0) || (digits == 0)) {
+                    return 0;
+                }
+                after = n - (i + 1);
+                if ((after < 2) || (after > 3) || ((after == 3) && (digits > 3))) {
+                    return 0;
+                }
+                if ((x == 32) && ((j + 1) < size)) {
+                    x = emon.Port.CellsAt(text, start + j + 1);
+                    if ((after == 3) && (x >= 48) && (x <= 57)) {
+                        x = 32;
+                    } else {
+                        j += 1;
+                    }
+                }
+                if ((x != 44) && (x != 46) && ((after != 3) || ((x != 32) && (x != 58)))) {
+                    return 0;
+                }
+                if (((j + 1) < size) && (emon.Port.CellsAt(text, start + j + 1) == 32)) {
+                    j += 1;
+                }
+            } else {
+                if ((y < 48) || (y > 57) || (x != y)) {
+                    return 0;
+                }
+                digits += 1;
+            }
+            i += 1;
+            j += 1;
+        }
+        if ((after > 0) && (j == size)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int SiBindPunctuated(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells refs, emon.Port.Cells raw) {
+        // Only a selected payment with no complete owner. Both word centres must point to one unambiguous OCR leaf.
+        int nn = Model.NodeCount(nodes);
+        int budget = 65536;
+        int k = 0;
+        int role = 0;
+        int a = 0;
+        int end = 0;
+        int n = 0;
+        int owner = 0;
+        int r = 0;
+        int x = 0;
+        int y = 0;
+        int kind = 0;
+        while (k < emon.Port.CellsLen(rows)) {
+            role = emon.Port.CellsAt(rows, k);
+            a = emon.Port.CellsAt(rows, k + 6);
+            end = emon.Port.CellsAt(rows, k + 10);
+            if ((emon.Port.CellsAt(groups, 5 * (k / 11)) == k) && ((SiClipRole(role) == 1) || (role == SiDiscount()) || (role == SiService()) || (role == SiCardPayment()) || (role == SiElectronicPayment())) && (a >= 0) && (end > a) && (end <= (a + 2)) && (end <= emon.Port.CellsLen(refs)) && (SiValueTail(rows, k) < 0) && (SiSpanNode(refs, a, end) < 0) && (SiLabel(w, s, a, end, 0, raw) >= 4) && (emon.Port.CellsLen(raw) <= 12)) {
+                if (nn > budget) {
+                    return 0;
+                }
+                budget -= nn;
+                x = (Reading.RdGet(w, a, Evidence.HdX0()) + Reading.RdGet(w, a, Evidence.HdX1())) / 2;
+                y = (Reading.RdGet(w, a, Evidence.HdY0()) + Reading.RdGet(w, a, Evidence.HdY1())) / 2;
+                n = 1;
+                owner = -1;
+                while ((n < nn) && (owner != -2)) {
+                    kind = Model.NodeKind(nodes, n);
+                    if (((kind == Model.NkCell()) || (kind == Model.NkParagraph()) || (kind == Model.NkDefinition())) && (Model.NodeRegionCount(nodes, n) == 1) && (Model.NodeFirstChild(nodes, n) < 0) && ((Model.NodeFlags(nodes, n) & Model.FlOcrOnly()) != 0)) {
+                        r = Model.NodeRegionHead(nodes, n);
+                        if ((Model.RegionPage(regions, r) == Reading.RdGet(w, a, Evidence.HdPage())) && (x >= Model.RegionX0(regions, r)) && (x < Model.RegionX1(regions, r)) && (y >= Model.RegionY0(regions, r)) && (y < Model.RegionY1(regions, r)) && ((end == (a + 1)) || (SiPairInside(w, nodes, regions, refs, a, n) == 1)) && (SiPricePunctuation(text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n), raw) == 1)) {
+                            if (owner < 0) {
+                                owner = n;
+                            } else {
+                                owner = -2;
+                            }
+                        }
+                    }
+                    n += 1;
+                }
+                if (owner > 0) {
+                    while (a < end) {
+                        emon.Port.CellsSet(refs, a, owner);
+                        a += 1;
+                    }
+                }
+            }
+            k += 11;
+        }
+        return 0;
+    }
     internal static int SiBindPair(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells rows, int k, emon.Port.Cells refs, emon.Port.Cells raw) {
         int a = emon.Port.CellsAt(rows, k + 4);
         int b = emon.Port.CellsAt(rows, k + 5);
@@ -18702,6 +18811,7 @@ public static class Semantic {
                 SiRestoreColumn(w, s, rows, repairs, columns, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout);
                 SiBindTax(w, s, nodes, regions, text, rows, repairs, refs, raw);
                 SiBindPriceReadings(w, s, nodes, regions, rows, columns, repairs, refs, text, raw);
+                SiBindPunctuated(w, s, nodes, regions, text, rows, columns, refs, raw);
                 SiBindCaptions(w, s, nodes, regions, text, rows, repairs, refs, raw);
                 SiBindUnitRates(w, s, nodes, regions, text, votes, refs, raw);
                 SiBindStackTail(w, s, nodes, regions, text, votes, refs, raw);

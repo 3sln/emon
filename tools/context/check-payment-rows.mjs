@@ -1002,3 +1002,35 @@ for (const [id, expected] of [
     assert(index.facets.some(f => f.key === key && f.node > 0), key)
   }
 }
+
+// Bind punctuation variants without rewriting either observation.
+for (const [id, key, selected, printed] of [
+  ['cordtest_14', 'total', '281,435', '281: 435'],
+  ['cordtest_33', 'total', '148.127', '148,127'],
+  ['cordtest_39', 'discount', '790.000', '790,000'],
+  ['cordtest_39', 'discount', '777.600', '777,600'],
+  ['cordvalidation_41', 'tax', '212,460', '212 460'],
+  ['cordvalidation_53', 'cash', '40.000', '40 . 000'],
+  ['issue_21-tess', 'subtotal', '24,05', '24.05'],
+  ['issue_40-expressexpense-003-split-2', 'total', '26,67', '26.67'],
+  ['issue_58-neyt-1513-mlkit', 'tax', '2.242', '2,242']
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const row = index.context.rows.find(r => r.selected && r.role === key && r.value === selected)
+  const hits = index.facets.filter(f => f.key === key && f.node > 0).map(f => {
+    const { node } = nodes.get(f.node)
+    return { node, m: node.metadata[f.metadata] }
+  }).filter(({ m }) => m.valueWord === row.valueWord)
+  assert.equal(hits.length, 1, id)
+  const [{ node, m }] = hits
+  assert.equal(node.text, printed)
+  assert.equal(m.value, selected)
+  assert.equal(m.valueEnd, row.valueEnd)
+  assert.equal(m.amount, row.amount)
+  for (const { page, box: [x, y, right, bottom] } of row.sources) {
+    assert(node.at.some(([p, l, t, r, b]) => p === page &&
+      l * 200 <= x + right && x + right < r * 200 &&
+      t * 200 <= y + bottom && y + bottom < b * 200), id)
+  }
+}

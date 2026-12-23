@@ -19814,3 +19814,18 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   17 audit tests, payment rows and scanned ledger regressions.
   Unchanged 332 general layout reports and 180-statement holdout.
 - [ ] **Signed off** (maintainer)
+
+### D1149 — Bind payments across punctuation differences
+
+- [x] [Match a unique printed price](tools/context/STRUCTURE.md) when
+  OCR runs disagree on punctuation. Keep the printed text and the
+  selection. Reject shifted decimals and ambiguous sources.
+- [x] Pin nine bindings across five CORD receipts and three issue
+  replays. Across 935 documents, unbound payments fell from 137 to
+  128 and same-row fields rose from 2,879 to 2,881. No broken links
+  or changed selections. Complete receipts held at 133 of 199.
+- [x] Passed 1,809 laws on each target, drift, 136 pinned replays,
+  110 resolution checks, 88 SDK tests, 57 engine tests, 17 audit
+  tests, payment rows and scanned ledger regressions. Unchanged
+  332 general layout reports and 180-statement holdout.
+- [ ] **Signed off** (maintainer)

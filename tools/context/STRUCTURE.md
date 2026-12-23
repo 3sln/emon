@@ -1,5 +1,19 @@
 # Does interpretation change the reconstructed document?
 
+## Price punctuation and source ownership · D1149
+
+The selected OCR amount and the visible amount can use different
+punctuation. For example, a German decimal comma may be a period
+in the table, or one pass may read a thousands separator as a gap.
+Find the source after selection, without changing the numeric decision.
+
+Require all digits, their positions around the separator and any
+minus sign to agree. Accept a damaged colon or a space only before
+a three-digit group. Reject extra punctuation, missing decimals,
+additional words and ambiguous owners. For two OCR words require
+both centres in the same table cell. The search only examines
+unbound payments and has a shared limit of 65,536 node visits.
+
 ## Keeping earlier repairs when a price block splits · D1148
 
 On CORD test 69, OCR missed the tender caption. The printed total

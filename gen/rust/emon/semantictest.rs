@@ -1487,6 +1487,35 @@ fn test_total_before_tax() {
     crate::testport::assert_eq(si_net_caption(w, rows, 0), 0, "another page");
 }
 #[test]
+fn test_punctuated_price_owners() {
+    let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let b: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(a, &crate::testport::text_blob("24.05")[..]);
+    sit_load(b, &crate::testport::text_blob("24,05")[..]);
+    crate::testport::assert_eq(si_price_punctuation(a, 0, 5, b), 1, "same decimals");
+    sit_load(a, &crate::testport::text_blob("24:05")[..]);
+    crate::testport::assert_eq(si_price_punctuation(a, 0, 5, b), 0, "possible time");
+    sit_load(a, &crate::testport::text_blob("24,50")[..]);
+    crate::testport::assert_eq(si_price_punctuation(a, 0, 5, b), 0, "different digits");
+    sit_load(a, &crate::testport::text_blob("24.050")[..]);
+    sit_load(b, &crate::testport::text_blob("240.50")[..]);
+    crate::testport::assert_eq(si_price_punctuation(a, 0, 6, b), 0, "shifted decimals");
+    sit_load(a, &crate::testport::text_blob("40 . 000")[..]);
+    sit_load(b, &crate::testport::text_blob("40,000")[..]);
+    crate::testport::assert_eq(si_price_punctuation(a, 0, 8, b), 1, "spaced grouping mark");
+    sit_load(a, &crate::testport::text_blob("40 000")[..]);
+    crate::testport::assert_eq(si_price_punctuation(a, 0, 6, b), 1, "grouping space");
+    sit_load(a, &crate::testport::text_blob("40: 000")[..]);
+    crate::testport::assert_eq(si_price_punctuation(a, 0, 7, b), 1, "damaged grouping mark");
+    sit_load(a, &crate::testport::text_blob("-40,000")[..]);
+    crate::testport::assert_eq(si_price_punctuation(a, 0, 7, b), 0, "different sign");
+    sit_load(a, &crate::testport::text_blob("40,0.00")[..]);
+    crate::testport::assert_eq(si_price_punctuation(a, 0, 7, b), 0, "additional separator");
+    sit_load(a, &crate::testport::text_blob("$3.00")[..]);
+    sit_load(b, &crate::testport::text_blob("$300")[..]);
+    crate::testport::assert_eq(si_price_punctuation(a, 0, 5, b), 0, "missing decimal");
+}
+#[test]
 fn test_merged_grid_price() {
     let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let b: &mut crate::port::Cells = &mut crate::port::Cells::new();

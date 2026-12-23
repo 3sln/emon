@@ -1483,6 +1483,35 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiNetCaption(w, rows, 0), 0, "another page");
     }
     [Xunit.Fact]
+    public static void TestPunctuatedPriceOwners() {
+        emon.Port.Cells a = emon.Port.NewCells();
+        emon.Port.Cells b = emon.Port.NewCells();
+        SitLoad(a, emon.Testport.TextBlob("24.05"));
+        SitLoad(b, emon.Testport.TextBlob("24,05"));
+        emon.Testport.AssertEq(Semantic.SiPricePunctuation(a, 0, 5, b), 1, "same decimals");
+        SitLoad(a, emon.Testport.TextBlob("24:05"));
+        emon.Testport.AssertEq(Semantic.SiPricePunctuation(a, 0, 5, b), 0, "possible time");
+        SitLoad(a, emon.Testport.TextBlob("24,50"));
+        emon.Testport.AssertEq(Semantic.SiPricePunctuation(a, 0, 5, b), 0, "different digits");
+        SitLoad(a, emon.Testport.TextBlob("24.050"));
+        SitLoad(b, emon.Testport.TextBlob("240.50"));
+        emon.Testport.AssertEq(Semantic.SiPricePunctuation(a, 0, 6, b), 0, "shifted decimals");
+        SitLoad(a, emon.Testport.TextBlob("40 . 000"));
+        SitLoad(b, emon.Testport.TextBlob("40,000"));
+        emon.Testport.AssertEq(Semantic.SiPricePunctuation(a, 0, 8, b), 1, "spaced grouping mark");
+        SitLoad(a, emon.Testport.TextBlob("40 000"));
+        emon.Testport.AssertEq(Semantic.SiPricePunctuation(a, 0, 6, b), 1, "grouping space");
+        SitLoad(a, emon.Testport.TextBlob("40: 000"));
+        emon.Testport.AssertEq(Semantic.SiPricePunctuation(a, 0, 7, b), 1, "damaged grouping mark");
+        SitLoad(a, emon.Testport.TextBlob("-40,000"));
+        emon.Testport.AssertEq(Semantic.SiPricePunctuation(a, 0, 7, b), 0, "different sign");
+        SitLoad(a, emon.Testport.TextBlob("40,0.00"));
+        emon.Testport.AssertEq(Semantic.SiPricePunctuation(a, 0, 7, b), 0, "additional separator");
+        SitLoad(a, emon.Testport.TextBlob("$3.00"));
+        SitLoad(b, emon.Testport.TextBlob("$300"));
+        emon.Testport.AssertEq(Semantic.SiPricePunctuation(a, 0, 5, b), 0, "missing decimal");
+    }
+    [Xunit.Fact]
     public static void TestMergedGridPrice() {
         emon.Port.Cells a = emon.Port.NewCells();
         emon.Port.Cells b = emon.Port.NewCells();

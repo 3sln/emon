@@ -9206,6 +9206,115 @@ pub(crate) fn si_pair_inside(w: &mut crate::port::Cells, nodes: &mut crate::port
     }
     return 1;
 }
+pub fn si_price_punctuation(text: &mut crate::port::Cells, start: i32, size: i32, raw: &mut crate::port::Cells) -> i32 {
+    let n: i32 = crate::port::cells_len(raw);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut after: i32 = 0;
+    let mut digits: i32 = 0;
+    if (n < 4) || (n > 12) || (size < n) || (size > (n + 2)) {
+        return 0;
+    }
+    if (crate::port::cells_at(raw, 0) == 45) && (crate::port::cells_at(text, start) == 45) {
+        i = 1;
+        j = 1;
+    }
+    while i < n {
+        if j >= size {
+            return 0;
+        }
+        x = crate::port::cells_at(text, start + j);
+        y = crate::port::cells_at(raw, i);
+        if (y == 44) || (y == 46) {
+            if (after > 0) || (digits == 0) {
+                return 0;
+            }
+            after = n - (i + 1);
+            if (after < 2) || (after > 3) || ((after == 3) && (digits > 3)) {
+                return 0;
+            }
+            if (x == 32) && ((j + 1) < size) {
+                x = crate::port::cells_at(text, start + j + 1);
+                if (after == 3) && (x >= 48) && (x <= 57) {
+                    x = 32;
+                } else {
+                    j += 1;
+                }
+            }
+            if (x != 44) && (x != 46) && ((after != 3) || ((x != 32) && (x != 58))) {
+                return 0;
+            }
+            if ((j + 1) < size) && (crate::port::cells_at(text, start + j + 1) == 32) {
+                j += 1;
+            }
+        } else {
+            if (y < 48) || (y > 57) || (x != y) {
+                return 0;
+            }
+            digits += 1;
+        }
+        i += 1;
+        j += 1;
+    }
+    if (after > 0) && (j == size) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_bind_punctuated(w: &mut crate::port::Cells, s: &mut crate::port::Cells, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    // Only a selected payment with no complete owner. Both word centres must point to one unambiguous OCR leaf.
+    let nn: i32 = node_count(nodes);
+    let mut budget: i32 = 65536;
+    let mut k: i32 = 0;
+    let mut role: i32 = 0;
+    let mut a: i32 = 0;
+    let mut end: i32 = 0;
+    let mut n: i32 = 0;
+    let mut owner: i32 = 0;
+    let mut r: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut kind: i32 = 0;
+    while k < crate::port::cells_len(rows) {
+        role = crate::port::cells_at(rows, k);
+        a = crate::port::cells_at(rows, k + 6);
+        end = crate::port::cells_at(rows, k + 10);
+        if (crate::port::cells_at(groups, 5 * (k / 11)) == k) && ((si_clip_role(role) == 1) || (role == si_discount()) || (role == si_service()) || (role == si_card_payment()) || (role == si_electronic_payment())) && (a >= 0) && (end > a) && (end <= (a + 2)) && (end <= crate::port::cells_len(refs)) && (si_value_tail(rows, k) < 0) && (si_span_node(refs, a, end) < 0) && (si_label(w, s, a, end, 0, raw) >= 4) && (crate::port::cells_len(raw) <= 12) {
+            if nn > budget {
+                return 0;
+            }
+            budget -= nn;
+            x = (rd_get(w, a, hd_x0()) + rd_get(w, a, hd_x1())) / 2;
+            y = (rd_get(w, a, hd_y0()) + rd_get(w, a, hd_y1())) / 2;
+            n = 1;
+            owner = -1;
+            while (n < nn) && (owner != -2) {
+                kind = node_kind(nodes, n);
+                if ((kind == nk_cell()) || (kind == nk_paragraph()) || (kind == nk_definition())) && (node_region_count(nodes, n) == 1) && (node_first_child(nodes, n) < 0) && ((node_flags(nodes, n) & fl_ocr_only()) != 0) {
+                    r = node_region_head(nodes, n);
+                    if (region_page(regions, r) == rd_get(w, a, hd_page())) && (x >= region_x0(regions, r)) && (x < region_x1(regions, r)) && (y >= region_y0(regions, r)) && (y < region_y1(regions, r)) && ((end == (a + 1)) || (si_pair_inside(w, nodes, regions, refs, a, n) == 1)) && (si_price_punctuation(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 1) {
+                        if owner < 0 {
+                            owner = n;
+                        } else {
+                            owner = -2;
+                        }
+                    }
+                }
+                n += 1;
+            }
+            if owner > 0 {
+                while a < end {
+                    crate::port::cells_set(refs, a, owner);
+                    a += 1;
+                }
+            }
+        }
+        k += 11;
+    }
+    return 0;
+}
 pub(crate) fn si_bind_pair(w: &mut crate::port::Cells, s: &mut crate::port::Cells, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, k: i32, mut refs: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     let a: i32 = crate::port::cells_at(rows, k + 4);
     let b: i32 = crate::port::cells_at(rows, k + 5);
@@ -18712,6 +18821,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
             si_restore_column(w, s, rows, repairs, columns, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout);
             si_bind_tax(w, s, nodes, regions, text, rows, repairs, refs, raw);
             si_bind_price_readings(w, s, nodes, regions, rows, columns, repairs, refs, text, raw);
+            si_bind_punctuated(w, s, nodes, regions, text, rows, columns, refs, raw);
             si_bind_captions(w, s, nodes, regions, text, rows, repairs, refs, raw);
             si_bind_unit_rates(w, s, nodes, regions, text, votes, refs, raw);
             si_bind_stack_tail(w, s, nodes, regions, text, votes, refs, raw);

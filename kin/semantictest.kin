@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -1081,6 +1081,29 @@
     (assert-eq (si-net-caption w rows 0) 0 "another reading")
     (cells-set w 111 0) (cells-set w 114 2)
     (assert-eq (si-net-caption w rows 0) 0 "another page")))
+
+(deftest test-punctuated-price-owners
+  (let [^Cells a (new-cells) ^Cells b (new-cells)]
+    (sit-load a (text-blob "24.05")) (sit-load b (text-blob "24,05"))
+    (assert-eq (si-price-punctuation a 0 5 b) 1 "same decimals")
+    (sit-load a (text-blob "24:05"))
+    (assert-eq (si-price-punctuation a 0 5 b) 0 "possible time")
+    (sit-load a (text-blob "24,50"))
+    (assert-eq (si-price-punctuation a 0 5 b) 0 "different digits")
+    (sit-load a (text-blob "24.050")) (sit-load b (text-blob "240.50"))
+    (assert-eq (si-price-punctuation a 0 6 b) 0 "shifted decimals")
+    (sit-load a (text-blob "40 . 000")) (sit-load b (text-blob "40,000"))
+    (assert-eq (si-price-punctuation a 0 8 b) 1 "spaced grouping mark")
+    (sit-load a (text-blob "40 000"))
+    (assert-eq (si-price-punctuation a 0 6 b) 1 "grouping space")
+    (sit-load a (text-blob "40: 000"))
+    (assert-eq (si-price-punctuation a 0 7 b) 1 "damaged grouping mark")
+    (sit-load a (text-blob "-40,000"))
+    (assert-eq (si-price-punctuation a 0 7 b) 0 "different sign")
+    (sit-load a (text-blob "40,0.00"))
+    (assert-eq (si-price-punctuation a 0 7 b) 0 "additional separator")
+    (sit-load a (text-blob "$3.00")) (sit-load b (text-blob "$300"))
+    (assert-eq (si-price-punctuation a 0 5 b) 0 "missing decimal")))
 
 (deftest test-merged-grid-price
   (let [^Cells a (new-cells) ^Cells b (new-cells)]

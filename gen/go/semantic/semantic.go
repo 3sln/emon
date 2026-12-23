@@ -9421,6 +9421,117 @@ func siPairInside(w *port.Cells, nodes *port.Cells, regions *port.Cells, refs *p
 	return 1
 }
 
+func SiPricePunctuation(text *port.Cells, start int32, size int32, raw *port.Cells) int32 {
+	var n int32 = port.CellsLen(raw)
+	var i int32 = 0
+	var j int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var after int32 = 0
+	var digits int32 = 0
+	if (n < 4) || (n > 12) || (size < n) || (size > (n + 2)) {
+		return 0
+	}
+	if (port.CellsAt(raw, 0) == 45) && (port.CellsAt(text, start) == 45) {
+		i = 1
+		j = 1
+	}
+	for i < n {
+		if j >= size {
+			return 0
+		}
+		x = port.CellsAt(text, start+j)
+		y = port.CellsAt(raw, i)
+		if (y == 44) || (y == 46) {
+			if (after > 0) || (digits == 0) {
+				return 0
+			}
+			after = n - (i + 1)
+			if (after < 2) || (after > 3) || ((after == 3) && (digits > 3)) {
+				return 0
+			}
+			if (x == 32) && ((j + 1) < size) {
+				x = port.CellsAt(text, start+j+1)
+				if (after == 3) && (x >= 48) && (x <= 57) {
+					x = 32
+				} else {
+					j += 1
+				}
+			}
+			if (x != 44) && (x != 46) && ((after != 3) || ((x != 32) && (x != 58))) {
+				return 0
+			}
+			if ((j + 1) < size) && (port.CellsAt(text, start+j+1) == 32) {
+				j += 1
+			}
+		} else {
+			if (y < 48) || (y > 57) || (x != y) {
+				return 0
+			}
+			digits += 1
+		}
+		i += 1
+		j += 1
+	}
+	if (after > 0) && (j == size) {
+		return 1
+	}
+	return 0
+}
+
+func siBindPunctuated(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells, text *port.Cells, rows *port.Cells, groups *port.Cells, refs *port.Cells, raw *port.Cells) int32 {
+	// Only a selected payment with no complete owner. Both word centres must point to one unambiguous OCR leaf.
+	var nn int32 = model.NodeCount(nodes)
+	var budget int32 = 65536
+	var k int32 = 0
+	var role int32 = 0
+	var a int32 = 0
+	var end int32 = 0
+	var n int32 = 0
+	var owner int32 = 0
+	var r int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var kind int32 = 0
+	for k < port.CellsLen(rows) {
+		role = port.CellsAt(rows, k)
+		a = port.CellsAt(rows, k+6)
+		end = port.CellsAt(rows, k+10)
+		if (port.CellsAt(groups, 5*(k/11)) == k) && ((siClipRole(role) == 1) || (role == SiDiscount()) || (role == SiService()) || (role == SiCardPayment()) || (role == SiElectronicPayment())) && (a >= 0) && (end > a) && (end <= (a + 2)) && (end <= port.CellsLen(refs)) && (SiValueTail(rows, k) < 0) && (siSpanNode(refs, a, end) < 0) && (siLabel(w, s, a, end, 0, raw) >= 4) && (port.CellsLen(raw) <= 12) {
+			if nn > budget {
+				return 0
+			}
+			budget -= nn
+			x = (reading.RdGet(w, a, evidence.HdX0()) + reading.RdGet(w, a, evidence.HdX1())) / 2
+			y = (reading.RdGet(w, a, evidence.HdY0()) + reading.RdGet(w, a, evidence.HdY1())) / 2
+			n = 1
+			owner = -1
+			for (n < nn) && (owner != -2) {
+				kind = model.NodeKind(nodes, n)
+				if ((kind == model.NkCell()) || (kind == model.NkParagraph()) || (kind == model.NkDefinition())) && (model.NodeRegionCount(nodes, n) == 1) && (model.NodeFirstChild(nodes, n) < 0) && ((model.NodeFlags(nodes, n) & model.FlOcrOnly()) != 0) {
+					r = model.NodeRegionHead(nodes, n)
+					if (model.RegionPage(regions, r) == reading.RdGet(w, a, evidence.HdPage())) && (x >= model.RegionX0(regions, r)) && (x < model.RegionX1(regions, r)) && (y >= model.RegionY0(regions, r)) && (y < model.RegionY1(regions, r)) && ((end == (a + 1)) || (siPairInside(w, nodes, regions, refs, a, n) == 1)) && (SiPricePunctuation(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), raw) == 1) {
+						if owner < 0 {
+							owner = n
+						} else {
+							owner = -2
+						}
+					}
+				}
+				n += 1
+			}
+			if owner > 0 {
+				for a < end {
+					port.CellsSet(refs, a, owner)
+					a += 1
+				}
+			}
+		}
+		k += 11
+	}
+	return 0
+}
+
 func siBindPair(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells, text *port.Cells, rows *port.Cells, k int32, refs *port.Cells, raw *port.Cells) int32 {
 	var a int32 = port.CellsAt(rows, k+4)
 	var b int32 = port.CellsAt(rows, k+5)
@@ -19119,6 +19230,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 			siRestoreColumn(w, s, rows, repairs, columns, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
 			siBindTax(w, s, nodes, regions, text, rows, repairs, refs, raw)
 			siBindPriceReadings(w, s, nodes, regions, rows, columns, repairs, refs, text, raw)
+			siBindPunctuated(w, s, nodes, regions, text, rows, columns, refs, raw)
 			siBindCaptions(w, s, nodes, regions, text, rows, repairs, refs, raw)
 			siBindUnitRates(w, s, nodes, regions, text, votes, refs, raw)
 			siBindStackTail(w, s, nodes, regions, text, votes, refs, raw)

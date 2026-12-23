@@ -1427,6 +1427,34 @@ public final class Semantictest {
         emon.Port.cellsSet(w, 114, 2);
         emon.Testport.assertEq(Semantic.siNetCaption(w, rows, 0), 0, "another page");
     }
+    public static void testPunctuatedPriceOwners() {
+        emon.Port.Cells a = emon.Port.newCells();
+        emon.Port.Cells b = emon.Port.newCells();
+        sitLoad(a, emon.Testport.textBlob("24.05"));
+        sitLoad(b, emon.Testport.textBlob("24,05"));
+        emon.Testport.assertEq(Semantic.siPricePunctuation(a, 0, 5, b), 1, "same decimals");
+        sitLoad(a, emon.Testport.textBlob("24:05"));
+        emon.Testport.assertEq(Semantic.siPricePunctuation(a, 0, 5, b), 0, "possible time");
+        sitLoad(a, emon.Testport.textBlob("24,50"));
+        emon.Testport.assertEq(Semantic.siPricePunctuation(a, 0, 5, b), 0, "different digits");
+        sitLoad(a, emon.Testport.textBlob("24.050"));
+        sitLoad(b, emon.Testport.textBlob("240.50"));
+        emon.Testport.assertEq(Semantic.siPricePunctuation(a, 0, 6, b), 0, "shifted decimals");
+        sitLoad(a, emon.Testport.textBlob("40 . 000"));
+        sitLoad(b, emon.Testport.textBlob("40,000"));
+        emon.Testport.assertEq(Semantic.siPricePunctuation(a, 0, 8, b), 1, "spaced grouping mark");
+        sitLoad(a, emon.Testport.textBlob("40 000"));
+        emon.Testport.assertEq(Semantic.siPricePunctuation(a, 0, 6, b), 1, "grouping space");
+        sitLoad(a, emon.Testport.textBlob("40: 000"));
+        emon.Testport.assertEq(Semantic.siPricePunctuation(a, 0, 7, b), 1, "damaged grouping mark");
+        sitLoad(a, emon.Testport.textBlob("-40,000"));
+        emon.Testport.assertEq(Semantic.siPricePunctuation(a, 0, 7, b), 0, "different sign");
+        sitLoad(a, emon.Testport.textBlob("40,0.00"));
+        emon.Testport.assertEq(Semantic.siPricePunctuation(a, 0, 7, b), 0, "additional separator");
+        sitLoad(a, emon.Testport.textBlob("$3.00"));
+        sitLoad(b, emon.Testport.textBlob("$300"));
+        emon.Testport.assertEq(Semantic.siPricePunctuation(a, 0, 5, b), 0, "missing decimal");
+    }
     public static void testMergedGridPrice() {
         emon.Port.Cells a = emon.Port.newCells();
         emon.Port.Cells b = emon.Port.newCells();

@@ -4779,6 +4779,69 @@
           (set i (+ i 1))))
     (return 1)))
 
+;; Match an OCR observation to a whole printed amount, without
+;; normalizing the document text or changing the selected value.
+(defn ^:pub ^I32 si-price-punctuation [^Cells text ^I32 start ^I32 size ^Cells raw]
+  (let [^I32 n (cells-len raw) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 x 0
+        ^:mut ^I32 y 0 ^:mut ^I32 after 0 ^:mut ^I32 digits 0]
+    (if (or (< n 4) (> n 12) (< size n) (> size (+ n 2))) (return 0))
+    (if (and (== (cells-at raw 0) 45) (== (cells-at text start) 45))
+      (do (set i 1) (set j 1)))
+    (while (< i n)
+      (do (if (>= j size) (return 0))
+          (set x (cells-at text (+ start j))) (set y (cells-at raw i))
+          (if (or (== y 44) (== y 46))
+            (do (if (or (> after 0) (== digits 0)) (return 0))
+                (set after (- n (+ i 1)))
+                (if (or (< after 2) (> after 3) (and (== after 3) (> digits 3))) (return 0))
+                (if (and (== x 32) (< (+ j 1) size))
+                  (do (set x (cells-at text (+ start j 1)))
+                      (if (and (== after 3) (>= x 48) (<= x 57))
+                        (set x 32) (set j (+ j 1)))))
+                (if (and (!= x 44) (!= x 46) (or (!= after 3) (and (!= x 32) (!= x 58)))) (return 0))
+                (if (and (< (+ j 1) size) (== (cells-at text (+ start j 1)) 32)) (set j (+ j 1))))
+            (do (if (or (< y 48) (> y 57) (!= x y)) (return 0))
+                (set digits (+ digits 1))))
+          (set i (+ i 1)) (set j (+ j 1))))
+    (if (and (> after 0) (== j size)) (return 1))
+    (return 0)))
+
+(defn ^I32 si-bind-punctuated [^Cells w ^Cells s ^Cells nodes ^Cells regions ^Cells text ^Cells rows ^Cells groups
+                              ^:mut ^Cells refs ^:mut ^Cells raw]
+  (comment "Only a selected payment with no complete owner. Both word centres must point to one unambiguous OCR leaf.")
+  (let [^I32 nn (node-count nodes) ^:mut ^I32 budget 65536 ^:mut ^I32 k 0 ^:mut ^I32 role 0
+        ^:mut ^I32 a 0 ^:mut ^I32 end 0 ^:mut ^I32 n 0 ^:mut ^I32 owner 0 ^:mut ^I32 r 0
+        ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 kind 0]
+    (while (< k (cells-len rows))
+      (do (set role (cells-at rows k)) (set a (cells-at rows (+ k 6))) (set end (cells-at rows (+ k 10)))
+          (if (and (== (cells-at groups (* 5 (quot k 11))) k)
+                   (or (== (si-clip-role role) 1) (== role (si-discount)) (== role (si-service))
+                       (== role (si-card-payment)) (== role (si-electronic-payment)))
+                   (>= a 0) (> end a) (<= end (+ a 2)) (<= end (cells-len refs))
+                   (< (si-value-tail rows k) 0) (< (si-span-node refs a end) 0)
+                   (>= (si-label w s a end 0 raw) 4) (<= (cells-len raw) 12))
+            (do (if (> nn budget) (return 0)) (set budget (- budget nn))
+                (set x (quot (+ (rd-get w a (hd-x0)) (rd-get w a (hd-x1))) 2))
+                (set y (quot (+ (rd-get w a (hd-y0)) (rd-get w a (hd-y1))) 2))
+                (set n 1) (set owner -1)
+                (while (and (< n nn) (!= owner -2))
+                  (do (set kind (node-kind nodes n))
+                      (if (and (or (== kind (nk-cell)) (== kind (nk-paragraph)) (== kind (nk-definition)))
+                               (== (node-region-count nodes n) 1) (< (node-first-child nodes n) 0)
+                               (!= (bit-and (node-flags nodes n) (fl-ocr-only)) 0))
+                        (do (set r (node-region-head nodes n))
+                            (if (and (== (region-page regions r) (rd-get w a (hd-page)))
+                                     (>= x (region-x0 regions r)) (< x (region-x1 regions r))
+                                     (>= y (region-y0 regions r)) (< y (region-y1 regions r))
+                                     (or (== end (+ a 1)) (== (si-pair-inside w nodes regions refs a n) 1))
+                                     (== (si-price-punctuation text (node-text-start nodes n) (node-text-len nodes n) raw) 1))
+                              (if (< owner 0) (set owner n) (set owner -2)))))
+                      (set n (+ n 1))))
+                (if (> owner 0)
+                  (while (< a end) (do (cells-set refs a owner) (set a (+ a 1)))))))
+          (set k (+ k 11))))
+    (return 0)))
+
 (defn ^I32 si-bind-pair [^Cells w ^Cells s ^Cells nodes ^Cells regions ^Cells text ^Cells rows ^I32 k
                         ^:mut ^Cells refs ^:mut ^Cells raw]
   (let [^I32 a (cells-at rows (+ k 4)) ^I32 b (cells-at rows (+ k 5))
@@ -10628,6 +10691,7 @@
                 (si-restore-column w s rows repairs columns votes refs raw nodes attrs regions text pages ledger layout)
                 (si-bind-tax w s nodes regions text rows repairs refs raw)
                 (si-bind-price-readings w s nodes regions rows columns repairs refs text raw)
+                (si-bind-punctuated w s nodes regions text rows columns refs raw)
                 (si-bind-captions w s nodes regions text rows repairs refs raw)
                 (si-bind-unit-rates w s nodes regions text votes refs raw)
                 (si-bind-stack-tail w s nodes regions text votes refs raw)
