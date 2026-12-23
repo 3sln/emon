@@ -19999,3 +19999,18 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   statements, 332 general layouts, 88 SDK, 57 engine and 19 audit
   tests, payment rows and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1157 — Recover partial receipt quantity columns
+
+- [x] [Track printed accuracy and physical placement separately](tools/context/STRUCTURE.md).
+  A bounded multiline crop preserves source boxes. Apply the digits
+  after the primary grid stabilizes. Exercise the Go provider and
+  Apple Vision, including rejection and conflicting count cases.
+- [x] Correct printed counts 223 → 240 of 263, inferred 7, wrong 0.
+  Correct printed values sharing their description's row 129 → 144.
+  Unchanged 817 intact pairs. Strict rows fell by seven net as
+  recovered counts can share a caption or lack a safe physical cell.
+- [x] Passed 1,830 laws per target, drift, 136 issue pins, 110
+  resolution checks, 180 holdout statements, 332 general layouts,
+  88 SDK, 57 engine and 19 audit tests, payment rows and scanned ledgers.
+- [ ] **Signed off** (maintainer)

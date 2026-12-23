@@ -5,6 +5,9 @@ namespace emon;
 
 
 public static class Reading {
+    public static int RdCountPass() {
+        return -3;
+    }
     public static int RdCropPass() {
         return -2;
     }

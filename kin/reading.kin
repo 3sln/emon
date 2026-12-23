@@ -13,6 +13,7 @@
 
 ;; Negative passes are processing-only. Projected words participate in
 ;; primary layout, but the underlying run remains the source of the text.
+(defn ^:pub ^I32 rd-count-pass [] (return -3))
 (defn ^:pub ^I32 rd-crop-pass [] (return -2))
 (defn ^:pub ^I32 rd-source-run [^Cells w ^I32 i] (return (cells-at w (+ (* i 19) 16))))
 

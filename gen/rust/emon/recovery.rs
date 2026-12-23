@@ -360,12 +360,177 @@ pub fn rc_plan(image: &crate::port::Bitmap, w: &mut crate::port::Cells, s: &mut 
     }
     return unit * 24;
 }
+pub(crate) fn rc_strip_y(w: &mut crate::port::Cells, i: i32) -> i32 {
+    return (crate::port::cells_at(w, i + 1) + crate::port::cells_at(w, i + 3)) / 2;
+}
+pub(crate) fn rc_strip_unit(w: &mut crate::port::Cells, i: i32) -> i32 {
+    return crate::port::cells_at(w, i + 3) - crate::port::cells_at(w, i + 1);
+}
+pub(crate) fn rc_strip_kind(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    let n: i32 = crate::port::cells_at(w, i + 5);
+    let p: i32 = crate::port::cells_at(w, i + 4);
+    let c: i32 = crate::port::cells_at(s, p);
+    if (c >= 49) && (c <= 57) && (n == 1) {
+        return 1;
+    }
+    if (n >= 2) && (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122))) {
+        return 2;
+    }
+    if (n >= 3) && (c >= 48) && (c <= 57) {
+        return 3;
+    }
+    return 0;
+}
+pub(crate) fn rc_strip_plan(w: &mut crate::port::Cells, s: &mut crate::port::Cells, width: i32, height: i32, mut r#box: &mut crate::port::Cells) -> i32 {
+    let kinds: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let n: i32 = crate::port::cells_len(w);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut h: i32 = 0;
+    let mut x: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut y: i32 = 0;
+    let mut first: i32 = 0;
+    let mut last: i32 = 0;
+    let mut count0: i32 = 0;
+    let mut names: i32 = 0;
+    let mut prices: i32 = 0;
+    let mut kind: i32 = 0;
+    let mut dx: i32 = 0;
+    let mut right: i32 = 0;
+    crate::port::cells_drop(r#box, 0);
+    if (n > 1536) || (n < 60) {
+        return 0;
+    }
+    while i < n {
+        crate::port::cells_push(kinds, rc_strip_kind(w, s, i));
+        i += 6;
+    }
+    i = 0;
+    while i < n {
+        h = rc_strip_unit(w, i);
+        x = crate::port::cells_at(w, i);
+        if (crate::port::cells_at(kinds, i / 6) == 1) && (h >= 10) && (h <= 140) && ((2 * x) < width) {
+            a = height;
+            b = 0;
+            j = 0;
+            count0 = 0;
+            while j < n {
+                if (crate::port::cells_at(kinds, j / 6) == 1) && (rc_abs(x - crate::port::cells_at(w, j)) <= h) && (rc_abs(rc_strip_y(w, i) - rc_strip_y(w, j)) <= (h * 15)) {
+                    count0 += 1;
+                    y = rc_strip_y(w, j);
+                    if y < a {
+                        a = y;
+                    }
+                    if y > b {
+                        b = y;
+                    }
+                }
+                j += 6;
+            }
+            if (count0 >= 2) && ((b - a) >= h) {
+                first = a;
+                last = b;
+                names = 0;
+                prices = 0;
+                j = 0;
+                while j < n {
+                    y = rc_strip_y(w, j);
+                    dx = crate::port::cells_at(w, j) - x;
+                    kind = crate::port::cells_at(kinds, j / 6);
+                    if (y >= (a - (h * 7))) && (y <= (b + (h * 7))) {
+                        if (kind == 2) && (dx > (h / 2)) && (dx < (3 * h)) {
+                            names += 1;
+                            if y < first {
+                                first = y;
+                            }
+                            if y > last {
+                                last = y;
+                            }
+                        }
+                        if (kind == 3) && (dx > (5 * h)) {
+                            prices += 1;
+                        }
+                    }
+                    j += 6;
+                }
+                if (names >= (count0 + 2)) && (prices >= 3) && (((a - first) >= h) || ((2 * (b - a)) >= (3 * (h * (count0 - 1))))) {
+                    first -= h;
+                    last += h;
+                    right = x + (h * 7);
+                    x -= h;
+                    if x < 0 {
+                        x = 0;
+                    }
+                    if right > width {
+                        right = width;
+                    }
+                    if first < 0 {
+                        first = 0;
+                    }
+                    if last > height {
+                        last = height;
+                    }
+                    if ((last - first) > (h * 24)) || (((last - first) * (right - x)) > 1048576) {
+                        return 0;
+                    }
+                    crate::port::cells_push(r#box, x);
+                    crate::port::cells_push(r#box, first);
+                    crate::port::cells_push(r#box, right);
+                    crate::port::cells_push(r#box, last);
+                    return h;
+                }
+            }
+        }
+        i += 6;
+    }
+    return 0;
+}
+pub fn rc_count_plan(w: &mut crate::port::Cells, s: &mut crate::port::Cells, width: i32, height: i32, mut boxes: &mut crate::port::Cells) -> i32 {
+    let primary: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    crate::port::cells_drop(boxes, 0);
+    if (ow_count(w) > 4096) || (width > 16384) || (height > 16384) {
+        return 0;
+    }
+    while i < ow_count(w) {
+        if (ow_get(w, i, owf_run()) == 0) && (ow_get(w, i, hd_tlen()) > 0) {
+            if crate::port::cells_len(primary) >= 1536 {
+                return 0;
+            }
+            j = 1;
+            while j < 5 {
+                crate::port::cells_push(primary, rc_px(w, i, j));
+                j += 1;
+            }
+            crate::port::cells_push(primary, ow_get(w, i, hd_tstart()));
+            crate::port::cells_push(primary, ow_get(w, i, hd_tlen()));
+        }
+        i += 1;
+    }
+    return 0 - (24 * rc_strip_plan(primary, s, width, height, boxes));
+}
 pub fn rc_live_plan(image: &crate::port::Bitmap, pages: &mut crate::port::Cells, runs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut crops: &mut crate::port::Cells) -> i32 {
     crate::port::cells_drop(crops, 0);
     if (crate::port::cells_len(pages) < 16) || (or_count(runs) == 0) || (or_get(runs, 0, orf_view()) != 0) || (page_w(pages, 0) != (24 * crate::port::bitmap_w(image))) || (page_h(pages, 0) != (24 * crate::port::bitmap_h(image))) {
         return 0;
     }
-    return rc_plan(image, w, s, crops);
+    let strip: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let price: i32 = rc_plan(image, w, s, crops);
+    let unit: i32 = rc_count_plan(w, s, crate::port::bitmap_w(image), crate::port::bitmap_h(image), strip);
+    if unit == 0 {
+        return price;
+    }
+    if (((crate::port::cells_at(strip, 2) - crate::port::cells_at(strip, 0)) * (crate::port::cells_at(strip, 3) - crate::port::cells_at(strip, 1))) * crate::port::bitmap_channels(image)) > 2097152 {
+        return price;
+    }
+    if (price > 0) && (crate::port::cells_at(crops, 1) < (crate::port::cells_at(strip, 3) + (unit / 6))) {
+        return price;
+    }
+    crate::port::cells_copy_into(crops, strip);
+    return unit;
 }
 pub(crate) fn rc_crop_id(line: i32) -> i32 {
     return pu_id(0, 120 + line);
@@ -376,7 +541,7 @@ pub fn rc_optional_crop(id: i32) -> i32 {
     }
     return 0;
 }
-pub(crate) fn rc_request_crops(image: &crate::port::Bitmap, bms: &crate::port::BitmapSet, boxes: &mut crate::port::Cells, loc: &mut crate::port::Cells, engine: i32, mut rq: &mut crate::port::Cells) -> i32 {
+pub(crate) fn rc_request_crops(psm: i32, image: &crate::port::Bitmap, bms: &crate::port::BitmapSet, boxes: &mut crate::port::Cells, loc: &mut crate::port::Cells, engine: i32, mut rq: &mut crate::port::Cells) -> i32 {
     let ch: i32 = crate::port::bitmap_channels(image);
     let hash: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut j: i32 = 0;
@@ -413,7 +578,7 @@ pub(crate) fn rc_request_crops(image: &crate::port::Bitmap, bms: &crate::port::B
             y += 1;
         }
         crate::port::bitmap_hash(crop, hash, 0);
-        q = sc_request_view_psm(rq, id, view, crate::port::cells_at(hash, 0), crate::port::cells_at(hash, 1), 7, 300, loc);
+        q = sc_request_view_psm(rq, id, view, crate::port::cells_at(hash, 0), crate::port::cells_at(hash, 1), psm, 300, loc);
         oe_select(rq, q, engine);
         j += 4;
     }
@@ -439,30 +604,32 @@ pub(crate) fn rc_crop_answers(ans: &mut crate::port::Cells, boxes: &mut crate::p
         if (at < 0) || (crate::port::cells_at(ans, at) > 65536) || (an_ok(ans, at) == 0) || (oil_record_check_bitmap(ans, at, crate::port::cells_at(boxes, j + 2) - left, crate::port::cells_at(boxes, j + 3) - top, scratch) != 0) || (oil_get(ans, at, oh_engine()) != engine) {
             return 0;
         }
-        count += oil_nwords(ans, at);
-        if count > 32 {
+        if oil_nwords(ans, at) > 128 {
             return 0;
         }
         word = oil_first_word(ans, at);
         i = 0;
         while i < oil_nwords(ans, at) {
             size = oil_wlen(ans, at, word);
-            if (size < 1) || (size > 32) {
-                return 0;
-            }
-            x = left + crate::port::cells_at(ans, word);
-            y = top + crate::port::cells_at(ans, word + 1);
-            crate::port::cells_push(extra, 24 * x);
-            crate::port::cells_push(extra, 24 * y);
-            crate::port::cells_push(extra, 24 * (x + crate::port::cells_at(ans, word + 2)));
-            crate::port::cells_push(extra, 24 * (y + crate::port::cells_at(ans, word + 3)));
-            crate::port::cells_push(extra, rc_max(0, crate::port::cells_at(ans, word + 5)));
-            crate::port::cells_push(extra, j / 4);
-            crate::port::cells_push(extra, size);
-            k = 0;
-            while k < size {
-                crate::port::cells_push(extra, oil_wcp(ans, at, word, k));
-                k += 1;
+            if (crate::port::cells_at(boxes, crate::port::cells_len(boxes) - 1) > 0) || (size == 1) {
+                count += 1;
+                if (count > 32) || (size < 1) || (size > 32) {
+                    return 0;
+                }
+                x = left + crate::port::cells_at(ans, word);
+                y = top + crate::port::cells_at(ans, word + 1);
+                crate::port::cells_push(extra, 24 * x);
+                crate::port::cells_push(extra, 24 * y);
+                crate::port::cells_push(extra, 24 * (x + crate::port::cells_at(ans, word + 2)));
+                crate::port::cells_push(extra, 24 * (y + crate::port::cells_at(ans, word + 3)));
+                crate::port::cells_push(extra, rc_max(0, crate::port::cells_at(ans, word + 5)));
+                crate::port::cells_push(extra, j / 4);
+                crate::port::cells_push(extra, size);
+                k = 0;
+                while k < size {
+                    crate::port::cells_push(extra, oil_wcp(ans, at, word, k));
+                    k += 1;
+                }
             }
             word = oil_word_next(ans, at, word);
             i += 1;
@@ -490,7 +657,11 @@ pub fn rc_page(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::enctx::Doc,
     if height == 0 {
         return 0;
     }
-    rc_request_crops(image, bms, boxes, &mut d.loc, or_get(&mut ev.oruns, 0, orf_engine()), rq);
+    let mut psm: i32 = 7;
+    if height < 0 {
+        psm = 6;
+    }
+    rc_request_crops(psm, image, bms, boxes, &mut d.loc, or_get(&mut ev.oruns, 0, orf_engine()), rq);
     crate::port::cells_push(boxes, height);
     return 1;
 }
@@ -629,6 +800,54 @@ pub(crate) fn rc_confident_pairs(w: &mut crate::port::Cells, n: i32, ids: &mut c
     }
     return 1;
 }
+pub(crate) fn rc_count_words(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, extra: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells, embedded: i32) -> i32 {
+    let n: i32 = rd_count(w);
+    let size: i32 = crate::port::cells_len(s);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut cp: i32 = 0;
+    if (n < 1) || (n > 4096) || (crate::port::cells_len(extra) < 32) || (crate::port::cells_len(extra) > 1248) {
+        return 0;
+    }
+    if rc_stage_prices(w, s, run, extra) < 4 {
+        crate::port::cells_drop(w, n * 19);
+        crate::port::cells_drop(s, size);
+        return 0;
+    }
+    crate::port::cells_copy_into(projected, w);
+    crate::port::cells_drop(projected, n * 19);
+    crate::port::cells_drop(ids, 0);
+    while i < n {
+        crate::port::cells_push(ids, i);
+        i += 1;
+    }
+    while i < rd_count(w) {
+        cp = crate::port::cells_at(s, rd_get(w, i, hd_tstart()));
+        if (rd_get(w, i, hd_tlen()) == 1) && (cp >= 49) && (cp <= 57) && (rd_get(w, i, 3) > rd_get(w, i, 1)) && (rd_get(w, i, 4) > rd_get(w, i, 2)) {
+            j = 0;
+            while j < 19 {
+                crate::port::cells_push(projected, rd_get(w, i, j));
+                j += 1;
+            }
+            crate::port::cells_set(projected, crate::port::cells_len(projected) - 2, rd_count_pass());
+            crate::port::cells_push(ids, i);
+        }
+        i += 1;
+    }
+    if (rd_count(projected) - n) < 4 {
+        crate::port::cells_drop(w, n * 19);
+        crate::port::cells_drop(s, size);
+        crate::port::cells_drop(ids, 0);
+        crate::port::cells_drop(projected, 0);
+        return 0;
+    }
+    if embedded == 1 {
+        crate::port::text_ascii(t, "\"priceRows\":");
+    }
+    rc_purchase_evidence(t, w, s, n, ids, &mut crate::port::Cells::new());
+    crate::port::cells_drop(w, n * 19);
+    return rd_count(projected);
+}
 pub(crate) fn rc_apply_prices(mut t: &mut String, mut w: &mut crate::port::Cells, mut s: &mut crate::port::Cells, run: i32, height: i32, extra: &mut crate::port::Cells, mut projected: &mut crate::port::Cells, mut ids: &mut crate::port::Cells, automatic: i32, embedded: i32) -> i32 {
     let n: i32 = rd_count(w);
     let size: i32 = crate::port::cells_len(s);
@@ -638,6 +857,9 @@ pub(crate) fn rc_apply_prices(mut t: &mut String, mut w: &mut crate::port::Cells
     let mut comma: i32 = 0;
     crate::port::cells_drop(ids, 0);
     crate::port::cells_drop(projected, 0);
+    if height < 0 {
+        return rc_count_words(t, w, s, run, extra, projected, ids, embedded);
+    }
     if (n < 1) || (n > 4096) || (crate::port::cells_len(extra) < 16) || (crate::port::cells_len(extra) > 1248) {
         return 0;
     }
@@ -1037,7 +1259,7 @@ pub(crate) fn rc_import(input: &mut crate::port::Cells, mut w: &mut crate::port:
     }
     return 1;
 }
-pub(crate) fn rc_annotations(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, hint: &mut crate::port::Cells) -> i32 {
+pub(crate) fn rc_annotations(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, hint: &mut crate::port::Cells) -> i32 {
     let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let links: &mut crate::port::Cells = &mut crate::port::Cells::new();

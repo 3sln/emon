@@ -6,6 +6,9 @@ use crate::emon::json::*;
 use crate::emon::model::*;
 use crate::emon::pdfdoc::*;
 
+pub fn rd_count_pass() -> i32 {
+    return -3;
+}
 pub fn rd_crop_pass() -> i32 {
     return -2;
 }

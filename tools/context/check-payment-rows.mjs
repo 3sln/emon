@@ -832,7 +832,7 @@ for (const id of ['cordtest_47', 'cordtest_97', 'cordtest_41', 'cordvalidation_4
     sum += expected[i][1]
   }
   assert.deepEqual(items.flatMap((item, i) => item.cells.filter(c => c.column === 'quantity')
-    .map(c => [i, c.value])), [[5, '1'], [8, '1'], [9, '1'], [10, '1']])
+    .map(c => [i, c.value])), Array.from('31211111111', (value, i) => [i, value]))
   assert.equal(rows.size, expected.length)
   assert(index.context.rows.some(r => r.selected && r.role === 'subtotal' && Number(r.amount) === sum))
 }
@@ -1273,7 +1273,7 @@ for (const [id, expected] of [
   ['cordvalidation_75', [null, null, 1, null, null]],
   ['cordvalidation_92', [1, null]],
   ['cordvalidation_2', [1]],
-  ['cordtest_38', Array(9).fill(null)], // more units than the minimum
+  ['cordtest_38', Array(9).fill(null)], // real digits, including a five
   ['cordtest_96', [null, null]], // fewer units than rows
 ]) {
   const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
@@ -1398,26 +1398,71 @@ for (const [id, owner, other, replacement] of [
   }
 }
 
+// Every recovered digit must have its own source. A cropped observation
+// is addressed through the projection even if other tokens were skipped.
+for (const [id, expected, fromStrip] of [
+  ['cordtest_14', '111111', 4],
+  ['cordtest_38', '111111511', 5],
+  ['cordvalidation_59', '111111511', 6],
+  ['cordtest_85', '31211111111', 7],
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const rows = purchaseRows(index)
+  const evidence = index.priceRows
+  const nodes = [...collectNodes(document).values()]
+  assert.equal(rows.length, expected.length, id)
+  let recovered = 0, last = -1
+  for (const [i, row] of rows.entries()) {
+    const name = row.cells.find(c => c.column === 'description')
+    const count = row.cells.find(c => c.column === 'quantity')
+    assert.equal(count?.value, expected[i], id)
+    assert.equal(row.annotations.inferredQuantity, undefined, id)
+    const mid = (count.box[1] + count.box[3]) / 2
+    assert(mid > last && mid >= name.box[1] && mid < name.box[3], id)
+    last = mid
+    const source = evidence.sourceIds[count.valueWord]
+    if (source >= evidence.originalCount) {
+      const observed = evidence.observations.find(o => o.id === source)
+      assert.equal(observed.kind, 'crop', id)
+      assert.equal(observed.text, count.value, id)
+      assert.deepEqual(observed.box, count.sources[0].box, id)
+      assert.equal(observed.run, count.sources[0].run, id)
+      recovered++
+    }
+    const matches = nodes.filter(({ node }) => node.metadata?.some(m => m.kind === 'cell' &&
+      m.key === 'quantity' && m.valueWord === count.valueWord && m.value === count.value))
+    assert.equal(matches.length, 1, id)
+  }
+  assert.equal(recovered, fromStrip, id)
+}
+
 // Neither scan has a receipt genre. The first product's "10x" cannot
 // supply a count for either later product.
 for (const id of ['cordtest_38', 'cordvalidation_59']) {
   const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
   const rows = purchaseRows(index)
   const nodes = [...collectNodes(document).values()]
-  const pair = ['quantity', 'description'].map(key => {
-    const cell = rows[0].cells.find(c => c.column === key)
-    const matches = nodes.filter(({ node }) => node.metadata?.some(m =>
-      m.key === key && m.valueWord === cell.valueWord && m.valueEnd === cell.valueEnd))
-    assert.equal(matches.length, 1)
-    assert.equal(matches[0].node.text, cell.value)
-    return matches[0]
-  })
-  assert(pair[0].row && pair[0].row === pair[1].row)
-  assert.notEqual(pair[0].node.id, pair[1].node.id)
+  for (const i of [0, 1, 3, 5, 6, 7, 8]) {
+    const pair = ['quantity', 'description'].map(key => {
+      const cell = rows[i].cells.find(c => c.column === key)
+      const matches = nodes.filter(({ node }) => node.metadata?.some(m =>
+        m.key === key && m.valueWord === cell.valueWord && m.valueEnd === cell.valueEnd))
+      assert.equal(matches.length, 1)
+      assert.equal(matches[0].node.text, cell.value)
+      return matches[0]
+    })
+    assert(pair[0].row && pair[0].row === pair[1].row)
+    assert.notEqual(pair[0].node.id, pair[1].node.id)
+  }
   assert.equal(rows[0].cells.find(c => c.column === 'description').value, 'XLB Org Pork 10x')
   assert.equal(rows[0].cells.find(c => c.column === 'quantity').value, '1')
-  const counts = rows.slice(1, 3).map(r => r.cells.find(c => c.column === 'quantity')?.value)
-  assert.deepEqual(counts, [id === 'cordtest_38' ? '1' : undefined, undefined], id)
+  const counts = rows.slice(1, 3).map(r => r.cells.find(c => c.column === 'quantity'))
+  for (const count of counts) {
+    assert.equal(count.value, '1', id)
+    const first = rows[0].cells.find(c => c.column === 'description')
+    assert(count.box[2] < first.box[0], id)
+    assert((count.box[1] + count.box[3]) / 2 > first.box[3], id)
+  }
 }
 
 // The modifier and its parent both say one. The quantity must be

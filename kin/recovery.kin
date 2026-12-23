@@ -4,7 +4,7 @@
   (:require [emon.lang :refer [I32 Cells Bitmap BitmapSet Text fd new-cells emit-ascii put-ascii]]
             [emon.port :refer [text-i32 bms-has bms-get bms-put bitmap-set-u8 bitmap-hash cells-swap cells-grow cells-at cells-push cells-set cells-len cells-drop cells-copy-into bitmap-w bitmap-h bitmap-channels bitmap-u8]]
             [emon.evidence :refer [orf-engine hd-line or-count or-get orf-view hd-page hd-feat op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
-            [emon.reading :refer [rd-index-pdf rd-copy rd-get rd-count rd-crop-pass rd-purchase-pass]]
+            [emon.reading :refer [rd-count-pass rd-index-pdf rd-copy rd-get rd-count rd-crop-pass rd-purchase-pass]]
             [emon.json :refer [js-str]]
             [emon.physical :refer [rd-project-prices rd-mask-pdf rd-scope rd-layout]]
             [emon.lexicon :refer [lx-build lx-clean lx-component]]
@@ -208,6 +208,78 @@
     (if (< (cells-len crops) 8) (do (cells-drop crops 0) (return 0)))
     (return (* unit 24))))
 
+;; Compact primary input is pixel x0 y0 x1 y1, text offset, length for each word.
+(defn ^I32 rc-strip-y [^Cells w ^I32 i] (return (quot (+ (cells-at w (+ i 1)) (cells-at w (+ i 3))) 2)))
+(defn ^I32 rc-strip-unit [^Cells w ^I32 i] (return (- (cells-at w (+ i 3)) (cells-at w (+ i 1)))))
+(defn ^I32 rc-strip-kind [^Cells w ^Cells s ^I32 i]
+  (let [^I32 n (cells-at w (+ i 5)) ^I32 p (cells-at w (+ i 4)) ^I32 c (cells-at s p)]
+    (if (and (>= c 49) (<= c 57) (== n 1)) (return 1))
+    (if (and (>= n 2) (or (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122)))) (return 2))
+    (if (and (>= n 3) (>= c 48) (<= c 57)) (return 3))
+    (return 0)))
+
+(defn ^I32 rc-strip-plan [^Cells w ^Cells s ^I32 width ^I32 height ^:mut ^Cells box]
+  (let [^Cells kinds (new-cells) ^I32 n (cells-len w) ^:mut ^I32 i 0 ^:mut ^I32 j 0
+        ^:mut ^I32 h 0 ^:mut ^I32 x 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 y 0
+        ^:mut ^I32 first 0 ^:mut ^I32 last 0 ^:mut ^I32 count0 0 ^:mut ^I32 names 0
+        ^:mut ^I32 prices 0 ^:mut ^I32 kind 0 ^:mut ^I32 dx 0 ^:mut ^I32 right 0]
+    (cells-drop box 0)
+    (if (or (> n 1536) (< n 60)) (return 0))
+    (while (< i n)
+      (do (cells-push kinds (rc-strip-kind w s i)) (set i (+ i 6))))
+    (set i 0)
+    (while (< i n)
+      (do (set h (rc-strip-unit w i)) (set x (cells-at w i))
+          (if (and (== (cells-at kinds (quot i 6)) 1) (>= h 10) (<= h 140) (< (* 2 x) width))
+            (do (set a height) (set b 0) (set j 0) (set count0 0)
+                (while (< j n)
+                  (do (if (and (== (cells-at kinds (quot j 6)) 1)
+                               (<= (rc-abs (- x (cells-at w j))) h)
+                               (<= (rc-abs (- (rc-strip-y w i) (rc-strip-y w j))) (* h 15)))
+                        (do (set count0 (+ count0 1)) (set y (rc-strip-y w j))
+                            (if (< y a) (set a y)) (if (> y b) (set b y))))
+                      (set j (+ j 6))))
+                (if (and (>= count0 2) (>= (- b a) h))
+                  (do (set first a) (set last b) (set names 0) (set prices 0) (set j 0)
+                      (while (< j n)
+                        (do (set y (rc-strip-y w j)) (set dx (- (cells-at w j) x))
+                            (set kind (cells-at kinds (quot j 6)))
+                            (if (and (>= y (- a (* h 7))) (<= y (+ b (* h 7))))
+                              (do (if (and (== kind 2) (> dx (quot h 2)) (< dx (* 3 h)))
+                                    (do (set names (+ names 1))
+                                        (if (< y first) (set first y)) (if (> y last) (set last y))))
+                                  (if (and (== kind 3) (> dx (* 5 h))) (set prices (+ prices 1)))))
+                            (set j (+ j 6))))
+                      ;; A contiguous run followed by summary labels is not a gap.
+                      (if (and (>= names (+ count0 2)) (>= prices 3)
+                               (or (>= (- a first) h) (>= (* 2 (- b a)) (* 3 (* h (- count0 1))))))
+                        (do (set first (- first h)) (set last (+ last h))
+                            (set right (+ x (* h 7))) (set x (- x h))
+                            (if (< x 0) (set x 0)) (if (> right width) (set right width))
+                            (if (< first 0) (set first 0)) (if (> last height) (set last height))
+                            (if (or (> (- last first) (* h 24)) (> (* (- last first) (- right x)) 1048576)) (return 0))
+                            (cells-push box x) (cells-push box first) (cells-push box right)
+                            (cells-push box last) (return h)))))))
+          (set i (+ i 6))))
+    (return 0)))
+
+;; The single context strip uses the same optional request budget as
+;; price rows. Negative height identifies a word-level strip answer.
+(defn ^:pub ^I32 rc-count-plan [^Cells w ^Cells s ^I32 width ^I32 height ^:mut ^Cells boxes]
+  (let [^Cells primary (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 j 0]
+    (cells-drop boxes 0)
+    (if (or (> (ow-count w) 4096) (> width 16384) (> height 16384)) (return 0))
+    (while (< i (ow-count w))
+      (do (if (and (== (ow-get w i (owf-run)) 0) (> (ow-get w i (hd-tlen)) 0))
+            (do (if (>= (cells-len primary) 1536) (return 0))
+                (set j 1)
+                (while (< j 5)
+                  (do (cells-push primary (rc-px w i j)) (set j (+ j 1))))
+                (cells-push primary (ow-get w i (hd-tstart)))
+                (cells-push primary (ow-get w i (hd-tlen)))))
+          (set i (+ i 1))))
+    (return (- 0 (* 24 (rc-strip-plan primary s width height boxes))))))
+
 ;; Live requests require a page whose coordinates still refer to the
 ;; decoded bitmap. Engine selection and live/replay policy belong to ports.
 (defn ^:pub ^I32 rc-live-plan [^Bitmap image ^Cells pages ^Cells runs ^Cells w ^Cells s ^:mut ^Cells crops]
@@ -215,7 +287,16 @@
   (if (or (< (cells-len pages) 16) (== (or-count runs) 0) (!= (or-get runs 0 (orf-view)) 0)
           (!= (page-w pages 0) (* 24 (bitmap-w image))) (!= (page-h pages 0) (* 24 (bitmap-h image))))
     (return 0))
-  (return (rc-plan image w s crops)))
+  (let [^Cells strip (new-cells) ^I32 price (rc-plan image w s crops)
+        ^I32 unit (rc-count-plan w s (bitmap-w image) (bitmap-h image) strip)]
+    (if (== unit 0) (return price))
+    (if (> (* (* (- (cells-at strip 2) (cells-at strip 0)) (- (cells-at strip 3) (cells-at strip 1)))
+              (bitmap-channels image)) 2097152) (return price))
+    ;; A price repair inside the basket takes precedence. A candidate
+    ;; confined to the footer need not suppress a missing count column.
+    (if (and (> price 0) (< (cells-at crops 1) (+ (cells-at strip 3) (quot unit 6)))) (return price))
+    (cells-copy-into crops strip)
+    (return unit)))
 
 ;; The last eight OCR slots on the single input page are optional.
 (defn ^I32 rc-crop-id [^I32 line] (return (pu-id 0 (+ 120 line))))
@@ -226,7 +307,7 @@
 ;; Resolution only. The ordinary page unit has committed its evidence by
 ;; the time we can inspect the price column. On the next round consume
 ;; only the crop answers, never repeat the page unit's writes.
-(defn ^I32 rc-request-crops [^Bitmap image ^BitmapSet bms ^Cells boxes ^Cells loc ^I32 engine ^:mut ^Cells rq]
+(defn ^I32 rc-request-crops [^I32 psm ^Bitmap image ^BitmapSet bms ^Cells boxes ^Cells loc ^I32 engine ^:mut ^Cells rq]
   (let [^I32 ch (bitmap-channels image) ^Cells hash (new-cells)
         ^:mut ^I32 j 0 ^:mut ^I32 left 0 ^:mut ^I32 top 0 ^:mut ^I32 width 0 ^:mut ^I32 height 0
         ^:mut ^I32 id 0 ^:mut ^I32 view 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 k 0 ^:mut ^I32 q 0]
@@ -247,7 +328,7 @@
                         (set x (+ x 1))))
                   (set y (+ y 1))))
             (bitmap-hash crop hash 0))
-          (set q (sc-request-view-psm rq id view (cells-at hash 0) (cells-at hash 1) 7 300 loc))
+          (set q (sc-request-view-psm rq id view (cells-at hash 0) (cells-at hash 1) psm 300 loc))
           (oe-select rq q engine)
           (set j (+ j 4))))
     (return 1)))
@@ -266,21 +347,22 @@
                   (!= (oil-record-check-bitmap ans at (- (cells-at boxes (+ j 2)) left)
                            (- (cells-at boxes (+ j 3)) top) scratch) 0)
                   (!= (oil-get ans at (oh-engine)) engine)) (return 0))
-          (set count (+ count (oil-nwords ans at)))
-          (if (> count 32) (return 0))
+          (if (> (oil-nwords ans at) 128) (return 0))
           (set word (oil-first-word ans at)) (set i 0)
           (while (< i (oil-nwords ans at))
             (do (set size (oil-wlen ans at word))
-                (if (or (< size 1) (> size 32)) (return 0))
-                (set x (+ left (cells-at ans word))) (set y (+ top (cells-at ans (+ word 1))))
-                (cells-push extra (* 24 x)) (cells-push extra (* 24 y))
-                (cells-push extra (* 24 (+ x (cells-at ans (+ word 2)))))
-                (cells-push extra (* 24 (+ y (cells-at ans (+ word 3)))))
-                (cells-push extra (rc-max 0 (cells-at ans (+ word 5))))
-                (cells-push extra (quot j 4)) (cells-push extra size)
-                (set k 0)
-                (while (< k size)
-                  (do (cells-push extra (oil-wcp ans at word k)) (set k (+ k 1))))
+                (if (or (> (cells-at boxes (- (cells-len boxes) 1)) 0) (== size 1))
+                  (do (set count (+ count 1))
+                      (if (or (> count 32) (< size 1) (> size 32)) (return 0))
+                      (set x (+ left (cells-at ans word))) (set y (+ top (cells-at ans (+ word 1))))
+                      (cells-push extra (* 24 x)) (cells-push extra (* 24 y))
+                      (cells-push extra (* 24 (+ x (cells-at ans (+ word 2)))))
+                      (cells-push extra (* 24 (+ y (cells-at ans (+ word 3)))))
+                      (cells-push extra (rc-max 0 (cells-at ans (+ word 5))))
+                      (cells-push extra (quot j 4)) (cells-push extra size)
+                      (set k 0)
+                      (while (< k size)
+                        (do (cells-push extra (oil-wcp ans at word k)) (set k (+ k 1))))))
                 (set word (oil-word-next ans at word)) (set i (+ i 1))))
           (set j (+ j 4))))
     (return count)))
@@ -300,7 +382,9 @@
     (let [^Bitmap image (bms-get bms id)]
       (set height (rc-live-plan image (fd m pages) (fd ev oruns) (fd ev owords) (fd d et) boxes))
       (if (== height 0) (return 0))
-      (rc-request-crops image bms boxes (fd d loc) (or-get (fd ev oruns) 0 (orf-engine)) rq)
+      (let [^:mut ^I32 psm 7]
+        (if (< height 0) (set psm 6))
+        (rc-request-crops psm image bms boxes (fd d loc) (or-get (fd ev oruns) 0 (orf-engine)) rq))
       (cells-push boxes height)
       (return 1))))
 
@@ -386,11 +470,38 @@
     (return 1)))
 
 ;; A rejected request leaves both arenas and the JSON stream unchanged.
+;; Keep the strip's single digits as a distinct auxiliary reading.
+;; The semantic pass checks the column against existing purchase rows.
+(defn ^I32 rc-count-words [^:mut ^Text t ^:mut ^Cells w ^:mut ^Cells s ^I32 run ^Cells extra
+                          ^:mut ^Cells projected ^:mut ^Cells ids ^I32 embedded]
+  (let [^I32 n (rd-count w) ^I32 size (cells-len s) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 cp 0]
+    (if (or (< n 1) (> n 4096) (< (cells-len extra) 32) (> (cells-len extra) 1248)) (return 0))
+    (if (< (rc-stage-prices w s run extra) 4)
+      (do (cells-drop w (* n 19)) (cells-drop s size) (return 0)))
+    (cells-copy-into projected w) (cells-drop projected (* n 19)) (cells-drop ids 0)
+    (while (< i n) (do (cells-push ids i) (set i (+ i 1))))
+    (while (< i (rd-count w))
+      (do (set cp (cells-at s (rd-get w i (hd-tstart))))
+          (if (and (== (rd-get w i (hd-tlen)) 1) (>= cp 49) (<= cp 57)
+                   (> (rd-get w i 3) (rd-get w i 1)) (> (rd-get w i 4) (rd-get w i 2)))
+            (do (set j 0)
+                (while (< j 19) (do (cells-push projected (rd-get w i j)) (set j (+ j 1))))
+                (cells-set projected (- (cells-len projected) 2) (rd-count-pass))
+                (cells-push ids i)))
+          (set i (+ i 1))))
+    (if (< (- (rd-count projected) n) 4)
+      (do (cells-drop w (* n 19)) (cells-drop s size) (cells-drop ids 0) (cells-drop projected 0) (return 0)))
+    (if (== embedded 1) (emit-ascii t "\"priceRows\":"))
+    (rc-purchase-evidence t w s n ids (new-cells))
+    (cells-drop w (* n 19))
+    (return (rd-count projected))))
+
 (defn ^I32 rc-apply-prices [^:mut ^Text t ^:mut ^Cells w ^:mut ^Cells s ^I32 run ^I32 height
                             ^Cells extra ^:mut ^Cells projected ^:mut ^Cells ids ^I32 automatic ^I32 embedded]
   (let [^I32 n (rd-count w) ^I32 size (cells-len s) ^Cells plan (new-cells)
         ^:mut ^I32 i 0 ^:mut ^I32 owner 0 ^:mut ^I32 comma 0]
     (cells-drop ids 0) (cells-drop projected 0)
+    (if (< height 0) (return (rc-count-words t w s run extra projected ids embedded)))
     (if (or (< n 1) (> n 4096) (< (cells-len extra) 16) (> (cells-len extra) 1248)) (return 0))
     (if (or (< (rc-stage-prices w s run extra) 2)
             (== (rd-project-prices w s n height plan projected ids) 0)
@@ -637,7 +748,7 @@
                 (cells-push s c) (set i (+ i 1)) (set j (+ j 1)))))))
   (return 1))
 
-(defn ^I32 rc-annotations [^:mut ^Text t ^Cells w ^Cells s ^Cells keys ^Cells idx ^Cells hint]
+(defn ^I32 rc-annotations [^:mut ^Text t ^:mut ^Cells w ^Cells s ^Cells keys ^Cells idx ^Cells hint]
   (let [^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells links (new-cells)]
     (rd-layout w s links)
     (model-init nodes attrs (new-cells) (new-cells) (new-cells) (new-cells) (new-cells))

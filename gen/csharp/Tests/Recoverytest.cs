@@ -21,6 +21,29 @@ public static class Recoverytest {
         return 1;
     }
     [Xunit.Fact]
+    public static void TestContextStripRequest() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells boxes = emon.Port.NewCells();
+        int y = 480;
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("1Tea3.00"), 0, 8);
+        while (y < 2400) {
+            RctWord(w, 32, 1200, y, 1920, y + 360, 1, 3);
+            RctWord(w, 32, 3840, y, 4800, y + 360, 4, 4);
+            y += 480;
+        }
+        RctWord(w, 32, 720, 480, 960, 840, 0, 1);
+        emon.Testport.AssertEq(Recovery.RcCountPlan(w, s, 240, 120, boxes), 0, "no column with one digit");
+        RctWord(w, 32, 720, 1920, 960, 2280, 0, 1);
+        emon.Testport.AssertEq(Recovery.RcCountPlan(w, s, 240, 120, boxes), -360, "one column with name context");
+        emon.Testport.AssertEq(emon.Port.CellsLen(boxes), 4, "one bounded request");
+        emon.Testport.AssertEq(emon.Port.CellsAt(boxes, 0), 15, "left margin");
+        emon.Testport.AssertEq(emon.Port.CellsAt(boxes, 2), 135, "includes product starts");
+        emon.Port.CellsSet(w, 305, 1);
+        emon.Testport.AssertEq(Recovery.RcCountPlan(w, s, 240, 120, boxes), 0, "never combine passes");
+        emon.Testport.AssertEq(emon.Port.CellsLen(boxes), 0, "no stale request");
+    }
+    [Xunit.Fact]
     public static void TestSharedPriceRequests() {
         emon.Port.BitmapSet store = emon.Port.NewBitmapSet();
         emon.Port.Bitmap image = emon.Port.BmsPut(store, 1, 200, 120, 1);

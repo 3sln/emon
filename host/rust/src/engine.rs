@@ -4097,7 +4097,7 @@ pub mod interpretation {
                 let height = plan.height;
                 if let Some(observations) = plan.read() {
                     let rereads: Vec<_> = observations.iter().map(|o| o.borrow()).collect();
-                    return reading.resolve_with_price_rows(dictionary, height, &rereads);
+                    return reading.resolve_live_rows(dictionary, height, &rereads);
                 }
             }
             #[cfg(target_arch = "wasm32")]
@@ -4117,8 +4117,13 @@ pub mod interpretation {
         /// Explicit single-page OCR refinement. Supply one pass of bounded
         /// price rereads and the typical text height in page centipoints.
         /// Ineligible or ambiguous regions fall back to ordinary interpretation.
-        pub fn resolve_with_price_rows(mut self, dictionary: &mut Dictionary, height: i32,
+        pub fn resolve_with_price_rows(self, dictionary: &mut Dictionary, height: i32,
                                        rereads: &[processing::PriceReread<'_>]) -> Result<Resolution, Error> {
+            self.resolve_live_rows(dictionary, height.max(0), rereads)
+        }
+
+        fn resolve_live_rows(mut self, dictionary: &mut Dictionary, height: i32,
+                             rereads: &[processing::PriceReread<'_>]) -> Result<Resolution, Error> {
             let run = crate::emon::evidence::or_count(&mut self.unit.ev.oruns);
             self.resolve_projection(dictionary, |layout| {
                 processing::project_prices(&mut layout.words, &mut layout.text, run, height, rereads)

@@ -12,6 +12,10 @@ import (
 	"strings"
 )
 
+func RdCountPass() int32 {
+	return -3
+}
+
 func RdCropPass() int32 {
 	return -2
 }

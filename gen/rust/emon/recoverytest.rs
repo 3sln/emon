@@ -25,6 +25,29 @@ pub(crate) fn rct_word(mut w: &mut crate::port::Cells, stride: i32, x: i32, y: i
     return 1;
 }
 #[test]
+fn test_context_strip_request() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let boxes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut y: i32 = 480;
+    text_append_utf8(s, &crate::testport::text_blob("1Tea3.00")[..], 0, 8);
+    while y < 2400 {
+        rct_word(w, 32, 1200, y, 1920, y + 360, 1, 3);
+        rct_word(w, 32, 3840, y, 4800, y + 360, 4, 4);
+        y += 480;
+    }
+    rct_word(w, 32, 720, 480, 960, 840, 0, 1);
+    crate::testport::assert_eq(rc_count_plan(w, s, 240, 120, boxes), 0, "no column with one digit");
+    rct_word(w, 32, 720, 1920, 960, 2280, 0, 1);
+    crate::testport::assert_eq(rc_count_plan(w, s, 240, 120, boxes), -360, "one column with name context");
+    crate::testport::assert_eq(crate::port::cells_len(boxes), 4, "one bounded request");
+    crate::testport::assert_eq(crate::port::cells_at(boxes, 0), 15, "left margin");
+    crate::testport::assert_eq(crate::port::cells_at(boxes, 2), 135, "includes product starts");
+    crate::port::cells_set(w, 305, 1);
+    crate::testport::assert_eq(rc_count_plan(w, s, 240, 120, boxes), 0, "never combine passes");
+    crate::testport::assert_eq(crate::port::cells_len(boxes), 0, "no stale request");
+}
+#[test]
 fn test_shared_price_requests() {
     let store: &crate::port::BitmapSet = &crate::port::BitmapSet::new();
     let image: &crate::port::Bitmap = crate::port::bms_put(store, 1, 200, 120, 1);

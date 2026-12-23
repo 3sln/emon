@@ -5,6 +5,9 @@ package emon;
 
 
 public final class Reading {
+    public static int rdCountPass() {
+        return -3;
+    }
     public static int rdCropPass() {
         return -2;
     }

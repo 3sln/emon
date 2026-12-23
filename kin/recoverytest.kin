@@ -9,7 +9,7 @@
             [emon.lexicon :refer [lx-build]]
             [emon.evidence :refer [or-new ln-count wd-count]]
             [emon.semantic :refer [si-select si-form-requests si-attach-label si-bind si-grid-next si-feedback si-refine si-grid-ledger si-line-items si-description si-line-total si-quantity si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
-            [emon.recovery :refer [rc-review-plan rc-review-crop rc-review-text rc-review-stage rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
+            [emon.recovery :refer [rc-count-plan rc-review-plan rc-review-crop rc-review-text rc-review-stage rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
             [kin.lang :refer [defn return let while do set if + - * rem <]]))
 
 (defn ^I32 rct-word [^:mut ^Cells w ^I32 stride ^I32 x ^I32 y ^I32 r ^I32 b ^I32 at ^I32 size]
@@ -21,6 +21,25 @@
     (cells-set w (+ base 11) at) (cells-set w (+ base 12) size)
     (cells-set w (+ base 14) 1000))
   (return 1))
+
+(deftest test-context-strip-request
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells boxes (new-cells)
+        ^:mut ^I32 y 480]
+    (text-append-utf8 s (text-blob "1Tea3.00") 0 8)
+    (while (< y 2400)
+      (do (rct-word w 32 1200 y 1920 (+ y 360) 1 3)
+          (rct-word w 32 3840 y 4800 (+ y 360) 4 4)
+          (set y (+ y 480))))
+    (rct-word w 32 720 480 960 840 0 1)
+    (assert-eq (rc-count-plan w s 240 120 boxes) 0 "no column with one digit")
+    (rct-word w 32 720 1920 960 2280 0 1)
+    (assert-eq (rc-count-plan w s 240 120 boxes) -360 "one column with name context")
+    (assert-eq (cells-len boxes) 4 "one bounded request")
+    (assert-eq (cells-at boxes 0) 15 "left margin")
+    (assert-eq (cells-at boxes 2) 135 "includes product starts")
+    (cells-set w 305 1)
+    (assert-eq (rc-count-plan w s 240 120 boxes) 0 "never combine passes")
+    (assert-eq (cells-len boxes) 0 "no stale request")))
 
 (deftest test-shared-price-requests
   (let [^BitmapSet store (new-bitmap-set) ^Bitmap image (bms-put store 1 200 120 1)

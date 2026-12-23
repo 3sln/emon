@@ -3,7 +3,7 @@
   (:require [emon.lang :refer [I32 I64 i32 i64 shl32 add64 mul64 Cells Text new-cells defenum emit-ascii put-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
             [emon.profile :refer [pf-damaged-reference pf-word-term]]
-            [emon.reading :refer [rd-crop-pass rd-source-run rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
+            [emon.reading :refer [rd-count-pass rd-crop-pass rd-source-run rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
             [emon.ordinal :refer [ord-number ord-ending]]
             [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
             [emon.lexicon :refer [lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
@@ -12166,14 +12166,119 @@
     (cells-set refs left c) (cells-set refs right c)
     (return 1)))
 
-(defn ^:pub ^I32 si-process [^:mut ^Text t ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
+;; Reuse an intact two-column caption when the count has no slot.
+;; Never prefix a merged caption, an existing digit, or styled runs.
+(defn ^I32 si-strip-caption [^Cells w ^Cells s ^I32 q ^I32 a ^I32 b ^I32 c ^:mut ^Cells nodes
+                             ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text ^:mut ^Cells raw]
+  (let [^I32 size (node-text-len nodes c) ^I32 start (node-text-start nodes c)
+        ^:mut ^I32 i 0 ^:mut ^I32 r 0]
+    (if (or (!= (rd-get w q 17) (rd-count-pass)) (> size 256) (<= size 0)
+            (>= (node-prev nodes c) 0) (< (node-next nodes c) 0) (>= (node-first-child nodes c) 0)
+            (!= (node-sub nodes c) 0) (== (bit-and (node-flags nodes c) (fl-ocr-only)) 0)
+            (!= (node-region-count nodes c) 1) (>= (node-attr nodes attrs c (fk-line-run)) 0)
+            (>= (node-attr nodes attrs c (fk-line-rows)) 0)) (return 0))
+    (si-label w s a b 2 raw)
+    (if (or (!= (cells-len raw) size) (!= (si-slope-caption text start size raw) size)) (return 0))
+    (set r (node-region-head nodes c))
+    (if (or (!= (region-page regions r) (rd-get w q (hd-page)))
+            (>= (rd-get w q (hd-y0)) (region-y1 regions r))
+            (<= (rd-get w q (hd-y1)) (region-y0 regions r))) (return 0))
+    (node-set-text nodes c (cells-len text) (+ size 2))
+    (cells-push text (cells-at s (rd-get w q (hd-tstart)))) (cells-push text 32)
+    (while (< i size) (do (cells-push text (cells-at text (+ start i))) (set i (+ i 1))))
+    (node-extend-region nodes regions c (rd-get w q (hd-page)) (rd-get w q (hd-x0)) (rd-get w q (hd-y0))
+                        (rd-get w q (hd-x1)) (rd-get w q (hd-y1)))
+    (return 1)))
+
+;; Prefer the existing empty slot. In two columns keep the digit with the name.
+(defn ^I32 si-strip-cells [^Cells w ^Cells s ^Cells items ^:mut ^Cells refs ^:mut ^Cells nodes
+                           ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text ^:mut ^Cells raw]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 a 0 ^:mut ^I32 q 0 ^:mut ^I32 name 0 ^:mut ^I32 c 0
+        ^:mut ^I32 r 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 table 0]
+    (while (< i (cells-len items))
+      (do (set a (cells-at items i)) (set q (cells-at items (+ i 3)))
+          (set name (cells-at refs a))
+          (if (and (>= q 0) (< (cells-at refs q) 0) (> name 0) (== (node-kind nodes name) (nk-cell))
+                   (== (si-span-node refs a (cells-at items (+ i 1))) name) (> (si-digits w s q 1) 0))
+            (do (set c (node-prev nodes name)) (set table (si-table-of nodes name))
+                (if (and (> table 0) (== (node-attr-int-or nodes attrs table (fk-columns) 0) 2)
+                         (== (si-strip-caption w s q a (cells-at items (+ i 1)) name nodes attrs regions text raw) 1))
+                  (cells-set refs q name))
+                (if (and (> c 0) (> table 0) (== (node-attr-int-or nodes attrs table (fk-columns) 0) 3)
+                         (== (node-kind nodes c) (nk-cell)) (< (node-prev nodes c) 0) (== (node-aux nodes c) 1)
+                         (== (node-sub nodes c) 0) (== (node-text-len nodes c) 0) (< (node-first-child nodes c) 0)
+                         (== (node-region-count nodes c) 1) (!= (bit-and (node-flags nodes c) (fl-ocr-only)) 0))
+                  (do (set r (node-region-head nodes c))
+                      (set x (+ (quot (rd-get w q (hd-x0)) 2) (quot (rd-get w q (hd-x1)) 2)))
+                      (set y (+ (quot (rd-get w q (hd-y0)) 2) (quot (rd-get w q (hd-y1)) 2)))
+                      (if (and (== (region-page regions r) (rd-get w q (hd-page)))
+                               (>= x (region-x0 regions r)) (< x (region-x1 regions r))
+                               (>= y (region-y0 regions r)) (< y (region-y1 regions r)))
+                        (do (node-set-text nodes c (cells-len text) 1)
+                            (cells-push text (cells-at s (rd-get w q (hd-tstart))))
+                            (node-set-aux nodes c 0) (node-set-conf nodes c (rd-get w q (hd-conf)))
+                            (cells-set refs q c)))))))
+          (set i (+ i 10))))
+    (return 0)))
+
+;; Match a single ordered column to the complete basket. A footer,
+;; duplicate, quantity conflict or unmatched product cannot shift rows.
+(defn ^:pub ^I32 si-strip-counts [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items ^I32 from]
+  (let [^Cells plan (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 a 0 ^:mut ^I32 h 0
+        ^:mut ^I32 q 0 ^:mut ^I32 hit 0 ^:mut ^I32 last -1 ^:mut ^I32 x 0 ^:mut ^I32 n 0
+        ^:mut ^I32 anchors 0 ^:mut ^I32 units 0 ^:mut ^I32 count0 0]
+    (if (or (< (cells-len items) 40) (> (cells-len items) 240) (< from 0) (>= from (rd-count w))) (return 0))
+    (while (< i (cells-len items))
+      (do (set a (cells-at items i)) (set q (cells-at items (+ i 3)))
+          (set h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0))))
+          (if (or (<= h 0) (>= (cells-at items (+ i 5)) 0)
+                  (and (> i 0) (== (si-table-break w rows (cells-at items (- i 8)) (cells-at items (+ i 2))) 1))) (return 0))
+          (set hit -1) (set j from)
+          (while (< j (rd-count w))
+            (do (if (and (== (rd-get w a (hd-page)) (rd-get w j (hd-page)))
+                         (< (si-row-distance w a j) h)
+                         (< (rd-get w j (hd-x1)) (+ (rd-get w a (hd-x0)) (quot h 6)))
+                         (< (+ (rd-get w j (hd-x0)) (rd-get w j (hd-x1))) (* 2 (rd-get w a (hd-x0))))
+                         (< (- (rd-get w a (hd-x0)) (rd-get w j (hd-x0))) (* 4 h)))
+                  (do (if (>= hit 0) (return 0)) (set hit j)))
+                (set j (+ j 1))))
+          (if (< hit 0) (return 0))
+          (if (and (>= last 0) (or (<= (rd-get w hit (hd-y0)) (rd-get w last (hd-y0)))
+                                   (> (rd-get w hit (hd-x0)) (+ x h)) (< (rd-get w hit (hd-x0)) (- x h)))) (return 0))
+          (set last hit) (if (== i 0) (set x (rd-get w hit (hd-x0))))
+          (set n (si-digits w s hit 1)) (if (<= n 0) (return 0)) (set units (+ units n))
+          (if (>= q 0)
+            (do (if (!= n (si-digits w s q 2)) (return 0))
+                (if (== (si-same w q hit) 1) (set anchors (+ anchors 1))
+                  (do (cells-push plan (+ i 3)) (cells-push plan hit))))
+            (do (cells-push plan (+ i 3)) (cells-push plan hit)))
+          (set i (+ i 10))))
+    (if (or (< anchors 2) (== (cells-len plan) 0)) (return 0))
+    (set i 0)
+    (while (< i (cells-len rows))
+      (do (if (== (cells-at rows i) (si-count))
+            (do (if (!= (cells-at rows (+ i 8)) (* units 100)) (return 0)) (set count0 1)))
+          (set i (+ i 11))))
+    (if (and (== count0 0) (< anchors 3) (!= (* units 10) (cells-len items))) (return 0))
+    (set i 0)
+    (while (< i (cells-len plan))
+      (do (cells-set items (cells-at plan i) (cells-at plan (+ i 1))) (set i (+ i 2))))
+    (return (quot (cells-len plan) 2))))
+
+(defn ^:pub ^I32 si-process [^:mut ^Text t ^:mut ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
                              ^:mut ^Cells regions ^Cells pages ^Cells ledger ^Cells layout ^I32 mode ^:mut ^Cells refs]
   (let [^Cells repairs (new-cells) ^Cells forms (new-cells) ^Cells parts (new-cells)
-        ^Cells links (new-cells) ^:mut ^I32 shifted -1 ^:mut ^I32 shifted-price -1 ^:mut ^I32 trailing 0 ^:mut ^I32 basket 0 ^:mut ^I32 sloped 0 ^:mut ^I32 shifted-net 0 ^:mut ^I32 lang (si-tag locale 0) ^:mut ^I32 region (si-tag locale 3)
+        ^Cells links (new-cells) ^:mut ^I32 shifted -1 ^:mut ^I32 shifted-price -1 ^:mut ^I32 trailing 0 ^:mut ^I32 basket 0
+        ^Cells strip (new-cells) ^:mut ^I32 single 0 ^:mut ^I32 base (rd-count w) ^:mut ^I32 offset 0 ^:mut ^I32 sloped 0 ^:mut ^I32 shifted-net 0 ^:mut ^I32 lang (si-tag locale 0) ^:mut ^I32 region (si-tag locale 3)
         ^:mut ^I32 genre 0 ^:mut ^I32 flags 0 ^:mut ^I32 family 0 ^:mut ^I32 i 0 ^:mut ^I32 inferred 0 ^:mut ^I32 guessed 0
         ^:mut ^I32 order (tm-order-evidence nodes text) ^I32 doc (si-document-currency w s)]
+    (comment "Hold supplemental digits out of ordinary field and purchase discovery.")
+    (while (and (> base 0) (== (rd-get w (- base 1) 17) (rd-count-pass))) (set base (- base 1)))
+    (set i (* base 19))
+    (while (< i (cells-len w)) (do (cells-push strip (cells-at w i)) (set i (+ i 1))))
+    (cells-drop w (* base 19))
     (set i lang) (if (== i 0) (set i (si-tag guess 0)))
     (si-align-fields w s original keys idx i links columns raw q work hits mode forms)
     (set i 0)
@@ -12317,6 +12422,7 @@
           (si-between-units w s votes)))
     (set i (si-single-wrap w s votes keys idx raw q work hits))
     (si-children w s votes hits raw)
+    (set single i)
     (si-count-support w s rows votes)
     (si-complete-names w s votes)
     (cells-drop q 0)
@@ -12352,6 +12458,18 @@
                 (si-bind-stack-tail w s nodes regions text votes refs raw)
                 (si-bind-item-prefixes w s nodes regions text votes refs raw)))
           (emit-ascii t ",\"bindingLimited\":") (if (== i 0) (emit-ascii t "false") (emit-ascii t "true"))))
+    (comment "Apply the independent count reading only to an established purchase grid. Earlier repairs must see their original source words.")
+    (if (> (cells-len strip) 0)
+      (do (while (< offset (cells-len strip))
+            (do (cells-push w (cells-at strip offset)) (set offset (+ offset 1))))
+          (if (> mode 0) (cells-grow refs (- (rd-count w) base) -1))
+          (if (and (!= genre 2) (== (cells-len hits) 0) (== trailing 0)
+                   (> (cells-len q) 3) (== (cells-at q 0) (cells-len q)) (== (cells-at q 2) (si-line-items))
+                   (> (si-strip-counts w s rows votes base) 0))
+            (do (cells-drop q 0)
+                (si-purchases 0 w s rows votes hits q raw 0 parts single trailing)
+                (if (and (== mode 1) (== i 0))
+                  (si-strip-cells w s votes refs nodes attrs regions text raw))))))
     (emit-ascii t ",\"temporal\":") (tm-facts t nodes text order)
     (emit-ascii t ",\"fields\":") (si-fields t w s links raw trace)
     (emit-ascii t ",\"rows\":") (si-emit-rows t w s rows columns raw doc (mn-default lang region) guessed trace)
@@ -12360,7 +12478,7 @@
     (text-cp t 125)
     (return order)))
 
-(defn ^:pub ^I32 si-interpret [^:mut ^Text t ^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^Cells locale ^Cells guess
+(defn ^:pub ^I32 si-interpret [^:mut ^Text t ^:mut ^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace]
   (return (si-process t w s links keys idx locale guess nodes attrs text rows votes raw q work hits columns trace

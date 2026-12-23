@@ -641,9 +641,10 @@ func (fakeOcr) Producer() [][2]string { return [][2]string{{"engine", "fake"}} }
 // prices. A later request sees just one band of ink in crop-local pixels.
 type pricePort struct {
 	fakeOcr
-	crops  int
-	refuse bool
-	weak   bool
+	quantity bool
+	crops    int
+	refuse   bool
+	weak     bool
 }
 
 func (p *pricePort) Fulfil(req port.PlanRequest, bm port.PlanBitmaps, keep bool) (port.PlanAnswer, error) {
@@ -655,7 +656,19 @@ func (p *pricePort) Fulfil(req port.PlanRequest, bm port.PlanBitmaps, keep bool)
 	}
 	var tokens []token
 	confidence := int32(990)
-	if width == 200 && height == 120 && req.Field(plan.OcPsm()) == 3 {
+	if p.quantity && width == 200 && height == 120 && req.Field(plan.OcPsm()) == 3 {
+		tokens = []token{
+			{20, 10, 6, 10, "1"}, {38, 10, 34, 10, "Coffee"}, {135, 10, 45, 10, "3.00"},
+			{20, 25, 6, 10, "1"}, {38, 25, 34, 10, "Juice"}, {135, 25, 45, 10, "5.00"},
+			{38, 40, 34, 10, "Tea"}, {135, 40, 45, 10, "4.00"},
+			{20, 55, 6, 10, "1"}, {38, 55, 34, 10, "Cake"}, {135, 55, 45, 10, "6.00"},
+			{38, 70, 34, 10, "Total"}, {135, 70, 45, 10, "18.00"},
+			{38, 85, 34, 10, "Cash"}, {135, 85, 45, 10, "18.00"},
+		}
+	} else if p.quantity && width == 80 && height == 95 && req.Field(plan.OcPsm()) == 6 {
+		p.crops++
+		tokens = []token{{10, 5, 6, 10, "1"}, {10, 20, 6, 10, "1"}, {10, 35, 6, 10, "2"}, {28, 35, 34, 10, "Tea"}, {10, 50, 6, 10, "1"}}
+	} else if width == 200 && height == 120 && req.Field(plan.OcPsm()) == 3 {
 		tokens = []token{{10, 10, 40, 10, "Item"}, {135, 10, 45, 10, "12.00"}, {10, 30, 40, 10, "Total"}, {135, 28, 45, 30, "12.0000"}, {10, 45, 40, 10, "Cash"}}
 	} else if width == 60 && height == 11 && req.Field(plan.OcPsm()) == 7 {
 		p.crops++
@@ -671,11 +684,26 @@ func (p *pricePort) Fulfil(req port.PlanRequest, bm port.PlanBitmaps, keep bool)
 	at := oil.OilTessBegin(c, req.ID(), req.Field(plan.OcPsm()), 0, 0, 0, 0, 0, -1, 0, -1, -1, 0)
 	if len(tokens) > 0 {
 		oil.OilTessBlock(c, at, 0, 0, width, height, -1, 0, 0, 0, 0)
-		for _, v := range tokens {
-			oil.OilLine(c, at, v.x, v.y, v.w, v.h, 0, 1, -1, 0, v.x, v.y+v.h, v.x+v.w, v.y+v.h, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-		}
 		for i, v := range tokens {
-			w := oil.OilWord(c, at, v.x, v.y, v.w, v.h, int32(i), confidence, 0, 0, -1, 1)
+			n := 1
+			if p.quantity {
+				if i > 0 && tokens[i-1].y == v.y {
+					continue
+				}
+				for i+n < len(tokens) && tokens[i+n].y == v.y {
+					n++
+				}
+				last := tokens[i+n-1]
+				v.w = last.x + last.w - v.x
+			}
+			oil.OilLine(c, at, v.x, v.y, v.w, v.h, 0, int32(n), -1, 0, v.x, v.y+v.h, v.x+v.w, v.y+v.h, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+		}
+		line := int32(-1)
+		for i, v := range tokens {
+			if !p.quantity || i == 0 || tokens[i-1].y != v.y {
+				line++
+			}
+			w := oil.OilWord(c, at, v.x, v.y, v.w, v.h, line, confidence, 0, 0, -1, 1)
 			for _, ch := range v.text {
 				oil.OilWordCp(c, at, w, int32(ch))
 			}

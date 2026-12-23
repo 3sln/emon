@@ -1,5 +1,40 @@
 # Does interpretation change the reconstructed document?
 
+## Recovering partial quantity columns · D1157
+
+A narrow crop can remove the context OCR needs for isolated digits.
+In a development probe with reference geometry, a width of three
+mean digit heights recovered 3 of 40 missing quantities. Twelve
+heights reached 22 but also turned a one into a seven. The shipped
+planner uses only primary OCR geometry, includes part of the names
+and limits the request to one multiline crop. See
+[OCR provider behavior](../../docs/interpretation.md).
+
+Require a unique, ordered column of digits for the entire basket
+and agreement with existing counts and any printed item count.
+Keep the original grid until price and description repairs finish.
+An earlier order lost ten description–price pairs on one scan.
+Fill verified empty cells or prefix exact two-column captions.
+Keep uncertain bindings explicit.
+
+Across 935 records, 817 intact name–price pairs and 308 complete
+tables remain. On 263 eligible CORD matches, printed quantities
+increase from 223 to 240 correct, with seven more inferred correctly
+and zero scored errors. Four development scans represent three
+distinct receipts. Only crop evidence changed in six more scans.
+The final rerun covers all 17 CORD scans with crop evidence from
+the full sweep, reusing the other outputs.
+
+The placement audit compares quantity and description independently
+of price. Of 774 observed quantities, 494 share a row with the name
+(including 176 in the name cell), 22 occupy another row, and 258
+lack a physical row or cell for one or both values. Correct printed
+counts sharing the name's row rose from 129 to 144. This measures
+binding, not text fidelity. Strict rows fell by seven net, from
+33,349 to 33,342. Seven additional counts share a caption, and
+two more rows have at least one unbound cell. No existing pairs
+were lost. Split quantities and merged descriptions still need work.
+
 ## Grounding inferred quantities in the document · D1156
 
 A row may have no quantity glyph. Preserve the arithmetic hint on

@@ -1622,6 +1622,49 @@ fn test_cropped_numeric_name() {
     crate::testport::assert_eq(crate::port::cells_at(items, 1), 2, "include digits in description");
     crate::testport::assert_eq(crate::port::cells_len(items), 30, "three real purchases");
 }
+pub(crate) fn sit_strip_digit(mut w: &mut crate::port::Cells, y: i32, run: i32, at: i32, right: i32) -> i32 {
+    let start: i32 = crate::port::cells_len(w);
+    sit_price_word(w, y, y + 100, run, at, 1);
+    crate::port::cells_set(w, start + 3, right);
+    return 0;
+}
+#[test]
+fn test_quantity_strip() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    sit_load(s, &crate::testport::text_blob("Tea10.00123")[..]);
+    while i < 4 {
+        sit_basket_word(w, 200, i * 150, i, 0, 3);
+        sit_basket_word(w, 1800, i * 150, i, 3, 5);
+        sit_simple_price(items, (2 * i) + 1);
+        crate::port::cells_set(items, i * 10, 2 * i);
+        i += 1;
+    }
+    sit_strip_digit(w, 0, 0, 8, 150);
+    sit_strip_digit(w, 450, 0, 8, 150);
+    crate::port::cells_set(items, 3, 8);
+    crate::port::cells_set(items, 33, 9);
+    sit_strip_digit(w, 0, 1, 8, 150);
+    sit_strip_digit(w, 150, 1, 9, 207);
+    sit_strip_digit(w, 300, 1, 8, 150);
+    sit_strip_digit(w, 450, 1, 8, 150);
+    sit_labelled_money(rows, 8, 9, 9, 400);
+    crate::testport::assert_eq(si_strip_counts(w, s, rows, items, 10), 0, "wrong unit sum");
+    crate::port::cells_set(rows, 8, 500);
+    crate::testport::assert_eq(si_strip_counts(w, s, rows, items, 11), 0, "incomplete column");
+    crate::testport::assert_eq(crate::port::cells_at(items, 13), -1, "no partial edit");
+    crate::testport::assert_eq(si_strip_counts(w, s, rows, items, 10), 2, "two anchored repairs");
+    crate::testport::assert_eq(crate::port::cells_at(items, 3), 8, "keep original digit");
+    crate::testport::assert_eq(crate::port::cells_at(items, 13), 11, "actual crop source");
+    crate::testport::assert_eq(crate::port::cells_at(items, 23), 12, "next crop source");
+    crate::port::cells_set(items, 13, -1);
+    crate::port::cells_set(items, 23, -1);
+    sit_strip_digit(w, 300, 1, 10, 150);
+    crate::testport::assert_eq(si_strip_counts(w, s, rows, items, 10), 0, "two readings for one row");
+}
 #[test]
 fn test_balanced_item_count() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();

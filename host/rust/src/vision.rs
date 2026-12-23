@@ -424,6 +424,24 @@ pub(crate) mod price_rows {
                 }
                 for i in 0..res.nlines.max(0).min(33) as usize {
                     let l = unsafe { &*res.lines.add(i) };
+                    if self.height < 0 {
+                        // Keep word geometry for a column strip. Whole lines include the product name.
+                        for j in 0..l.nwords.max(0).min(33) as usize {
+                            let word = unsafe { &*l.words.add(j) };
+                            let text = text_of(word.text);
+                            if text.chars().count() != 1 { continue; }
+                            let x = word.quad.x.map(|v| c.x * 24 + (v.clamp(0., c.w as f64) * 24.).round() as i32);
+                            let y = word.quad.y.map(|v| c.y * 24 + (v.clamp(0., c.h as f64) * 24.).round() as i32);
+                            out.push(Observation {
+                                text,
+                                bounds: [*x.iter().min().unwrap(), *y.iter().min().unwrap(),
+                                         *x.iter().max().unwrap(), *y.iter().max().unwrap()],
+                                confidence: pm(l.confidence),
+                                line: i as i32,
+                            });
+                        }
+                        continue;
+                    }
                     let x = l
                         .quad
                         .x

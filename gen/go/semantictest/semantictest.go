@@ -1634,6 +1634,50 @@ func TestCroppedNumericName(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsLen(items), 30, "three real purchases")
 }
 
+func sitStripDigit(w *port.Cells, y int32, run int32, at int32, right int32) int32 {
+	var start int32 = port.CellsLen(w)
+	sitPriceWord(w, y, y+100, run, at, 1)
+	port.CellsSet(w, start+3, right)
+	return 0
+}
+
+func TestQuantityStrip(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var items *port.Cells = port.NewCells()
+	var i int32 = 0
+	sitLoad(s, port.TextBlob("Tea10.00123"))
+	for i < 4 {
+		sitBasketWord(w, 200, i*150, i, 0, 3)
+		sitBasketWord(w, 1800, i*150, i, 3, 5)
+		sitSimplePrice(items, (2*i)+1)
+		port.CellsSet(items, i*10, 2*i)
+		i += 1
+	}
+	sitStripDigit(w, 0, 0, 8, 150)
+	sitStripDigit(w, 450, 0, 8, 150)
+	port.CellsSet(items, 3, 8)
+	port.CellsSet(items, 33, 9)
+	sitStripDigit(w, 0, 1, 8, 150)
+	sitStripDigit(w, 150, 1, 9, 207)
+	sitStripDigit(w, 300, 1, 8, 150)
+	sitStripDigit(w, 450, 1, 8, 150)
+	sitLabelledMoney(rows, 8, 9, 9, 400)
+	port.AssertEq(emonT, semantic.SiStripCounts(w, s, rows, items, 10), 0, "wrong unit sum")
+	port.CellsSet(rows, 8, 500)
+	port.AssertEq(emonT, semantic.SiStripCounts(w, s, rows, items, 11), 0, "incomplete column")
+	port.AssertEq(emonT, port.CellsAt(items, 13), -1, "no partial edit")
+	port.AssertEq(emonT, semantic.SiStripCounts(w, s, rows, items, 10), 2, "two anchored repairs")
+	port.AssertEq(emonT, port.CellsAt(items, 3), 8, "keep original digit")
+	port.AssertEq(emonT, port.CellsAt(items, 13), 11, "actual crop source")
+	port.AssertEq(emonT, port.CellsAt(items, 23), 12, "next crop source")
+	port.CellsSet(items, 13, -1)
+	port.CellsSet(items, 23, -1)
+	sitStripDigit(w, 300, 1, 10, 150)
+	port.AssertEq(emonT, semantic.SiStripCounts(w, s, rows, items, 10), 0, "two readings for one row")
+}
+
 func TestBalancedItemCount(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

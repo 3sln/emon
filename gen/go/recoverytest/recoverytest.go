@@ -33,6 +33,29 @@ func rctWord(w *port.Cells, stride int32, x int32, y int32, r int32, b int32, at
 	return 1
 }
 
+func TestContextStripRequest(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var boxes *port.Cells = port.NewCells()
+	var y int32 = 480
+	model.TextAppendUtf8(s, port.TextBlob("1Tea3.00"), 0, 8)
+	for y < 2400 {
+		rctWord(w, 32, 1200, y, 1920, y+360, 1, 3)
+		rctWord(w, 32, 3840, y, 4800, y+360, 4, 4)
+		y += 480
+	}
+	rctWord(w, 32, 720, 480, 960, 840, 0, 1)
+	port.AssertEq(emonT, recovery.RcCountPlan(w, s, 240, 120, boxes), 0, "no column with one digit")
+	rctWord(w, 32, 720, 1920, 960, 2280, 0, 1)
+	port.AssertEq(emonT, recovery.RcCountPlan(w, s, 240, 120, boxes), -360, "one column with name context")
+	port.AssertEq(emonT, port.CellsLen(boxes), 4, "one bounded request")
+	port.AssertEq(emonT, port.CellsAt(boxes, 0), 15, "left margin")
+	port.AssertEq(emonT, port.CellsAt(boxes, 2), 135, "includes product starts")
+	port.CellsSet(w, 305, 1)
+	port.AssertEq(emonT, recovery.RcCountPlan(w, s, 240, 120, boxes), 0, "never combine passes")
+	port.AssertEq(emonT, port.CellsLen(boxes), 0, "no stale request")
+}
+
 func TestSharedPriceRequests(emonT *testing.T) {
 	var store *port.BitmapSet = port.NewBitmapSet()
 	var image *port.Bitmap = port.BmsPut(store, 1, 200, 120, 1)

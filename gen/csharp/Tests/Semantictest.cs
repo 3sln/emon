@@ -1618,6 +1618,49 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(items, 1), 2, "include digits in description");
         emon.Testport.AssertEq(emon.Port.CellsLen(items), 30, "three real purchases");
     }
+    internal static int SitStripDigit(emon.Port.Cells w, int y, int run, int at, int right) {
+        int start = emon.Port.CellsLen(w);
+        SitPriceWord(w, y, y + 100, run, at, 1);
+        emon.Port.CellsSet(w, start + 3, right);
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestQuantityStrip() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        int i = 0;
+        SitLoad(s, emon.Testport.TextBlob("Tea10.00123"));
+        while (i < 4) {
+            SitBasketWord(w, 200, i * 150, i, 0, 3);
+            SitBasketWord(w, 1800, i * 150, i, 3, 5);
+            SitSimplePrice(items, (2 * i) + 1);
+            emon.Port.CellsSet(items, i * 10, 2 * i);
+            i += 1;
+        }
+        SitStripDigit(w, 0, 0, 8, 150);
+        SitStripDigit(w, 450, 0, 8, 150);
+        emon.Port.CellsSet(items, 3, 8);
+        emon.Port.CellsSet(items, 33, 9);
+        SitStripDigit(w, 0, 1, 8, 150);
+        SitStripDigit(w, 150, 1, 9, 207);
+        SitStripDigit(w, 300, 1, 8, 150);
+        SitStripDigit(w, 450, 1, 8, 150);
+        SitLabelledMoney(rows, 8, 9, 9, 400);
+        emon.Testport.AssertEq(Semantic.SiStripCounts(w, s, rows, items, 10), 0, "wrong unit sum");
+        emon.Port.CellsSet(rows, 8, 500);
+        emon.Testport.AssertEq(Semantic.SiStripCounts(w, s, rows, items, 11), 0, "incomplete column");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 13), -1, "no partial edit");
+        emon.Testport.AssertEq(Semantic.SiStripCounts(w, s, rows, items, 10), 2, "two anchored repairs");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 3), 8, "keep original digit");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 13), 11, "actual crop source");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 23), 12, "next crop source");
+        emon.Port.CellsSet(items, 13, -1);
+        emon.Port.CellsSet(items, 23, -1);
+        SitStripDigit(w, 300, 1, 10, 150);
+        emon.Testport.AssertEq(Semantic.SiStripCounts(w, s, rows, items, 10), 0, "two readings for one row");
+    }
     [Xunit.Fact]
     public static void TestBalancedItemCount() {
         emon.Port.Cells w = emon.Port.NewCells();

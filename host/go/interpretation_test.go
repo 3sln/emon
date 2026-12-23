@@ -292,6 +292,56 @@ func TestStatementFacets(t *testing.T) {
 	}
 }
 
+func TestLiveQuantityStrip(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 200, 120))
+	for i := range img.Pix {
+		img.Pix[i] = 255
+	}
+	var input bytes.Buffer
+	if err := png.Encode(&input, img); err != nil {
+		t.Fatal(err)
+	}
+	p := &pricePort{quantity: true}
+	cfg := DefaultConfig()
+	cfg.Ocr = p
+	r, err := NewEngine(cfg).Resolve(BytesInput(input.Bytes()), DefaultOptions(), "010en--\ttotal\n040en--\tcash\n621en--\treceipt\n", "en-US")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Context struct {
+			Sections []struct {
+				Tables []struct {
+					Rows []struct {
+						Cells []struct {
+							Column, Value string
+							Box           []int
+						}
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(r.Index), &result); err != nil {
+		t.Fatal(err)
+	}
+	var found []int
+	for _, section := range result.Context.Sections {
+		for _, table := range section.Tables {
+			for _, row := range table.Rows {
+				for _, c := range row.Cells {
+					if c.Column == "quantity" && c.Value == "2" {
+						found = c.Box
+					}
+				}
+			}
+		}
+	}
+	if p.crops != 1 || len(found) != 4 || found[0] != 20*24 || found[1] != 40*24 {
+		t.Fatalf("quantity strip calls %d, box %v, index %s", p.crops, found, r.Index)
+	}
+}
+
 func TestLivePriceCrops(t *testing.T) {
 	img := image.NewGray(image.Rect(0, 0, 200, 120))
 	for i := range img.Pix {

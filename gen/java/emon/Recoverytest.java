@@ -20,6 +20,28 @@ public final class Recoverytest {
         emon.Port.cellsSet(w, base + 14, 1000);
         return 1;
     }
+    public static void testContextStripRequest() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells boxes = emon.Port.newCells();
+        int y = 480;
+        Model.textAppendUtf8(s, emon.Testport.textBlob("1Tea3.00"), 0, 8);
+        while (y < 2400) {
+            rctWord(w, 32, 1200, y, 1920, y + 360, 1, 3);
+            rctWord(w, 32, 3840, y, 4800, y + 360, 4, 4);
+            y += 480;
+        }
+        rctWord(w, 32, 720, 480, 960, 840, 0, 1);
+        emon.Testport.assertEq(Recovery.rcCountPlan(w, s, 240, 120, boxes), 0, "no column with one digit");
+        rctWord(w, 32, 720, 1920, 960, 2280, 0, 1);
+        emon.Testport.assertEq(Recovery.rcCountPlan(w, s, 240, 120, boxes), -360, "one column with name context");
+        emon.Testport.assertEq(emon.Port.cellsLen(boxes), 4, "one bounded request");
+        emon.Testport.assertEq(emon.Port.cellsAt(boxes, 0), 15, "left margin");
+        emon.Testport.assertEq(emon.Port.cellsAt(boxes, 2), 135, "includes product starts");
+        emon.Port.cellsSet(w, 305, 1);
+        emon.Testport.assertEq(Recovery.rcCountPlan(w, s, 240, 120, boxes), 0, "never combine passes");
+        emon.Testport.assertEq(emon.Port.cellsLen(boxes), 0, "no stale request");
+    }
     public static void testSharedPriceRequests() {
         emon.Port.BitmapSet store = emon.Port.newBitmapSet();
         emon.Port.Bitmap image = emon.Port.bmsPut(store, 1, 200, 120, 1);

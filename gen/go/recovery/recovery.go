@@ -383,12 +383,182 @@ func RcPlan(image *port.Bitmap, w *port.Cells, s *port.Cells, crops *port.Cells)
 	return unit * 24
 }
 
+func rcStripY(w *port.Cells, i int32) int32 {
+	return (port.CellsAt(w, i+1) + port.CellsAt(w, i+3)) / 2
+}
+
+func rcStripUnit(w *port.Cells, i int32) int32 {
+	return port.CellsAt(w, i+3) - port.CellsAt(w, i+1)
+}
+
+func rcStripKind(w *port.Cells, s *port.Cells, i int32) int32 {
+	var n int32 = port.CellsAt(w, i+5)
+	var p int32 = port.CellsAt(w, i+4)
+	var c int32 = port.CellsAt(s, p)
+	if (c >= 49) && (c <= 57) && (n == 1) {
+		return 1
+	}
+	if (n >= 2) && (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122))) {
+		return 2
+	}
+	if (n >= 3) && (c >= 48) && (c <= 57) {
+		return 3
+	}
+	return 0
+}
+
+func rcStripPlan(w *port.Cells, s *port.Cells, width int32, height int32, box *port.Cells) int32 {
+	var kinds *port.Cells = port.NewCells()
+	var n int32 = port.CellsLen(w)
+	var i int32 = 0
+	var j int32 = 0
+	var h int32 = 0
+	var x int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var y int32 = 0
+	var first int32 = 0
+	var last int32 = 0
+	var count0 int32 = 0
+	var names int32 = 0
+	var prices int32 = 0
+	var kind int32 = 0
+	var dx int32 = 0
+	var right int32 = 0
+	port.CellsDrop(box, 0)
+	if (n > 1536) || (n < 60) {
+		return 0
+	}
+	for i < n {
+		port.CellsPush(kinds, rcStripKind(w, s, i))
+		i += 6
+	}
+	i = 0
+	for i < n {
+		h = rcStripUnit(w, i)
+		x = port.CellsAt(w, i)
+		if (port.CellsAt(kinds, i/6) == 1) && (h >= 10) && (h <= 140) && ((2 * x) < width) {
+			a = height
+			b = 0
+			j = 0
+			count0 = 0
+			for j < n {
+				if (port.CellsAt(kinds, j/6) == 1) && (rcAbs(x-port.CellsAt(w, j)) <= h) && (rcAbs(rcStripY(w, i)-rcStripY(w, j)) <= (h * 15)) {
+					count0 += 1
+					y = rcStripY(w, j)
+					if y < a {
+						a = y
+					}
+					if y > b {
+						b = y
+					}
+				}
+				j += 6
+			}
+			if (count0 >= 2) && ((b - a) >= h) {
+				first = a
+				last = b
+				names = 0
+				prices = 0
+				j = 0
+				for j < n {
+					y = rcStripY(w, j)
+					dx = port.CellsAt(w, j) - x
+					kind = port.CellsAt(kinds, j/6)
+					if (y >= (a - (h * 7))) && (y <= (b + (h * 7))) {
+						if (kind == 2) && (dx > (h / 2)) && (dx < (3 * h)) {
+							names += 1
+							if y < first {
+								first = y
+							}
+							if y > last {
+								last = y
+							}
+						}
+						if (kind == 3) && (dx > (5 * h)) {
+							prices += 1
+						}
+					}
+					j += 6
+				}
+				if (names >= (count0 + 2)) && (prices >= 3) && (((a - first) >= h) || ((2 * (b - a)) >= (3 * (h * (count0 - 1))))) {
+					first -= h
+					last += h
+					right = x + (h * 7)
+					x -= h
+					if x < 0 {
+						x = 0
+					}
+					if right > width {
+						right = width
+					}
+					if first < 0 {
+						first = 0
+					}
+					if last > height {
+						last = height
+					}
+					if ((last - first) > (h * 24)) || (((last - first) * (right - x)) > 1048576) {
+						return 0
+					}
+					port.CellsPush(box, x)
+					port.CellsPush(box, first)
+					port.CellsPush(box, right)
+					port.CellsPush(box, last)
+					return h
+				}
+			}
+		}
+		i += 6
+	}
+	return 0
+}
+
+func RcCountPlan(w *port.Cells, s *port.Cells, width int32, height int32, boxes *port.Cells) int32 {
+	var primary *port.Cells = port.NewCells()
+	var i int32 = 0
+	var j int32 = 0
+	port.CellsDrop(boxes, 0)
+	if (evidence.OwCount(w) > 4096) || (width > 16384) || (height > 16384) {
+		return 0
+	}
+	for i < evidence.OwCount(w) {
+		if (evidence.OwGet(w, i, evidence.OwfRun()) == 0) && (evidence.OwGet(w, i, evidence.HdTlen()) > 0) {
+			if port.CellsLen(primary) >= 1536 {
+				return 0
+			}
+			j = 1
+			for j < 5 {
+				port.CellsPush(primary, rcPx(w, i, j))
+				j += 1
+			}
+			port.CellsPush(primary, evidence.OwGet(w, i, evidence.HdTstart()))
+			port.CellsPush(primary, evidence.OwGet(w, i, evidence.HdTlen()))
+		}
+		i += 1
+	}
+	return 0 - (24 * rcStripPlan(primary, s, width, height, boxes))
+}
+
 func RcLivePlan(image *port.Bitmap, pages *port.Cells, runs *port.Cells, w *port.Cells, s *port.Cells, crops *port.Cells) int32 {
 	port.CellsDrop(crops, 0)
 	if (port.CellsLen(pages) < 16) || (evidence.OrCount(runs) == 0) || (evidence.OrGet(runs, 0, evidence.OrfView()) != 0) || (model.PageW(pages, 0) != (24 * port.BitmapW(image))) || (model.PageH(pages, 0) != (24 * port.BitmapH(image))) {
 		return 0
 	}
-	return RcPlan(image, w, s, crops)
+	var strip *port.Cells = port.NewCells()
+	var price int32 = RcPlan(image, w, s, crops)
+	var unit int32 = RcCountPlan(w, s, port.BitmapW(image), port.BitmapH(image), strip)
+	if unit == 0 {
+		return price
+	}
+	if (((port.CellsAt(strip, 2) - port.CellsAt(strip, 0)) * (port.CellsAt(strip, 3) - port.CellsAt(strip, 1))) * port.BitmapChannels(image)) > 2097152 {
+		return price
+	}
+	if (price > 0) && (port.CellsAt(crops, 1) < (port.CellsAt(strip, 3) + (unit / 6))) {
+		return price
+	}
+	port.CellsCopyInto(crops, strip)
+	return unit
 }
 
 func rcCropId(line int32) int32 {
@@ -402,7 +572,7 @@ func RcOptionalCrop(id int32) int32 {
 	return 0
 }
 
-func rcRequestCrops(image *port.Bitmap, bms *port.BitmapSet, boxes *port.Cells, loc *port.Cells, engine int32, rq *port.Cells) int32 {
+func rcRequestCrops(psm int32, image *port.Bitmap, bms *port.BitmapSet, boxes *port.Cells, loc *port.Cells, engine int32, rq *port.Cells) int32 {
 	var ch int32 = port.BitmapChannels(image)
 	var hash *port.Cells = port.NewCells()
 	var j int32 = 0
@@ -439,7 +609,7 @@ func rcRequestCrops(image *port.Bitmap, bms *port.BitmapSet, boxes *port.Cells, 
 			y += 1
 		}
 		port.BitmapHash(crop, hash, 0)
-		q = scan.ScRequestViewPsm(rq, id, view, port.CellsAt(hash, 0), port.CellsAt(hash, 1), 7, 300, loc)
+		q = scan.ScRequestViewPsm(rq, id, view, port.CellsAt(hash, 0), port.CellsAt(hash, 1), psm, 300, loc)
 		ocrengine.OeSelect(rq, q, engine)
 		j += 4
 	}
@@ -466,30 +636,32 @@ func rcCropAnswers(ans *port.Cells, boxes *port.Cells, engine int32, extra *port
 		if (at < 0) || (port.CellsAt(ans, at) > 65536) || (plan.AnOk(ans, at) == 0) || (oil.OilRecordCheckBitmap(ans, at, port.CellsAt(boxes, j+2)-left, port.CellsAt(boxes, j+3)-top, scratch) != 0) || (oil.OilGet(ans, at, oil.OhEngine()) != engine) {
 			return 0
 		}
-		count += oil.OilNwords(ans, at)
-		if count > 32 {
+		if oil.OilNwords(ans, at) > 128 {
 			return 0
 		}
 		word = oil.OilFirstWord(ans, at)
 		i = 0
 		for i < oil.OilNwords(ans, at) {
 			size = oil.OilWlen(ans, at, word)
-			if (size < 1) || (size > 32) {
-				return 0
-			}
-			x = left + port.CellsAt(ans, word)
-			y = top + port.CellsAt(ans, word+1)
-			port.CellsPush(extra, 24*x)
-			port.CellsPush(extra, 24*y)
-			port.CellsPush(extra, 24*(x+port.CellsAt(ans, word+2)))
-			port.CellsPush(extra, 24*(y+port.CellsAt(ans, word+3)))
-			port.CellsPush(extra, rcMax(0, port.CellsAt(ans, word+5)))
-			port.CellsPush(extra, j/4)
-			port.CellsPush(extra, size)
-			k = 0
-			for k < size {
-				port.CellsPush(extra, oil.OilWcp(ans, at, word, k))
-				k += 1
+			if (port.CellsAt(boxes, port.CellsLen(boxes)-1) > 0) || (size == 1) {
+				count += 1
+				if (count > 32) || (size < 1) || (size > 32) {
+					return 0
+				}
+				x = left + port.CellsAt(ans, word)
+				y = top + port.CellsAt(ans, word+1)
+				port.CellsPush(extra, 24*x)
+				port.CellsPush(extra, 24*y)
+				port.CellsPush(extra, 24*(x+port.CellsAt(ans, word+2)))
+				port.CellsPush(extra, 24*(y+port.CellsAt(ans, word+3)))
+				port.CellsPush(extra, rcMax(0, port.CellsAt(ans, word+5)))
+				port.CellsPush(extra, j/4)
+				port.CellsPush(extra, size)
+				k = 0
+				for k < size {
+					port.CellsPush(extra, oil.OilWcp(ans, at, word, k))
+					k += 1
+				}
 			}
 			word = oil.OilWordNext(ans, at, word)
 			i += 1
@@ -518,7 +690,11 @@ func RcPage(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, i i
 	if height == 0 {
 		return 0
 	}
-	rcRequestCrops(image, bms, boxes, d.Loc, evidence.OrGet(ev.Oruns, 0, evidence.OrfEngine()), rq)
+	var psm int32 = 7
+	if height < 0 {
+		psm = 6
+	}
+	rcRequestCrops(psm, image, bms, boxes, d.Loc, evidence.OrGet(ev.Oruns, 0, evidence.OrfEngine()), rq)
 	port.CellsPush(boxes, height)
 	return 1
 }
@@ -663,6 +839,55 @@ func rcConfidentPairs(w *port.Cells, n int32, ids *port.Cells) int32 {
 	return 1
 }
 
+func rcCountWords(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, extra *port.Cells, projected *port.Cells, ids *port.Cells, embedded int32) int32 {
+	var n int32 = reading.RdCount(w)
+	var size int32 = port.CellsLen(s)
+	var i int32 = 0
+	var j int32 = 0
+	var cp int32 = 0
+	if (n < 1) || (n > 4096) || (port.CellsLen(extra) < 32) || (port.CellsLen(extra) > 1248) {
+		return 0
+	}
+	if rcStagePrices(w, s, run, extra) < 4 {
+		port.CellsDrop(w, n*19)
+		port.CellsDrop(s, size)
+		return 0
+	}
+	port.CellsCopyInto(projected, w)
+	port.CellsDrop(projected, n*19)
+	port.CellsDrop(ids, 0)
+	for i < n {
+		port.CellsPush(ids, i)
+		i += 1
+	}
+	for i < reading.RdCount(w) {
+		cp = port.CellsAt(s, reading.RdGet(w, i, evidence.HdTstart()))
+		if (reading.RdGet(w, i, evidence.HdTlen()) == 1) && (cp >= 49) && (cp <= 57) && (reading.RdGet(w, i, 3) > reading.RdGet(w, i, 1)) && (reading.RdGet(w, i, 4) > reading.RdGet(w, i, 2)) {
+			j = 0
+			for j < 19 {
+				port.CellsPush(projected, reading.RdGet(w, i, j))
+				j += 1
+			}
+			port.CellsSet(projected, port.CellsLen(projected)-2, reading.RdCountPass())
+			port.CellsPush(ids, i)
+		}
+		i += 1
+	}
+	if (reading.RdCount(projected) - n) < 4 {
+		port.CellsDrop(w, n*19)
+		port.CellsDrop(s, size)
+		port.CellsDrop(ids, 0)
+		port.CellsDrop(projected, 0)
+		return 0
+	}
+	if embedded == 1 {
+		port.TextAscii(t, "\"priceRows\":")
+	}
+	RcPurchaseEvidence(t, w, s, n, ids, port.NewCells())
+	port.CellsDrop(w, n*19)
+	return reading.RdCount(projected)
+}
+
 func rcApplyPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, height int32, extra *port.Cells, projected *port.Cells, ids *port.Cells, automatic int32, embedded int32) int32 {
 	var n int32 = reading.RdCount(w)
 	var size int32 = port.CellsLen(s)
@@ -672,6 +897,9 @@ func rcApplyPrices(t *strings.Builder, w *port.Cells, s *port.Cells, run int32, 
 	var comma int32 = 0
 	port.CellsDrop(ids, 0)
 	port.CellsDrop(projected, 0)
+	if height < 0 {
+		return rcCountWords(t, w, s, run, extra, projected, ids, embedded)
+	}
 	if (n < 1) || (n > 4096) || (port.CellsLen(extra) < 16) || (port.CellsLen(extra) > 1248) {
 		return 0
 	}

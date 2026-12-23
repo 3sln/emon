@@ -60,7 +60,8 @@ export function audit(before, { document, index }, menu = []) {
     fields: 0, unbound: 0, multipart: 0, labelled: 0, missingLabel: 0, splitField: 0, headerField: 0, summaryConflict: 0,
     tables: 0, rooted: 0, transactions: 0, ledgers: 0, furnitureRows: 0, bodyRows: 0, columns: 0, mapped: 0, wrongColumn: 0, complete: 0, fragmented: 0,
     rows: 0, missing: 0, outside: 0, split: 0, together: 0, collapsed: 0, shared: 0, reversed: 0, strict: 0,
-    countedPairs: 0, separateCounts: 0, referenceCounts: 0, correctCounts: 0, wrongCounts: 0, separateCorrectCounts: 0,
+    countedPairs: 0, separateCounts: 0, inlineCounts: 0, sameRowCounts: 0, displacedCounts: 0, unplacedCounts: 0,
+    alignedCorrectCounts: 0, referenceCounts: 0, correctCounts: 0, wrongCounts: 0, separateCorrectCounts: 0,
     inferredCounts: 0, missingInferenceBindings: 0, correctInferredCounts: 0, wrongInferredCounts: 0,
     modifiers: 0, detached: 0, pairs: 0, codedPairs: 0, goldCodedPairs: 0, intact: 0, reversedPairs: 0, adjacent: 0, priceFirst: 0, goldAdjacent: 0, goldPriceFirst: 0, gold: menu.length, matched: 0, preserved: 0, goldMissing: 0, goldOutside: 0, goldSplit: 0, goldMerged: 0, inText: 0, uniqueGold: 0
   }
@@ -243,7 +244,19 @@ export function audit(before, { document, index }, menu = []) {
         out.missingInferenceBindings++
       const separate = count && intact && count.row === a.row && count.cell != null &&
         count.cell !== a.cell && count.cell !== b.cell && count.m.binding !== 'unbound'
-      if (count) out.countedPairs++
+      // Measure placement against the description even when the price is split.
+      const placed = count && count.cell != null && a.cell != null && count.row != null && a.row != null &&
+        count.m.binding !== 'unbound' && a.m.binding !== 'unbound'
+      const sameRow = placed && count.row === a.row
+      if (count) {
+        out.countedPairs++
+        if (!placed) out.unplacedCounts++
+        else if (!sameRow) out.displacedCounts++
+        else {
+          out.sameRowCounts++
+          if (count.cell === a.cell) out.inlineCounts++
+        }
+      }
       if (separate) out.separateCounts++
       const coded = !intact && codedPair(cells, a, b, nodes, owners)
       if (coded) out.codedPairs++
@@ -265,6 +278,7 @@ export function audit(before, { document, index }, menu = []) {
         out.referenceCounts++
         if (count && quantity(count.m.value) === expectedCount) {
           out.correctCounts++
+          if (sameRow) out.alignedCorrectCounts++
           if (separate) out.separateCorrectCounts++
         } else if (count) out.wrongCounts++
         else if (inferred != null) {

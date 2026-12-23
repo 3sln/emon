@@ -1558,6 +1558,48 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(items, 1), 2, "include digits in description");
         emon.Testport.assertEq(emon.Port.cellsLen(items), 30, "three real purchases");
     }
+    public static int sitStripDigit(emon.Port.Cells w, int y, int run, int at, int right) {
+        int start = emon.Port.cellsLen(w);
+        sitPriceWord(w, y, y + 100, run, at, 1);
+        emon.Port.cellsSet(w, start + 3, right);
+        return 0;
+    }
+    public static void testQuantityStrip() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        int i = 0;
+        sitLoad(s, emon.Testport.textBlob("Tea10.00123"));
+        while (i < 4) {
+            sitBasketWord(w, 200, i * 150, i, 0, 3);
+            sitBasketWord(w, 1800, i * 150, i, 3, 5);
+            sitSimplePrice(items, (2 * i) + 1);
+            emon.Port.cellsSet(items, i * 10, 2 * i);
+            i += 1;
+        }
+        sitStripDigit(w, 0, 0, 8, 150);
+        sitStripDigit(w, 450, 0, 8, 150);
+        emon.Port.cellsSet(items, 3, 8);
+        emon.Port.cellsSet(items, 33, 9);
+        sitStripDigit(w, 0, 1, 8, 150);
+        sitStripDigit(w, 150, 1, 9, 207);
+        sitStripDigit(w, 300, 1, 8, 150);
+        sitStripDigit(w, 450, 1, 8, 150);
+        sitLabelledMoney(rows, 8, 9, 9, 400);
+        emon.Testport.assertEq(Semantic.siStripCounts(w, s, rows, items, 10), 0, "wrong unit sum");
+        emon.Port.cellsSet(rows, 8, 500);
+        emon.Testport.assertEq(Semantic.siStripCounts(w, s, rows, items, 11), 0, "incomplete column");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 13), -1, "no partial edit");
+        emon.Testport.assertEq(Semantic.siStripCounts(w, s, rows, items, 10), 2, "two anchored repairs");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 3), 8, "keep original digit");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 13), 11, "actual crop source");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 23), 12, "next crop source");
+        emon.Port.cellsSet(items, 13, -1);
+        emon.Port.cellsSet(items, 23, -1);
+        sitStripDigit(w, 300, 1, 10, 150);
+        emon.Testport.assertEq(Semantic.siStripCounts(w, s, rows, items, 10), 0, "two readings for one row");
+    }
     public static void testBalancedItemCount() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

@@ -269,6 +269,8 @@ test('a quantity needs a third cell on the same physical row', () => {
   rows[0].cells.push({ ...m, column: 'quantity' })
   cells[0].metadata.push(m)
   assert.equal(run().countedPairs, 1)
+  assert.equal(run().inlineCounts, 1)
+  assert.equal(run().sameRowCounts, 1)
   assert.equal(run().intact, 1)
   assert.equal(run().separateCounts, 0)
   cells.push({ id: 5, kind: 'cell', metadata: [cells[0].metadata.pop()], text: '2' })
@@ -278,10 +280,18 @@ test('a quantity needs a third cell on the same physical row', () => {
   assert.equal(run([tea]).referenceCounts, 1)
   assert.equal(run([tea]).correctCounts, 1)
   assert.equal(run([tea]).separateCorrectCounts, 1)
+  assert.equal(run([tea]).alignedCorrectCounts, 1)
+  assert.equal(run().inlineCounts, 0)
   assert.equal(run([other]).wrongCounts, 1)
   assert.equal(run([tea, other]).referenceCounts, 0)
   table.children.push({ id: 6, kind: 'row', children: [cells.pop()] })
   assert.equal(run().separateCounts, 0)
+  assert.equal(run().displacedCounts, 1)
+  assert.equal(run([tea]).correctCounts, 1)
+  assert.equal(run([tea]).alignedCorrectCounts, 0)
+  m.binding = 'unbound'
+  assert.equal(run().unplacedCounts, 1)
+  assert.equal(run().displacedCounts, 0)
 })
 
 test('inferred quantities must reach the description and never count as printed cells', () => {
