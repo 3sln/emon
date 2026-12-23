@@ -20249,10 +20249,11 @@ in the box. They came out as four loose paragraphs before the table, with
   adjusted" over seasonally adjusted months), and a wrong owner is worse
   than a missing one. Multi-word labels that already span don't widen.
 - [ ] Found on the way: before the fold guard, a receipt grid on
-  `sg-050` whose top lines folded was rejected, and its words `2 58` then
-  vanished from the document instead of returning as paragraphs. A table
-  candidate rejected after its row map changes doesn't release its words.
-  The guard avoids the trigger; the leak itself is still open.
+  `sg-050` whose top lines folded was rejected, and the line `2 58` was
+  then not emitted as a paragraph. It wasn't silent: the chosen reading
+  went to the `dropped` ledger as `ocr-unrepresented`, so accounting held,
+  but the text left the body. The guard avoids the trigger. Why a lone
+  right-edge line goes unemitted after a rejected grid is still open.
 - [ ] Centred group labels over empty neighbours still only span the
   gutters their own ink covers ("Actual" over six year columns spans two).
   A symmetric widening that keeps the label's centre is the next step.
