@@ -20215,3 +20215,45 @@ overlapping a tall row, could attach a count again.
   resolution and holdout checks, 332 unchanged general layouts, 88 SDK,
   57 engine and 19 audit tests, payment rows and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1169 — Grouped metric labels stay in their table's header (#60)
+
+BLS Table A-13 prints its metric groups (`Employed`, `Unemployed`, the
+two-line `Unemployment rates`) on staggered lines in a ruled header box,
+each centred over its two month columns, with `Occupation` centred lower
+in the box. They came out as four loose paragraphs before the table, with
+`Occupation` after it, so nothing said that 719 is September 2026
+*Unemployed*.
+
+- [x] In `tb-text-grid` (`kin/table.kin`), above the first row with two
+  numbers: overlapping sparse header lines (chunks in at most half the
+  columns) fold into one table row, and a label with no digits whose ink
+  covers a whole column gutter spans the columns on both sides of it. The fold
+  needs two body rows below the header, so a short grid can't fold
+  itself away. A-13 now has `Occupation` (rowspan 3) and the three groups
+  (colspan 2 each) in its thead, with every body cell unchanged.
+- [x] New law `test-staggered-group-labels-in-a-ruled-header-span-their-columns`,
+  failing before the change. 1,842 laws per target, drift, 136 issue pins,
+  unchanged resolution and holdout, 88 SDK, 57 engine and 19 audit tests.
+- [x] Over 431 table-bearing PDFs (gov reports, ICDAR 2013, IRS forms,
+  arXiv, CUAD, synthetic, deck and statement samples) and 332 general
+  layouts, every changed table was reviewed and no word was lost or gained.
+  Clear gains: the A-13 family in the empsit report, ICDAR eu-018
+  (`Country`/`Sample unit` header recovered, body starts with data), census
+  P60 figures and income tables, IRS p15 Table 3, `Property, Plant and
+  Equipment | Motor Vehicles | …` on a pdfa statement. A few chart-label
+  grids in the EIA outlook shuffle, noisy either way.
+- [x] Rejected on review: letting the existing rightward header widening
+  (`tb-header-spans`) continue from an already spanning cell. It pushed
+  centred labels into their neighbours' columns ("Not seasonally
+  adjusted" over seasonally adjusted months), and a wrong owner is worse
+  than a missing one. Multi-word labels that already span don't widen.
+- [ ] Found on the way: before the fold guard, a receipt grid on
+  `sg-050` whose top lines folded was rejected, and its words `2 58` then
+  vanished from the document instead of returning as paragraphs. A table
+  candidate rejected after its row map changes doesn't release its words.
+  The guard avoids the trigger; the leak itself is still open.
+- [ ] Centred group labels over empty neighbours still only span the
+  gutters their own ink covers ("Actual" over six year columns spans two).
+  A symmetric widening that keeps the label's centre is the next step.
+- [ ] **Signed off** (maintainer)

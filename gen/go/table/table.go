@@ -4347,6 +4347,68 @@ func tbReceiptTotalCut(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.
 	return 1
 }
 
+func tbChunkDigits(wd *port.Cells, et *port.Cells, wl *port.Cells, ks int32, kx int32) int32 {
+	// 1 when a word of wl[ks..kx) has a digit.
+	var i int32 = ks
+	for i < kx {
+		if tbWordDigit(wd, et, port.CellsAt(wl, i)) {
+			return 1
+		}
+		i += 1
+	}
+	return 0
+}
+
+func tbHeadEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, ra int32, rb int32) int32 {
+	// The first of the rows ra..rb with two number words or more (rb when none): the rows above it are the header.
+	var r int32 = ra
+	var i int32 = 0
+	var n int32 = 0
+	for r < rb {
+		i = 0
+		n = 0
+		for i < port.CellsAt(rw, (r*rws)+1) {
+			if tbNumberWord(wd, et, port.CellsAt(wl, port.CellsAt(rw, r*rws)+i)) == 1 {
+				n += 1
+			}
+			i += 1
+		}
+		if n >= 2 {
+			return r
+		}
+		r += 1
+	}
+	return rb
+}
+
+func tbFoldHead(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, ra int32, rb int32, ncols int32, nrows int32, rmap *port.Cells) int32 {
+	// Fold overlapping sparse header lines into one table row. Answers the number of table rows.
+	var hb int32 = tbHeadEnd(wd, et, wl, rw, ra, rb)
+	var r int32 = ra + 1
+	var k int32 = 0
+	var n int32 = nrows
+	var tr int32 = 0
+	// Only a table with a body of its own: folding the top of a short grid can leave it no rows to stand on.
+	if (hb >= rb) || ((hb - ra) < 2) || ((rb - hb) < 2) {
+		return nrows
+	}
+	for r < hb {
+		tr = port.CellsAt(rmap, r-ra)
+		if (tr >= 1) && (port.CellsAt(rmap, (r-1)-ra) == (tr - 1)) && (port.CellsAt(rw, (r*rws)+6) < port.CellsAt(rw, ((r-1)*rws)+7)) && ((2 * port.CellsAt(rw, (r*rws)+9)) <= (ncols - 1)) && ((2 * port.CellsAt(rw, ((r-1)*rws)+9)) <= (ncols - 1)) {
+			k = r - ra
+			for k < (rb - ra) {
+				if port.CellsAt(rmap, k) >= tr {
+					port.CellsSet(rmap, k, port.CellsAt(rmap, k)-1)
+				}
+				k += 1
+			}
+			n -= 1
+		}
+		r += 1
+	}
+	return n
+}
+
 func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, rm *port.Cells, kc *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells, page int32, ra int32, rb int32, profile int32, score int32, ext int32, bx0 int32, by0 int32, bx1 int32, by1 int32) int32 {
 	// The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
 	// ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
@@ -4378,6 +4440,7 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 	var maxy int32 = -2000000000
 	var tabmin int32 = 2
 	var wrap int32 = 27
+	var hb int32 = ra
 	if ext == 4 {
 		tabmin = 1
 	}
@@ -4539,6 +4602,15 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 			r += 1
 		}
 	}
+	if ext == 0 {
+		nrows = tbFoldHead(wd, et, wl, rw, ra, rb, ncols, nrows, rmap)
+	}
+	if ext == 0 {
+		hb = tbHeadEnd(wd, et, wl, rw, ra, rb)
+	}
+	if hb >= rb {
+		hb = ra
+	}
 	if nrows < 2 {
 		return -1
 	}
@@ -4606,6 +4678,18 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 					a = tbNumericCol(wd, et, wl, ks, kx, kc, ch, a)
 					b = tbColOf(ch, tbWordCx(wd, port.CellsAt(wl, kx-1)))
 					b = tbNumericCol(wd, et, wl, ks, kx, kc, ch, b)
+					// Issue 60: a label of a sparse header row whose ink covers a whole gutter spans the columns either side of it.
+					// A number never does: it is a value of one column, or of none.
+					if (r < hb) && (a == b) && ((2 * port.CellsAt(rw, (r*rws)+9)) <= (ncols - 1)) && (tbChunkDigits(wd, et, wl, ks, kx) == 0) {
+						var ix0 int32 = evidence.WdGet(wd, port.CellsAt(wl, ks), evidence.HdX0())
+						var ix1 int32 = evidence.WdGet(wd, port.CellsAt(wl, kx-1), evidence.HdX1())
+						for (a > 0) && (ix0 < port.CellsAt(ch, (a-1)*2)) && (ix1 > port.CellsAt(ch, ((a-1)*2)+1)) {
+							a -= 1
+						}
+						for ((b + 1) < ncols) && (ix0 < port.CellsAt(ch, b*2)) && (ix1 > port.CellsAt(ch, (b*2)+1)) {
+							b += 1
+						}
+					}
 					if (ext == 2) && (tbPartNumber(wd, et, wl, ks, kx-ks) == 0) {
 						for (b > a) && (evidence.WdGet(wd, port.CellsAt(wl, kx-1), evidence.HdX1()) < port.CellsAt(ch, ((b-1)*2)+1)) {
 							b -= 1

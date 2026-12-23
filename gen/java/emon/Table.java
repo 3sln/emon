@@ -4132,6 +4132,65 @@ public final class Table {
         emon.Port.cellsPush(ch, hi);
         return 1;
     }
+    public static int tbChunkDigits(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int ks, int kx) {
+        // 1 when a word of wl[ks..kx) has a digit.
+        int i = ks;
+        while (i < kx) {
+            if (tbWordDigit(wd, et, emon.Port.cellsAt(wl, i))) {
+                return 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int tbHeadEnd(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int ra, int rb) {
+        // The first of the rows ra..rb with two number words or more (rb when none): the rows above it are the header.
+        int r = ra;
+        int i = 0;
+        int n = 0;
+        while (r < rb) {
+            i = 0;
+            n = 0;
+            while (i < emon.Port.cellsAt(rw, (r * RWS) + 1)) {
+                if (tbNumberWord(wd, et, emon.Port.cellsAt(wl, emon.Port.cellsAt(rw, r * RWS) + i)) == 1) {
+                    n += 1;
+                }
+                i += 1;
+            }
+            if (n >= 2) {
+                return r;
+            }
+            r += 1;
+        }
+        return rb;
+    }
+    public static int tbFoldHead(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int ra, int rb, int ncols, int nrows, emon.Port.Cells rmap) {
+        // Fold overlapping sparse header lines into one table row. Answers the number of table rows.
+        int hb = tbHeadEnd(wd, et, wl, rw, ra, rb);
+        int r = ra + 1;
+        int k = 0;
+        int n = nrows;
+        int tr = 0;
+        // Only a table with a body of its own: folding the top of a short grid can leave it no rows to stand on.
+        if ((hb >= rb) || ((hb - ra) < 2) || ((rb - hb) < 2)) {
+            return nrows;
+        }
+        while (r < hb) {
+            tr = emon.Port.cellsAt(rmap, r - ra);
+            if ((tr >= 1) && (emon.Port.cellsAt(rmap, (r - 1) - ra) == (tr - 1)) && (emon.Port.cellsAt(rw, (r * RWS) + 6) < emon.Port.cellsAt(rw, ((r - 1) * RWS) + 7)) && ((2 * emon.Port.cellsAt(rw, (r * RWS) + 9)) <= (ncols - 1)) && ((2 * emon.Port.cellsAt(rw, ((r - 1) * RWS) + 9)) <= (ncols - 1))) {
+                k = r - ra;
+                while (k < (rb - ra)) {
+                    if (emon.Port.cellsAt(rmap, k) >= tr) {
+                        emon.Port.cellsSet(rmap, k, emon.Port.cellsAt(rmap, k) - 1);
+                    }
+                    k += 1;
+                }
+                n -= 1;
+            }
+            r += 1;
+        }
+        return n;
+    }
     public static int tbTextGrid(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx, int page, int ra, int rb, int profile, int score, int ext, int bx0, int by0, int bx1, int by1) {
         // The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
         // ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
@@ -4163,6 +4222,7 @@ public final class Table {
         int maxy = -2000000000;
         int tabmin = 2;
         int wrap = 27;
+        int hb = ra;
         if (ext == 4) {
             tabmin = 1;
         }
@@ -4324,6 +4384,15 @@ public final class Table {
                 r += 1;
             }
         }
+        if (ext == 0) {
+            nrows = tbFoldHead(wd, et, wl, rw, ra, rb, ncols, nrows, rmap);
+        }
+        if (ext == 0) {
+            hb = tbHeadEnd(wd, et, wl, rw, ra, rb);
+        }
+        if (hb >= rb) {
+            hb = ra;
+        }
         if (nrows < 2) {
             return -1;
         }
@@ -4391,6 +4460,18 @@ public final class Table {
                         a = tbNumericCol(wd, et, wl, ks, kx, kc, ch, a);
                         b = tbColOf(ch, tbWordCx(wd, emon.Port.cellsAt(wl, kx - 1)));
                         b = tbNumericCol(wd, et, wl, ks, kx, kc, ch, b);
+                        // Issue 60: a label of a sparse header row whose ink covers a whole gutter spans the columns either side of it.
+                        // A number never does: it is a value of one column, or of none.
+                        if ((r < hb) && (a == b) && ((2 * emon.Port.cellsAt(rw, (r * RWS) + 9)) <= (ncols - 1)) && (tbChunkDigits(wd, et, wl, ks, kx) == 0)) {
+                            int ix0 = Evidence.wdGet(wd, emon.Port.cellsAt(wl, ks), Evidence.hdX0());
+                            int ix1 = Evidence.wdGet(wd, emon.Port.cellsAt(wl, kx - 1), Evidence.hdX1());
+                            while ((a > 0) && (ix0 < emon.Port.cellsAt(ch, (a - 1) * 2)) && (ix1 > emon.Port.cellsAt(ch, ((a - 1) * 2) + 1))) {
+                                a -= 1;
+                            }
+                            while (((b + 1) < ncols) && (ix0 < emon.Port.cellsAt(ch, b * 2)) && (ix1 > emon.Port.cellsAt(ch, (b * 2) + 1))) {
+                                b += 1;
+                            }
+                        }
                         if ((ext == 2) && (tbPartNumber(wd, et, wl, ks, kx - ks) == 0)) {
                             while ((b > a) && (Evidence.wdGet(wd, emon.Port.cellsAt(wl, kx - 1), Evidence.hdX1()) < emon.Port.cellsAt(ch, ((b - 1) * 2) + 1))) {
                                 b -= 1;

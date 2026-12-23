@@ -4471,6 +4471,44 @@ public final class Tabletest {
         emon.Testport.assertEq(ttOwnBuild(wd, ln, et, tb, tc, tw, tbo), 1, "one table owns all total and industry values once");
         emon.Testport.assertEq(emon.Port.cellsAt(tb, 8), 3, "the indented Industry and spanning Total share one stub column");
     }
+    public static void testStaggeredGroupLabelsInARuledHeaderSpanTheirColumns() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        int r = 0;
+        int c = 0;
+        ttRule(pa, 3592, 6665, 57473, 6725);
+        ttRule(pa, 26700, 8825, 57473, 8885);
+        ttRule(pa, 3592, 10946, 57473, 11006);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Unemployment"), 49758, 6990, 55125, 7784, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Employed"), 30058, 7439, 33607, 8233, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Unemployed"), 39897, 7439, 44378, 8233, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("rates"), 51554, 7888, 53328, 8682, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Occupation"), 13058, 8536, 17095, 9330, 0);
+        while (c < 6) {
+            ttWord(wd, ln, et, emon.Testport.textBlob("Aug."), 28700 + (c * 5050), 9110, 30700 + (c * 5050), 9904, 0);
+            if ((c % 2) == 0) {
+                ttWord(wd, ln, et, emon.Testport.textBlob("2025"), 28800 + (c * 5050), 10008, 30600 + (c * 5050), 10802, 0);
+            } else {
+                ttWord(wd, ln, et, emon.Testport.textBlob("2026"), 28800 + (c * 5050), 10008, 30600 + (c * 5050), 10802, 0);
+            }
+            c += 1;
+        }
+        while (r < 6) {
+            ttWord(wd, ln, et, emon.Testport.textBlob("Workers"), 3592, 11737 + (r * 1100), 7092, 12531 + (r * 1100), 0);
+            c = 0;
+            while (c < 6) {
+                ttAt(wd, ln, et, emon.Testport.textBlob("31,085"), 31000 + (c * 5050), 11737 + (r * 1100), 0, 1);
+                c += 1;
+            }
+            r += 1;
+        }
+        ttRule(pa, 3592, 18400, 57473, 18460);
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "the table is well formed");
+        emon.Testport.assertText(t, "T7p;Gh;R;Cr3h[Occupation];Cc2h[Employed];Cc2hc[Unemployed];Cc2h[Unemployment rates];R;Ch[Aug.];Ch[Aug.];Ch[Aug.];Ch[Aug.];Ch[Aug.];Ch[Aug.];R;Ch[2025];Ch[2026];Ch[2025];Ch[2026];Ch[2025];Ch[2026];Gb;R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];", "each group label spans its own two month columns in the header");
+    }
     public static void testOneGenuineSpanningAmountHeaderRemainsASpanner() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

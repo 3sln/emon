@@ -4140,6 +4140,65 @@ pub(crate) fn tb_receipt_total_cut(wd: &mut crate::port::Cells, et: &mut crate::
     crate::port::cells_push(ch, hi);
     return 1;
 }
+pub(crate) fn tb_chunk_digits(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, ks: i32, kx: i32) -> i32 {
+    // 1 when a word of wl[ks..kx) has a digit.
+    let mut i: i32 = ks;
+    while i < kx {
+        if tb_word_digit(wd, et, crate::port::cells_at(wl, i)) {
+            return 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn tb_head_end(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, ra: i32, rb: i32) -> i32 {
+    // The first of the rows ra..rb with two number words or more (rb when none): the rows above it are the header.
+    let mut r: i32 = ra;
+    let mut i: i32 = 0;
+    let mut n: i32 = 0;
+    while r < rb {
+        i = 0;
+        n = 0;
+        while i < crate::port::cells_at(rw, (r * RWS) + 1) {
+            if tb_number_word(wd, et, crate::port::cells_at(wl, crate::port::cells_at(rw, r * RWS) + i)) == 1 {
+                n += 1;
+            }
+            i += 1;
+        }
+        if n >= 2 {
+            return r;
+        }
+        r += 1;
+    }
+    return rb;
+}
+pub(crate) fn tb_fold_head(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, ra: i32, rb: i32, ncols: i32, nrows: i32, mut rmap: &mut crate::port::Cells) -> i32 {
+    // Fold overlapping sparse header lines into one table row. Answers the number of table rows.
+    let hb: i32 = tb_head_end(wd, et, wl, rw, ra, rb);
+    let mut r: i32 = ra + 1;
+    let mut k: i32 = 0;
+    let mut n: i32 = nrows;
+    let mut tr: i32 = 0;
+    // Only a table with a body of its own: folding the top of a short grid can leave it no rows to stand on.
+    if (hb >= rb) || ((hb - ra) < 2) || ((rb - hb) < 2) {
+        return nrows;
+    }
+    while r < hb {
+        tr = crate::port::cells_at(rmap, r - ra);
+        if (tr >= 1) && (crate::port::cells_at(rmap, (r - 1) - ra) == (tr - 1)) && (crate::port::cells_at(rw, (r * RWS) + 6) < crate::port::cells_at(rw, ((r - 1) * RWS) + 7)) && ((2 * crate::port::cells_at(rw, (r * RWS) + 9)) <= (ncols - 1)) && ((2 * crate::port::cells_at(rw, ((r - 1) * RWS) + 9)) <= (ncols - 1)) {
+            k = r - ra;
+            while k < (rb - ra) {
+                if crate::port::cells_at(rmap, k) >= tr {
+                    crate::port::cells_set(rmap, k, crate::port::cells_at(rmap, k) - 1);
+                }
+                k += 1;
+            }
+            n -= 1;
+        }
+        r += 1;
+    }
+    return n;
+}
 pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, page: i32, ra: i32, rb: i32, profile: i32, score: i32, ext: i32, bx0: i32, by0: i32, bx1: i32, by1: i32) -> i32 {
     // The cells of the rows ra..rb (see the head of this section) as a candidate table of this profile:
     // ext 1 means `rmap` already says which table row each baseline row is (shaded: the fills' bands); ext 2 is a selected model fit.
@@ -4171,6 +4230,7 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
     let mut maxy: i32 = -2000000000;
     let mut tabmin: i32 = 2;
     let mut wrap: i32 = 27;
+    let mut hb: i32 = ra;
     if ext == 4 {
         tabmin = 1;
     }
@@ -4332,6 +4392,15 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
             r += 1;
         }
     }
+    if ext == 0 {
+        nrows = tb_fold_head(wd, et, wl, rw, ra, rb, ncols, nrows, rmap);
+    }
+    if ext == 0 {
+        hb = tb_head_end(wd, et, wl, rw, ra, rb);
+    }
+    if hb >= rb {
+        hb = ra;
+    }
     if nrows < 2 {
         return -1;
     }
@@ -4399,6 +4468,18 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
                     a = tb_numeric_col(wd, et, wl, ks, kx, kc, ch, a);
                     b = tb_col_of(ch, tb_word_cx(wd, crate::port::cells_at(wl, kx - 1)));
                     b = tb_numeric_col(wd, et, wl, ks, kx, kc, ch, b);
+                    // Issue 60: a label of a sparse header row whose ink covers a whole gutter spans the columns either side of it.
+                    // A number never does: it is a value of one column, or of none.
+                    if (r < hb) && (a == b) && ((2 * crate::port::cells_at(rw, (r * RWS) + 9)) <= (ncols - 1)) && (tb_chunk_digits(wd, et, wl, ks, kx) == 0) {
+                        let ix0: i32 = wd_get(wd, crate::port::cells_at(wl, ks), hd_x0());
+                        let ix1: i32 = wd_get(wd, crate::port::cells_at(wl, kx - 1), hd_x1());
+                        while (a > 0) && (ix0 < crate::port::cells_at(ch, (a - 1) * 2)) && (ix1 > crate::port::cells_at(ch, ((a - 1) * 2) + 1)) {
+                            a -= 1;
+                        }
+                        while ((b + 1) < ncols) && (ix0 < crate::port::cells_at(ch, b * 2)) && (ix1 > crate::port::cells_at(ch, (b * 2) + 1)) {
+                            b += 1;
+                        }
+                    }
                     if (ext == 2) && (tb_part_number(wd, et, wl, ks, kx - ks) == 0) {
                         while (b > a) && (wd_get(wd, crate::port::cells_at(wl, kx - 1), hd_x1()) < crate::port::cells_at(ch, ((b - 1) * 2) + 1)) {
                             b -= 1;

@@ -4584,6 +4584,45 @@ fn test_a_spanning_total_does_not_create_an_extra_leading_column() {
     crate::testport::assert_eq(crate::port::cells_at(tb, 8), 3, "the indented Industry and spanning Total share one stub column");
 }
 #[test]
+fn test_staggered_group_labels_in_a_ruled_header_span_their_columns() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut r: i32 = 0;
+    let mut c: i32 = 0;
+    tt_rule(pa, 3592, 6665, 57473, 6725);
+    tt_rule(pa, 26700, 8825, 57473, 8885);
+    tt_rule(pa, 3592, 10946, 57473, 11006);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Unemployment")[..], 49758, 6990, 55125, 7784, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Employed")[..], 30058, 7439, 33607, 8233, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Unemployed")[..], 39897, 7439, 44378, 8233, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("rates")[..], 51554, 7888, 53328, 8682, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Occupation")[..], 13058, 8536, 17095, 9330, 0);
+    while c < 6 {
+        tt_word(wd, ln, et, &crate::testport::text_blob("Aug.")[..], 28700 + (c * 5050), 9110, 30700 + (c * 5050), 9904, 0);
+        if (c % 2) == 0 {
+            tt_word(wd, ln, et, &crate::testport::text_blob("2025")[..], 28800 + (c * 5050), 10008, 30600 + (c * 5050), 10802, 0);
+        } else {
+            tt_word(wd, ln, et, &crate::testport::text_blob("2026")[..], 28800 + (c * 5050), 10008, 30600 + (c * 5050), 10802, 0);
+        }
+        c += 1;
+    }
+    while r < 6 {
+        tt_word(wd, ln, et, &crate::testport::text_blob("Workers")[..], 3592, 11737 + (r * 1100), 7092, 12531 + (r * 1100), 0);
+        c = 0;
+        while c < 6 {
+            tt_at(wd, ln, et, &crate::testport::text_blob("31,085")[..], 31000 + (c * 5050), 11737 + (r * 1100), 0, 1);
+            c += 1;
+        }
+        r += 1;
+    }
+    tt_rule(pa, 3592, 18400, 57473, 18460);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "the table is well formed");
+    crate::testport::assert_text(t, "T7p;Gh;R;Cr3h[Occupation];Cc2h[Employed];Cc2hc[Unemployed];Cc2h[Unemployment rates];R;Ch[Aug.];Ch[Aug.];Ch[Aug.];Ch[Aug.];Ch[Aug.];Ch[Aug.];R;Ch[2025];Ch[2026];Ch[2025];Ch[2026];Ch[2025];Ch[2026];Gb;R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];", "each group label spans its own two month columns in the header");
+}
+#[test]
 fn test_one_genuine_spanning_amount_header_remains_a_spanner() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

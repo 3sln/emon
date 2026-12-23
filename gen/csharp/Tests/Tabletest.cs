@@ -4569,6 +4569,45 @@ public static class Tabletest {
         emon.Testport.AssertEq(emon.Port.CellsAt(tb, 8), 3, "the indented Industry and spanning Total share one stub column");
     }
     [Xunit.Fact]
+    public static void TestStaggeredGroupLabelsInARuledHeaderSpanTheirColumns() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        int r = 0;
+        int c = 0;
+        TtRule(pa, 3592, 6665, 57473, 6725);
+        TtRule(pa, 26700, 8825, 57473, 8885);
+        TtRule(pa, 3592, 10946, 57473, 11006);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Unemployment"), 49758, 6990, 55125, 7784, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Employed"), 30058, 7439, 33607, 8233, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Unemployed"), 39897, 7439, 44378, 8233, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("rates"), 51554, 7888, 53328, 8682, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Occupation"), 13058, 8536, 17095, 9330, 0);
+        while (c < 6) {
+            TtWord(wd, ln, et, emon.Testport.TextBlob("Aug."), 28700 + (c * 5050), 9110, 30700 + (c * 5050), 9904, 0);
+            if ((c % 2) == 0) {
+                TtWord(wd, ln, et, emon.Testport.TextBlob("2025"), 28800 + (c * 5050), 10008, 30600 + (c * 5050), 10802, 0);
+            } else {
+                TtWord(wd, ln, et, emon.Testport.TextBlob("2026"), 28800 + (c * 5050), 10008, 30600 + (c * 5050), 10802, 0);
+            }
+            c += 1;
+        }
+        while (r < 6) {
+            TtWord(wd, ln, et, emon.Testport.TextBlob("Workers"), 3592, 11737 + (r * 1100), 7092, 12531 + (r * 1100), 0);
+            c = 0;
+            while (c < 6) {
+                TtAt(wd, ln, et, emon.Testport.TextBlob("31,085"), 31000 + (c * 5050), 11737 + (r * 1100), 0, 1);
+                c += 1;
+            }
+            r += 1;
+        }
+        TtRule(pa, 3592, 18400, 57473, 18460);
+        emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "the table is well formed");
+        emon.Testport.AssertText(t, "T7p;Gh;R;Cr3h[Occupation];Cc2h[Employed];Cc2hc[Unemployed];Cc2h[Unemployment rates];R;Ch[Aug.];Ch[Aug.];Ch[Aug.];Ch[Aug.];Ch[Aug.];Ch[Aug.];R;Ch[2025];Ch[2026];Ch[2025];Ch[2026];Ch[2025];Ch[2026];Gb;R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];R;C[Workers];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];C[31,085];", "each group label spans its own two month columns in the header");
+    }
+    [Xunit.Fact]
     public static void TestOneGenuineSpanningAmountHeaderRemainsASpanner() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

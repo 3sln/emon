@@ -3350,6 +3350,50 @@
     (cells-drop ch 0) (cells-push ch lo) (cells-push ch hi)
     (return 1)))
 
+(defn ^I32 tb-chunk-digits [^Cells wd ^Cells et ^Cells wl ^I32 ks ^I32 kx]
+  (comment "1 when a word of wl[ks..kx) has a digit.")
+  (let [^:mut ^I32 i ks]
+    (while (< i kx)
+      (do (if (tb-word-digit wd et (cells-at wl i)) (return 1))
+          (set i (+ i 1))))
+    (return 0)))
+
+;; Issue 60: grouped metric labels in a ruled header are printed on staggered
+;; lines (`Unemployment` / `Employed Unemployed` / `rates`, with the stub label
+;; lower still). Overlapping sparse lines above the first row of numbers are one
+;; header row; a dense row (the months under the groups) stays a row of its own.
+(defn ^I32 tb-head-end [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 ra ^I32 rb]
+  (comment "The first of the rows ra..rb with two number words or more (rb when none): the rows above it are the header.")
+  (let [^:mut ^I32 r ra ^:mut ^I32 i 0 ^:mut ^I32 n 0]
+    (while (< r rb)
+      (do (set i 0) (set n 0)
+          (while (< i (cells-at rw (+ (* r RWS) 1)))
+            (do (if (== (tb-number-word wd et (cells-at wl (+ (cells-at rw (* r RWS)) i))) 1) (set n (+ n 1)))
+                (set i (+ i 1))))
+          (if (>= n 2) (return r))
+          (set r (+ r 1))))
+    (return rb)))
+
+(defn ^I32 tb-fold-head [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 ra ^I32 rb ^I32 ncols ^I32 nrows ^:mut ^Cells rmap]
+  (comment "Fold overlapping sparse header lines into one table row. Answers the number of table rows.")
+  (let [^I32 hb (tb-head-end wd et wl rw ra rb)
+        ^:mut ^I32 r (+ ra 1) ^:mut ^I32 k 0 ^:mut ^I32 n nrows ^:mut ^I32 tr 0]
+    (comment "Only a table with a body of its own: folding the top of a short grid can leave it no rows to stand on.")
+    (if (or (>= hb rb) (< (- hb ra) 2) (< (- rb hb) 2)) (return nrows))
+    (while (< r hb)
+      (do (set tr (cells-at rmap (- r ra)))
+          (if (and (>= tr 1) (== (cells-at rmap (- (- r 1) ra)) (- tr 1))
+                   (< (cells-at rw (+ (* r RWS) 6)) (cells-at rw (+ (* (- r 1) RWS) 7)))
+                   (<= (* 2 (cells-at rw (+ (* r RWS) 9))) (- ncols 1))
+                   (<= (* 2 (cells-at rw (+ (* (- r 1) RWS) 9))) (- ncols 1)))
+            (do (set k (- r ra))
+                (while (< k (- rb ra))
+                  (do (if (>= (cells-at rmap k) tr) (cells-set rmap k (- (cells-at rmap k) 1)))
+                      (set k (+ k 1))))
+                (set n (- n 1))))
+          (set r (+ r 1))))
+    (return n)))
+
 (defn ^I32 tb-text-grid [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^Cells rm ^:mut ^Cells kc
                          ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
                          ^:mut ^Cells gm ^:mut ^Cells gs ^:mut ^Cells ry ^:mut ^Cells pr ^:mut ^Cells so
@@ -3382,7 +3426,7 @@
         ^:mut ^I32 maxx -2000000000
         ^:mut ^I32 miny 2000000000
         ^:mut ^I32 maxy -2000000000
-        ^:mut ^I32 tabmin 2 ^:mut ^I32 wrap 27]
+        ^:mut ^I32 tabmin 2 ^:mut ^I32 wrap 27 ^:mut ^I32 hb ra]
     (if (== ext 4) (set tabmin 1))
     (if (or (== ext 4) (== ext 5)) (set wrap 30))
     (while (< r rb)
@@ -3480,6 +3524,9 @@
           (while (< r (- rb ra))
             (do (if (>= (cells-at rmap r) nrows) (set nrows (+ (cells-at rmap r) 1)))
                 (set r (+ r 1))))))
+    (if (== ext 0) (set nrows (tb-fold-head wd et wl rw ra rb ncols nrows rmap)))
+    (if (== ext 0) (set hb (tb-head-end wd et wl rw ra rb)))
+    (if (>= hb rb) (set hb ra))
     (if (< nrows 2) (return -1))
     (comment "The column cuts again, in `st` (scratch no longer): the words either side of one are cells of their own whatever the chunk.")
     (tb-cut-list wd wl rw rm ra rb minx maxx st)
@@ -3537,6 +3584,16 @@
                             (set a (tb-numeric-col wd et wl ks kx kc ch a))
                             (set b (tb-col-of ch (tb-word-cx wd (cells-at wl (- kx 1)))))
                             (set b (tb-numeric-col wd et wl ks kx kc ch b))
+                            (comment "Issue 60: a label of a sparse header row whose ink covers a whole gutter spans the columns either side of it.")
+                            (comment "A number never does: it is a value of one column, or of none.")
+                            (if (and (< r hb) (== a b) (<= (* 2 (cells-at rw (+ (* r RWS) 9))) (- ncols 1))
+                                     (== (tb-chunk-digits wd et wl ks kx) 0))
+                              (let [^I32 ix0 (wd-get wd (cells-at wl ks) (hd-x0))
+                                    ^I32 ix1 (wd-get wd (cells-at wl (- kx 1)) (hd-x1))]
+                                (while (and (> a 0) (< ix0 (cells-at ch (* (- a 1) 2))) (> ix1 (cells-at ch (+ (* (- a 1) 2) 1))))
+                                  (set a (- a 1)))
+                                (while (and (< (+ b 1) ncols) (< ix0 (cells-at ch (* b 2))) (> ix1 (cells-at ch (+ (* b 2) 1))))
+                                  (set b (+ b 1)))))
                             ;; A fitted text stub may enter an ignored whitespace gutter,
                             ;; but it cannot span the numeric cell beyond that gutter.
                             (if (and (== ext 2) (== (tb-part-number wd et wl ks (- kx ks)) 0))
