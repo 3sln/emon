@@ -2455,6 +2455,46 @@ analysis beyond "top-to-bottom lines on a single column".
   alone in its fragment (its own box is the fragment's) has none.
   *Commit*: on this branch (D037).
 
+- [ ] P4.12 — Table of contents recognition (SPEC 10.3 prior 4; roadmap
+  item from the maintainer, 2026-12-23). *Brief*: recognise a table of
+  contents as a structure of its own, a `toc` of entries, each with a
+  title, an optional number and a page reference, nested by indentation
+  or numbering depth, wherever it is printed: a full page, one column of
+  a multi-column page, or a smaller block inside a larger page (a
+  chapter's own contents, a report's "In this section" box). Join an
+  entry that wraps onto a second line. A TOC that overflows its column or
+  page continues in the next column or on the next page as one `toc`,
+  with no running header, footer or "Contents (continued)" caption between
+  the entries. Use the entries as the detected-TOC heading prior
+  (`hd-prior-add`, never built: see P3.9 / D172) and link each entry to the
+  heading it names when one is found. *HTML* (D013): one
+  `<nav aria-label="Contents">` per `toc`, the depth as nested `<ol>`
+  (or `<ul>` when entries are unnumbered), each entry an `<li>` whose
+  title is an `<a href="#…">` to the matched heading's id (plain text
+  when unmatched), with its printed number and page kept as text in
+  their own spans rather than as leader dots. A continued TOC is one
+  `<nav>`. *Signals*: dot or space leaders,
+  a right-aligned column of ascending page numbers (roman before arabic),
+  titles that recur later as headings in the same order, a "Contents" or
+  locale equivalent heading (optional: many TOCs have none).
+  *Where it applies*: mostly near the head of the document, but don't
+  hard-code a position: a chapter TOC or a mid-document list of tables
+  also counts. Require the page references to ascend and most entries
+  to resolve to later pages or headings, so an index, a price list or a
+  ledger with right-aligned numbers isn't taken for one. Indexes (alphabetical,
+  several page numbers per entry) and lists of figures or tables are
+  close relatives: keep them apart, and treat them as follow-up scope.
+  *Done when*: a set of synthetic fixtures (full page, one column of
+  two, a partial-page block, a TOC continuing over a column and over a
+  page, an index and a right-aligned price list as negatives) and at least
+  three real PDFs from `corpus/layout/gov-reports` and `corpus/layout/arxiv`
+  give the expected entries, depths, continuation and HTML (the links
+  resolve, the nesting is valid and no leader dots remain), with heading
+  P/R and level accuracy unchanged or better on `pdf/all`. *Open*:
+  [?] whether a detected TOC should also reshape sections when the
+  document has no visible headings for some entries (prefer: no, record
+  the entry and its page only).
+
 ## Phase 5 — Tables
 
 - [x] P5.1 — `ruled` profile from vector rules: lattice, cells, spans. **Done** (D170, D171): `kin/table.kin`
