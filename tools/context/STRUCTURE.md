@@ -1,5 +1,38 @@
 # Does interpretation change the reconstructed document?
 
+## Decimal quantities and mixed reading order · D1159
+
+A restaurant receipt printed four leading 1.00 quantities. PP-OCR
+assigned table 96 to the first product and missed the last purchase.
+ML Kit separated the prices from their names, splitting one quantity
+into 1 and 00 on another pass. Both engines supplied enough geometry
+to check the columns. The four prices 20, 19, 14 and 24 sum to the
+selected subtotal of 77.
+
+Require three existing decimal prefixes immediately before names,
+at least two ones, aligned price and quantity columns, and exact
+agreement with a single selected subtotal. An aligned existing
+quantity vetoes replacement. A split reading needs corroboration
+from a whole decimal at the same position. Permit one final
+contiguous item just before the subtotal. Reject a selected total
+inside the basket. An alternative subtotal on the final price no
+longer splits a verified basket into separate tables.
+
+For a sequence of OCR paragraphs, the price can precede or follow
+the caption. Require adjacent pairs with no skipped blocks, one
+parent, matching numeric values and source geometry. Reuse the
+table builder and rebind only after model validation. The two
+columns keep the quantity with the caption. The source text is
+preserved, including the ML Kit spelling 01ive.
+
+Across 935 records, 817 → 822 intact pairs and 494 → 502 quantities
+on the description row. Displaced quantities fell from 22 to 21.
+Six more rows share a caption cell, with strict rows unchanged.
+Only the two recordings of this one receipt changed. The comparison
+reran PDFs and issue transcripts, reusing 202 live OCR results with
+no matching subtotal and decimal unit-price pattern. This is a
+regression case, not an independent accuracy estimate.
+
 ## Keeping contact fields out of receipt tables · D1158
 
 A postal code, phone fragment or customer ID can look like a price.
@@ -22,9 +55,8 @@ The comparison reran PDFs, issue transcripts and the two live scans
 with both a qualifying field and a semantic table.
 
 Open cases include merchant and driver IDs without selected fields,
-a restaurant table number used as a quantity and decimal quantity
-prefixes read as rates. Check repeated column geometry and subtotal
-agreement before reclassifying a price or adding the missing item.
+which can still look like purchases. D1159 addresses the separate
+restaurant table number and decimal prefix issue.
 
 ## Recovering partial quantity columns · D1157
 

@@ -1564,6 +1564,41 @@ public final class Semantictest {
         emon.Port.cellsSet(w, start + 3, right);
         return 0;
     }
+    public static void testDecimalCountGrid() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        int i = 0;
+        sitLoad(s, emon.Testport.textBlob("1.00Tea10.00Sub40.00"));
+        while (i < 4) {
+            sitBasketWord(w, 100, i * 150, i, 0, 4);
+            sitBasketWord(w, 800, i * 150, i, 4, 3);
+            sitBasketWord(w, 1800, i * 150, i, 7, 5);
+            if (i < 3) {
+                sitSimplePrice(items, (i * 3) + 2);
+                emon.Port.cellsSet(items, i * 10, (i * 3) + 1);
+                emon.Port.cellsSet(items, (i * 10) + 1, (i * 3) + 2);
+                emon.Port.cellsSet(items, (i * 10) + 4, i * 3);
+            }
+            i += 1;
+        }
+        sitBasketWord(w, 100, 600, 4, 12, 3);
+        sitBasketWord(w, 1800, 600, 4, 15, 5);
+        sitLabelledMoney(rows, 2, 12, 13, 4100);
+        emon.Port.cellsGrow(groups, 5, 0);
+        emon.Testport.assertEq(Semantic.siDecimalCounts(w, s, rows, groups, items), 0, "inexact subtotal");
+        emon.Testport.assertEq(emon.Port.cellsLen(items), 30, "no partial append");
+        emon.Port.cellsSet(rows, 8, 4000);
+        emon.Port.cellsSet(items, 3, 0);
+        emon.Testport.assertEq(Semantic.siDecimalCounts(w, s, rows, groups, items), 0, "existing same-line quantity");
+        emon.Port.cellsSet(items, 3, -1);
+        emon.Testport.assertEq(Semantic.siDecimalCounts(w, s, rows, groups, items), 4, "four supported decimal quantities");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 4), -1, "clear misclassified unit price");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 33), 9, "final count source");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 32), 11, "final price source");
+    }
     public static void testContactPrices() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

@@ -1625,6 +1625,42 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestDecimalCountGrid() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells groups = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        int i = 0;
+        SitLoad(s, emon.Testport.TextBlob("1.00Tea10.00Sub40.00"));
+        while (i < 4) {
+            SitBasketWord(w, 100, i * 150, i, 0, 4);
+            SitBasketWord(w, 800, i * 150, i, 4, 3);
+            SitBasketWord(w, 1800, i * 150, i, 7, 5);
+            if (i < 3) {
+                SitSimplePrice(items, (i * 3) + 2);
+                emon.Port.CellsSet(items, i * 10, (i * 3) + 1);
+                emon.Port.CellsSet(items, (i * 10) + 1, (i * 3) + 2);
+                emon.Port.CellsSet(items, (i * 10) + 4, i * 3);
+            }
+            i += 1;
+        }
+        SitBasketWord(w, 100, 600, 4, 12, 3);
+        SitBasketWord(w, 1800, 600, 4, 15, 5);
+        SitLabelledMoney(rows, 2, 12, 13, 4100);
+        emon.Port.CellsGrow(groups, 5, 0);
+        emon.Testport.AssertEq(Semantic.SiDecimalCounts(w, s, rows, groups, items), 0, "inexact subtotal");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 30, "no partial append");
+        emon.Port.CellsSet(rows, 8, 4000);
+        emon.Port.CellsSet(items, 3, 0);
+        emon.Testport.AssertEq(Semantic.SiDecimalCounts(w, s, rows, groups, items), 0, "existing same-line quantity");
+        emon.Port.CellsSet(items, 3, -1);
+        emon.Testport.AssertEq(Semantic.SiDecimalCounts(w, s, rows, groups, items), 4, "four supported decimal quantities");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 4), -1, "clear misclassified unit price");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 33), 9, "final count source");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 32), 11, "final price source");
+    }
+    [Xunit.Fact]
     public static void TestContactPrices() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

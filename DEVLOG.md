@@ -20028,3 +20028,18 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   180 holdout statements, 332 general layouts, 88 SDK, 57 engine
   and 19 audit tests, payment rows and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1159 — Reconcile decimal quantity columns and restore purchase rows
+
+- [x] [Check quantity columns against the selected subtotal](tools/context/STRUCTURE.md).
+  Both engines recover four purchases on sg-044. Preserve the ML Kit
+  spelling 01ive. Rebuild adjacent paragraph pairs even when only
+  some prices precede their descriptions.
+- [x] Two affected transcripts of one receipt in the 935-record audit.
+  Intact pairs 817 → 822, quantities with descriptions 494 → 502.
+  Updated two interpretation pins. No other records changed.
+- [x] Passed 1,832 laws per target, drift, 136 issue replays,
+  110 resolution checks, 180 holdout statements, 332 general
+  layouts, 88 SDK, 57 engine and 19 audit tests, payment rows
+  and scanned ledgers.
+- [ ] **Signed off** (maintainer)

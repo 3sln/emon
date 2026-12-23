@@ -20982,7 +20982,84 @@ func siTrailingLinks(w *port.Cells, items *port.Cells, nodes *port.Cells, region
 	return 0
 }
 
-func siTrailingTable(w *port.Cells, s *port.Cells, rows *port.Cells, repairs *port.Cells, items *port.Cells, refs *port.Cells, raw *port.Cells, on *port.Cells, oa *port.Cells, orr *port.Cells, text *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells) int32 {
+func siDecimalPlan(w *port.Cells, s *port.Cells, items *port.Cells, refs *port.Cells, on *port.Cells, oa *port.Cells, orr *port.Cells, text *port.Cells, plan *port.Cells) int32 {
+	var i int32 = 0
+	var q int32 = 0
+	var p int32 = 0
+	var head int32 = 0
+	var price int32 = 0
+	var start int32 = 0
+	var stop int32 = -1
+	var parent int32 = -1
+	var r int32 = 0
+	var j int32 = 0
+	var c int32 = 0
+	var amount int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	for i < port.CellsLen(items) {
+		q = port.CellsAt(items, i+3)
+		p = port.CellsAt(items, i+2)
+		if q < 0 {
+			return 0
+		}
+		head = port.CellsAt(refs, q)
+		if (head <= 0) || (siSimpleBlock(on, oa, head, 1) == 0) || ((model.NodeFlags(on, head) & model.FlOcrOnly()) == 0) || (model.NodeTextLen(on, head) < 6) || (SiObservedCents(text, model.NodeTextStart(on, head), 4) != SiObservedCents(s, reading.RdGet(w, q, evidence.HdTstart()), reading.RdGet(w, q, evidence.HdTlen()))) {
+			return 0
+		}
+		if i == 0 {
+			parent = model.NodeParent(on, head)
+		}
+		if model.NodeParent(on, head) != parent {
+			return 0
+		}
+		r = model.NodeRegionHead(on, head)
+		j = port.CellsAt(items, i)
+		for j < port.CellsAt(items, i+1) {
+			x = (reading.RdGet(w, j, evidence.HdX0()) + reading.RdGet(w, j, evidence.HdX1())) / 2
+			y = (reading.RdGet(w, j, evidence.HdY0()) + reading.RdGet(w, j, evidence.HdY1())) / 2
+			if ((port.CellsAt(refs, j) >= 0) && (port.CellsAt(refs, j) != head)) || (reading.RdGet(w, j, evidence.HdPage()) != model.RegionPage(orr, r)) || (x < model.RegionX0(orr, r)) || (x >= model.RegionX1(orr, r)) || (y < model.RegionY0(orr, r)) || (y >= model.RegionY1(orr, r)) {
+				return 0
+			}
+			j += 1
+		}
+		price = -1
+		c = head - 1
+		amount = SiObservedCents(s, reading.RdGet(w, p, evidence.HdTstart()), reading.RdGet(w, p, evidence.HdTlen()))
+		y = (reading.RdGet(w, p, evidence.HdY0()) + reading.RdGet(w, p, evidence.HdY1())) / 2
+		for (c <= (head + 1)) && (c < model.NodeCount(on)) {
+			if (siSimpleBlock(on, oa, c, 1) == 1) && (model.NodeParent(on, c) == parent) && ((model.NodeFlags(on, c) & model.FlOcrOnly()) != 0) && (SiObservedCents(text, model.NodeTextStart(on, c), model.NodeTextLen(on, c)) == amount) {
+				j = model.NodeRegionHead(on, c)
+				if (model.RegionPage(orr, j) == model.RegionPage(orr, r)) && (model.RegionX0(orr, j) >= model.RegionX1(orr, r)) && (model.RegionX0(orr, j) < reading.RdGet(w, p, evidence.HdX1())) && (model.RegionX1(orr, j) > reading.RdGet(w, p, evidence.HdX0())) && (y >= model.RegionY0(orr, j)) && (y < model.RegionY1(orr, j)) {
+					if price >= 0 {
+						return 0
+					}
+					price = c
+				}
+			}
+			c += 2
+		}
+		if (price < 0) || ((port.CellsAt(refs, p) >= 0) && (port.CellsAt(refs, p) != price)) {
+			return 0
+		}
+		start = head
+		if price < head {
+			start = price
+		}
+		if (i > 0) && (start != stop) {
+			return 0
+		}
+		stop = start + 2
+		port.CellsPush(plan, start)
+		port.CellsPush(plan, price)
+		port.CellsPush(plan, stop)
+		port.CellsPush(plan, -1)
+		i += 10
+	}
+	return 1
+}
+
+func siPairedTable(decimal int32, w *port.Cells, s *port.Cells, rows *port.Cells, repairs *port.Cells, items *port.Cells, refs *port.Cells, raw *port.Cells, on *port.Cells, oa *port.Cells, orr *port.Cells, text *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells) int32 {
 	var nn int32 = model.NodeCount(on)
 	var original int32 = port.CellsLen(text)
 	var plan *port.Cells = port.NewCells()
@@ -21005,8 +21082,17 @@ func siTrailingTable(w *port.Cells, s *port.Cells, rows *port.Cells, repairs *po
 	var marker int32 = 0
 	var parent int32 = 0
 	var changed int32 = 0
-	if (nn > 10000) || (siTrailingPlan(w, s, rows, items, refs, on, oa, orr, text, plan, raw) == 0) {
+	if nn > 10000 {
 		return 0
+	}
+	if decimal > 0 {
+		if ((decimal * 10) != port.CellsLen(items)) || (siDecimalPlan(w, s, items, refs, on, oa, orr, text, plan) == 0) {
+			return 0
+		}
+	} else {
+		if siTrailingPlan(w, s, rows, items, refs, on, oa, orr, text, plan, raw) == 0 {
+			return 0
+		}
 	}
 	port.CellsGrow(nm, nn, -1)
 	for i < nn {
@@ -21093,6 +21179,27 @@ func siTrailingTable(w *port.Cells, s *port.Cells, rows *port.Cells, repairs *po
 	}
 	if changed == 0 {
 		port.CellsDrop(text, original)
+	}
+	if (changed > 0) && (decimal > 0) {
+		i = 0
+		j = 0
+		for i < port.CellsLen(items) {
+			price = port.CellsAt(plan, j+1)
+			start = port.CellsAt(plan, j)
+			if start == price {
+				start += 1
+			}
+			c = port.CellsAt(nm, start)
+			k = port.CellsAt(items, i)
+			for k < port.CellsAt(items, i+1) {
+				port.CellsSet(refs, k, c)
+				k += 1
+			}
+			port.CellsSet(refs, port.CellsAt(items, i+3), c)
+			port.CellsSet(refs, port.CellsAt(items, i+2), port.CellsAt(nm, price))
+			i += 10
+			j += 4
+		}
 	}
 	return changed
 }
@@ -21468,6 +21575,160 @@ func siStripCells(w *port.Cells, s *port.Cells, items *port.Cells, refs *port.Ce
 	return 0
 }
 
+func siUnitPrefix(w *port.Cells, s *port.Cells, q int32) int32 {
+	if (q < 0) || (reading.RdGet(w, q, evidence.HdTlen()) != 4) {
+		return 0
+	}
+	var start int32 = reading.RdGet(w, q, evidence.HdTstart())
+	var c int32 = port.CellsAt(s, start)
+	if (c >= 49) && (c <= 57) && (SiObservedCents(s, start, 4) == ((c - 48) * 100)) {
+		return c - 48
+	}
+	return 0
+}
+
+func SiDecimalCounts(w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, items *port.Cells) int32 {
+	var size int32 = port.CellsLen(items)
+	var plan *port.Cells = port.NewCells()
+	var sub int32 = -1
+	var total int32 = 0
+	var i int32 = 0
+	var j int32 = 0
+	var k int32 = 0
+	var q int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var p int32 = 0
+	var h int32 = 0
+	var left int32 = 0
+	var right int32 = 0
+	var last int32 = -1
+	var old int32 = 0
+	var n int32 = 0
+	var amount int32 = 0
+	var ones int32 = 0
+	var anchors int32 = 0
+	if (size < 30) || (size > 240) || (reading.RdCount(w) > 1024) {
+		return 0
+	}
+	for i < port.CellsLen(rows) {
+		if (port.CellsAt(rows, i) == SiSubtotal()) && (port.CellsAt(groups, (i/11)*5) == i) {
+			if sub >= 0 {
+				return 0
+			}
+			sub = i
+			total = port.CellsAt(rows, i+8)
+		}
+		i += 11
+	}
+	if total <= 0 {
+		return 0
+	}
+	i = 0
+	for (i < size) || ((i == size) && (total > 0)) {
+		if i < size {
+			a = port.CellsAt(items, i)
+			b = port.CellsAt(items, i+1)
+			p = port.CellsAt(items, i+2)
+			q = port.CellsAt(items, i+4)
+			old = port.CellsAt(items, i+3)
+			if ((p + 1) != port.CellsAt(items, i+8)) || (port.CellsAt(items, i+5) >= 0) || (port.CellsAt(items, i+6) >= 0) || (port.CellsAt(items, i+7) != -1) {
+				return 0
+			}
+			if (q == (a - 1)) && (siUnitPrefix(w, s, q) > 0) {
+				anchors += 1
+				if (old >= 0) && (physical.RdAlign(w, old, a) == 1) {
+					return 0
+				}
+			} else {
+				if (a <= 0) || (old < 0) || (q != (old + 1)) || (reading.RdGet(w, q, evidence.HdTlen()) != 2) || (siDigits(w, s, q, 2) != 0) {
+					return 0
+				}
+				j = 0
+				q = -1
+				for j < reading.RdCount(w) {
+					if (siUnitPrefix(w, s, j) > 0) && (siSame(w, j, a-1) == 1) && (reading.RdGet(w, j, evidence.HdPage()) == reading.RdGet(w, a, evidence.HdPage())) && (siUnitPrefix(w, s, j) == siDigits(w, s, old, 1)) {
+						q = j
+						j = reading.RdCount(w)
+					}
+					j += 1
+				}
+			}
+		} else {
+			q = port.CellsAt(items, size-8) + 1
+			a = q + 1
+			p = port.CellsAt(rows, sub+4) - 1
+			b = p
+			if (b <= a) || ((b - a) > 10) || (p >= reading.RdCount(w)) {
+				return 0
+			}
+			j = a
+			k = 0
+			for j < b {
+				if (reading.RdGet(w, j, 16) != reading.RdGet(w, q, 16)) || (physical.RdAlign(w, j, a) == 0) || (reading.RdGet(w, j, evidence.HdX0()) <= reading.RdGet(w, q, evidence.HdX0())) || (reading.RdGet(w, j, evidence.HdX1()) >= reading.RdGet(w, p, evidence.HdX0())) || (SiObservedCents(s, reading.RdGet(w, j, evidence.HdTstart()), reading.RdGet(w, j, evidence.HdTlen())) >= 0) {
+					return 0
+				}
+				k += siLetters(w, s, j)
+				j += 1
+			}
+			if (k < 3) || (reading.RdGet(w, q, 16) != reading.RdGet(w, p, 16)) {
+				return 0
+			}
+		}
+		n = siUnitPrefix(w, s, q)
+		if n == 0 {
+			return 0
+		}
+		if n == 1 {
+			ones += 1
+		}
+		h = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+		amount = SiObservedCents(s, reading.RdGet(w, p, evidence.HdTstart()), reading.RdGet(w, p, evidence.HdTlen()))
+		if (h <= 0) || (amount <= (n * 100)) || (amount > total) || (reading.RdGet(w, q, evidence.HdPage()) != reading.RdGet(w, a, evidence.HdPage())) || (reading.RdGet(w, p, evidence.HdPage()) != reading.RdGet(w, a, evidence.HdPage())) || (reading.RdGet(w, p, evidence.HdPage()) != reading.RdGet(w, port.CellsAt(rows, sub+6), evidence.HdPage())) || (siRowDistance(w, q, a) >= h) || (siRowDistance(w, p, a) >= h) || (reading.RdGet(w, q, evidence.HdX1()) > reading.RdGet(w, a, evidence.HdX0())) || (reading.RdGet(w, b-1, evidence.HdX1()) >= reading.RdGet(w, p, evidence.HdX0())) {
+			return 0
+		}
+		if i == 0 {
+			left = reading.RdGet(w, q, evidence.HdX0())
+			right = reading.RdGet(w, p, evidence.HdX1())
+		}
+		if (reading.RdGet(w, q, evidence.HdX0()) < (left - h)) || (reading.RdGet(w, q, evidence.HdX0()) > (left + h)) || (reading.RdGet(w, p, evidence.HdX1()) < (right - h)) || (reading.RdGet(w, p, evidence.HdX1()) > (right + h)) || ((last >= 0) && ((reading.RdGet(w, a, evidence.HdY0()) <= (last + (h / 2))) || (reading.RdGet(w, a, evidence.HdY0()) > (last + (3 * h))))) {
+			return 0
+		}
+		last = reading.RdGet(w, a, evidence.HdY0())
+		total -= amount
+		port.CellsPush(plan, q)
+		i += 10
+	}
+	if (total != 0) || (ones < 2) || (anchors < 3) || (reading.RdGet(w, port.CellsAt(rows, sub+6), evidence.HdY0()) <= last) {
+		return 0
+	}
+	j = 0
+	for j < port.CellsLen(rows) {
+		if (port.CellsAt(rows, j) == SiTotal()) && (port.CellsAt(groups, (j/11)*5) == j) {
+			k = port.CellsAt(rows, j+6)
+			if (reading.RdGet(w, k, evidence.HdPage()) == reading.RdGet(w, p, evidence.HdPage())) && (reading.RdGet(w, k, evidence.HdY0()) > reading.RdGet(w, port.CellsAt(items, 0), evidence.HdY0())) && (reading.RdGet(w, k, evidence.HdY0()) <= last) {
+				return 0
+			}
+		}
+		j += 11
+	}
+	if i > size {
+		port.CellsGrow(items, 10, -1)
+		port.CellsSet(items, size, a)
+		port.CellsSet(items, size+1, b)
+		port.CellsSet(items, size+2, p)
+		port.CellsSet(items, size+8, p+1)
+	}
+	i = 0
+	for i < port.CellsLen(items) {
+		port.CellsSet(items, i+3, port.CellsAt(plan, i/10))
+		port.CellsSet(items, i+4, -1)
+		port.CellsSet(items, i+9, -1)
+		i += 10
+	}
+	return port.CellsLen(plan)
+}
+
 func SiContactPrices(w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, items *port.Cells) int32 {
 	var i int32 = 0
 	var g int32 = 0
@@ -21618,6 +21879,8 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	var shifted int32 = -1
 	var shiftedPrice int32 = -1
 	var trailing int32 = 0
+	var decimal int32 = 0
+	var continuous int32 = 0
 	var basket int32 = 0
 	var strip *port.Cells = port.NewCells()
 	var single int32 = 0
@@ -21920,6 +22183,13 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	}
 	SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs)
 	SiContactPrices(w, s, rows, columns, votes)
+	continuous = trailing
+	if (genre != 2) && (trailing == 0) {
+		decimal = SiDecimalCounts(w, s, rows, columns, votes)
+		if decimal > 0 {
+			continuous = 1
+		}
+	}
 	SiDistinctCounts(w, s, votes)
 	if genre == 1 {
 		SiNumericSuffix(w, s, rows, votes)
@@ -21935,7 +22205,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	if (genre == 1) && (port.CellsLen(hits) == 0) && (trailing == 0) {
 		basket = SiBasket(w, s, rows, columns, votes, raw)
 	}
-	siPurchases(basket, w, s, rows, votes, hits, q, raw, mode, parts, i, trailing)
+	siPurchases(basket, w, s, rows, votes, hits, q, raw, mode, parts, i, continuous)
 	siLedgers(w, rows, columns, q, mode, parts)
 	if genre != 2 {
 		SiPairedCounts(w, s, rows, columns, repairs, raw, work)
@@ -21955,7 +22225,10 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 				siExtendCountGrid(w, s, votes, rows, repairs, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
 			}
 			if trailing == 1 {
-				trailing = siTrailingTable(w, s, rows, repairs, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
+				trailing = siPairedTable(0, w, s, rows, repairs, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
+			}
+			if decimal > 0 {
+				siPairedTable(decimal, w, s, rows, repairs, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
 			}
 			if sloped == 1 {
 				siRebuildSlope(w, s, votes, rows, repairs, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
@@ -21993,7 +22266,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		}
 		if (genre != 2) && (port.CellsLen(hits) == 0) && (trailing == 0) && (port.CellsLen(q) > 3) && (port.CellsAt(q, 0) == port.CellsLen(q)) && (port.CellsAt(q, 2) == SiLineItems()) && (SiStripCounts(w, s, rows, votes, base) > 0) {
 			port.CellsDrop(q, 0)
-			siPurchases(0, w, s, rows, votes, hits, q, raw, 0, parts, single, trailing)
+			siPurchases(0, w, s, rows, votes, hits, q, raw, 0, parts, single, continuous)
 			if (mode == 1) && (i == 0) {
 				siStripCells(w, s, votes, refs, nodes, attrs, regions, text, raw)
 			}

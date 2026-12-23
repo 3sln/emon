@@ -1629,6 +1629,42 @@ pub(crate) fn sit_strip_digit(mut w: &mut crate::port::Cells, y: i32, run: i32, 
     return 0;
 }
 #[test]
+fn test_decimal_count_grid() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    sit_load(s, &crate::testport::text_blob("1.00Tea10.00Sub40.00")[..]);
+    while i < 4 {
+        sit_basket_word(w, 100, i * 150, i, 0, 4);
+        sit_basket_word(w, 800, i * 150, i, 4, 3);
+        sit_basket_word(w, 1800, i * 150, i, 7, 5);
+        if i < 3 {
+            sit_simple_price(items, (i * 3) + 2);
+            crate::port::cells_set(items, i * 10, (i * 3) + 1);
+            crate::port::cells_set(items, (i * 10) + 1, (i * 3) + 2);
+            crate::port::cells_set(items, (i * 10) + 4, i * 3);
+        }
+        i += 1;
+    }
+    sit_basket_word(w, 100, 600, 4, 12, 3);
+    sit_basket_word(w, 1800, 600, 4, 15, 5);
+    sit_labelled_money(rows, 2, 12, 13, 4100);
+    crate::port::cells_grow(groups, 5, 0);
+    crate::testport::assert_eq(si_decimal_counts(w, s, rows, groups, items), 0, "inexact subtotal");
+    crate::testport::assert_eq(crate::port::cells_len(items), 30, "no partial append");
+    crate::port::cells_set(rows, 8, 4000);
+    crate::port::cells_set(items, 3, 0);
+    crate::testport::assert_eq(si_decimal_counts(w, s, rows, groups, items), 0, "existing same-line quantity");
+    crate::port::cells_set(items, 3, -1);
+    crate::testport::assert_eq(si_decimal_counts(w, s, rows, groups, items), 4, "four supported decimal quantities");
+    crate::testport::assert_eq(crate::port::cells_at(items, 4), -1, "clear misclassified unit price");
+    crate::testport::assert_eq(crate::port::cells_at(items, 33), 9, "final count source");
+    crate::testport::assert_eq(crate::port::cells_at(items, 32), 11, "final price source");
+}
+#[test]
 fn test_contact_prices() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

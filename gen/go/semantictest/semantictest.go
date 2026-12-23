@@ -1641,6 +1641,42 @@ func sitStripDigit(w *port.Cells, y int32, run int32, at int32, right int32) int
 	return 0
 }
 
+func TestDecimalCountGrid(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var groups *port.Cells = port.NewCells()
+	var items *port.Cells = port.NewCells()
+	var i int32 = 0
+	sitLoad(s, port.TextBlob("1.00Tea10.00Sub40.00"))
+	for i < 4 {
+		sitBasketWord(w, 100, i*150, i, 0, 4)
+		sitBasketWord(w, 800, i*150, i, 4, 3)
+		sitBasketWord(w, 1800, i*150, i, 7, 5)
+		if i < 3 {
+			sitSimplePrice(items, (i*3)+2)
+			port.CellsSet(items, i*10, (i*3)+1)
+			port.CellsSet(items, (i*10)+1, (i*3)+2)
+			port.CellsSet(items, (i*10)+4, i*3)
+		}
+		i += 1
+	}
+	sitBasketWord(w, 100, 600, 4, 12, 3)
+	sitBasketWord(w, 1800, 600, 4, 15, 5)
+	sitLabelledMoney(rows, 2, 12, 13, 4100)
+	port.CellsGrow(groups, 5, 0)
+	port.AssertEq(emonT, semantic.SiDecimalCounts(w, s, rows, groups, items), 0, "inexact subtotal")
+	port.AssertEq(emonT, port.CellsLen(items), 30, "no partial append")
+	port.CellsSet(rows, 8, 4000)
+	port.CellsSet(items, 3, 0)
+	port.AssertEq(emonT, semantic.SiDecimalCounts(w, s, rows, groups, items), 0, "existing same-line quantity")
+	port.CellsSet(items, 3, -1)
+	port.AssertEq(emonT, semantic.SiDecimalCounts(w, s, rows, groups, items), 4, "four supported decimal quantities")
+	port.AssertEq(emonT, port.CellsAt(items, 4), -1, "clear misclassified unit price")
+	port.AssertEq(emonT, port.CellsAt(items, 33), 9, "final count source")
+	port.AssertEq(emonT, port.CellsAt(items, 32), 11, "final price source")
+}
+
 func TestContactPrices(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

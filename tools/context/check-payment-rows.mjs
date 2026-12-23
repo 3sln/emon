@@ -1398,6 +1398,42 @@ for (const [id, owner, other, replacement] of [
   }
 }
 
+// Both transcripts have four leading decimal quantities. Some OCR
+// passes split the third one. The table number sits above the first.
+for (const engine of ['pp', 'mlkit']) {
+  const id = 'issue_58-sg-044-' + engine
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = [...collectNodes(document).values()]
+  const items = purchaseRows(index)
+  const words = new Set(), physical = new Set()
+  assert.equal(index.context.sections.flatMap(s => s.tables.filter(t => t.annotations.role === 'line_items')).length, 1, id)
+  assert.equal(items.length, 4, id)
+  for (const [i, row] of items.entries()) {
+    const get = key => row.cells.find(c => c.column === key)
+    const name = get('description'), count = get('quantity'), amount = get('line_total')
+    assert(name.value.includes(['Sotong', 'Cereal Prawn', 'Fried Rice', 'Prawn Paste Chicken'][i]), id)
+    assert.equal(amount.value, ['20.00', '19.00', '14.00', '24.00'][i], id)
+    assert.equal(count?.value, '1.00', id)
+    assert.equal(get('unit_price'), undefined, id)
+    assert(count.box[2] <= name.box[0], id)
+    const center = (count.box[1] + count.box[3]) / 2
+    assert(center >= name.box[1] && center < name.box[3], id)
+    words.add(count.valueWord)
+    const owner = cell => nodes.filter(({ node }) => node.metadata?.some(m =>
+      m.kind === 'cell' && m.key === cell.column && m.valueWord === cell.valueWord && m.value === cell.value))
+    const matches = owner(count)
+    assert.equal(matches.length, 1, id)
+    assert(matches[0].row, id)
+    assert.equal(matches[0].row, owner(name)[0].row, id)
+    assert.equal(matches[0].row, owner(amount)[0].row, id)
+    assert(matches[0].node.text.startsWith('1.00'), id)
+    physical.add(matches[0].row)
+  }
+  assert.equal(physical.size, 4, id)
+  assert.equal(words.size, 4, id)
+  assert(index.context.rows.some(r => r.selected && r.role === 'subtotal' && Number(r.amount) === 77), id)
+}
+
 // The selected field's source must not double as an item price.
 // The cake receipt is the converse: a noisy address touches product
 // names but has no claim on their prices.
