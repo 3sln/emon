@@ -931,6 +931,22 @@ public final class Semantictest {
         sitBasketWord(w, 1000, 100, 0, 6, 8);
         emon.Testport.assertEq(Semantic.siHeaderNumber(w, s, 0, 1, 1), 1, "the following group completes the phone");
     }
+    public static void testUnlabelledCashColumn() {
+        emon.Port.Cells w = emon.Port.newCells();
+        sitBasketWord(w, 900, 100, 0, 0, 6);
+        sitBasketWord(w, 900, 210, 1, 6, 6);
+        sitBasketWord(w, 900, 330, 2, 12, 6);
+        emon.Testport.assertEq(Semantic.siUnlabelledCash(w, 0, 1, 2), 0, "ordinary amounts");
+        emon.Port.cellsSet(w, 17, Reading.rdCropPass());
+        emon.Testport.assertEq(Semantic.siUnlabelledCash(w, 0, 1, 2), 0, "missing crop");
+        emon.Port.cellsSet(w, 36, Reading.rdCropPass());
+        emon.Testport.assertEq(Semantic.siUnlabelledCash(w, 0, 1, 2), 1, "split pair above printed change");
+        emon.Port.cellsSet(w, 41, 1800);
+        emon.Testport.assertEq(Semantic.siUnlabelledCash(w, 0, 1, 2), 0, "different column");
+        emon.Port.cellsSet(w, 41, 1300);
+        emon.Port.cellsSet(w, 54, 1);
+        emon.Testport.assertEq(Semantic.siUnlabelledCash(w, 0, 1, 2), 0, "another run");
+    }
     public static void testCropPaymentCaptions() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

@@ -11107,9 +11107,16 @@ func siFusedPayment(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Ce
 	return siPaymentColumn(w, s, rows, at, found, kind, raw)
 }
 
+func SiUnlabelledCash(w *port.Cells, top int32, paid int32, bottom int32) int32 {
+	if (top < 0) || (paid != (top + 1)) || (bottom != (paid + 1)) || (bottom >= reading.RdCount(w)) || (reading.RdGet(w, top, 17) != reading.RdCropPass()) || (reading.RdGet(w, paid, 17) != reading.RdCropPass()) || (reading.RdGet(w, bottom, 17) == reading.RdCropPass()) || (siCloseRow(w, top, paid, 3) == 0) || (siCloseRow(w, paid, bottom, 3) == 0) || (siUnder(w, paid, top) == 0) || (siUnder(w, bottom, paid) == 0) {
+		return 0
+	}
+	return 1
+}
+
 func siCashGap(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, total int32, change int32, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// A tilted cash line can be closer to the change amount than to its own amount.
-	// Require a separate printed number between both amounts and an exact cash label.
+	// Require a separate printed number and an exact cash label or a supported crop pair.
 	var top int32 = port.CellsAt(rows, total+6)
 	var bottom int32 = port.CellsAt(rows, change+6)
 	var due int32 = port.CellsAt(rows, total+8)
@@ -11155,7 +11162,7 @@ func siCashGap(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 		}
 		i += 1
 	}
-	if (label < 0) || (paid < 0) || (reading.RdGet(w, label, evidence.HdX1()) > reading.RdGet(w, paid, evidence.HdX0())) || (siItemAdjacent(w, label, paid) == 0) {
+	if (paid < 0) || ((label < 0) && ((SiUnlabelledCash(w, top, paid, bottom) == 0) || (port.CellsAt(rows, change+4) >= port.CellsAt(rows, change+5)))) || ((label >= 0) && ((reading.RdGet(w, label, evidence.HdX1()) > reading.RdGet(w, paid, evidence.HdX0())) || (siItemAdjacent(w, label, paid) == 0))) {
 		return 0
 	}
 	other = siLocal(w, s, paid)
@@ -11164,8 +11171,12 @@ func siCashGap(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, 
 	}
 	at = port.CellsLen(rows)
 	siInfer(rows, SiCash(), paid, paid+1, 900, other, due+back)
-	SiAttachLabel(rows, at, label, label+1)
-	port.CellsSet(rows, at+2, -2)
+	if label >= 0 {
+		SiAttachLabel(rows, at, label, label+1)
+		port.CellsSet(rows, at+2, -2)
+	} else {
+		port.CellsSet(rows, at+3, 750)
+	}
 	return 1
 }
 
@@ -17080,7 +17091,7 @@ func siNotePayment(w *port.Cells, s *port.Cells, refs *port.Cells, nodes *port.C
 	return merged
 }
 
-func siWriteCropSummary(w *port.Cells, on *port.Cells, orr *port.Cells, n int32, v int32, parent int32, offset int32, merged int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, nm *port.Cells) int32 {
+func siWriteCropTable(w *port.Cells, on *port.Cells, orr *port.Cells, sources *port.Cells, v int32, parent int32, offset int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, nm *port.Cells) int32 {
 	var table int32 = model.NodeNew(nodes, model.NkTable(), parent)
 	var g int32 = 0
 	var row int32 = 0
@@ -17108,8 +17119,8 @@ func siWriteCropSummary(w *port.Cells, on *port.Cells, orr *port.Cells, n int32,
 	model.NodeSetSub(nodes, g, model.RlBody())
 	model.NodeSetSrc(nodes, g, model.SrInfer())
 	model.NodeSetConf(nodes, g, 600)
-	for (i < 4) || ((merged > 0) && (i < 6)) {
-		old = n + i
+	for i < port.CellsLen(sources) {
+		old = port.CellsAt(sources, i)
 		if (i % 2) == 0 {
 			row = model.NodeNew(nodes, model.NkRow(), g)
 			if row < 0 {
@@ -17117,52 +17128,346 @@ func siWriteCropSummary(w *port.Cells, on *port.Cells, orr *port.Cells, n int32,
 			}
 			model.NodeSetSrc(nodes, row, model.SrInfer())
 			model.NodeSetConf(nodes, row, 600)
-		} else {
-			old = n + 1
-		}
-		if start >= 0 {
-			old = n + (i / 2)
-			if (i % 2) == 1 {
-				old = n + 2
-				if merged > 0 {
-					old = merged
-				}
-			}
 		}
 		c = model.NodeNew(nodes, model.NkCell(), row)
 		if c < 0 {
 			return 0
 		}
-		if (old != merged) || (i == 1) {
-			port.CellsSet(nm, old, c)
-		}
-		model.NodeSetText(nodes, c, model.NodeTextStart(on, old), model.NodeTextLen(on, old))
-		model.NodeSetSrc(nodes, c, model.NodeSrc(on, old))
-		model.NodeSetEngine(nodes, c, model.NodeEngine(on, old))
-		model.NodeSetConf(nodes, c, model.NodeConf(on, old))
-		model.NodeSetFlags(nodes, c, model.NodeFlags(on, old))
-		if (i % 2) == 1 {
-			if start >= 0 {
-				model.NodeSetText(nodes, c, start, reading.RdGet(w, word, evidence.HdTlen()))
-				start += reading.RdGet(w, word, evidence.HdTlen())
-			}
-			model.NodeSetAlign(nodes, attrs, c, model.AlEnd())
-			model.NodeSetConf(nodes, c, reading.RdGet(w, word, evidence.HdConf()))
-			model.NodeAddRegion(nodes, regions, c, reading.RdGet(w, word, evidence.HdPage()), reading.RdGet(w, word, evidence.HdX0()), reading.RdGet(w, word, evidence.HdY0()), reading.RdGet(w, word, evidence.HdX1()), reading.RdGet(w, word, evidence.HdY1()))
-			word += 1
+		if old < 0 {
+			model.NodeSetAux(nodes, c, 1)
+			model.NodeSetSrc(nodes, c, model.SrInfer())
 		} else {
-			r = model.NodeRegionHead(on, old)
-			model.NodeSetAlign(nodes, attrs, c, model.AlStart())
-			model.NodeAddRegion(nodes, regions, c, model.RegionPage(orr, r), model.RegionX0(orr, r), model.RegionY0(orr, r), model.RegionX1(orr, r), model.RegionY1(orr, r))
+			if (port.CellsAt(nm, old) < 0) || (port.CellsLen(sources) == 4) {
+				port.CellsSet(nm, old, c)
+			}
+			model.NodeSetText(nodes, c, model.NodeTextStart(on, old), model.NodeTextLen(on, old))
+			model.NodeSetSrc(nodes, c, model.NodeSrc(on, old))
+			model.NodeSetEngine(nodes, c, model.NodeEngine(on, old))
+			model.NodeSetConf(nodes, c, model.NodeConf(on, old))
+			model.NodeSetFlags(nodes, c, model.NodeFlags(on, old))
+			if (i % 2) == 1 {
+				if start >= 0 {
+					model.NodeSetText(nodes, c, start, reading.RdGet(w, word, evidence.HdTlen()))
+					start += reading.RdGet(w, word, evidence.HdTlen())
+				}
+				model.NodeSetAlign(nodes, attrs, c, model.AlEnd())
+				model.NodeSetConf(nodes, c, reading.RdGet(w, word, evidence.HdConf()))
+				model.NodeAddRegion(nodes, regions, c, reading.RdGet(w, word, evidence.HdPage()), reading.RdGet(w, word, evidence.HdX0()), reading.RdGet(w, word, evidence.HdY0()), reading.RdGet(w, word, evidence.HdX1()), reading.RdGet(w, word, evidence.HdY1()))
+				word += 1
+			} else {
+				r = model.NodeRegionHead(on, old)
+				model.NodeSetAlign(nodes, attrs, c, model.AlStart())
+				model.NodeAddRegion(nodes, regions, c, model.RegionPage(orr, r), model.RegionX0(orr, r), model.RegionY0(orr, r), model.RegionX1(orr, r), model.RegionY1(orr, r))
+			}
+			r = model.NodeRegionHead(nodes, c)
+			page = model.RegionPage(regions, r)
+			x0 = model.RegionX0(regions, r)
+			y0 = model.RegionY0(regions, r)
+			x1 = model.RegionX1(regions, r)
+			y1 = model.RegionY1(regions, r)
+			model.NodeExtendRegion(nodes, regions, table, page, x0, y0, x1, y1)
 		}
-		r = model.NodeRegionHead(nodes, c)
-		page = model.RegionPage(regions, r)
-		x0 = model.RegionX0(regions, r)
-		y0 = model.RegionY0(regions, r)
-		x1 = model.RegionX1(regions, r)
-		y1 = model.RegionY1(regions, r)
-		model.NodeExtendRegion(nodes, regions, table, page, x0, y0, x1, y1)
 		i += 1
+	}
+	return 1
+}
+
+func siWriteCropSummary(w *port.Cells, on *port.Cells, orr *port.Cells, n int32, v int32, parent int32, offset int32, merged int32, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, nm *port.Cells) int32 {
+	var sources *port.Cells = port.NewCells()
+	var price int32 = n + 1
+	var label int32 = n + 2
+	if offset >= 0 {
+		label = n + 1
+		price = n + 2
+	}
+	if merged > 0 {
+		price = merged
+	}
+	port.CellsPush(sources, n)
+	port.CellsPush(sources, price)
+	port.CellsPush(sources, label)
+	port.CellsPush(sources, price)
+	if merged > 0 {
+		port.CellsPush(sources, n+2)
+		port.CellsPush(sources, price)
+	}
+	return siWriteCropTable(w, on, orr, sources, v, parent, offset, nodes, attrs, regions, nm)
+}
+
+func siCropPurchases(w *port.Cells, s *port.Cells, items *port.Cells, net int32, refs *port.Cells, nodes *port.Cells, text *port.Cells, raw *port.Cells) int32 {
+	var count int32 = port.CellsLen(items) / 10
+	var i int32 = 0
+	var n int32 = 0
+	var start int32 = -1
+	var p int32 = 0
+	var a int32 = 0
+	var q int32 = 0
+	var amount int32 = 0
+	var sum int32 = 0
+	var j int32 = 0
+	var misses int32 = 0
+	var c int32 = 0
+	var d int32 = 0
+	if (count < 2) || (count > 32) || (net <= 0) {
+		return -1
+	}
+	p = port.CellsAt(items, port.CellsLen(items)-8)
+	if (p < (count - 1)) || (p >= reading.RdCount(w)) || (reading.RdGet(w, p, 17) != reading.RdCropPass()) || (reading.RdGet(w, p-1, 17) != reading.RdCropPass()) {
+		return -1
+	}
+	p = (p - count) + 1
+	for i < port.CellsLen(items) {
+		a = port.CellsAt(items, i)
+		q = port.CellsAt(items, i+3)
+		if (q < 0) || (a != (q + 1)) || (port.CellsAt(items, i+2) != p) || (port.CellsAt(items, i+8) != (p + 1)) || (port.CellsAt(items, i+4) >= 0) || (physical.RdAlign(w, q, p) == 0) || (reading.RdGet(w, q, evidence.HdX1()) >= reading.RdGet(w, p, evidence.HdX0())) {
+			return -1
+		}
+		if i == 0 {
+			n = port.CellsAt(refs, q)
+			start = n
+		}
+		if (n <= 0) || ((n + 1) >= model.NodeCount(nodes)) || (port.CellsAt(refs, q) != n) || (model.NodeNext(nodes, n) != (n + 1)) {
+			return -1
+		}
+		c = model.NodeTextStart(nodes, n)
+		if (siLabel(w, s, q, port.CellsAt(items, i+1), 2, raw) <= 0) || (port.CellsLen(raw) != model.NodeTextLen(nodes, n)) {
+			return -1
+		}
+		j = 0
+		for j < port.CellsLen(raw) {
+			d = port.CellsAt(text, c+j)
+			if d != port.CellsAt(raw, j) {
+				if (j < 2) || (d < 65) || (d > 122) || (port.CellsAt(raw, j) < 65) || (port.CellsAt(raw, j) > 122) || (model.NodeConf(nodes, n) > 500) {
+					return -1
+				}
+				misses += 1
+				if misses > 1 {
+					return -1
+				}
+			}
+			j += 1
+		}
+		siLabel(w, s, p, p+1, 0, raw)
+		amount = SiNumber(raw, SiTotal())
+		if (amount <= 0) || (amount > (net - sum)) {
+			return -1
+		}
+		sum += amount
+		if (i + 20) < port.CellsLen(items) {
+			if (port.CellsAt(refs, p) != (n + 1)) || (model.NodeNext(nodes, n+1) != (n + 2)) || (siExactRun(text, model.NodeTextStart(nodes, n+1), model.NodeTextLen(nodes, n+1), raw) == 0) {
+				return -1
+			}
+			n += 1
+		}
+		p += 1
+		n += 1
+		i += 10
+	}
+	if sum != net {
+		return -1
+	}
+	return start
+}
+
+func siRestoreColumn(w *port.Cells, s *port.Cells, rows *port.Cells, repairs *port.Cells, groups *port.Cells, items *port.Cells, refs *port.Cells, raw *port.Cells, on *port.Cells, oa *port.Cells, orr *port.Cells, text *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells) int32 {
+	var nn int32 = model.NodeCount(on)
+	var original int32 = port.CellsLen(text)
+	var sources *port.Cells = port.NewCells()
+	var rebound *port.Cells = port.NewCells()
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var nm *port.Cells = port.NewCells()
+	var i int32 = 0
+	var k int32 = 0
+	var n int32 = -1
+	var v int32 = -1
+	var first int32 = -1
+	var total int32 = -1
+	var cash int32 = -1
+	var back int32 = -1
+	var sub int32 = -1
+	var last int32 = 0
+	var p int32 = 0
+	var r int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var c int32 = 0
+	if (nn < 3) || (nn > 100000) {
+		return 0
+	}
+	if (port.CellsLen(items) < 20) && (port.CellsLen(rows) < 33) {
+		return 0
+	}
+	for i < port.CellsLen(rows) {
+		k = i
+		if port.CellsAt(groups, 5*(i/11)) == i {
+			if port.CellsAt(rows, k) == SiTotal() {
+				if total == -1 {
+					total = k
+				} else {
+					total = -2
+				}
+			}
+			if port.CellsAt(rows, k) == SiCash() {
+				if cash == -1 {
+					cash = k
+				} else {
+					cash = -2
+				}
+			}
+			if port.CellsAt(rows, k) == SiChange() {
+				if back == -1 {
+					back = k
+				} else {
+					back = -2
+				}
+			}
+			if port.CellsAt(rows, k) == SiSubtotal() {
+				if sub == -1 {
+					sub = k
+				} else {
+					sub = -2
+				}
+			}
+		}
+		i += 11
+	}
+	if (total >= 0) && (cash >= 0) && (back >= 0) && (port.CellsAt(rows, cash+4) == port.CellsAt(rows, cash+5)) && (SiUnlabelledCash(w, port.CellsAt(rows, total+6), port.CellsAt(rows, cash+6), port.CellsAt(rows, back+6)) == 1) && ((port.CellsAt(rows, cash+8) - port.CellsAt(rows, back+8)) == port.CellsAt(rows, total+8)) {
+		v = port.CellsAt(rows, total+6)
+		first = v
+		n = siSpanNode(refs, port.CellsAt(rows, total+4), port.CellsAt(rows, total+5))
+		if (n <= 0) || (model.NodeNext(on, n) != (n + 1)) {
+			return 0
+		}
+		last = n + 1
+		port.CellsPush(sources, n)
+		port.CellsPush(sources, last)
+		port.CellsPush(sources, -1)
+		port.CellsPush(sources, last)
+	} else {
+		if sub < 0 {
+			return 0
+		}
+		n = siCropPurchases(w, s, items, port.CellsAt(rows, sub+8), refs, on, text, raw)
+		if n <= 0 {
+			return 0
+		}
+		first = port.CellsAt(items, 2)
+		v = port.CellsAt(items, port.CellsLen(items)-18)
+		last = n + (2 * (v - first)) + 2
+		i = n
+		for i < (last - 2) {
+			port.CellsPush(sources, i)
+			port.CellsPush(sources, i+1)
+			i += 2
+		}
+		port.CellsPush(sources, i)
+		port.CellsPush(sources, last)
+		port.CellsPush(sources, i+1)
+		port.CellsPush(sources, last)
+	}
+	if (last >= nn) || (port.CellsAt(refs, v) >= 0) || (port.CellsAt(refs, v+1) >= 0) {
+		return 0
+	}
+	i = n
+	for i <= last {
+		if (siPlainBlock(on, oa, i) == 0) || ((model.NodeFlags(on, i) & model.FlOcrOnly()) == 0) || ((i < last) && (model.NodeNext(on, i) != (i + 1))) {
+			return 0
+		}
+		i += 1
+	}
+	r = model.NodeRegionHead(on, last)
+	i = v
+	for i <= (v + 1) {
+		x = (reading.RdGet(w, i, evidence.HdX0()) + reading.RdGet(w, i, evidence.HdX1())) / 2
+		y = (reading.RdGet(w, i, evidence.HdY0()) + reading.RdGet(w, i, evidence.HdY1())) / 2
+		if (model.RegionPage(orr, r) != reading.RdGet(w, i, evidence.HdPage())) || (x < model.RegionX0(orr, r)) || (x >= model.RegionX1(orr, r)) || (y < model.RegionY0(orr, r)) || (y >= model.RegionY1(orr, r)) {
+			return 0
+		}
+		i += 1
+	}
+	i = 0
+	for i < model.NodeTextLen(on, last) {
+		c = port.CellsAt(text, model.NodeTextStart(on, last)+i)
+		if (c != 44) && (c != 46) && ((c < 48) || (c > 57)) {
+			return 0
+		}
+		i += 1
+	}
+	if (i < 5) || (i > 16) {
+		return 0
+	}
+	port.CellsGrow(nm, nn, -1)
+	i = 0
+	for i < nn {
+		p = model.NodeParent(on, i)
+		if p >= 0 {
+			p = port.CellsAt(nm, p)
+		}
+		if i == n {
+			if siWriteCropTable(w, on, orr, sources, first, p, original, nodes, attrs, regions, nm) == 0 {
+				return 0
+			}
+			i = last
+		} else {
+			c = restruct.RsNode(on, oa, orr, nodes, attrs, regions, nm, i, p)
+			if c < 0 {
+				return 0
+			}
+			model.NodeSetEngine(nodes, c, model.NodeEngine(on, i))
+		}
+		i += 1
+	}
+	i = first
+	for i <= (v + 1) {
+		k = 0
+		for k < reading.RdGet(w, i, evidence.HdTlen()) {
+			port.CellsPush(text, port.CellsAt(s, reading.RdGet(w, i, evidence.HdTstart())+k))
+			k += 1
+		}
+		i += 1
+	}
+	i = 0
+	for i < port.CellsLen(refs) {
+		c = port.CellsAt(refs, i)
+		if (c >= n) && (c <= last) {
+			port.CellsPush(rebound, c)
+		} else {
+			if (c >= 0) && ((c >= nn) || (port.CellsAt(nm, c) < 0)) {
+				port.CellsDrop(text, original)
+				return 0
+			}
+			port.CellsPush(rebound, -1)
+		}
+		i += 1
+	}
+	if siCommit(w, s, rebound, raw, on, oa, orr, text, pages, ledger, layout, nodes, attrs, regions, nm, 1, v, v+1, rows, repairs) == 0 {
+		port.CellsDrop(text, original)
+		return 0
+	}
+	i = 0
+	for i < port.CellsLen(refs) {
+		c = port.CellsAt(refs, i)
+		if (c >= 0) && ((c < n) || (c > last)) {
+			port.CellsSet(rebound, i, port.CellsAt(nm, c))
+		}
+		i += 1
+	}
+	port.CellsSwap(refs, rebound)
+	if (port.CellsLen(sources) > 2) && (port.CellsAt(sources, 2) >= 0) {
+		i = 0
+		for i < port.CellsLen(items) {
+			c = port.CellsAt(refs, port.CellsAt(items, i+3))
+			k = port.CellsAt(items, i)
+			for (c > 0) && (k < port.CellsAt(items, i+1)) {
+				if port.CellsAt(refs, k) < 0 {
+					port.CellsSet(refs, k, c)
+				}
+				k += 1
+			}
+			i += 10
+		}
 	}
 	return 1
 }
@@ -18811,6 +19116,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 			if sloped == 1 {
 				siRebuildSlope(w, s, votes, rows, repairs, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
 			}
+			siRestoreColumn(w, s, rows, repairs, columns, votes, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
 			siBindTax(w, s, nodes, regions, text, rows, repairs, refs, raw)
 			siBindPriceReadings(w, s, nodes, regions, rows, columns, repairs, refs, text, raw)
 			siBindCaptions(w, s, nodes, regions, text, rows, repairs, refs, raw)

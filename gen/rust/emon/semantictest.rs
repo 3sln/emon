@@ -975,6 +975,23 @@ fn test_phone_fragment_as_price() {
     crate::testport::assert_eq(si_header_number(w, s, 0, 1, 1), 1, "the following group completes the phone");
 }
 #[test]
+fn test_unlabelled_cash_column() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_basket_word(w, 900, 100, 0, 0, 6);
+    sit_basket_word(w, 900, 210, 1, 6, 6);
+    sit_basket_word(w, 900, 330, 2, 12, 6);
+    crate::testport::assert_eq(si_unlabelled_cash(w, 0, 1, 2), 0, "ordinary amounts");
+    crate::port::cells_set(w, 17, rd_crop_pass());
+    crate::testport::assert_eq(si_unlabelled_cash(w, 0, 1, 2), 0, "missing crop");
+    crate::port::cells_set(w, 36, rd_crop_pass());
+    crate::testport::assert_eq(si_unlabelled_cash(w, 0, 1, 2), 1, "split pair above printed change");
+    crate::port::cells_set(w, 41, 1800);
+    crate::testport::assert_eq(si_unlabelled_cash(w, 0, 1, 2), 0, "different column");
+    crate::port::cells_set(w, 41, 1300);
+    crate::port::cells_set(w, 54, 1);
+    crate::testport::assert_eq(si_unlabelled_cash(w, 0, 1, 2), 0, "another run");
+}
+#[test]
 fn test_crop_payment_captions() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

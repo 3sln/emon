@@ -985,6 +985,23 @@ func TestPhoneFragmentAsPrice(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 1, 1), 1, "the following group completes the phone")
 }
 
+func TestUnlabelledCashColumn(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	sitBasketWord(w, 900, 100, 0, 0, 6)
+	sitBasketWord(w, 900, 210, 1, 6, 6)
+	sitBasketWord(w, 900, 330, 2, 12, 6)
+	port.AssertEq(emonT, semantic.SiUnlabelledCash(w, 0, 1, 2), 0, "ordinary amounts")
+	port.CellsSet(w, 17, reading.RdCropPass())
+	port.AssertEq(emonT, semantic.SiUnlabelledCash(w, 0, 1, 2), 0, "missing crop")
+	port.CellsSet(w, 36, reading.RdCropPass())
+	port.AssertEq(emonT, semantic.SiUnlabelledCash(w, 0, 1, 2), 1, "split pair above printed change")
+	port.CellsSet(w, 41, 1800)
+	port.AssertEq(emonT, semantic.SiUnlabelledCash(w, 0, 1, 2), 0, "different column")
+	port.CellsSet(w, 41, 1300)
+	port.CellsSet(w, 54, 1)
+	port.AssertEq(emonT, semantic.SiUnlabelledCash(w, 0, 1, 2), 0, "another run")
+}
+
 func TestCropPaymentCaptions(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

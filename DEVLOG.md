@@ -19766,8 +19766,8 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   88 SDK tests, 57 engine tests, 17 audit tests, payment and scanned
   ledger regressions. Unchanged 332 general layout reports and
   180-statement holdout.
-- [ ] Audit remaining projected prices without separate owners on test
-  69 and validation 60, 62 and 70. Test 69 has no usable cash caption.
+- [x] Audited remaining projected prices on test 69 and validation
+  60, 62 and 70. See D1147 and D1148.
 - [ ] **Signed off** (maintainer)
 
 ### D1147 — Separate shared payment cells and bind split prices
@@ -19787,5 +19787,30 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] Passed 1,807 laws per target, generated drift, 136 pinned
   replays, 110 resolution checks, 88 SDK tests, 57 engine tests,
   17 audit tests and both payment and scanned ledger regressions.
+  Unchanged 332 general layout reports and 180-statement holdout.
+- [ ] **Signed off** (maintainer)
+
+### D1148 — Recover an unlabelled tender and a split basket
+
+- [x] [Give recovered prices distinct source cells](tools/context/STRUCTURE.md).
+  On test 69, bind 74,000 and 100,000 separately. The cash caption
+  remains blank. The amount is a crop observation and balances with
+  the observed 26,000 change.
+- [x] Restore all three purchase rows on validation 70. The crop
+  contributes 19,000 and 15,000, which balance with the other
+  69,000 item to 103,000. Preserve the tax and total bindings from
+  earlier passes by remapping unchanged owners during the rewrite.
+- [x] Reran all seven split-price scans and held the other 928 audit
+  outputs fixed. Only those two cases changed. Correct primary
+  payments rose from 555 to 556 of 660, sourced from 536 to 538,
+  complete receipts from 132 to 133 of 199. Same-row reference
+  purchases rose from 202 to 204 of 340 matches. Zero broken links.
+  Both receipts informed development.
+- [x] Checked all 89 initial OCR words on validation 70. Runs 0, 5
+  and 6 read “Leson Plate”. None read “Lemon Plate”. Leave this
+  discrepancy unresolved pending independent evidence.
+- [x] Passed 1,808 laws per target, generated drift, 136 pinned
+  replays, 110 resolution checks, 88 SDK tests, 57 engine tests,
+  17 audit tests, payment rows and scanned ledger regressions.
   Unchanged 332 general layout reports and 180-statement holdout.
 - [ ] **Signed off** (maintainer)

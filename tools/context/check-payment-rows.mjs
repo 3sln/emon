@@ -948,3 +948,57 @@ for (const [id, expected] of [
     assert(![...nodes.values()].some(({ node }) => node.text === '62,00,000'))
   }
 }
+
+// A cash caption was unreadable. Recover only the amount between
+// independently labelled total and change, leaving its caption empty.
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordtest_69.resolved.json')))
+  const nodes = collectNodes(document)
+  const payments = ['total', 'cash', 'change'].map(key => {
+    const facet = index.facets.find(f => f.key === key)
+    const { node, parent } = nodes.get(facet.node)
+    const m = node.metadata[facet.metadata]
+    assert.equal(m.key, key)
+    assert.equal(m.valueWord, index.context.rows.find(r => r.role === key && r.selected).valueWord)
+    if (key === 'cash') {
+      assert.equal(parent.children[0].empty, true)
+      assert.equal(node.text, '100.000')
+      assert(!m.labelNode)
+    }
+    return Number(m.amount)
+  })
+  assert.deepEqual(payments, [74000, 100000, 26000])
+  assert.equal(payments[1] - payments[2], payments[0])
+  assert(index.priceRows.observations.some(o => o.text === '74,0.00'))
+}
+
+// The last two prices occupy one block in the first pass. Keep the
+// original name spelling on the page and its alternate in metadata.
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordvalidation_70.resolved.json')))
+  const nodes = [...collectNodes(document).values()]
+  const expected = [['KaraageCurryTeishoku', 69000], ['Leson Plate', 19000], ['Ocha Hot', 15000]]
+  const rows = new Set()
+  for (const [i, [description, price]] of expected.entries()) {
+    const owner = key => {
+      const hits = nodes.filter(({ node }) => node.metadata?.some(m =>
+        m.kind === 'cell' && m.key === key && m.row === i))
+      assert.equal(hits.length, 1)
+      assert.equal(hits[0].node.kind, 'cell')
+      return hits[0]
+    }
+    const name = owner('description'), value = owner('line_total')
+    assert.equal(name.row, value.row)
+    assert.equal(owner('quantity').row, value.row)
+    assert(name.node.metadata.some(m => m.key === 'description' && m.value === description))
+    assert.equal(Number(rupiah(value.node.text)), price)
+    if (i === 2) assert.equal(name.node.text, '1 Octa Hot')
+    rows.add(name.row)
+  }
+  assert.equal(rows.size, 3)
+  assert(index.priceRows.observations.some(o => o.text === '13,000'))
+  assert(index.context.rows.some(r => r.selected && r.role === 'subtotal' && Number(r.amount) === 103000))
+  for (const key of ['subtotal', 'service_charge', 'tax', 'total', 'product_count', 'item_count']) {
+    assert(index.facets.some(f => f.key === key && f.node > 0), key)
+  }
+}

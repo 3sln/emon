@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -728,6 +728,21 @@
     (assert-eq (si-header-number w s 0 1 1) 0 "no complete phone")
     (sit-basket-word w 1000 100 0 6 8)
     (assert-eq (si-header-number w s 0 1 1) 1 "the following group completes the phone")))
+
+(deftest test-unlabelled-cash-column
+  (let [^Cells w (new-cells)]
+    (sit-basket-word w 900 100 0 0 6)
+    (sit-basket-word w 900 210 1 6 6)
+    (sit-basket-word w 900 330 2 12 6)
+    (assert-eq (si-unlabelled-cash w 0 1 2) 0 "ordinary amounts")
+    (cells-set w 17 (rd-crop-pass))
+    (assert-eq (si-unlabelled-cash w 0 1 2) 0 "missing crop")
+    (cells-set w 36 (rd-crop-pass))
+    (assert-eq (si-unlabelled-cash w 0 1 2) 1 "split pair above printed change")
+    (cells-set w 41 1800)
+    (assert-eq (si-unlabelled-cash w 0 1 2) 0 "different column")
+    (cells-set w 41 1300) (cells-set w 54 1)
+    (assert-eq (si-unlabelled-cash w 0 1 2) 0 "another run")))
 
 (deftest test-crop-payment-captions
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells links (new-cells)

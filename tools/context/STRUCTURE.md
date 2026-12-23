@@ -1,5 +1,28 @@
 # Does interpretation change the reconstructed document?
 
+## Keeping earlier repairs when a price block splits · D1148
+
+On CORD test 69, OCR missed the tender caption. The printed total
+and change surround two right-aligned crop readings. The upper one
+matches total. The lower one equals total plus positive change.
+Require this exact settlement, one intervening price and the same
+page and column. The inferred cash role points to the observed
+amount. The empty caption cell preserves the missing evidence.
+
+On validation 70, quantity and description paragraphs precede two
+prices that OCR combined. Require the complete basket to reconcile
+with subtotal. Keep the physical description even when the selected
+OCR reading differs by one letter in a low-confidence paragraph.
+The model retains “1 Octa Hot” alongside “Ocha Hot” in metadata.
+The second item still reads “Leson Plate” for “Lemon Plate”.
+
+In both layouts the original damaged price survives in the index's
+price observations. Rebind the changed paragraphs atomically and
+require both new price owners. Carry bindings on untouched nodes
+through the node ID map. Recomputing them from text alone lost
+earlier repairs to the tax and total on validation 70, causing the
+model check to reject a valid purchase table.
+
 ## Matching amounts to the right row · D1147
 
 On validation 60 the total and card payment were both 180,000.
