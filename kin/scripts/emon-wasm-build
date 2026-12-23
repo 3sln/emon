@@ -110,6 +110,12 @@ debug = false
 opt-level = "s"
 codegen-units = 1
 TOML
+# EMON_WASM_OPT=z: the Pages demo trades about a third of interpretation speed for a module 7% smaller (D1166).
+case "${EMON_WASM_OPT:-s}" in
+  s) ;;
+  z) sed 's/^opt-level = "s"$/opt-level = "z"/' "$crate/Cargo.toml.new" > "$crate/Cargo.toml.z" && mv "$crate/Cargo.toml.z" "$crate/Cargo.toml.new" ;;
+  *) echo "emon-wasm: EMON_WASM_OPT is s or z" >&2; exit 2 ;;
+esac
 bb tools/version.clj --stamp-copy "$crate/Cargo.toml.new" "$crate/Cargo.toml"
 rm -f "$crate/Cargo.toml.new"
 

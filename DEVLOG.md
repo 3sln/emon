@@ -20123,3 +20123,21 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   checks, 180 holdout statements, 332 general layouts, 88 SDK, 57 engine
   and 19 audit tests, payment rows and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1166 — Build the Pages interpretation module for size
+
+Pages failed its first-load budget at 6,968,607 bytes against 6,815,744
+(6.42 → 6.65 MiB over the 37 interpretation commits since D1163's
+predecessor release). The demo's `interpret.wasm` now builds the
+generated engine with `opt-level = "z"` through `EMON_WASM_OPT=z`. The
+stripped module shrinks from 6,087,548 to 5,620,512 bytes and the first
+load measures 6,503,844 bytes (6.20 MiB). SDK and test builds keep
+`"s"`. In Node, 125 PDFs (the deck samples and the synthetic PDFs)
+resolved to byte-identical results with both modules. Conversion took
+31% longer (about 18 ms → 23 ms a document).
+
+- [x] `bb tools/demo/build.clj` passes every size budget locally.
+- [ ] **Decision for the maintainer**: keep the slower, smaller demo
+  module, or raise the 6.5 MiB first-load cap (D536) and return to `"s"`.
+  Interpretation keeps growing, so either choice needs a size plan.
+- [ ] **Signed off** (maintainer)

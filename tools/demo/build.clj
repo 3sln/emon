@@ -53,9 +53,10 @@
   (if-let [f (opt "--wasm")]
     (if (fs/exists? f) f (die "--wasm " f " does not exist"))
   (let [_ (shell {:out :string :err :string} "kin/scripts/emit")
-        ;; Keep the public SDK build debuggable. The demo needs only the exported Wasm API.
+        ;; Keep the public SDK build debuggable and fast. The demo needs only the exported
+        ;; Wasm API, and its first load is budgeted, so it is built for size (D1166).
         r @(process {:out :string :err :string
-                     :extra-env {"EMON_WASM_INTERPRET" "1" "EMON_WASM_STRIP" "1"}}
+                     :extra-env {"EMON_WASM_INTERPRET" "1" "EMON_WASM_STRIP" "1" "EMON_WASM_OPT" "z"}}
                     "kin/scripts/emon-wasm-build")]
     (case (:exit r)
       0 (str/trim (:out r))
