@@ -16,7 +16,7 @@
             [emon.oil :refer [oil-record-check-bitmap oil-get oh-engine oil-first-word oil-nwords oil-word-next oil-wcp oil-wlen]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
             [emon.model :refer [page-w page-h model-init node-prev node-attr-int-or fk-colspan nk-cell nk-paragraph node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
-            [emon.semantic :refer [si-product-count si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
+            [emon.semantic :refer [si-value-tail si-product-count si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
 (defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
@@ -808,6 +808,9 @@
     (if (== (cells-at rows (+ i 9)) 10)
       (do (put-ascii text "inference") (put-ascii text "tender-match")
           (put-ascii text "supportWord") (rc-int text (cells-at rows (+ i 2)))))
+    (if (>= (si-value-tail rows i) 0)
+      (do (put-ascii text "continuationWord") (rc-int text (si-value-tail rows i))
+          (put-ascii text "continuationEnd") (rc-int text (+ (si-value-tail rows i) 1))))
     (set offset (si-printed w s rows i 0 raw))
     (put-ascii text "value") (rc-slice text raw offset (cells-len raw))
     (if (< (cells-at rows (+ i 2)) -100)
@@ -815,13 +818,19 @@
     (if (> offset 0) (do (put-ascii text "valueStartScalar") (rc-int text offset)))
     (return (si-change-minus raw offset (cells-at rows i)))))
 
+(defn ^I32 rc-field-owner [^Cells refs ^Cells rows ^I32 i ^I32 multipart]
+  (let [^I32 n (rc-owner refs (cells-at rows (+ i 6)) (cells-at rows (+ i 10)) multipart)
+        ^I32 tail (si-value-tail rows i)]
+    (if (and (>= tail 0) (or (>= tail (cells-len refs)) (!= (cells-at refs tail) n))) (return -1))
+    (return n)))
+
 ;; Bind one selected row and its alternatives to the same anchor. Missing
 ;; ownership stays explicit on the root. The returned node's metadata
 ;; offset is recorded before any continuation or alternative records.
 (defn ^:pub ^I32 rc-field-group [^Arenas m ^:mut ^Cells counts ^Cells refs ^Cells w ^Cells s ^Cells rows ^Cells groups
                                  ^I32 chosen ^I32 facet ^:mut ^Cells raw ^:mut ^Cells locator]
   (let [^I32 id (quot chosen 11)
-        ^I32 n (rc-max 0 (rc-owner refs (cells-at rows (+ chosen 6)) (cells-at rows (+ chosen 10)) 1))
+        ^I32 n (rc-max 0 (rc-field-owner refs rows chosen 1))
         ^:mut ^I32 i chosen ^:mut ^I32 g 0 ^:mut ^I32 role 0 ^:mut ^I32 first 0 ^:mut ^I32 end 0
         ^:mut ^I32 start 0 ^:mut ^I32 source 0 ^:mut ^I32 label 0 ^:mut ^I32 part 0 ^:mut ^I32 next 0]
     (cells-drop locator 0)
@@ -829,7 +838,7 @@
     (while (>= i 0)
       (do (set start (cells-len (fd m text))) (set role (cells-at rows i)) (set g (* 5 (quot i 11)))
           (set first (cells-at rows (+ i 6))) (set end (cells-at rows (+ i 10)))
-          (set source (rc-owner refs first end 0))
+          (set source (rc-field-owner refs rows i 0))
           (set label (rc-owner refs (cells-at rows (+ i 4)) (cells-at rows (+ i 5)) 0))
           (put-ascii (fd m text) "kind")
           (if (== i chosen) (put-ascii (fd m text) "field") (put-ascii (fd m text) "alternative"))

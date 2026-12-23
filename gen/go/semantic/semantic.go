@@ -4,6 +4,7 @@
 package semantic
 
 import (
+	"emon/calib"
 	"emon/evidence"
 	"emon/hypothesis"
 	"emon/json"
@@ -2231,6 +2232,25 @@ func siQuantityRequest() int32 {
 
 func siCountRival() int32 {
 	return 16
+}
+
+func SiSeparatedRequest() int32 {
+	return 17
+}
+
+func SiValueTail(rows *port.Cells, i int32) int32 {
+	if port.CellsAt(rows, i+9) == SiSeparatedRequest() {
+		return port.CellsAt(rows, i+2)
+	}
+	return -1
+}
+
+func siLastValue(rows *port.Cells, i int32) int32 {
+	var tail int32 = SiValueTail(rows, i)
+	if tail >= 0 {
+		return tail
+	}
+	return port.CellsAt(rows, i+10) - 1
 }
 
 func siLinkedRequest(check int32) int32 {
@@ -6778,7 +6798,7 @@ func SiSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 		if (mode == 1) && (k == siCountPriceRequest()) {
 			port.CellsPush(repairs, i)
 		}
-		port.CellsPush(anchors, port.CellsAt(rows, i+10)-1)
+		port.CellsPush(anchors, siLastValue(rows, i))
 		score = port.CellsAt(rows, i+3) + (reading.RdGet(w, value, evidence.HdConf()) / 10)
 		if siClipRole(port.CellsAt(rows, i)) == 1 {
 			j = i - 704
@@ -6854,6 +6874,10 @@ func SiSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 		if port.CellsAt(rows, i+9) == 10 {
 			check = 10
 		}
+		if k == SiSeparatedRequest() {
+			check = k
+			score += 400
+		}
 		if (siLinkedRequest(k) == 1) || (k == siQuantityRequest()) || (k == siCountRival()) {
 			check = k
 		}
@@ -6880,6 +6904,10 @@ func SiSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 			}
 			k += 1
 		}
+		k = SiValueTail(rows, i)
+		if (k >= 0) && (reading.RdGet(w, k, evidence.HdConf()) < conf) {
+			conf = reading.RdGet(w, k, evidence.HdConf())
+		}
 		port.CellsPush(groups, -1)
 		port.CellsPush(groups, -1)
 		port.CellsPush(groups, -1)
@@ -6899,7 +6927,7 @@ func SiSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 			for (j < port.CellsLen(rows)) && (j <= (i + 704)) {
 				h = 5 * (j / 11)
 				// Keep disjoint scalar slices of the same word and a printed subtotal alongside its derived total.
-				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiTotal()) || (port.CellsAt(rows, j) != SiCount()) || (port.CellsAt(rows, j+2) >= -200) || (port.CellsAt(rows, i+6) != port.CellsAt(rows, j+6))) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (((siSame(w, port.CellsAt(rows, i+10)-1, port.CellsAt(rows, j+10)-1) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || ((port.CellsAt(rows, i) == port.CellsAt(rows, j)) && ((port.CellsAt(rows, i+9) == 9) || (port.CellsAt(rows, j+9) == 9)) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1) && (siSame(w, port.CellsAt(rows, i+6), port.CellsAt(rows, j+6)) == 1)) || (((port.CellsAt(rows, i) == SiTotal()) || (port.CellsAt(rows, i) == SiSubtotal())) && (port.CellsAt(rows, i) == port.CellsAt(rows, j)) && (siSame(w, port.CellsAt(anchors, i/11), port.CellsAt(anchors, j/11)) == 1)) || (((port.CellsAt(rows, i+9) == siTaxRequest()) || (port.CellsAt(rows, i+9) == (0 - siTaxRequest()))) && ((port.CellsAt(rows, j+9) == siTaxRequest()) || (port.CellsAt(rows, j+9) == (0 - siTaxRequest())))) || ((port.CellsAt(rows, i) == SiCount()) && (port.CellsAt(rows, j) == SiCount()) && ((port.CellsAt(rows, i+9) == siCountRival()) || (port.CellsAt(rows, j+9) == siCountRival())) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || ((port.CellsAt(rows, i) == SiTax()) && (SiContainedTax(w, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == SiTip()) && (port.CellsAt(rows, j) == SiTip()) && (port.CellsAt(rows, i+8) == port.CellsAt(rows, j+8)) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || (((port.CellsAt(rows, i) == SiCardPayment()) || (port.CellsAt(rows, i) == SiElectronicPayment())) && (siPaymentAlternative(w, s, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == SiSubtotal()) && (port.CellsAt(rows, j) == SiSubtotal()) && (port.CellsAt(rows, j+9) == 8) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || ((port.CellsAt(rows, i) == port.CellsAt(rows, j)) && (siClipRole(port.CellsAt(rows, i)) == 1) && ((SiClippedPrice(w, s, rows, i, j) == 1) || (SiClippedPrice(w, s, rows, j, i) == 1)))) {
+				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiTotal()) || (port.CellsAt(rows, j) != SiCount()) || (port.CellsAt(rows, j+2) >= -200) || (port.CellsAt(rows, i+6) != port.CellsAt(rows, j+6))) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (((siSame(w, siLastValue(rows, i), siLastValue(rows, j)) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || ((port.CellsAt(rows, i) == port.CellsAt(rows, j)) && ((port.CellsAt(rows, i+9) == 9) || (port.CellsAt(rows, j+9) == 9)) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1) && (siSame(w, port.CellsAt(rows, i+6), port.CellsAt(rows, j+6)) == 1)) || (((port.CellsAt(rows, i) == SiTotal()) || (port.CellsAt(rows, i) == SiSubtotal())) && (port.CellsAt(rows, i) == port.CellsAt(rows, j)) && (siSame(w, port.CellsAt(anchors, i/11), port.CellsAt(anchors, j/11)) == 1)) || (((port.CellsAt(rows, i+9) == siTaxRequest()) || (port.CellsAt(rows, i+9) == (0 - siTaxRequest()))) && ((port.CellsAt(rows, j+9) == siTaxRequest()) || (port.CellsAt(rows, j+9) == (0 - siTaxRequest())))) || ((port.CellsAt(rows, i) == SiCount()) && (port.CellsAt(rows, j) == SiCount()) && ((port.CellsAt(rows, i+9) == siCountRival()) || (port.CellsAt(rows, j+9) == siCountRival())) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || ((port.CellsAt(rows, i) == SiTax()) && (SiContainedTax(w, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == SiTip()) && (port.CellsAt(rows, j) == SiTip()) && (port.CellsAt(rows, i+8) == port.CellsAt(rows, j+8)) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || (((port.CellsAt(rows, i) == SiCardPayment()) || (port.CellsAt(rows, i) == SiElectronicPayment())) && (siPaymentAlternative(w, s, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == SiSubtotal()) && (port.CellsAt(rows, j) == SiSubtotal()) && (port.CellsAt(rows, j+9) == 8) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || ((port.CellsAt(rows, i) == port.CellsAt(rows, j)) && (siClipRole(port.CellsAt(rows, i)) == 1) && ((SiClippedPrice(w, s, rows, i, j) == 1) || (SiClippedPrice(w, s, rows, j, i) == 1)))) {
 					port.CellsSet(groups, h, i)
 					hypothesis.HyAdd(graph, i, j, port.CellsAt(rows, j+3), 0)
 				}
@@ -7529,6 +7557,8 @@ func SiPrinted(w *port.Cells, s *port.Cells, rows *port.Cells, i int32, label in
 		}
 		if port.CellsAt(rows, i+9) == 10 {
 			siLabel(w, s, mark, mark+1, spaces, raw)
+		} else if SiValueTail(rows, i) >= 0 {
+			siLabelParts(w, s, value, value+1, mark, mark+1, 0, raw)
 		} else {
 			siLabel(w, s, value, port.CellsAt(rows, i+10), spaces, raw)
 		}
@@ -7600,7 +7630,16 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	}
 	port.TextAscii(t, ",\"valueEnd\":")
 	port.TextI32(t, port.CellsAt(rows, i+10))
-	reading.RdValueSource(t, w, trace, value, port.CellsAt(rows, i+10))
+	if SiValueTail(rows, i) >= 0 {
+		var tail int32 = SiValueTail(rows, i)
+		port.TextAscii(t, ",\"continuationWord\":")
+		port.TextI32(t, tail)
+		port.TextAscii(t, ",\"continuationEnd\":")
+		port.TextI32(t, tail+1)
+		reading.RdValueParts(t, w, trace, value, value+1, tail, tail+1)
+	} else {
+		reading.RdValueSource(t, w, trace, value, port.CellsAt(rows, i+10))
+	}
 	port.TextAscii(t, ",\"edits\":")
 	port.TextI32(t, port.CellsAt(rows, i+1))
 	port.TextAscii(t, ",\"score\":")
@@ -7621,7 +7660,7 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 		port.TextAscii(t, ",\"inference\":\"tender-match\",\"supportWord\":")
 		port.TextI32(t, port.CellsAt(rows, i+2))
 	}
-	if selected == 9 {
+	if (selected == 9) || (selected == SiSeparatedRequest()) {
 		port.TextAscii(t, ",\"check\":\"subtotal-plus-charges\"")
 	}
 	if selected == 8 {
@@ -13071,6 +13110,168 @@ func SiSplitValue(w *port.Cells, s *port.Cells, a int32, b int32) int32 {
 	return 100 * ((left * 1000) + right)
 }
 
+func siPreferEquation(rows *port.Cells, raw *port.Cells) int32 {
+	// Let the four distinct prices anchor their own groups before considering a tall OCR box across adjacent rows.
+	var i int32 = port.CellsLen(rows) - 44
+	port.CellsDrop(raw, 0)
+	for i < port.CellsLen(rows) {
+		port.CellsPush(raw, port.CellsAt(rows, i))
+		i += 1
+	}
+	i -= 45
+	for i >= 0 {
+		port.CellsSet(rows, i+44, port.CellsAt(rows, i))
+		i -= 1
+	}
+	i = 0
+	for i < 44 {
+		port.CellsSet(rows, i, port.CellsAt(raw, i))
+		i += 1
+	}
+	return 0
+}
+
+func siChargePosition(w *port.Cells, label int32, value int32, offset int32) int32 {
+	var h int32 = reading.RdGet(w, label, evidence.HdY1()) - reading.RdGet(w, label, evidence.HdY0())
+	var delta int32 = siCentreDelta(w, value, label) - offset
+	if (h > 0) && (reading.RdGet(w, label, evidence.HdPage()) == reading.RdGet(w, value, evidence.HdPage())) && (reading.RdGet(w, value, evidence.HdX0()) > reading.RdGet(w, label, evidence.HdX1())) && (delta <= h) && (delta >= (0 - h)) {
+		return 1
+	}
+	return 0
+}
+
+func siChargeColumn(w *port.Cells, s *port.Cells, label int32, p int32, raw *port.Cells) int32 {
+	// Three consecutive whole amounts with the same right edge and the same skew relative to the captions.
+	var offset int32 = siCentreDelta(w, p, label)
+	var i int32 = 0
+	var v int32 = 0
+	var sum int32 = 0
+	if (reading.RdGet(w, p, 16) != reading.RdGet(w, p+2, 16)) || (physical.RdAlign(w, label, p) == 0) {
+		return 0
+	}
+	for i < 3 {
+		if (siChargePosition(w, label+i, p+i, offset) == 0) || (siGroupedAmount(w, s, p+i) == 0) || ((i > 0) && ((siUnder(w, p+i, p) == 0) || (siCloseRow(w, p+i+-1, p+i, 2) == 0))) {
+			return 0
+		}
+		siLabel(w, s, p+i, p+i+1, 0, raw)
+		v = SiNumber(raw, SiTotal())
+		if (v <= 0) || (v > (99999900 - sum)) || ((i > 0) && (v >= sum)) {
+			return 0
+		}
+		sum += v
+		i += 1
+	}
+	return sum
+}
+
+func SiSeparatedPayment(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// Find a split payable across OCR columns. Require a single labelled summary and the complete printed equation.
+	var n int32 = reading.RdCount(w)
+	var at int32 = port.CellsLen(rows)
+	var label int32 = -1
+	var i int32 = 0
+	var service int32 = 0
+	var tax int32 = 0
+	var p int32 = 0
+	var price int32 = -1
+	var left int32 = -1
+	var right int32 = -1
+	var a int32 = 0
+	var b int32 = 0
+	var sum int32 = 0
+	var total int32 = 0
+	var offset int32 = 0
+	var role int32 = 0
+	var k int32 = 0
+	if (n > 512) || (at > 616) || (n < 9) {
+		return 0
+	}
+	for i < at {
+		role = port.CellsAt(rows, i)
+		if (role == SiTotal()) || (role == SiSubtotal()) {
+			return 0
+		}
+		if role == SiService() {
+			service = 1
+		}
+		if role == SiTax() {
+			tax = 1
+		}
+		i += 11
+	}
+	if (service == 0) || (tax == 0) {
+		return 0
+	}
+	i = 0
+	for (i + 3) < n {
+		if (siCloseRow(w, i, i+1, 2) == 1) && (siCloseRow(w, i+1, i+2, 2) == 1) && (siCloseRow(w, i+2, i+3, 3) == 1) && (siPart(w, s, i, keys, idx, q, work, hits) == SiSubtotal()) && (siPart(w, s, i+1, keys, idx, q, work, hits) == SiService()) && (siPart(w, s, i+2, keys, idx, q, work, hits) == SiTax()) && (siPart(w, s, i+3, keys, idx, q, work, hits) == SiTotal()) {
+			if (label >= 0) && (siSame(w, label, i) == 0) {
+				return 0
+			}
+			label = i
+		}
+		i += 1
+	}
+	if label < 0 {
+		return 0
+	}
+	for (p + 2) < n {
+		sum = siChargeColumn(w, s, label, p, raw)
+		if sum > 0 {
+			offset = siCentreDelta(w, p, label)
+			b = 2
+			for b < n {
+				if (reading.RdGet(w, b, evidence.HdTlen()) == 3) && (siUnder(w, b, p) == 1) && (siChargePosition(w, label+3, b, offset) == 1) {
+					a = b - 32
+					if a < 0 {
+						a = 0
+					}
+					for a < (b - 1) {
+						if (SiSplitValue(w, s, a, b) == sum) && (siChargePosition(w, label+3, a, offset) == 1) {
+							if (total > 0) && (total != sum) {
+								return 0
+							}
+							total = sum
+							price = p
+							left = a
+							right = b
+						}
+						a += 1
+					}
+				}
+				b += 1
+			}
+		}
+		p += 1
+	}
+	if price < 0 {
+		return 0
+	}
+	i = 0
+	for i < 4 {
+		k = port.CellsLen(rows)
+		if i < 3 {
+			role = SiSubtotal()
+			if i == 1 {
+				role = SiService()
+			}
+			if i == 2 {
+				role = SiTax()
+			}
+			siLabel(w, s, price+i, price+i+1, 0, raw)
+			siInfer(rows, role, price+i, price+i+1, 1300, siLocal(w, s, price+i), SiNumber(raw, role))
+			port.CellsSet(rows, k+9, siGroupedRequest())
+		} else {
+			siInfer(rows, SiTotal(), left, left+1, 1300, siLocal(w, s, left), total)
+			port.CellsSet(rows, k+2, right)
+			port.CellsSet(rows, k+9, SiSeparatedRequest())
+		}
+		SiAttachLabel(rows, k, label+i, label+i+1)
+		i += 1
+	}
+	return 1
+}
+
 func siChargePair(w *port.Cells, rows *port.Cells, price int32) int32 {
 	var i int32 = 0
 	var match int32 = -1
@@ -16794,6 +16995,218 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, forms *port.Cell
 	return changed
 }
 
+func siWeakScanCell(nodes *port.Cells, c int32) int32 {
+	// Use the calibrated reliability of this OCR engine, not the raw table score.
+	if (model.NodeFlags(nodes, c) & model.FlOcrOnly()) == 0 {
+		return 0
+	}
+	var confidence int32 = calib.CalNodeConf(nodes, c)
+	if (confidence >= 0) && (confidence < 500) {
+		return 1
+	}
+	return 0
+}
+
+func siChargeGrid(w *port.Cells, s *port.Cells, rows *port.Cells, k int32, refs *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, raw *port.Cells) int32 {
+	// A lost subtotal caption can shift service up one row and put the two charges in one cell. Only split a complete literal pair.
+	var label int32 = port.CellsAt(rows, k+4)
+	var p int32 = port.CellsAt(rows, k+6)
+	var c int32 = port.CellsAt(refs, p)
+	var a int32 = c - 2
+	var i int32 = a
+	if (a <= 0) || ((a + 8) >= model.NodeCount(nodes)) || (port.CellsAt(refs, label) >= 0) || (port.CellsAt(refs, label+1) != (a + 1)) || (port.CellsAt(refs, label+3) != (a + 7)) || ((port.CellsAt(refs, p+1) > 0) && (port.CellsAt(refs, p+1) != (a + 5))) || ((port.CellsAt(refs, p+2) > 0) && (port.CellsAt(refs, p+2) != (a + 5))) {
+		return -1
+	}
+	for i <= (a + 6) {
+		if (model.NodeKind(nodes, i) != model.NkRow()) || (model.NodeParent(nodes, i) != model.NodeParent(nodes, a)) || ((i > a) && (model.NodePrev(nodes, i) != (i - 3))) || (SiGridRow(nodes, attrs, i, 2) == 0) || (model.NodeFirstChild(nodes, i) != (i + 1)) || (model.NodeNext(nodes, i+1) != (i + 2)) {
+			return -1
+		}
+		i += 3
+	}
+	i = a + 1
+	for i <= (a + 5) {
+		if (model.NodeKind(nodes, i) != model.NkCell()) || (model.NodeFirstChild(nodes, i) >= 0) || (model.NodeRegionCount(nodes, i) != 1) || (siWeakScanCell(nodes, i) == 0) || (model.NodeAttrIntOr(nodes, attrs, i, model.FkRowspan(), 1) != 1) {
+			return -1
+		}
+		i += 1
+		if i == (a + 3) {
+			i += 1
+		}
+	}
+	siLabel(w, s, p, p+1, 0, raw)
+	if siExactRun(text, model.NodeTextStart(nodes, c), model.NodeTextLen(nodes, c), raw) == 0 {
+		return -1
+	}
+	siLabel(w, s, p+1, p+3, 2, raw)
+	if siExactRun(text, model.NodeTextStart(nodes, a+5), model.NodeTextLen(nodes, a+5), raw) == 0 {
+		return -1
+	}
+	return a
+}
+
+func siChargeCell(w *port.Cells, word int32, on *port.Cells, orr *port.Cells, old int32, row int32, start int32, size int32, nodes *port.Cells, regions *port.Cells) int32 {
+	var c int32 = model.NodeNew(nodes, model.NkCell(), row)
+	var r int32 = model.NodeRegionHead(on, old)
+	if c < 0 {
+		return -1
+	}
+	model.NodeSetText(nodes, c, start, size)
+	model.NodeSetEngine(nodes, c, model.NodeEngine(on, old))
+	model.NodeSetFlags(nodes, c, model.NodeFlags(on, old))
+	model.NodeSetSrc(nodes, c, model.NodeSrc(on, old))
+	model.NodeSetConf(nodes, c, model.NodeConf(on, old))
+	model.NodeAddRegion(nodes, regions, c, reading.RdGet(w, word, evidence.HdPage()), model.RegionX0(orr, r), reading.RdGet(w, word, evidence.HdY0()), model.RegionX1(orr, r), reading.RdGet(w, word, evidence.HdY1()))
+	return c
+}
+
+func siRebuildCharges(w *port.Cells, s *port.Cells, rows *port.Cells, k int32, repairs *port.Cells, refs *port.Cells, raw *port.Cells, on *port.Cells, oa *port.Cells, orr *port.Cells, text *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells) int32 {
+	var a int32 = siChargeGrid(w, s, rows, k, refs, on, oa, text, raw)
+	var nn int32 = model.NodeCount(on)
+	var label int32 = port.CellsAt(rows, k+4)
+	var p int32 = port.CellsAt(rows, k+6)
+	var original int32 = port.CellsLen(text)
+	var nm *port.Cells = port.NewCells()
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var i int32 = 0
+	var parent int32 = 0
+	var c int32 = 0
+	var row int32 = 0
+	var j int32 = 0
+	var old int32 = 0
+	var start int32 = 0
+	var size int32 = 0
+	if (a < 0) || (nn > 100000) {
+		return 0
+	}
+	port.CellsGrow(nm, nn, -1)
+	for i < nn {
+		parent = model.NodeParent(on, i)
+		if parent >= 0 {
+			parent = port.CellsAt(nm, parent)
+		}
+		if i == a {
+			for j < 3 {
+				row = model.NodeNew(nodes, model.NkRow(), parent)
+				if row < 0 {
+					return 0
+				}
+				model.NodeSetSrc(nodes, row, model.SrInfer())
+				model.NodeSetConf(nodes, row, 500)
+				if j == 0 {
+					size = reading.RdGet(w, label, evidence.HdTlen())
+					c = siChargeCell(w, label, on, orr, a+1, row, original, size, nodes, regions)
+					if c < 0 {
+						return 0
+					}
+				} else {
+					old = a + ((j - 1) * 3)
+					port.CellsSet(nm, old, row)
+					c = restruct.RsNode(on, oa, orr, nodes, attrs, regions, nm, old+1, row)
+					if c < 0 {
+						return 0
+					}
+					model.NodeSetEngine(nodes, c, model.NodeEngine(on, old+1))
+				}
+				old = a + 5
+				if j == 0 {
+					old = a + 2
+				}
+				start = model.NodeTextStart(on, old)
+				size = reading.RdGet(w, p+j, evidence.HdTlen())
+				if j == 2 {
+					start = start + reading.RdGet(w, p+1, evidence.HdTlen()) + 1
+				}
+				c = siChargeCell(w, p+j, on, orr, old, row, start, size, nodes, regions)
+				if c < 0 {
+					return 0
+				}
+				if j != 1 {
+					port.CellsSet(nm, old, c)
+				}
+				j += 1
+			}
+			i += 6
+		} else {
+			c = restruct.RsNode(on, oa, orr, nodes, attrs, regions, nm, i, parent)
+			if c < 0 {
+				return 0
+			}
+			model.NodeSetEngine(nodes, c, model.NodeEngine(on, i))
+			i += 1
+		}
+	}
+	i = 0
+	for i < reading.RdGet(w, label, evidence.HdTlen()) {
+		port.CellsPush(text, port.CellsAt(s, reading.RdGet(w, label, evidence.HdTstart())+i))
+		i += 1
+	}
+	if siCommit(w, s, refs, raw, on, oa, orr, text, pages, ledger, layout, nodes, attrs, regions, nm, 1, label, p, rows, repairs) == 0 {
+		port.CellsDrop(text, original)
+		return 0
+	}
+	// The middle caption can disagree in the interior. Require the same endpoints and the split tax cell beside it.
+	c = a + 7
+	i = label + 2
+	size = model.NodeTextLen(on, c)
+	start = model.NodeTextStart(on, c)
+	old = reading.RdGet(w, i, evidence.HdTstart())
+	if (port.CellsAt(refs, i) < 0) && (port.CellsAt(refs, p+2) == (c + 1)) && (size == 3) && (size == reading.RdGet(w, i, evidence.HdTlen())) && (port.CellsAt(text, start) == port.CellsAt(s, old)) && (port.CellsAt(text, (start+size)-1) == port.CellsAt(s, (old+size)-1)) {
+		port.CellsSet(refs, i, c)
+	}
+	return 1
+}
+
+func siBindSeparated(w *port.Cells, s *port.Cells, rows *port.Cells, k int32, nodes *port.Cells, regions *port.Cells, text *port.Cells, refs *port.Cells) int32 {
+	// Bind both pieces to a low-confidence total cell only with matching position and at most one disputed suffix digit.
+	var l int32 = port.CellsAt(refs, port.CellsAt(rows, k+4))
+	var left int32 = port.CellsAt(rows, k+6)
+	var right int32 = SiValueTail(rows, k)
+	var c int32 = 0
+	var r int32 = 0
+	var i int32 = 0
+	var cp int32 = 0
+	var errors int32 = 0
+	var y int32 = 0
+	if (l <= 0) || (model.NodeKind(nodes, l) != model.NkCell()) || (right <= left) {
+		return 0
+	}
+	c = model.NodeNext(nodes, l)
+	if (c <= 0) || (model.NodeNext(nodes, c) >= 0) || (model.NodeKind(nodes, c) != model.NkCell()) || (model.NodeRegionCount(nodes, c) != 1) || (siWeakScanCell(nodes, c) == 0) || (model.NodeTextLen(nodes, c) != 3) || ((port.CellsAt(refs, left) > 0) && (port.CellsAt(refs, left) != c)) || ((port.CellsAt(refs, right) > 0) && (port.CellsAt(refs, right) != c)) {
+		return 0
+	}
+	r = model.NodeRegionHead(nodes, c)
+	if (model.RegionPage(regions, r) != reading.RdGet(w, left, evidence.HdPage())) || (model.RegionX0(regions, r) > reading.RdGet(w, left, evidence.HdX0())) || (model.RegionX1(regions, r) < reading.RdGet(w, right, evidence.HdX1())) {
+		return 0
+	}
+	i = left
+	for i <= right {
+		y = (reading.RdGet(w, i, evidence.HdY0()) + reading.RdGet(w, i, evidence.HdY1())) / 2
+		if (y < model.RegionY0(regions, r)) || (y >= model.RegionY1(regions, r)) {
+			return 0
+		}
+		i += right - left
+	}
+	i = 0
+	for i < 3 {
+		cp = port.CellsAt(text, model.NodeTextStart(nodes, c)+i)
+		if (cp < 48) || (cp > 57) {
+			return 0
+		}
+		if cp != port.CellsAt(s, reading.RdGet(w, right, evidence.HdTstart())+i) {
+			errors += 1
+		}
+		i += 1
+	}
+	if errors > 1 {
+		return 0
+	}
+	port.CellsSet(refs, left, c)
+	port.CellsSet(refs, right, c)
+	return 1
+}
+
 func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.Cells, keys *port.Cells, idx *port.Cells, locale *port.Cells, guess *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, columns *port.Cells, trace *port.Cells, regions *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, mode int32, refs *port.Cells) int32 {
 	var repairs *port.Cells = port.NewCells()
 	var forms *port.Cells = port.NewCells()
@@ -17050,6 +17463,9 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	if genre != 2 {
 		SiDetachedQuantity(w, s, keys, idx, rows, raw, q, work, hits)
 	}
+	if (genre != 2) && (SiSeparatedPayment(w, s, keys, idx, rows, raw, q, work, hits) == 1) {
+		siPreferEquation(rows, raw)
+	}
 	SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs)
 	i = SiSingleWrap(w, s, votes, keys, idx, raw, q, work, hits)
 	siChildren(w, s, votes, hits, raw)
@@ -17067,6 +17483,10 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 			SiRefine(w, s, keys, idx, rows, genre, votes, parts, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
 			siBindPayments(w, s, nodes, regions, text, rows, repairs, refs, raw)
 			SiFeedback(w, s, keys, forms, rows, repairs, q, parts, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
+			if (port.CellsLen(rows) >= 44) && (SiValueTail(rows, 33) >= 0) && (port.CellsAt(columns, 0) == 0) && (port.CellsAt(columns, 5) == 11) && (port.CellsAt(columns, 10) == 22) && (port.CellsAt(columns, 15) == 33) {
+				siRebuildCharges(w, s, rows, 0, repairs, refs, raw, nodes, attrs, regions, text, pages, ledger, layout)
+				siBindSeparated(w, s, rows, 33, nodes, regions, text, refs)
+			}
 			siBindTax(w, s, nodes, regions, text, rows, repairs, refs, raw)
 			siBindPriceReadings(w, s, nodes, regions, rows, columns, repairs, refs, text, raw)
 			siBindCaptions(w, s, nodes, regions, text, rows, repairs, refs, raw)

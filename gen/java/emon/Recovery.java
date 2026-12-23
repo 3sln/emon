@@ -1306,6 +1306,12 @@ public final class Recovery {
             emon.Port.cellsAscii(text, "supportWord");
             rcInt(text, emon.Port.cellsAt(rows, i + 2));
         }
+        if (Semantic.siValueTail(rows, i) >= 0) {
+            emon.Port.cellsAscii(text, "continuationWord");
+            rcInt(text, Semantic.siValueTail(rows, i));
+            emon.Port.cellsAscii(text, "continuationEnd");
+            rcInt(text, Semantic.siValueTail(rows, i) + 1);
+        }
         offset = Semantic.siPrinted(w, s, rows, i, 0, raw);
         emon.Port.cellsAscii(text, "value");
         rcSlice(text, raw, offset, emon.Port.cellsLen(raw));
@@ -1319,9 +1325,17 @@ public final class Recovery {
         }
         return Semantic.siChangeMinus(raw, offset, emon.Port.cellsAt(rows, i));
     }
+    public static int rcFieldOwner(emon.Port.Cells refs, emon.Port.Cells rows, int i, int multipart) {
+        int n = rcOwner(refs, emon.Port.cellsAt(rows, i + 6), emon.Port.cellsAt(rows, i + 10), multipart);
+        int tail = Semantic.siValueTail(rows, i);
+        if ((tail >= 0) && ((tail >= emon.Port.cellsLen(refs)) || (emon.Port.cellsAt(refs, tail) != n))) {
+            return -1;
+        }
+        return n;
+    }
     public static int rcFieldGroup(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int chosen, int facet, emon.Port.Cells raw, emon.Port.Cells locator) {
         int id = chosen / 11;
-        int n = rcMax(0, rcOwner(refs, emon.Port.cellsAt(rows, chosen + 6), emon.Port.cellsAt(rows, chosen + 10), 1));
+        int n = rcMax(0, rcFieldOwner(refs, rows, chosen, 1));
         int i = chosen;
         int g = 0;
         int role = 0;
@@ -1341,7 +1355,7 @@ public final class Recovery {
             g = 5 * (i / 11);
             first = emon.Port.cellsAt(rows, i + 6);
             end = emon.Port.cellsAt(rows, i + 10);
-            source = rcOwner(refs, first, end, 0);
+            source = rcFieldOwner(refs, rows, i, 0);
             label = rcOwner(refs, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, i + 5), 0);
             emon.Port.cellsAscii(m.text, "kind");
             if (i == chosen) {

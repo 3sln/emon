@@ -559,6 +559,46 @@ for (const id of ['cordtest_39', 'cordtest_96']) {
   assert(!index.facets.some(f => f.key === 'product_count'), id)
 }
 
+// The OCR engine read down each column. A tall rival and an intervening count
+// must neither swallow a charge nor enter the two-piece payable amount.
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordvalidation_70.resolved.json')))
+  const nodes = collectNodes(document)
+  const rows = new Set()
+  for (const [key, amount, caption, printed] of [
+    ['subtotal', '103000.00', 'SUBTOTAL', '103,000'],
+    ['service_charge', '7725.00', 'Service', '7,725'],
+    ['tax', '11073.00', 'P$1', '11,073'],
+    ['total', '121798.00', 'TOTAL', '198']
+  ]) {
+    const facets = index.facets.filter(f => f.key === key)
+    assert.equal(facets.length, 1, key)
+    const { node, row } = nodes.get(facets[0].node)
+    const field = node.metadata[facets[0].metadata]
+    const selected = index.context.rows.find(r => r.selected && r.fieldId === field.fieldId)
+    assert.equal(selected.role, key)
+    assert.equal(selected.check, 'subtotal-plus-charges')
+    assert.equal(selected.amount, amount)
+    assert.equal(field.amount, amount)
+    assert.equal(field.value, selected.value)
+    assert.equal(field.sourceNode, node.id)
+    assert.equal(node.kind, 'cell')
+    assert.equal(node.text, printed)
+    assert.equal(nodes.get(field.labelNode).node.text, caption)
+    assert.equal(nodes.get(field.labelNode).row, row)
+    assert.equal(nodes.get(row).node.children.length, 2)
+    rows.add(row)
+    if (key !== 'total') continue
+    assert.equal(field.value, '121798')
+    assert(field.continuationWord > field.valueEnd)
+    assert.equal(field.continuationEnd, field.continuationWord + 1)
+    assert.deepEqual(selected.sources.map(s => s.word), [field.valueWord, field.continuationWord])
+    for (const source of selected.sources)
+      assert.deepEqual(index.sources.find(s => s.word === source.word), source)
+  }
+  assert.equal(rows.size, 4)
+}
+
 // Two disjoint scalar ranges in one OCR word share a definition.
 {
   const { index, document } = JSON.parse(readFileSync(join(root, 'cordtest_92.resolved.json')))

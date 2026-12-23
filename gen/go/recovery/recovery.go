@@ -1381,6 +1381,12 @@ func rcPrinted(text *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells,
 		port.CellsAscii(text, "supportWord")
 		rcInt(text, port.CellsAt(rows, i+2))
 	}
+	if semantic.SiValueTail(rows, i) >= 0 {
+		port.CellsAscii(text, "continuationWord")
+		rcInt(text, semantic.SiValueTail(rows, i))
+		port.CellsAscii(text, "continuationEnd")
+		rcInt(text, semantic.SiValueTail(rows, i)+1)
+	}
 	offset = semantic.SiPrinted(w, s, rows, i, 0, raw)
 	port.CellsAscii(text, "value")
 	rcSlice(text, raw, offset, port.CellsLen(raw))
@@ -1395,9 +1401,18 @@ func rcPrinted(text *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells,
 	return semantic.SiChangeMinus(raw, offset, port.CellsAt(rows, i))
 }
 
+func rcFieldOwner(refs *port.Cells, rows *port.Cells, i int32, multipart int32) int32 {
+	var n int32 = rcOwner(refs, port.CellsAt(rows, i+6), port.CellsAt(rows, i+10), multipart)
+	var tail int32 = semantic.SiValueTail(rows, i)
+	if (tail >= 0) && ((tail >= port.CellsLen(refs)) || (port.CellsAt(refs, tail) != n)) {
+		return -1
+	}
+	return n
+}
+
 func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, chosen int32, facet int32, raw *port.Cells, locator *port.Cells) int32 {
 	var id int32 = chosen / 11
-	var n int32 = rcMax(0, rcOwner(refs, port.CellsAt(rows, chosen+6), port.CellsAt(rows, chosen+10), 1))
+	var n int32 = rcMax(0, rcFieldOwner(refs, rows, chosen, 1))
 	var i int32 = chosen
 	var g int32 = 0
 	var role int32 = 0
@@ -1417,7 +1432,7 @@ func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port
 		g = 5 * (i / 11)
 		first = port.CellsAt(rows, i+6)
 		end = port.CellsAt(rows, i+10)
-		source = rcOwner(refs, first, end, 0)
+		source = rcFieldOwner(refs, rows, i, 0)
 		label = rcOwner(refs, port.CellsAt(rows, i+4), port.CellsAt(rows, i+5), 0)
 		port.CellsAscii(m.Text, "kind")
 		if i == chosen {

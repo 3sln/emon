@@ -1,5 +1,26 @@
 # Does interpretation change the reconstructed document?
 
+## Separated digits on a total line · D1142
+
+Validation 70 has one reading down the caption column and another
+down the prices. A tall competing box spans the subtotal and service
+rows. A third reading splits the total into `121` and `798`, with a
+count and other unrelated words between them in reading order.
+
+Require four ordered dictionary captions, a consistent column of three
+positive amounts and a same-pass pair of digit groups on the total line.
+The groups must fit the gap and alignment limits and equal the sum
+exactly. Reject conflicting sums. Group these four readings before
+considering tall rivals. Retain the rivals as alternatives.
+
+The original grid lost the subtotal caption and merged the service and
+tax amounts. Split only a matching pair of literal amounts in weak OCR
+cells. Recheck model validity and all previously bound words before
+accepting the new rows. Preserve the physical `P$1` and `198` readings.
+The selected tax label and payable amount are `PB1` and `121798`.
+Check both source ranges in the field metadata, context row and sparse
+source list. The intervening words belong to neither range.
+
 ## Product names above a price line or before a subtotal · D1141
 
 Test 60 prints a quantity, unit price and line total below each

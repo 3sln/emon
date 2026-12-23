@@ -19615,7 +19615,7 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   in parentheses before the quantity line. Validation 41 has
   a prefix above the priced line. Validation 94 has a continuation
   before the subtotal with no following purchase.
-- [ ] Validation 70 needs separate amount ranges for 121 and 798.
+- [x] Validation 70 needs separate amount ranges for 121 and 798. See D1142.
   The subtotal, service and tax sum to 121,798. The two observed
   groups are separated by unrelated words in the same OCR run.
 - [ ] **Signed off** (maintainer)
@@ -19645,5 +19645,26 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   count regressions. The 332 general layout reports and the
   180-statement holdout were unchanged. Scanned ledgers passed.
 - [ ] Investigate ownership of the heading and paragraph on
-  validation 41. Keep the split payment on validation 70 open.
+  validation 41. The split payment on validation 70 is covered by D1142.
+- [ ] **Signed off** (maintainer)
+
+### D1142 — Reconcile total digits separated by reading order
+
+- [x] [Restore four receipt rows](tools/context/STRUCTURE.md) on validation
+  70. Select 103,000 + 7,725 + 11,073 = 121,798. Keep the OCR text, both
+  total fragments, the two separate counts and competing readings.
+  Use the calibrated OCR confidence for the grid repair. The raw table
+  scores initially prevented this repair.
+- [x] Check the sparse sources against both ranges. Reject bad arithmetic,
+  mixed passes and distant fragments. Passed 1,799 laws per native target,
+  generated drift, 136 pinned replays, 110 resolution checks, 88 SDK tests,
+  57 engine tests, 16 audit tests, payment rows and scanned ledgers.
+- [x] One of 935 documents changed. The only added token was SUBTOTAL.
+  No lost tokens or broken links. Same-row fields rose from 2,867 to 2,870.
+  Primary payments improved from 551 to 553 of 660, sourced from 529 to
+  531 and complete from 130 to 131 of 199 receipts. Service charges
+  improved from 16 to 17 of 25. The 332 layout reports and 180-statement
+  holdout were unchanged. Retried one timed-out scan individually.
+- [ ] Item readings remain incomplete. No OCR pass supplied the missing
+  19,000 price. Do not manufacture it from the subtotal.
 - [ ] **Signed off** (maintainer)

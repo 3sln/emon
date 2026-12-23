@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-stack-names si-single-wrap si-parenthesis-head si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -1437,3 +1437,34 @@
     (assert-eq (si-single-wrap w s items keys idx raw q work hits) 0 "unknown summary label")
     (cells-set s 14 83) (cells-set s 9 43)
     (assert-eq (si-single-wrap w s items keys idx raw q work hits) 0 "marked modifier")))
+
+(deftest test-split-payable-across-columns
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells rows (new-cells) ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells) ^Cells raw (new-cells)]
+    (sit-load s (text-blob "020en--\tsubtotal\n561en--\tservice\n030en--\ttax\n010en--\ttotal\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "SubtotalServiceTaxTotal15Note00012,0001,0002,000"))
+    (sit-basket-word w 100 100 0 0 8)
+    (sit-basket-word w 100 250 1 8 7)
+    (sit-basket-word w 100 400 2 15 3)
+    (sit-basket-word w 100 550 3 18 5)
+    (sit-basket-word w 1050 550 4 23 2)
+    (sit-basket-word w 100 700 5 25 4)
+    (sit-basket-word w 1500 550 6 29 3)
+    (sit-basket-word w 1500 100 7 32 6)
+    (sit-basket-word w 1500 250 8 38 5)
+    (sit-basket-word w 1500 400 9 43 5)
+    (sit-tip rows 1 7 1200000) (cells-set rows 0 56)
+    (sit-tip rows 2 9 200000) (cells-set rows 11 3)
+    (cells-set s 31 49)
+    (assert-eq (si-separated-payment w s keys idx rows raw q work hits) 0 "amount mismatch")
+    (cells-set s 31 48) (cells-set w 130 1)
+    (assert-eq (si-separated-payment w s keys idx rows raw q work hits) 0 "different OCR pass")
+    (cells-set w 130 0) (cells-set w 115 1680)
+    (assert-eq (si-separated-payment w s keys idx rows raw q work hits) 0 "gap too wide")
+    (cells-set w 115 1500)
+    (assert-eq (cells-len rows) 22 "failed hypotheses do not modify the rows")
+    (assert-eq (si-separated-payment w s keys idx rows raw q work hits) 1 "complete equation")
+    (assert-eq (cells-at rows 63) 1500000 "subtotal plus service and tax")
+    (assert-eq (si-printed w s rows 55 0 raw) 0 "whole leading word")
+    (assert-eq (cells-len raw) 5 "omit the intervening note")))

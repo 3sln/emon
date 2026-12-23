@@ -197,6 +197,12 @@ reading so that node IDs are assigned before applications receive any pointers.
   the same node. A different source may have its own `sourceNode`.
   The range from `valueWord` up to but excluding `valueEnd` refers to source
   word IDs. Look up `index.sources` by its sparse `word` keys.
+  A total split by OCR reading order can also have a second range
+  from `continuationWord` up to but excluding `continuationEnd`.
+  Concatenate the digits from those two ranges, skipping intervening
+  words. Rust exposes the trailing word as `Row.continuation_word`.
+  Use the individual source boxes for highlighting. The selected amount
+  may disagree with the original cell text when OCR readings conflict.
   For a value spanning several nodes, the facet points to its first node
   and the selected record has `binding` set to `multipart`. Follow the
   `value_part` records with that field ID and matching `valueWord`. Each

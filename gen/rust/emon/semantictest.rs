@@ -2021,3 +2021,46 @@ fn test_last_description_before_subtotal() {
     crate::port::cells_set(s, 9, 43);
     crate::testport::assert_eq(si_single_wrap(w, s, items, keys, idx, raw, q, work, hits), 0, "marked modifier");
 }
+#[test]
+fn test_split_payable_across_columns() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("020en--\tsubtotal\n561en--\tservice\n030en--\ttax\n010en--\ttotal\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("SubtotalServiceTaxTotal15Note00012,0001,0002,000")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 8);
+    sit_basket_word(w, 100, 250, 1, 8, 7);
+    sit_basket_word(w, 100, 400, 2, 15, 3);
+    sit_basket_word(w, 100, 550, 3, 18, 5);
+    sit_basket_word(w, 1050, 550, 4, 23, 2);
+    sit_basket_word(w, 100, 700, 5, 25, 4);
+    sit_basket_word(w, 1500, 550, 6, 29, 3);
+    sit_basket_word(w, 1500, 100, 7, 32, 6);
+    sit_basket_word(w, 1500, 250, 8, 38, 5);
+    sit_basket_word(w, 1500, 400, 9, 43, 5);
+    sit_tip(rows, 1, 7, 1200000);
+    crate::port::cells_set(rows, 0, 56);
+    sit_tip(rows, 2, 9, 200000);
+    crate::port::cells_set(rows, 11, 3);
+    crate::port::cells_set(s, 31, 49);
+    crate::testport::assert_eq(si_separated_payment(w, s, keys, idx, rows, raw, q, work, hits), 0, "amount mismatch");
+    crate::port::cells_set(s, 31, 48);
+    crate::port::cells_set(w, 130, 1);
+    crate::testport::assert_eq(si_separated_payment(w, s, keys, idx, rows, raw, q, work, hits), 0, "different OCR pass");
+    crate::port::cells_set(w, 130, 0);
+    crate::port::cells_set(w, 115, 1680);
+    crate::testport::assert_eq(si_separated_payment(w, s, keys, idx, rows, raw, q, work, hits), 0, "gap too wide");
+    crate::port::cells_set(w, 115, 1500);
+    crate::testport::assert_eq(crate::port::cells_len(rows), 22, "failed hypotheses do not modify the rows");
+    crate::testport::assert_eq(si_separated_payment(w, s, keys, idx, rows, raw, q, work, hits), 1, "complete equation");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 63), 1500000, "subtotal plus service and tax");
+    crate::testport::assert_eq(si_printed(w, s, rows, 55, 0, raw), 0, "whole leading word");
+    crate::testport::assert_eq(crate::port::cells_len(raw), 5, "omit the intervening note");
+}

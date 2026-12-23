@@ -71,13 +71,25 @@ export function paymentSources({ document, index }) {
   }
   walk(document.body)
   document.furniture?.forEach(walk)
+  // A split payment must resolve both printed fragments in both representations.
+  let words
+  function linked(row, field) {
+    const keys = ['valueWord', 'valueEnd', 'continuationWord', 'continuationEnd']
+    if (!keys.slice(2).some(k => k in row || k in field)) return true
+    if (!keys.every(k => Number.isInteger(row[k]) && row[k] === field[k])) return false
+    if (row.valueEnd !== row.valueWord + 1 || row.continuationWord <= row.valueEnd ||
+        row.continuationEnd !== row.continuationWord + 1) return false
+    words ??= new Set(index.sources?.map(s => s.word))
+    return row.sources?.length === 2 && [row.valueWord, row.continuationWord]
+      .every((word, i) => words.has(word) && row.sources[i].word === word)
+  }
   for (const facet of index.facets) {
     const node = nodes.get(facet.node)
     const field = node?.metadata?.[facet.metadata]
     const row = selected.get(field?.fieldId)
     if (row && row.role === facet.key && comparable(row) != null && row.amount === field.amount &&
         row.value === field.value && node?.text?.trim() && field?.kind === 'field' && field.key === facet.key &&
-        field.sourceNode === node.id && field.binding !== 'unbound') ids.add(field.fieldId)
+        field.sourceNode === node.id && field.binding !== 'unbound' && linked(row, field)) ids.add(field.fieldId)
   }
   return ids
 }

@@ -13,6 +13,26 @@ test('CORD payment references distinguish thousands, cents and absent values', (
   assert.equal(rupiah(['10', '20']), null)
 })
 
+test('a split payment needs both sources and matching document ranges', () => {
+  const parts = { fieldId: 3, value: '15000', amount: '15000.00',
+    valueWord: 4, valueEnd: 5, continuationWord: 8, continuationEnd: 9 }
+  const sources = [{ word: 4 }, { word: 8 }]
+  const row = { ...parts, selected: true, role: 'total', sources }
+  const field = { ...parts, kind: 'field', key: 'total', sourceNode: 1 }
+  const body = { id: 1, text: '000', metadata: [field] }
+  const data = { document: { body }, index: { sources, context: { rows: [row] },
+    facets: [{ node: 1, key: 'total', metadata: 0 }] } }
+  assert.deepEqual([...paymentSources(data)], [3])
+  data.index.sources = sources.slice(0, 1)
+  assert.equal(paymentSources(data).size, 0)
+  data.index.sources = sources
+  field.continuationWord = 7
+  assert.equal(paymentSources(data).size, 0)
+  field.continuationWord = 8
+  row.sources = [...sources].reverse()
+  assert.equal(paymentSources(data).size, 0)
+})
+
 test('quantity labels and prices have distinct comparisons', () => {
   for (const value of ['4', '(4', '4.00xITEMS', '(Qty=4.00)']) assert.equal(quantity(value), '4')
   assert.equal(quantity('0'), '0')

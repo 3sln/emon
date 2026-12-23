@@ -1316,6 +1316,12 @@ pub(crate) fn rc_printed(mut text: &mut crate::port::Cells, w: &mut crate::port:
         crate::port::cells_ascii(text, "supportWord");
         rc_int(text, crate::port::cells_at(rows, i + 2));
     }
+    if si_value_tail(rows, i) >= 0 {
+        crate::port::cells_ascii(text, "continuationWord");
+        rc_int(text, si_value_tail(rows, i));
+        crate::port::cells_ascii(text, "continuationEnd");
+        rc_int(text, si_value_tail(rows, i) + 1);
+    }
     offset = si_printed(w, s, rows, i, 0, raw);
     crate::port::cells_ascii(text, "value");
     rc_slice(text, raw, offset, crate::port::cells_len(raw));
@@ -1329,9 +1335,17 @@ pub(crate) fn rc_printed(mut text: &mut crate::port::Cells, w: &mut crate::port:
     }
     return si_change_minus(raw, offset, crate::port::cells_at(rows, i));
 }
+pub(crate) fn rc_field_owner(refs: &mut crate::port::Cells, rows: &mut crate::port::Cells, i: i32, multipart: i32) -> i32 {
+    let n: i32 = rc_owner(refs, crate::port::cells_at(rows, i + 6), crate::port::cells_at(rows, i + 10), multipart);
+    let tail: i32 = si_value_tail(rows, i);
+    if (tail >= 0) && ((tail >= crate::port::cells_len(refs)) || (crate::port::cells_at(refs, tail) != n)) {
+        return -1;
+    }
+    return n;
+}
 pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, chosen: i32, facet: i32, mut raw: &mut crate::port::Cells, mut locator: &mut crate::port::Cells) -> i32 {
     let id: i32 = chosen / 11;
-    let n: i32 = rc_max(0, rc_owner(refs, crate::port::cells_at(rows, chosen + 6), crate::port::cells_at(rows, chosen + 10), 1));
+    let n: i32 = rc_max(0, rc_field_owner(refs, rows, chosen, 1));
     let mut i: i32 = chosen;
     let mut g: i32 = 0;
     let mut role: i32 = 0;
@@ -1351,7 +1365,7 @@ pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate
         g = 5 * (i / 11);
         first = crate::port::cells_at(rows, i + 6);
         end = crate::port::cells_at(rows, i + 10);
-        source = rc_owner(refs, first, end, 0);
+        source = rc_field_owner(refs, rows, i, 0);
         label = rc_owner(refs, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, i + 5), 0);
         crate::port::cells_ascii(&mut m.text, "kind");
         if i == chosen {

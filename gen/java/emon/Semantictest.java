@@ -1945,4 +1945,46 @@ public final class Semantictest {
         emon.Port.cellsSet(s, 9, 43);
         emon.Testport.assertEq(Semantic.siSingleWrap(w, s, items, keys, idx, raw, q, work, hits), 0, "marked modifier");
     }
+    public static void testSplitPayableAcrossColumns() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("020en--\tsubtotal\n561en--\tservice\n030en--\ttax\n010en--\ttotal\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("SubtotalServiceTaxTotal15Note00012,0001,0002,000"));
+        sitBasketWord(w, 100, 100, 0, 0, 8);
+        sitBasketWord(w, 100, 250, 1, 8, 7);
+        sitBasketWord(w, 100, 400, 2, 15, 3);
+        sitBasketWord(w, 100, 550, 3, 18, 5);
+        sitBasketWord(w, 1050, 550, 4, 23, 2);
+        sitBasketWord(w, 100, 700, 5, 25, 4);
+        sitBasketWord(w, 1500, 550, 6, 29, 3);
+        sitBasketWord(w, 1500, 100, 7, 32, 6);
+        sitBasketWord(w, 1500, 250, 8, 38, 5);
+        sitBasketWord(w, 1500, 400, 9, 43, 5);
+        sitTip(rows, 1, 7, 1200000);
+        emon.Port.cellsSet(rows, 0, 56);
+        sitTip(rows, 2, 9, 200000);
+        emon.Port.cellsSet(rows, 11, 3);
+        emon.Port.cellsSet(s, 31, 49);
+        emon.Testport.assertEq(Semantic.siSeparatedPayment(w, s, keys, idx, rows, raw, q, work, hits), 0, "amount mismatch");
+        emon.Port.cellsSet(s, 31, 48);
+        emon.Port.cellsSet(w, 130, 1);
+        emon.Testport.assertEq(Semantic.siSeparatedPayment(w, s, keys, idx, rows, raw, q, work, hits), 0, "different OCR pass");
+        emon.Port.cellsSet(w, 130, 0);
+        emon.Port.cellsSet(w, 115, 1680);
+        emon.Testport.assertEq(Semantic.siSeparatedPayment(w, s, keys, idx, rows, raw, q, work, hits), 0, "gap too wide");
+        emon.Port.cellsSet(w, 115, 1500);
+        emon.Testport.assertEq(emon.Port.cellsLen(rows), 22, "failed hypotheses do not modify the rows");
+        emon.Testport.assertEq(Semantic.siSeparatedPayment(w, s, keys, idx, rows, raw, q, work, hits), 1, "complete equation");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 63), 1500000, "subtotal plus service and tax");
+        emon.Testport.assertEq(Semantic.siPrinted(w, s, rows, 55, 0, raw), 0, "whole leading word");
+        emon.Testport.assertEq(emon.Port.cellsLen(raw), 5, "omit the intervening note");
+    }
 }

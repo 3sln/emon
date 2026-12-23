@@ -2835,6 +2835,8 @@ pub mod interpretation {
         pub sensitivity: String,
         pub label_words: std::ops::Range<i32>,
         pub value_words: std::ops::Range<i32>,
+        /// Additional printed digits separated from value_words in reading order.
+        pub continuation_word: Option<i32>,
         pub edits: i32,
         /// Relative ranking within a row. This is not a probability.
         pub score: i32,
@@ -2977,8 +2979,12 @@ pub mod interpretation {
                     .collect::<Vec<_>>().join(separator)
             };
             let support_word = (field(9) == 10).then(|| field(2));
+            let continuation_word = (field(9) == crate::emon::semantic::si_separated_request()).then(|| field(2));
             let source = support_word.map_or(field(6)..field(10), |word| word..word + 1);
             let mut value = printed(source, if (15..55).contains(&field(0)) { " " } else { "" });
+            if let Some(word) = continuation_word {
+                value.push_str(&printed(word..word + 1, ""));
+            }
             let mut label = printed(field(4)..field(5), " ");
             // Fused labels and values share a source word. The offset counts
             // Unicode scalars, so a UTF-8 byte slice would be incorrect.
@@ -3004,6 +3010,7 @@ pub mod interpretation {
                 role,
                 label_words: field(4)..field(5),
                 value_words: field(6)..field(10),
+                continuation_word,
                 support_word,
                 label,
                 value,
@@ -3012,7 +3019,8 @@ pub mod interpretation {
                 selected: decision(0) == i,
                 support: match field(9) {
                     1 | 10 => Some(Support::CashMinusChange),
-                    2 => Some(Support::SubtotalWithAdjustments),
+                    2 | 9 => Some(Support::SubtotalWithAdjustments),
+                    k if k == crate::emon::semantic::si_separated_request() => Some(Support::SubtotalWithAdjustments),
                     3 => Some(Support::MatchesCash),
                     4 => Some(Support::Settlement),
                     5 => Some(Support::MatchesQuantitySum),
@@ -4214,6 +4222,8 @@ pub mod interpretation {
                     for (from, to) in [(4, 5), (6, 10)] {
                         binding.owner(cells_at(&rows, i + from)..cells_at(&rows, i + to));
                     }
+                    let tail = crate::emon::semantic::si_value_tail(&mut rows, i);
+                    if tail >= 0 { binding.owner(tail..tail + 1); }
                     let field = i / 11;
                     if cells_at(&groups, field * 5) != i { continue; }
                     let node = crate::emon::recovery::rc_field_group(
