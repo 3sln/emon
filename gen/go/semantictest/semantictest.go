@@ -1480,6 +1480,22 @@ func TestTotalBeforeTax(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiNetCaption(w, rows, 0), 0, "another page")
 }
 
+func TestMergedGridPrice(emonT *testing.T) {
+	var a *port.Cells = port.NewCells()
+	var b *port.Cells = port.NewCells()
+	sitLoad(a, port.TextBlob("54,00,000"))
+	sitLoad(b, port.TextBlob("54.000"))
+	port.AssertEq(emonT, semantic.SiMergedPrice(a, 0, 9, b, 0, 6), 1, "numeric overlap")
+	port.CellsSet(a, 8, 49)
+	port.AssertEq(emonT, semantic.SiMergedPrice(a, 0, 9, b, 0, 6), 0, "additional digit")
+	port.CellsSet(a, 8, 48)
+	port.CellsSet(a, 2, 88)
+	port.AssertEq(emonT, semantic.SiMergedPrice(a, 0, 9, b, 0, 6), 0, "unrelated content")
+	port.CellsSet(a, 2, 44)
+	port.CellsSet(b, 1, 55)
+	port.AssertEq(emonT, semantic.SiMergedPrice(a, 0, 9, b, 0, 6), 0, "different prefix")
+}
+
 func TestDamagedPricePrefix(emonT *testing.T) {
 	var a *port.Cells = port.NewCells()
 	var b *port.Cells = port.NewCells()

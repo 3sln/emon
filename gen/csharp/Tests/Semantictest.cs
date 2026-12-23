@@ -1466,6 +1466,22 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiNetCaption(w, rows, 0), 0, "another page");
     }
     [Xunit.Fact]
+    public static void TestMergedGridPrice() {
+        emon.Port.Cells a = emon.Port.NewCells();
+        emon.Port.Cells b = emon.Port.NewCells();
+        SitLoad(a, emon.Testport.TextBlob("54,00,000"));
+        SitLoad(b, emon.Testport.TextBlob("54.000"));
+        emon.Testport.AssertEq(Semantic.SiMergedPrice(a, 0, 9, b, 0, 6), 1, "numeric overlap");
+        emon.Port.CellsSet(a, 8, 49);
+        emon.Testport.AssertEq(Semantic.SiMergedPrice(a, 0, 9, b, 0, 6), 0, "additional digit");
+        emon.Port.CellsSet(a, 8, 48);
+        emon.Port.CellsSet(a, 2, 88);
+        emon.Testport.AssertEq(Semantic.SiMergedPrice(a, 0, 9, b, 0, 6), 0, "unrelated content");
+        emon.Port.CellsSet(a, 2, 44);
+        emon.Port.CellsSet(b, 1, 55);
+        emon.Testport.AssertEq(Semantic.SiMergedPrice(a, 0, 9, b, 0, 6), 0, "different prefix");
+    }
+    [Xunit.Fact]
     public static void TestDamagedPricePrefix() {
         emon.Port.Cells a = emon.Port.NewCells();
         emon.Port.Cells b = emon.Port.NewCells();

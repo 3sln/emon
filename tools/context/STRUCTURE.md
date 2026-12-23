@@ -1,5 +1,24 @@
 # Does interpretation change the reconstructed document?
 
+## Matching amounts to the right row · D1147
+
+On validation 60 the total and card payment were both 180,000.
+Each crop has its own region inside the same merged price block.
+Use the two printed captions and require the entire block to agree
+with both crop readings before separating the two rows.
+
+On validation 62 a blank total cell sits above a cash cell that
+contains a merged number. Require consecutive, aligned crop values,
+the printed change just below them, and exact settlement before
+replacing the two price cells. The noisy reading `62,00,000` remains
+available in the price observations. The original captions are retained.
+
+Some grouped prices occupy two OCR words, such as `56.` and `364`.
+Bind both words together only when both centres lie inside the same
+OCR cell beside the selected caption and all digits and signs match.
+A damaged first glyph on a crop-backed total can also be anchored
+when only its punctuation differs and the remaining text is exact.
+
 ## A merged payment column and a detached zero · D1146
 
 On CORD validation 46, the first OCR pass combined two payments into

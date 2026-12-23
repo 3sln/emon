@@ -19769,3 +19769,23 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [ ] Audit remaining projected prices without separate owners on test
   69 and validation 60, 62 and 70. Test 69 has no usable cash caption.
 - [ ] **Signed off** (maintainer)
+
+### D1147 — Separate shared payment cells and bind split prices
+
+- [x] [Restore two equal card and total readings and repair a
+  cash grid](tools/context/STRUCTURE.md). Validation 60 now has a
+  two-row table in place of one definition and a detached caption.
+  Validation 62 retains the damaged OCR alternative in priceRows.
+  Its subtotal, total and cash have source cells. The printed tax
+  caption still differs from the semantic reading.
+- [x] Only those two of 935 outputs changed. Fields in the same row
+  as their labels rose from 2,873 to 2,878. Unbound fields fell
+  from 141 to 138. Correct sourced primary payments rose from 533 to
+  536 of 660, with 132 of 199 complete. No broken links. Retried
+  198 images with the dedicated Vision build after engine tests
+  replaced a shared binary. These are development cases.
+- [x] Passed 1,807 laws per target, generated drift, 136 pinned
+  replays, 110 resolution checks, 88 SDK tests, 57 engine tests,
+  17 audit tests and both payment and scanned ledger regressions.
+  Unchanged 332 general layout reports and 180-statement holdout.
+- [ ] **Signed off** (maintainer)

@@ -1470,6 +1470,22 @@ fn test_total_before_tax() {
     crate::testport::assert_eq(si_net_caption(w, rows, 0), 0, "another page");
 }
 #[test]
+fn test_merged_grid_price() {
+    let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let b: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(a, &crate::testport::text_blob("54,00,000")[..]);
+    sit_load(b, &crate::testport::text_blob("54.000")[..]);
+    crate::testport::assert_eq(si_merged_price(a, 0, 9, b, 0, 6), 1, "numeric overlap");
+    crate::port::cells_set(a, 8, 49);
+    crate::testport::assert_eq(si_merged_price(a, 0, 9, b, 0, 6), 0, "additional digit");
+    crate::port::cells_set(a, 8, 48);
+    crate::port::cells_set(a, 2, 88);
+    crate::testport::assert_eq(si_merged_price(a, 0, 9, b, 0, 6), 0, "unrelated content");
+    crate::port::cells_set(a, 2, 44);
+    crate::port::cells_set(b, 1, 55);
+    crate::testport::assert_eq(si_merged_price(a, 0, 9, b, 0, 6), 0, "different prefix");
+}
+#[test]
 fn test_damaged_price_prefix() {
     let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let b: &mut crate::port::Cells = &mut crate::port::Cells::new();

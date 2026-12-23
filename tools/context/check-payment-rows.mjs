@@ -910,3 +910,41 @@ for (const [file, expected] of [
   assert.equal(rows.size, 3)
   assert.equal([...nodes.values()].filter(({ node }) => node.text === '22,000').length, 4)
 }
+
+// Crop readings must point at different physical rows even when both
+// values are equal or the original grid had only one nonempty price.
+for (const [id, expected] of [
+  [60, [['total', '180,000'], ['card_payment', '180,000']]],
+  [62, [['total', '62.000'], ['cash', '100,000']]]
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, `cordvalidation_${id}.resolved.json`)))
+  const nodes = collectNodes(document)
+  const rows = new Set()
+  for (const [i, [key, price]] of expected.entries()) {
+    const facet = index.facets.find(f => f.key === key)
+    const { node, row, parent } = nodes.get(facet.node)
+    assert.equal(node.kind, 'cell')
+    assert.equal(node.text, price)
+    assert.equal(parent.children[1].id, node.id)
+    const m = node.metadata[facet.metadata]
+    assert.equal(m.key, key)
+    assert.equal(m.value, price)
+    assert.equal(m.labelNode, parent.children[0].id)
+    const reading = index.priceRows.observations.find(o => o.id === index.priceRows.sourceIds[m.valueWord])
+    assert.equal(reading.kind, i === 0 ? 'upper' : 'lower')
+    assert.deepEqual(node.at, [[reading.page, ...reading.box.map(v => v / 100)]])
+    rows.add(row)
+  }
+  assert.equal(rows.size, 2)
+  if (id === 62) {
+    const sub = index.facets.find(f => f.key === 'subtotal')
+    const { node, parent } = nodes.get(sub.node)
+    assert.equal(node.text, '56. 364')
+    const m = node.metadata[sub.metadata]
+    assert.equal(m.valueEnd - m.valueWord, 2)
+    assert.equal(m.labelNode, parent.children[0].id)
+    assert.equal(Number(m.amount), 56364)
+    assert(index.priceRows.observations.some(o => o.text === '62,00,000'))
+    assert(![...nodes.values()].some(({ node }) => node.text === '62,00,000'))
+  }
+}

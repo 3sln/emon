@@ -9401,6 +9401,71 @@ func siChangeAnchor(w *port.Cells, s *port.Cells, rows *port.Cells, groups *port
 	return -1
 }
 
+func siPairInside(w *port.Cells, nodes *port.Cells, regions *port.Cells, refs *port.Cells, a int32, c int32) int32 {
+	var i int32 = a
+	var r int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	if (c <= 0) || (model.NodeKind(nodes, c) != model.NkCell()) || (model.NodeRegionCount(nodes, c) != 1) || ((model.NodeFlags(nodes, c) & model.FlOcrOnly()) == 0) || (physical.RdAlign(w, a, a+1) == 0) || (reading.RdGet(w, a, 16) != reading.RdGet(w, a+1, 16)) || (reading.RdGet(w, a, evidence.HdX0()) >= reading.RdGet(w, a+1, evidence.HdX0())) {
+		return 0
+	}
+	r = model.NodeRegionHead(nodes, c)
+	for i < (a + 2) {
+		x = (reading.RdGet(w, i, evidence.HdX0()) + reading.RdGet(w, i, evidence.HdX1())) / 2
+		y = (reading.RdGet(w, i, evidence.HdY0()) + reading.RdGet(w, i, evidence.HdY1())) / 2
+		if ((port.CellsAt(refs, i) >= 0) && (port.CellsAt(refs, i) != c)) || (reading.RdGet(w, i, evidence.HdPage()) != model.RegionPage(regions, r)) || (x < model.RegionX0(regions, r)) || (x >= model.RegionX1(regions, r)) || (y < model.RegionY0(regions, r)) || (y >= model.RegionY1(regions, r)) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func siBindPair(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells, text *port.Cells, rows *port.Cells, k int32, refs *port.Cells, raw *port.Cells) int32 {
+	var a int32 = port.CellsAt(rows, k+4)
+	var b int32 = port.CellsAt(rows, k+5)
+	var v int32 = port.CellsAt(rows, k+6)
+	var end int32 = port.CellsAt(rows, k+10)
+	var l int32 = 0
+	var c int32 = 0
+	var start int32 = 0
+	var size int32 = 0
+	if (a < 0) || (b <= a) || (b > port.CellsLen(refs)) || (v < 0) || (end <= v) || (end > port.CellsLen(refs)) || (siClipRole(port.CellsAt(rows, k)) == 0) {
+		return 0
+	}
+	if end == (v + 2) {
+		l = siSpanNode(refs, a, b)
+		if (l <= 0) || (model.NodeKind(nodes, l) != model.NkCell()) {
+			return 0
+		}
+		c = model.NodeNext(nodes, l)
+		if (siPairInside(w, nodes, regions, refs, v, c) == 1) && (siLabel(w, s, v, end, 0, raw) > 0) && (SiSpacedPrice(text, model.NodeTextStart(nodes, c), model.NodeTextLen(nodes, c), raw) == 1) {
+			port.CellsSet(refs, v, c)
+			port.CellsSet(refs, v+1, c)
+			return 1
+		}
+	}
+	if (b == (a + 2)) && (end == (v + 1)) && (reading.RdGet(w, v, 17) == reading.RdCropPass()) && (port.CellsAt(rows, k) == SiTotal()) && (reading.RdGet(w, a, evidence.HdTlen()) == 1) && ((port.CellsAt(s, reading.RdGet(w, a, evidence.HdTstart())) == 44) || (port.CellsAt(s, reading.RdGet(w, a, evidence.HdTstart())) == 46) || (port.CellsAt(s, reading.RdGet(w, a, evidence.HdTstart())) == 8226)) {
+		c = port.CellsAt(refs, v)
+		if (c <= 0) || (model.NodeKind(nodes, c) != model.NkCell()) {
+			return 0
+		}
+		l = model.NodeParent(nodes, c)
+		l = model.NodeFirstChild(nodes, l)
+		if (siPairInside(w, nodes, regions, refs, a, l) == 0) || (model.NodeNext(nodes, l) != c) {
+			return 0
+		}
+		start = model.NodeTextStart(nodes, l)
+		size = model.NodeTextLen(nodes, l)
+		if (size >= 5) && ((port.CellsAt(text, start) == 8226) || (port.CellsAt(text, start) == 44) || (port.CellsAt(text, start) == 46)) && (siLabel(w, s, a+1, b, 0, raw) == (size - 1)) && (siExactRun(text, start+1, size-1, raw) == 1) {
+			port.CellsSet(refs, a, l)
+			port.CellsSet(refs, a+1, l)
+			return 1
+		}
+	}
+	return 0
+}
+
 func siBindCaptions(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells, text *port.Cells, rows *port.Cells, repairs *port.Cells, refs *port.Cells, raw *port.Cells) int32 {
 	// The same caption can overlap two rows. Require its entire cell beside the selected price and a unique horizontal match.
 	var i int32 = 0
@@ -9416,6 +9481,7 @@ func siBindCaptions(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *po
 	for i < port.CellsLen(repairs) {
 		k = port.CellsAt(repairs, i)
 		a = port.CellsAt(rows, k+4)
+		siBindPair(w, s, nodes, regions, text, rows, k, refs, raw)
 		v = siSpanNode(refs, port.CellsAt(rows, k+6), port.CellsAt(rows, k+10))
 		if (v > 0) && (model.NodeKind(nodes, v) == model.NkCell()) && (siClipRole(port.CellsAt(rows, k)) == 1) && (port.CellsAt(rows, k+5) == (a + 1)) && (port.CellsAt(refs, a) < 0) {
 			n = model.NodeParent(nodes, v)
@@ -16784,6 +16850,80 @@ func SiPriceStub(text *port.Cells, start int32, size int32, s *port.Cells, first
 	return 0
 }
 
+func SiMergedPrice(text *port.Cells, start int32, size int32, s *port.Cells, first int32, length int32) int32 {
+	var i int32 = 0
+	var k int32 = 0
+	var c int32 = 0
+	var separators int32 = 0
+	if (length < 5) || (length > 12) || (size <= length) || (size > (length + 4)) {
+		return 0
+	}
+	for i < size {
+		c = port.CellsAt(text, start+i)
+		if (c == 44) || (c == 46) {
+			if (i == 0) || ((i + 1) == size) {
+				return 0
+			}
+			separators += 1
+		} else {
+			if (c < 48) || (c > 57) {
+				return 0
+			}
+			if (k < length) && ((port.CellsAt(s, first+k) == 44) || (port.CellsAt(s, first+k) == 46)) {
+				k += 1
+			}
+			if k < length {
+				if c != port.CellsAt(s, first+k) {
+					return 0
+				}
+				k += 1
+			} else if c != 48 {
+				return 0
+			}
+		}
+		i += 1
+	}
+	if (k == length) && (separators == 2) {
+		return 1
+	}
+	return 0
+}
+
+func siCropGrid(w *port.Cells, s *port.Cells, rows *port.Cells, total int32, cash int32, change int32, refs *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, slots *port.Cells) int32 {
+	var v int32 = port.CellsAt(rows, total+6)
+	var u int32 = port.CellsAt(rows, cash+6)
+	var label int32 = port.CellsAt(rows, cash+4)
+	var n int32 = 0
+	var i int32 = 0
+	var c int32 = 0
+	var r int32 = 0
+	var p int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	if (u != (v + 1)) || (reading.RdGet(w, v, 17) != reading.RdCropPass()) || (reading.RdGet(w, u, 17) != reading.RdCropPass()) || (port.CellsAt(rows, total+10) != u) || (port.CellsAt(rows, cash+10) != (u + 1)) || (port.CellsAt(rows, change+6) != (u + 1)) || (label < 0) || (label >= port.CellsLen(refs)) || (port.CellsAt(rows, total+8) <= 0) || (port.CellsAt(rows, change+8) <= 0) || ((port.CellsAt(rows, cash+8) - port.CellsAt(rows, change+8)) != port.CellsAt(rows, total+8)) || (port.CellsAt(rows, total+7) != port.CellsAt(rows, cash+7)) || (port.CellsAt(rows, cash+7) != port.CellsAt(rows, change+7)) || (siCloseRow(w, v, u, 3) == 0) || (siUnder(w, u, v) == 0) {
+		return -1
+	}
+	n = port.CellsAt(refs, label) - 2
+	if (n < 3) || ((n + 6) >= model.NodeCount(nodes)) || (port.CellsAt(refs, u+1) != (n + 6)) || (model.NodeNext(nodes, n-2) != (n + 1)) || (model.NodeNext(nodes, n+1) != (n + 4)) || (model.NodeKind(nodes, n-2) != model.NkRow()) || (model.NodeKind(nodes, n+1) != model.NkRow()) || (model.NodeTextLen(nodes, n) != 0) || (SiMergedPrice(text, model.NodeTextStart(nodes, n+3), model.NodeTextLen(nodes, n+3), s, reading.RdGet(w, v, evidence.HdTstart()), reading.RdGet(w, v, evidence.HdTlen())) == 0) {
+		return -1
+	}
+	for i < 2 {
+		c = n + (i * 3)
+		p = v + i
+		if (model.NodeKind(nodes, c) != model.NkCell()) || (model.NodeParent(nodes, c) != (c - 2)) || (model.NodeFirstChild(nodes, c-2) != (c - 1)) || (model.NodeNext(nodes, c-1) != c) || (SiGridRow(nodes, attrs, c-2, 2) == 0) || (port.CellsAt(slots, c) != 0) || (model.NodeAttrIntOr(nodes, attrs, c, model.FkRowspan(), 1) != 1) || (model.NodeFirstChild(nodes, c) >= 0) || (model.NodeRegionCount(nodes, c) != 1) || ((model.NodeFlags(nodes, c) & model.FlOcrOnly()) == 0) {
+			return -1
+		}
+		x = (reading.RdGet(w, p, evidence.HdX0()) + reading.RdGet(w, p, evidence.HdX1())) / 2
+		y = (reading.RdGet(w, p, evidence.HdY0()) + reading.RdGet(w, p, evidence.HdY1())) / 2
+		r = model.NodeRegionHead(nodes, c)
+		if (model.RegionPage(regions, r) != reading.RdGet(w, p, evidence.HdPage())) || (x < model.RegionX0(regions, r)) || (x >= model.RegionX1(regions, r)) || (y < model.RegionY0(regions, r)) || (y >= model.RegionY1(regions, r)) {
+			return -1
+		}
+		i += 1
+	}
+	return n
+}
+
 func siCropTender(w *port.Cells, s *port.Cells, refs *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, rows *port.Cells, total int32, cash int32, slots *port.Cells, raw *port.Cells) int32 {
 	// Two captions and a single damaged price block. Both selected values must come from separate crop readings inside that block.
 	var a int32 = port.CellsAt(rows, total+4)
@@ -16798,7 +16938,7 @@ func siCropTender(w *port.Cells, s *port.Cells, refs *port.Cells, nodes *port.Ce
 	var r int32 = 0
 	var x int32 = 0
 	var y int32 = 0
-	if (n <= 0) || ((n + 3) > model.NodeCount(nodes)) || (u != (v + 1)) || (reading.RdGet(w, v, 17) != reading.RdCropPass()) || (reading.RdGet(w, u, 17) != reading.RdCropPass()) || (port.CellsAt(refs, v) >= 0) || (port.CellsAt(refs, u) >= 0) || (port.CellsAt(rows, total+10) != u) || (port.CellsAt(rows, cash+10) != (u + 1)) || (port.CellsAt(rows, total+1) != 0) || (port.CellsAt(rows, cash+1) != 0) || (port.CellsAt(rows, total+8) <= 0) || (port.CellsAt(rows, cash+8) < port.CellsAt(rows, total+8)) || (port.CellsAt(rows, total+7) != port.CellsAt(rows, cash+7)) || (siSpanNode(refs, b, port.CellsAt(rows, cash+5)) != (n + 1)) || (model.NodeNext(nodes, n) != (n + 1)) || (model.NodeNext(nodes, n+1) != (n + 2)) || (siCloseRow(w, v, u, 3) == 0) || (siUnder(w, v, u) == 0) {
+	if (n <= 0) || ((n + 3) > model.NodeCount(nodes)) || (u != (v + 1)) || (reading.RdGet(w, v, 17) != reading.RdCropPass()) || (reading.RdGet(w, u, 17) != reading.RdCropPass()) || ((port.CellsAt(rows, cash) == SiCardPayment()) && ((port.CellsAt(refs, v) != (n + 2)) || (port.CellsAt(refs, u) != (n + 2)) || (port.CellsAt(rows, total+8) != port.CellsAt(rows, cash+8)))) || ((port.CellsAt(rows, cash) != SiCardPayment()) && ((port.CellsAt(refs, v) >= 0) || (port.CellsAt(refs, u) >= 0))) || (port.CellsAt(rows, total+10) != u) || (port.CellsAt(rows, cash+10) != (u + 1)) || (port.CellsAt(rows, total+1) != 0) || (port.CellsAt(rows, cash+1) != 0) || (port.CellsAt(rows, total+8) <= 0) || (port.CellsAt(rows, cash+8) < port.CellsAt(rows, total+8)) || (port.CellsAt(rows, total+7) != port.CellsAt(rows, cash+7)) || (siSpanNode(refs, b, port.CellsAt(rows, cash+5)) != (n + 1)) || (model.NodeNext(nodes, n) != (n + 1)) || (model.NodeNext(nodes, n+1) != (n + 2)) || (siCloseRow(w, v, u, 3) == 0) || (siUnder(w, v, u) == 0) {
 		return -1
 	}
 	for i < 3 {
@@ -16827,6 +16967,17 @@ func siCropTender(w *port.Cells, s *port.Cells, refs *port.Cells, nodes *port.Ce
 			return -1
 		}
 		i += 1
+	}
+	if port.CellsAt(rows, cash) == SiCardPayment() {
+		i = v
+		for i <= u {
+			siLabel(w, s, i, i+1, 0, raw)
+			if siExactRun(text, model.NodeTextStart(nodes, n+2), model.NodeTextLen(nodes, n+2), raw) == 0 {
+				return -1
+			}
+			i += 1
+		}
+		return n
 	}
 	if SiPriceStub(text, model.NodeTextStart(nodes, n+2), model.NodeTextLen(nodes, n+2), s, reading.RdGet(w, v, evidence.HdTstart()), reading.RdGet(w, v, evidence.HdTlen())) == 0 {
 		return -1
@@ -17301,6 +17452,8 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, forms *port.Cell
 	var sub int32 = -1
 	var crop int32 = -1
 	var cropNode int32 = -1
+	var card int32 = -1
+	var grid int32 = -1
 	var cash int32 = -1
 	var priceStart int32 = -1
 	var merged int32 = -1
@@ -17349,6 +17502,13 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, forms *port.Cell
 	}
 	for i < port.CellsLen(repairs) {
 		k = port.CellsAt(repairs, i)
+		if port.CellsAt(rows, k) == SiCardPayment() {
+			if card == -1 {
+				card = k
+			} else {
+				card = -2
+			}
+		}
 		if port.CellsAt(rows, k) == SiCash() {
 			if cash == -1 {
 				cash = k
@@ -17398,8 +17558,12 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, forms *port.Cell
 			shift = siSummaryShift(on, oa, orr, text, refs, rows, count, sub, total, slots, owners)
 		}
 	}
-	if (crop < 0) && (shift < 0) && (total >= 0) && (cash >= 0) {
-		cropNode = siCropTender(w, s, refs, on, oa, orr, text, rows, total, cash, slots, raw)
+	if (crop < 0) && (shift < 0) && (total >= 0) && ((cash >= 0) || ((cash == -1) && (card >= 0))) {
+		k = cash
+		if k < 0 {
+			k = card
+		}
+		cropNode = siCropTender(w, s, refs, on, oa, orr, text, rows, total, k, slots, raw)
 		if cropNode > 0 {
 			crop = port.CellsAt(rows, total+6)
 			priceStart = original
@@ -17410,7 +17574,16 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, forms *port.Cell
 		}
 	}
 	if (crop < 0) && (shift < 0) && (total >= 0) && (cash >= 0) && (change >= 0) {
-		merged = siNotePayment(w, s, refs, on, oa, orr, text, rows, total, cash, change, slots, raw)
+		grid = siCropGrid(w, s, rows, total, cash, change, refs, on, oa, orr, text, slots)
+		if grid > 0 {
+			crop = port.CellsAt(rows, total+6)
+			priceStart = original
+			port.CellsSet(slots, grid, -1)
+			port.CellsSet(slots, grid+3, -1)
+			changed += 1
+		} else {
+			merged = siNotePayment(w, s, refs, on, oa, orr, text, rows, total, cash, change, slots, raw)
+		}
 		if merged > 0 {
 			cropNode = merged + 1
 			crop = port.CellsAt(rows, total+6)
@@ -17491,7 +17664,26 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, forms *port.Cell
 				p = port.CellsAt(nm, p)
 			}
 		}
-		if n == cropNode {
+		if (grid > 0) && ((n == grid) || (n == (grid + 3))) {
+			v = crop
+			offset = original
+			if n != grid {
+				v = crop + 1
+				offset = original + reading.RdGet(w, crop, evidence.HdTlen())
+			}
+			c = model.NodeNew(nodes, model.NkCell(), p)
+			if c < 0 {
+				return 0
+			}
+			port.CellsSet(nm, n, c)
+			model.NodeSetText(nodes, c, offset, reading.RdGet(w, v, evidence.HdTlen()))
+			model.NodeSetSrc(nodes, c, model.NodeSrc(on, n))
+			model.NodeSetEngine(nodes, c, model.NodeEngine(on, n))
+			model.NodeSetConf(nodes, c, reading.RdGet(w, v, evidence.HdConf()))
+			model.NodeSetFlags(nodes, c, model.NodeFlags(on, n))
+			model.NodeSetAlign(nodes, attrs, c, model.AlEnd())
+			model.NodeAddRegion(nodes, regions, c, reading.RdGet(w, v, evidence.HdPage()), reading.RdGet(w, v, evidence.HdX0()), reading.RdGet(w, v, evidence.HdY0()), reading.RdGet(w, v, evidence.HdX1()), reading.RdGet(w, v, evidence.HdY1()))
+		} else if n == cropNode {
 			if siWriteCropSummary(w, on, orr, n, crop, p, priceStart, merged, nodes, attrs, regions, nm) == 0 {
 				return 0
 			}

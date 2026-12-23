@@ -1411,6 +1411,21 @@ public final class Semantictest {
         emon.Port.cellsSet(w, 114, 2);
         emon.Testport.assertEq(Semantic.siNetCaption(w, rows, 0), 0, "another page");
     }
+    public static void testMergedGridPrice() {
+        emon.Port.Cells a = emon.Port.newCells();
+        emon.Port.Cells b = emon.Port.newCells();
+        sitLoad(a, emon.Testport.textBlob("54,00,000"));
+        sitLoad(b, emon.Testport.textBlob("54.000"));
+        emon.Testport.assertEq(Semantic.siMergedPrice(a, 0, 9, b, 0, 6), 1, "numeric overlap");
+        emon.Port.cellsSet(a, 8, 49);
+        emon.Testport.assertEq(Semantic.siMergedPrice(a, 0, 9, b, 0, 6), 0, "additional digit");
+        emon.Port.cellsSet(a, 8, 48);
+        emon.Port.cellsSet(a, 2, 88);
+        emon.Testport.assertEq(Semantic.siMergedPrice(a, 0, 9, b, 0, 6), 0, "unrelated content");
+        emon.Port.cellsSet(a, 2, 44);
+        emon.Port.cellsSet(b, 1, 55);
+        emon.Testport.assertEq(Semantic.siMergedPrice(a, 0, 9, b, 0, 6), 0, "different prefix");
+    }
     public static void testDamagedPricePrefix() {
         emon.Port.Cells a = emon.Port.newCells();
         emon.Port.Cells b = emon.Port.newCells();
