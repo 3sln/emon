@@ -2474,6 +2474,16 @@ func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 			port.CellsDrop(rows, base)
 			role = 0
 		}
+		// A fuzzy charge caption can be a merchant name such as CLOUDTECH SERVICES. Require one readable amount.
+		if (role == SiService()) && (port.CellsAt(rows, base+1) > 0) && (SiNumber(raw, role) < 0) {
+			port.CellsDrop(rows, base)
+			role = 0
+		}
+		// A Qty column heading is followed by more headings, not a count. A count has digits.
+		if (role == SiCount()) && (SiPaymentDigits(raw) == 0) {
+			port.CellsDrop(rows, base)
+			role = 0
+		}
 		// Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.
 		if (siSummaryAmount(role) == 1) && (physical.RdNumber(w, s, value) == 0) && (SiNumber(raw, role) < 0) && (SiNumber(raw, SiDiscount()) < 0) {
 			port.CellsDrop(rows, base)
@@ -22371,6 +22381,100 @@ func SiContactPrices(w *port.Cells, s *port.Cells, rows *port.Cells, groups *por
 	return (size - port.CellsLen(items)) / 10
 }
 
+func siCentsTail(w *port.Cells, s *port.Cells, p int32) int32 {
+	var n int32 = reading.RdGet(w, p, evidence.HdTlen())
+	var at int32 = reading.RdGet(w, p, evidence.HdTstart())
+	var c int32 = 0
+	if n < 4 {
+		return 0
+	}
+	c = port.CellsAt(s, at+(n-3))
+	if (c != 44) && (c != 46) {
+		return 0
+	}
+	c = port.CellsAt(s, at+(n-4))
+	if (c < 48) || (c > 57) {
+		return 0
+	}
+	c = port.CellsAt(s, at+(n-2))
+	if (c < 48) || (c > 57) {
+		return 0
+	}
+	c = port.CellsAt(s, at+(n-1))
+	if (c < 48) || (c > 57) {
+		return 0
+	}
+	return 1
+}
+
+func SiIntegerPrices(w *port.Cells, s *port.Cells, items *port.Cells) int32 {
+	var size int32 = port.CellsLen(items)
+	var i int32 = 0
+	var j int32 = 0
+	var k int32 = 0
+	var out int32 = 0
+	var p int32 = 0
+	var q int32 = 0
+	var decimals int32 = 0
+	var keep int32 = 0
+	var h int32 = 0
+	var gap int32 = 0
+	var near int32 = 0
+	if (size == 0) || (size > 2560) {
+		return 0
+	}
+	for i < size {
+		p = port.CellsAt(items, i+2)
+		if (p >= 0) && (p < reading.RdCount(w)) && (siCentsTail(w, s, p) == 1) {
+			decimals += 1
+		}
+		i += 10
+	}
+	i = 0
+	for i < size {
+		p = port.CellsAt(items, i+2)
+		keep = 1
+		if (p >= 0) && (p < reading.RdCount(w)) && (port.CellsAt(items, i+8) == (p + 1)) && (reading.RdGet(w, p, evidence.HdTlen()) >= 4) && (siDigits(w, s, p, 9) >= 0) {
+			if port.CellsAt(s, reading.RdGet(w, p, evidence.HdTstart())) == 48 {
+				keep = 0
+			} else if decimals >= 2 {
+				h = reading.RdGet(w, p, evidence.HdY1()) - reading.RdGet(w, p, evidence.HdY0())
+				near = 0
+				j = 0
+				for j < size {
+					q = port.CellsAt(items, j+2)
+					if (j != i) && (q >= 0) && (q < reading.RdCount(w)) && (reading.RdGet(w, q, evidence.HdPage()) == reading.RdGet(w, p, evidence.HdPage())) && (siCentsTail(w, s, q) == 1) {
+						gap = reading.RdGet(w, q, evidence.HdY0()) - reading.RdGet(w, p, evidence.HdY1())
+						if (reading.RdGet(w, p, evidence.HdY0()) - reading.RdGet(w, q, evidence.HdY1())) > gap {
+							gap = reading.RdGet(w, p, evidence.HdY0()) - reading.RdGet(w, q, evidence.HdY1())
+						}
+						if gap <= (5 * h) {
+							near = 1
+						}
+					}
+					j += 10
+				}
+				if (h > 0) && (near == 0) {
+					keep = 0
+				}
+			}
+		}
+		if keep == 1 {
+			if out < i {
+				k = 0
+				for k < 10 {
+					port.CellsSet(items, out+k, port.CellsAt(items, i+k))
+					k += 1
+				}
+			}
+			out += 10
+		}
+		i += 10
+	}
+	port.CellsDrop(items, out)
+	return (size - out) / 10
+}
+
 func SiStripCounts(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, from int32) int32 {
 	var plan *port.Cells = port.NewCells()
 	var i int32 = 0
@@ -22773,6 +22877,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	}
 	SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs)
 	SiContactPrices(w, s, rows, columns, votes)
+	SiIntegerPrices(w, s, votes)
 	continuous = trailing
 	if (genre != 2) && (trailing == 0) {
 		decimal = SiDecimalCounts(w, s, rows, columns, votes)

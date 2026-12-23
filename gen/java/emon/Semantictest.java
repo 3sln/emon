@@ -1660,6 +1660,29 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siContactPrices(w, s, rows, groups, items), 1, "phone fragment is not a price");
         emon.Testport.assertEq(emon.Port.cellsLen(items), 10, "surviving row is intact");
     }
+    public static void testIntegerPrices() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("12.0034.50123450640012345"));
+        sitBasketWord(w, 900, 1000, 0, 0, 5);
+        sitBasketWord(w, 900, 1100, 1, 5, 5);
+        sitBasketWord(w, 900, 100, 2, 10, 5);
+        sitBasketWord(w, 900, 1200, 3, 15, 5);
+        sitBasketWord(w, 900, 1300, 4, 20, 5);
+        sitSimplePrice(items, 0);
+        sitSimplePrice(items, 1);
+        sitSimplePrice(items, 2);
+        sitSimplePrice(items, 3);
+        sitSimplePrice(items, 4);
+        emon.Testport.assertEq(Semantic.siIntegerPrices(w, s, items), 2, "far postcode and zero-padded number");
+        emon.Testport.assertEq(emon.Port.cellsLen(items), 30, "three rows remain");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 22), 4, "an integer beside the priced rows stays");
+        emon.Port.cellsDrop(items, 0);
+        sitSimplePrice(items, 2);
+        sitSimplePrice(items, 4);
+        emon.Testport.assertEq(Semantic.siIntegerPrices(w, s, items), 0, "no cents evidence keeps plain integers");
+    }
     public static void testQuantityStrip() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

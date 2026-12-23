@@ -2419,6 +2419,16 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
             crate::port::cells_drop(rows, base);
             role = 0;
         }
+        // A fuzzy charge caption can be a merchant name such as CLOUDTECH SERVICES. Require one readable amount.
+        if (role == si_service()) && (crate::port::cells_at(rows, base + 1) > 0) && (si_number(raw, role) < 0) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
+        }
+        // A Qty column heading is followed by more headings, not a count. A count has digits.
+        if (role == si_count()) && (si_payment_digits(raw) == 0) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
+        }
         // Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.
         if (si_summary_amount(role) == 1) && (rd_number(w, s, value) == 0) && (si_number(raw, role) < 0) && (si_number(raw, si_discount()) < 0) {
             crate::port::cells_drop(rows, base);
@@ -21893,6 +21903,98 @@ pub fn si_contact_prices(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     }
     return (size - crate::port::cells_len(items)) / 10;
 }
+pub(crate) fn si_cents_tail(w: &mut crate::port::Cells, s: &mut crate::port::Cells, p: i32) -> i32 {
+    let n: i32 = rd_get(w, p, hd_tlen());
+    let at: i32 = rd_get(w, p, hd_tstart());
+    let mut c: i32 = 0;
+    if n < 4 {
+        return 0;
+    }
+    c = crate::port::cells_at(s, at + (n - 3));
+    if (c != 44) && (c != 46) {
+        return 0;
+    }
+    c = crate::port::cells_at(s, at + (n - 4));
+    if (c < 48) || (c > 57) {
+        return 0;
+    }
+    c = crate::port::cells_at(s, at + (n - 2));
+    if (c < 48) || (c > 57) {
+        return 0;
+    }
+    c = crate::port::cells_at(s, at + (n - 1));
+    if (c < 48) || (c > 57) {
+        return 0;
+    }
+    return 1;
+}
+pub fn si_integer_prices(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
+    let size: i32 = crate::port::cells_len(items);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut k: i32 = 0;
+    let mut out: i32 = 0;
+    let mut p: i32 = 0;
+    let mut q: i32 = 0;
+    let mut decimals: i32 = 0;
+    let mut keep: i32 = 0;
+    let mut h: i32 = 0;
+    let mut gap: i32 = 0;
+    let mut near: i32 = 0;
+    if (size == 0) || (size > 2560) {
+        return 0;
+    }
+    while i < size {
+        p = crate::port::cells_at(items, i + 2);
+        if (p >= 0) && (p < rd_count(w)) && (si_cents_tail(w, s, p) == 1) {
+            decimals += 1;
+        }
+        i += 10;
+    }
+    i = 0;
+    while i < size {
+        p = crate::port::cells_at(items, i + 2);
+        keep = 1;
+        if (p >= 0) && (p < rd_count(w)) && (crate::port::cells_at(items, i + 8) == (p + 1)) && (rd_get(w, p, hd_tlen()) >= 4) && (si_digits(w, s, p, 9) >= 0) {
+            if crate::port::cells_at(s, rd_get(w, p, hd_tstart())) == 48 {
+                keep = 0;
+            } else if decimals >= 2 {
+                h = rd_get(w, p, hd_y1()) - rd_get(w, p, hd_y0());
+                near = 0;
+                j = 0;
+                while j < size {
+                    q = crate::port::cells_at(items, j + 2);
+                    if (j != i) && (q >= 0) && (q < rd_count(w)) && (rd_get(w, q, hd_page()) == rd_get(w, p, hd_page())) && (si_cents_tail(w, s, q) == 1) {
+                        gap = rd_get(w, q, hd_y0()) - rd_get(w, p, hd_y1());
+                        if (rd_get(w, p, hd_y0()) - rd_get(w, q, hd_y1())) > gap {
+                            gap = rd_get(w, p, hd_y0()) - rd_get(w, q, hd_y1());
+                        }
+                        if gap <= (5 * h) {
+                            near = 1;
+                        }
+                    }
+                    j += 10;
+                }
+                if (h > 0) && (near == 0) {
+                    keep = 0;
+                }
+            }
+        }
+        if keep == 1 {
+            if out < i {
+                k = 0;
+                while k < 10 {
+                    crate::port::cells_set(items, out + k, crate::port::cells_at(items, i + k));
+                    k += 1;
+                }
+            }
+            out += 10;
+        }
+        i += 10;
+    }
+    crate::port::cells_drop(items, out);
+    return (size - out) / 10;
+}
 pub fn si_strip_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, from: i32) -> i32 {
     let plan: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut i: i32 = 0;
@@ -22294,6 +22396,7 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     }
     si_select(w, s, rows, work, doc, columns, q, hits, mode, repairs);
     si_contact_prices(w, s, rows, columns, votes);
+    si_integer_prices(w, s, votes);
     continuous = trailing;
     if (genre != 2) && (trailing == 0) {
         decimal = si_decimal_counts(w, s, rows, columns, votes);

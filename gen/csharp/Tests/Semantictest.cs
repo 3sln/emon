@@ -1725,6 +1725,30 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsLen(items), 10, "surviving row is intact");
     }
     [Xunit.Fact]
+    public static void TestIntegerPrices() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("12.0034.50123450640012345"));
+        SitBasketWord(w, 900, 1000, 0, 0, 5);
+        SitBasketWord(w, 900, 1100, 1, 5, 5);
+        SitBasketWord(w, 900, 100, 2, 10, 5);
+        SitBasketWord(w, 900, 1200, 3, 15, 5);
+        SitBasketWord(w, 900, 1300, 4, 20, 5);
+        SitSimplePrice(items, 0);
+        SitSimplePrice(items, 1);
+        SitSimplePrice(items, 2);
+        SitSimplePrice(items, 3);
+        SitSimplePrice(items, 4);
+        emon.Testport.AssertEq(Semantic.SiIntegerPrices(w, s, items), 2, "far postcode and zero-padded number");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 30, "three rows remain");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 22), 4, "an integer beside the priced rows stays");
+        emon.Port.CellsDrop(items, 0);
+        SitSimplePrice(items, 2);
+        SitSimplePrice(items, 4);
+        emon.Testport.AssertEq(Semantic.SiIntegerPrices(w, s, items), 0, "no cents evidence keeps plain integers");
+    }
+    [Xunit.Fact]
     public static void TestQuantityStrip() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

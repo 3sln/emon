@@ -1741,6 +1741,30 @@ func TestContactPrices(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsLen(items), 10, "surviving row is intact")
 }
 
+func TestIntegerPrices(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var items *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("12.0034.50123450640012345"))
+	sitBasketWord(w, 900, 1000, 0, 0, 5)
+	sitBasketWord(w, 900, 1100, 1, 5, 5)
+	sitBasketWord(w, 900, 100, 2, 10, 5)
+	sitBasketWord(w, 900, 1200, 3, 15, 5)
+	sitBasketWord(w, 900, 1300, 4, 20, 5)
+	sitSimplePrice(items, 0)
+	sitSimplePrice(items, 1)
+	sitSimplePrice(items, 2)
+	sitSimplePrice(items, 3)
+	sitSimplePrice(items, 4)
+	port.AssertEq(emonT, semantic.SiIntegerPrices(w, s, items), 2, "far postcode and zero-padded number")
+	port.AssertEq(emonT, port.CellsLen(items), 30, "three rows remain")
+	port.AssertEq(emonT, port.CellsAt(items, 22), 4, "an integer beside the priced rows stays")
+	port.CellsDrop(items, 0)
+	sitSimplePrice(items, 2)
+	sitSimplePrice(items, 4)
+	port.AssertEq(emonT, semantic.SiIntegerPrices(w, s, items), 0, "no cents evidence keeps plain integers")
+}
+
 func TestQuantityStrip(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

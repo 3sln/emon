@@ -1729,6 +1729,30 @@ fn test_contact_prices() {
     crate::testport::assert_eq(crate::port::cells_len(items), 10, "surviving row is intact");
 }
 #[test]
+fn test_integer_prices() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("12.0034.50123450640012345")[..]);
+    sit_basket_word(w, 900, 1000, 0, 0, 5);
+    sit_basket_word(w, 900, 1100, 1, 5, 5);
+    sit_basket_word(w, 900, 100, 2, 10, 5);
+    sit_basket_word(w, 900, 1200, 3, 15, 5);
+    sit_basket_word(w, 900, 1300, 4, 20, 5);
+    sit_simple_price(items, 0);
+    sit_simple_price(items, 1);
+    sit_simple_price(items, 2);
+    sit_simple_price(items, 3);
+    sit_simple_price(items, 4);
+    crate::testport::assert_eq(si_integer_prices(w, s, items), 2, "far postcode and zero-padded number");
+    crate::testport::assert_eq(crate::port::cells_len(items), 30, "three rows remain");
+    crate::testport::assert_eq(crate::port::cells_at(items, 22), 4, "an integer beside the priced rows stays");
+    crate::port::cells_drop(items, 0);
+    sit_simple_price(items, 2);
+    sit_simple_price(items, 4);
+    crate::testport::assert_eq(si_integer_prices(w, s, items), 0, "no cents evidence keeps plain integers");
+}
+#[test]
 fn test_quantity_strip() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

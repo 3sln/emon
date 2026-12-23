@@ -1807,3 +1807,30 @@ for (const [id, expected] of [
     }
   }
 }
+
+// Postal codes, phones and registration numbers are not purchases. A
+// zero-padded integer never is; with cents on other products, neither
+// is a bare integer far from all of them. Their removal can unblock
+// the real basket, as on the synthetic invoice.
+for (const [id, junk] of [
+  ['financial_82016caf60550210', ['12345']],
+  ['issue_20-mlkit', ['80249', '9100']],
+  ['issue_58-rb-1-purchaseticket-1063-pp', ['06400']],
+  ['issue_58-sg-066-pp', ['098585', '0010209']],
+  ['issue_58-sg-050-pp', ['518070', '9620']],
+  ['issue_33-portuguese-002-single', ['00744886']],
+]) {
+  const { index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const totals = purchaseRows(index).map(r => r.cells.find(c => c.column === 'line_total')?.value)
+  for (const value of junk) assert(!totals.includes(value), id + ' ' + value)
+}
+{
+  const { index } = JSON.parse(readFileSync(join(root, 'pdf_9c4f0a47f2e4a044.resolved.json')))
+  assert(!index.context.rows.some(r => r.selected && r.role === 'item_count'), 'heading is not a count')
+  assert.deepEqual(purchaseRows(index).map(r => r.cells.find(c => c.column === 'line_total').value),
+    ['260.00', '102.00', '50.40', '27.00', '25.00'])
+}
+{
+  const { index } = JSON.parse(readFileSync(join(root, 'agami-indian-bank-statements_32ba48632afb8999.resolved.json')))
+  assert(!index.context.rows.some(r => r.role === 'service_charge'), 'merchant name is not a charge caption')
+}

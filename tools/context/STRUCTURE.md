@@ -1,5 +1,34 @@
 # Does interpretation change the reconstructed document?
 
+## Rejecting numbers that are not prices · D1165
+
+The audit's multipart and outside-row reports exposed interpretations
+that the document could never honestly reflect. A street address, a
+phone line or a VAT number became a one-row purchase table, with a
+postal code or a registration number as the price. Feeding these back
+into the reconstruction would make it worse, so remove them first.
+
+A zero-padded integer of four or more digits is never a price. When at
+least two other products print cents, a bare integer of four or more
+digits is not a price if it lies more than five of its own line heights
+from every cents price on its page. A product beside the priced rows
+stays: its decimal point may simply be missing, as in “MILANESE 1300”.
+
+Two caption guards complete it. A fuzzy service-charge caption needs one
+readable amount (the merchant “CLOUDTECH SERVICES” in bank ledgers glued
+“CR” and two cells into one value). A count needs digits: a “Qty” column
+heading followed by more headings is not a count, and on the synthetic
+invoice that false count blocked the whole basket.
+
+Across 935 records 27 changed. Purchase tables 630 → 616, rows outside
+document rows 266 → 246, unbound fields 107 → 103, multipart fields
+225 → 220. 27 junk rows were removed and nine real products appeared:
+five on the synthetic invoice, three on sg-050 and one on a SROIE
+recording. Two real products with misread prices on issue 37 were lost
+(“PRES G R DAHATA 1006” and “FIAMBRE PÁ PD 2006”, unit price 232). The
+three general-layout records that changed lost a ZIP code row and two
+contract headings. Payment scores are unchanged.
+
 ## Restoring payment sources · D1164
 
 A repeated literal amount can fill an empty spot beside its printed

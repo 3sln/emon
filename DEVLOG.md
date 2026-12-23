@@ -20108,3 +20108,18 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   110 resolution checks, 180 holdout statements, 332 general layouts,
   88 SDK, 57 engine and 19 audit tests, payment rows and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1165 — Reject postal codes, phones and headings as prices and counts
+
+- [x] [Drop zero-padded or isolated integer prices and digitless counts](tools/context/STRUCTURE.md).
+  Require one readable amount for a fuzzy service-charge caption.
+- [x] Purchase tables 630 → 616, outside rows 266 → 246, unbound
+  fields 107 → 103. 27 junk rows removed, nine real products gained,
+  two misread products lost on issue 37. Payment scores unchanged.
+- [x] Repinned 14 interpretation outputs after checking each change by
+  content. New baselines for the synthetic invoice (one bogus count
+  facet removed) and the holdout statements (two unbound charges gone).
+- [x] Passed 1,840 laws per target, drift, 136 issue pins, 110 resolution
+  checks, 180 holdout statements, 332 general layouts, 88 SDK, 57 engine
+  and 19 audit tests, payment rows and scanned ledgers.
+- [ ] **Signed off** (maintainer)

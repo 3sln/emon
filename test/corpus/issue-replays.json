@@ -2350,7 +2350,8 @@
         "model.json": "89d175a22962b90f8d69d5410526d80ef2d585ea237d1b56615f403939c30a49",
         "model.html": "4188c749e97aa5241e6abda690d50f8195bb9476e9b59fa386545bb1eaa0c1c4",
         "annotations.json": "3bb026c6fe701054ff618075c4ae7fa27b627df3d265dae21ff2e3f2936cdc61"
-      }
+      },
+      "annotations_sha256": "8d922baae1f176240a808d974f6b92e4ac25f3b98667f0ac142b11cd615766d9"
     },
     {
       "id": "58-sg-018-mlkit",
@@ -2379,7 +2380,8 @@
         "model.json": "6d19646e897f5c6e229ae411ff98a5d3466834ea8689c948ddc59a362bd199b3",
         "model.html": "3d276434c1739cfea17cf96bc2b31995800a77adae9e5e53dff286df327f4c79",
         "annotations.json": "19f750ac12edf4933d6db3a1e47837f461211caedbd4a55bc2ad9a236957431d"
-      }
+      },
+      "annotations_sha256": "383857e43a16cd44316be37282cd5a21b1ba5e1dff495bf187274c2cdce9537d"
     },
     {
       "id": "58-sg-018-pp",
@@ -2498,7 +2500,8 @@
         "model.json": "4f0a2ddaafb6816fce4ad1b6b54429c7e3df339e7c2afedba9b4805023d93cff",
         "model.html": "3a22ae0e4a65e1fcd96152cbd1ff179376ca0453e6c5532d7acb274f9f58e755",
         "annotations.json": "b112f561ef7576e928a4480cc01938f143f76042ff54a48686ba1d27e29b347e"
-      }
+      },
+      "annotations_sha256": "54cdf9b38ee7c6a1d5512e87e727ffa8b93f90bcf895599930a920dcb75b2ae1"
     },
     {
       "id": "58-sg-050-pp",
@@ -2520,7 +2523,7 @@
         "--detail=lines"
       ],
       "model_sha256": "a9f5e062a22fbad0324d4b617726822ebc63d694b1fb4779ef852a1f6f09d40b",
-      "annotations_sha256": "94f8205b36196d5016884b8387171c3ba32f3937832b453413b1a3952a984d4e",
+      "annotations_sha256": "7a0495f2ff070e76cb15aaf9bb941f74b22fbeae78aecbe89c2cf2d3a0c45a64",
       "sha256": {
         "inputs/image_prepped.jpg": "67701d384e777ac089dbf3943959048d28ea90a794fffbc4275166925ef1ab9d",
         "transcript/bitmap-0001.png": "8b957224b6e3b669266d1f3c1cec199239d2329a1306863123caa608c7ca2e3c",
@@ -2637,7 +2640,7 @@
         "--detail=lines"
       ],
       "model_sha256": "1b347f710e1857a0d7bd40275caf6c84c2e677bb7fec9422baa5bd355f5a91a9",
-      "annotations_sha256": "99c5ca52cddb30550f09236b4757de6a021233af9ec26741c666bf181d48ca63",
+      "annotations_sha256": "ad816118bf3fc349488628d4e8ddee2a4212df0f7e3d3986d30d85e2cc2881e9",
       "sha256": {
         "inputs/image_prepped.jpg": "411bdc1860f2dfbe332545b6f969cb0dd06e598fa271339beab9e03f17e19411",
         "transcript/bitmap-0001.png": "803c57e7530d91d50f8ebbbd065325b3e12262e014256f62ea7f3ad6d276e7bb",
@@ -2697,7 +2700,7 @@
         "--detail=lines"
       ],
       "model_sha256": "04d4cb166d0808ce2570d16fbe7f9f18025d5fdf1719aebd2e018eb381bf2498",
-      "annotations_sha256": "35cf203a78d9825530a97c070b350c9a8f8d019f12e3ca3cf94aa4383ed46671",
+      "annotations_sha256": "51626a8b5bdc6bf2c6fbe49e4c5a2aaeb828192d8dc130d55f04518837438ee4",
       "sha256": {
         "inputs/image_prepped.jpg": "42a7e9a5d146ee0cb0e4d1f3388b69762b38f402b5cf2babdc3d01782fc85b79",
         "transcript/bitmap-0001.png": "0ad9dfd2c648b4f6e432078136efdf707b0056d2bd439489051ac86174c990c9",
@@ -2727,7 +2730,7 @@
         "--detail=lines"
       ],
       "model_sha256": "76eaace40025fff0348724deef5791f359c59543ed5a572b4879a4a24e35e8be",
-      "annotations_sha256": "1dbafbb85913ab8dd8c4f8fb27c1460f660b0afc7f1f9f861ae248013bda8e0a",
+      "annotations_sha256": "8513b76d72c611a95d2a4068860c6d60f8eb1a9ca8607b9265b36bcda71e110c",
       "sha256": {
         "inputs/image_prepped.jpg": "e97076af3bd6630e2066f6d420f53cfbc32a3e9fee5c85049e22440308202b73",
         "transcript/bitmap-0001.png": "3c36bbf21cc9183ae379a226b1e9960a4641868af82bb92e13b5a20dd9ecc5be",
@@ -2764,7 +2767,8 @@
         "model.json": "aaa998c182203b7b70bd7e632a5c923970e08cda9e821d4808c304f5ce20c3d5",
         "model.html": "e91061f3b0b36e7321557c57389cca2d94ee3ec2f82081883b6a98fa6a294264",
         "annotations.json": "5aa01c434e07c01c5f726b022d25a7c844aaa283373f2f7a3ed8fe39d0f55f74"
-      }
+      },
+      "annotations_sha256": "50eaa4e8c4bd035ab95a00d54fbc1ef2e884ea05604430ab41b10eaad6803a28"
     },
     {
       "id": "58-neyt-1513-mlkit",
@@ -2996,7 +3000,8 @@
         "model.json": "b6cbdd750d85bbede250cfb977008f31e3e0888f0e968dfe63acd2a0ae9acb8e",
         "model.html": "c251010fee8c5ce430dd5e602d88f04896e10b173db91f63f501ef821d4a61b0",
         "annotations.json": "1a01ef2b4806ab1bac2178c22472c9283cd867c9db281013ae086eea121d83fd"
-      }
+      },
+      "annotations_sha256": "77f78e27eb28f563ff16de27bcc50a6f5c9269284b96d49dbf2aadf804c7e92b"
     },
     {
       "id": "58-rb-1-purchaseticket-358-mlkit",
@@ -3025,7 +3030,8 @@
         "model.json": "c6fd450ac08f96cfdadb42e74758c8c68b3867e8b26046595a11fb2909c8271f",
         "model.html": "901ee07cb1707787c6f9d29bfdca5080df010e469c652bde521ae9776cf87020",
         "annotations.json": "2ee6062bc452559cb231c3bd330e40da4de1f0f358b44d966a75e6f33ebaeee5"
-      }
+      },
+      "annotations_sha256": "5684519fb917704dba4dca7070e89c5bd015e9573c982aedff131bca1cae8555"
     },
     {
       "id": "58-rb-1-purchaseticket-358-pp",
@@ -3199,7 +3205,8 @@
         "model.json": "34330e33b806135f3cc31a54e9b080a4863b6df12a5d2a89f1139da8657d19b8",
         "model.html": "a8566a8ae0e9c806d0533831b86dcf20ec1303aca5f7461a74736b082eb172c8",
         "annotations.json": "fb6c8bc1654b372ae5ad0288bd7c348e0c2a369bb096a280ece71c9927617d0e"
-      }
+      },
+      "annotations_sha256": "efb778f0e73b2c49a5b03c61da670d6982835fde90ce8a93037156f3ddcec6cc"
     },
     {
       "id": "58-rb-1-purchaseticket-1063-pp",
@@ -3228,7 +3235,8 @@
         "model.json": "dc046624903d26d7d42e103f790d1e56386ae44a5f1f123a97b6beb9d7c2a3d3",
         "model.html": "a76f1a45796fcbdbfb72e608dfbda7e562363a3581ad1790da3ef6c68f01a5dc",
         "annotations.json": "c57cf79bad391b177c3edca60c649436a79c92bbdbf3bef96525b682b80e80ae"
-      }
+      },
+      "annotations_sha256": "f6ec8e065a475834cfc7fe042213f7c01b5cd781e181e1d744752aa7b7227f7b"
     },
     {
       "id": "58-rb-2-purchaseticket-105-mlkit",
@@ -3315,7 +3323,8 @@
         "model.json": "c7fb9a25505ad8ccf2cb24d6a7798324c69cf5344e003e7c59f253eeba35c6c0",
         "model.html": "b300423451af745e7e823a3415d369e783ab051f9c9dccb5c730af8ba7bd644d",
         "annotations.json": "b8f146930a035d16f63364b597b9a01cb43fd6d3cfe5a35f0840f1f671116139"
-      }
+      },
+      "annotations_sha256": "2972ac2c133092999fc34fdf2f6a9f9209023b5d713e10f7442f3f55c9463812"
     },
     {
       "id": "58-rb-1-purchaseticket-1479-pp",
@@ -3636,7 +3645,8 @@
         "model.json": "b77aa8ea78d568e31340cda030620e398e51453ccbc6af1e7c7a12db70bb6c20",
         "model.html": "b47c512e0c6f05057638fba105d9c69a1e58cebeaa372b8a2f483e50c09f36ae",
         "annotations.json": "9a4f8deea985e21ddb070fa65af655b813c300a9db071039cae5fa510c37d7f6"
-      }
+      },
+      "annotations_sha256": "1d603f7a0be3b6530abbbf2f5a355fb2fd1ca4a8591a3506d81d7ff6d25d062c"
     },
     {
       "id": "58-rb-3-taxiticket-769-mlkit",

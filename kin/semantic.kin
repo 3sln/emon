@@ -714,6 +714,12 @@
                    (or (and (< (si-number raw role) 0) (== (si-payment-digits raw) 0))
                        (and (== role (si-tax)) (== (si-id-fragment w s value) 1))))
             (do (cells-drop rows base) (set role 0)))
+          (comment "A fuzzy charge caption can be a merchant name such as CLOUDTECH SERVICES. Require one readable amount.")
+          (if (and (== role (si-service)) (> (cells-at rows (+ base 1)) 0) (< (si-number raw role) 0))
+            (do (cells-drop rows base) (set role 0)))
+          (comment "A Qty column heading is followed by more headings, not a count. A count has digits.")
+          (if (and (== role (si-count)) (== (si-payment-digits raw) 0))
+            (do (cells-drop rows base) (set role 0)))
           (comment "Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.")
           (if (and (== (si-summary-amount role) 1)
                    (== (rd-number w s value) 0) (< (si-number raw role) 0) (< (si-number raw (si-discount)) 0))
@@ -12748,6 +12754,62 @@
           (set i (+ i 11)) (set g (+ g 5))))
     (return (quot (- size (cells-len items)) 10))))
 
+;; A price word that ends in a separator and two cents digits.
+(defn ^I32 si-cents-tail [^Cells w ^Cells s ^I32 p]
+  (let [^I32 n (rd-get w p (hd-tlen)) ^I32 at (rd-get w p (hd-tstart)) ^:mut ^I32 c 0]
+    (if (< n 4) (return 0))
+    (set c (cells-at s (+ at (- n 3))))
+    (if (and (!= c 44) (!= c 46)) (return 0))
+    (set c (cells-at s (+ at (- n 4))))
+    (if (or (< c 48) (> c 57)) (return 0))
+    (set c (cells-at s (+ at (- n 2))))
+    (if (or (< c 48) (> c 57)) (return 0))
+    (set c (cells-at s (+ at (- n 1))))
+    (if (or (< c 48) (> c 57)) (return 0))
+    (return 1)))
+
+;; A zero-padded integer is never a price. With cents printed on other
+;; products, a bare integer far below or above all of them is a postal
+;; code, phone or registration number. Keep one beside the priced rows:
+;; it can be a product whose decimal point was not read.
+(defn ^:pub ^I32 si-integer-prices [^Cells w ^Cells s ^:mut ^Cells items]
+  (let [^I32 size (cells-len items) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 out 0
+        ^:mut ^I32 p 0 ^:mut ^I32 q 0 ^:mut ^I32 decimals 0 ^:mut ^I32 keep 0 ^:mut ^I32 h 0
+        ^:mut ^I32 gap 0 ^:mut ^I32 near 0]
+    (if (or (== size 0) (> size 2560)) (return 0))
+    (while (< i size)
+      (do (set p (cells-at items (+ i 2)))
+          (if (and (>= p 0) (< p (rd-count w)) (== (si-cents-tail w s p) 1)) (set decimals (+ decimals 1)))
+          (set i (+ i 10))))
+    (set i 0)
+    (while (< i size)
+      (do (set p (cells-at items (+ i 2))) (set keep 1)
+          (if (and (>= p 0) (< p (rd-count w)) (== (cells-at items (+ i 8)) (+ p 1))
+                   (>= (rd-get w p (hd-tlen)) 4) (>= (si-digits w s p 9) 0))
+            (if (== (cells-at s (rd-get w p (hd-tstart))) 48) (set keep 0)
+              (if (>= decimals 2)
+                (do (set h (- (rd-get w p (hd-y1)) (rd-get w p (hd-y0)))) (set near 0) (set j 0)
+                    (while (< j size)
+                      (do (set q (cells-at items (+ j 2)))
+                          (if (and (!= j i) (>= q 0) (< q (rd-count w))
+                                   (== (rd-get w q (hd-page)) (rd-get w p (hd-page)))
+                                   (== (si-cents-tail w s q) 1))
+                            (do (set gap (- (rd-get w q (hd-y0)) (rd-get w p (hd-y1))))
+                                (if (> (- (rd-get w p (hd-y0)) (rd-get w q (hd-y1))) gap)
+                                  (set gap (- (rd-get w p (hd-y0)) (rd-get w q (hd-y1)))))
+                                (if (<= gap (* 5 h)) (set near 1))))
+                          (set j (+ j 10))))
+                    (if (and (> h 0) (== near 0)) (set keep 0))))))
+          (if (== keep 1)
+            (do (if (< out i)
+                  (do (set k 0)
+                      (while (< k 10)
+                        (do (cells-set items (+ out k) (cells-at items (+ i k))) (set k (+ k 1))))))
+                (set out (+ out 10))))
+          (set i (+ i 10))))
+    (cells-drop items out)
+    (return (quot (- size out) 10))))
+
 ;; Match a single ordered column to the complete basket. A footer,
 ;; duplicate, quantity conflict or unmatched product cannot shift rows.
 (defn ^:pub ^I32 si-strip-counts [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items ^I32 from]
@@ -12943,6 +13005,7 @@
                 (set i (+ i 11))))))
     (si-select w s rows work doc columns q hits mode repairs)
     (si-contact-prices w s rows columns votes)
+    (si-integer-prices w s votes)
     (set continuous trailing)
     (if (and (!= genre 2) (== trailing 0))
       (do (set decimal (si-decimal-counts w s rows columns votes))

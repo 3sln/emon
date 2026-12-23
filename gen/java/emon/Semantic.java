@@ -2408,6 +2408,16 @@ public final class Semantic {
                 emon.Port.cellsDrop(rows, base);
                 role = 0;
             }
+            // A fuzzy charge caption can be a merchant name such as CLOUDTECH SERVICES. Require one readable amount.
+            if ((role == siService()) && (emon.Port.cellsAt(rows, base + 1) > 0) && (siNumber(raw, role) < 0)) {
+                emon.Port.cellsDrop(rows, base);
+                role = 0;
+            }
+            // A Qty column heading is followed by more headings, not a count. A count has digits.
+            if ((role == siCount()) && (siPaymentDigits(raw) == 0)) {
+                emon.Port.cellsDrop(rows, base);
+                role = 0;
+            }
             // Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.
             if ((siSummaryAmount(role) == 1) && (Physical.rdNumber(w, s, value) == 0) && (siNumber(raw, role) < 0) && (siNumber(raw, siDiscount()) < 0)) {
                 emon.Port.cellsDrop(rows, base);
@@ -21882,6 +21892,98 @@ public final class Semantic {
         }
         return (size - emon.Port.cellsLen(items)) / 10;
     }
+    public static int siCentsTail(emon.Port.Cells w, emon.Port.Cells s, int p) {
+        int n = Reading.rdGet(w, p, Evidence.hdTlen());
+        int at = Reading.rdGet(w, p, Evidence.hdTstart());
+        int c = 0;
+        if (n < 4) {
+            return 0;
+        }
+        c = emon.Port.cellsAt(s, at + (n - 3));
+        if ((c != 44) && (c != 46)) {
+            return 0;
+        }
+        c = emon.Port.cellsAt(s, at + (n - 4));
+        if ((c < 48) || (c > 57)) {
+            return 0;
+        }
+        c = emon.Port.cellsAt(s, at + (n - 2));
+        if ((c < 48) || (c > 57)) {
+            return 0;
+        }
+        c = emon.Port.cellsAt(s, at + (n - 1));
+        if ((c < 48) || (c > 57)) {
+            return 0;
+        }
+        return 1;
+    }
+    public static int siIntegerPrices(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items) {
+        int size = emon.Port.cellsLen(items);
+        int i = 0;
+        int j = 0;
+        int k = 0;
+        int out = 0;
+        int p = 0;
+        int q = 0;
+        int decimals = 0;
+        int keep = 0;
+        int h = 0;
+        int gap = 0;
+        int near = 0;
+        if ((size == 0) || (size > 2560)) {
+            return 0;
+        }
+        while (i < size) {
+            p = emon.Port.cellsAt(items, i + 2);
+            if ((p >= 0) && (p < Reading.rdCount(w)) && (siCentsTail(w, s, p) == 1)) {
+                decimals += 1;
+            }
+            i += 10;
+        }
+        i = 0;
+        while (i < size) {
+            p = emon.Port.cellsAt(items, i + 2);
+            keep = 1;
+            if ((p >= 0) && (p < Reading.rdCount(w)) && (emon.Port.cellsAt(items, i + 8) == (p + 1)) && (Reading.rdGet(w, p, Evidence.hdTlen()) >= 4) && (siDigits(w, s, p, 9) >= 0)) {
+                if (emon.Port.cellsAt(s, Reading.rdGet(w, p, Evidence.hdTstart())) == 48) {
+                    keep = 0;
+                } else if (decimals >= 2) {
+                    h = Reading.rdGet(w, p, Evidence.hdY1()) - Reading.rdGet(w, p, Evidence.hdY0());
+                    near = 0;
+                    j = 0;
+                    while (j < size) {
+                        q = emon.Port.cellsAt(items, j + 2);
+                        if ((j != i) && (q >= 0) && (q < Reading.rdCount(w)) && (Reading.rdGet(w, q, Evidence.hdPage()) == Reading.rdGet(w, p, Evidence.hdPage())) && (siCentsTail(w, s, q) == 1)) {
+                            gap = Reading.rdGet(w, q, Evidence.hdY0()) - Reading.rdGet(w, p, Evidence.hdY1());
+                            if ((Reading.rdGet(w, p, Evidence.hdY0()) - Reading.rdGet(w, q, Evidence.hdY1())) > gap) {
+                                gap = Reading.rdGet(w, p, Evidence.hdY0()) - Reading.rdGet(w, q, Evidence.hdY1());
+                            }
+                            if (gap <= (5 * h)) {
+                                near = 1;
+                            }
+                        }
+                        j += 10;
+                    }
+                    if ((h > 0) && (near == 0)) {
+                        keep = 0;
+                    }
+                }
+            }
+            if (keep == 1) {
+                if (out < i) {
+                    k = 0;
+                    while (k < 10) {
+                        emon.Port.cellsSet(items, out + k, emon.Port.cellsAt(items, i + k));
+                        k += 1;
+                    }
+                }
+                out += 10;
+            }
+            i += 10;
+        }
+        emon.Port.cellsDrop(items, out);
+        return (size - out) / 10;
+    }
     public static int siStripCounts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, int from) {
         emon.Port.Cells plan = emon.Port.newCells();
         int i = 0;
@@ -22283,6 +22385,7 @@ public final class Semantic {
         }
         siSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs);
         siContactPrices(w, s, rows, columns, votes);
+        siIntegerPrices(w, s, votes);
         continuous = trailing;
         if ((genre != 2) && (trailing == 0)) {
             decimal = siDecimalCounts(w, s, rows, columns, votes);
