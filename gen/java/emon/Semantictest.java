@@ -1558,6 +1558,36 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(items, 1), 2, "include digits in description");
         emon.Testport.assertEq(emon.Port.cellsLen(items), 30, "three real purchases");
     }
+    public static void testCountAliases() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells expected = emon.Port.newCells();
+        emon.Port.Cells rebound = emon.Port.newCells();
+        emon.Port.Cells aliases = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("1t2"));
+        sitBasketWord(w, 100, 100, 0, 0, 1);
+        sitBasketWord(w, 100, 100, 1, 1, 1);
+        sitBasketWord(w, 100, 100, 2, 2, 1);
+        sitBasketWord(w, 600, 100, 3, 1, 1);
+        sitBasketWord(w, 100, 100, 4, 1, 1);
+        emon.Port.cellsSet(w, 35, 1);
+        emon.Port.cellsSet(w, 54, 1);
+        emon.Port.cellsSet(w, 73, 1);
+        emon.Port.cellsGrow(refs, 5, 9);
+        emon.Port.cellsGrow(rebound, 5, 9);
+        emon.Port.cellsPush(expected, 0);
+        emon.Port.cellsPush(expected, 14);
+        emon.Port.cellsPush(expected, 3);
+        emon.Port.cellsPush(expected, 15);
+        Semantic.siCountAliases(w, s, refs, expected, rebound, aliases);
+        emon.Testport.assertEq(emon.Port.cellsLen(aliases), 2, "only the overlapping letter from a different pass");
+        emon.Testport.assertEq(emon.Port.cellsAt(aliases, 0), 1, "alternative source");
+        emon.Testport.assertEq(emon.Port.cellsAt(aliases, 1), 14, "quantity cell");
+        emon.Testport.assertEq(emon.Port.cellsAt(rebound, 1), -1, "rematch before restoring the alternative");
+        emon.Testport.assertEq(emon.Port.cellsAt(rebound, 2), 9, "do not remap a rival digit");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 1), 9, "original bindings retained until commit");
+    }
     public static void testDistinctCounts() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

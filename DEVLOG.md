@@ -19965,3 +19965,22 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   110 resolution checks, 88 SDK, 57 engine and 18 audit tests plus
   payment and scanned ledger regressions.
 - [ ] **Signed off** (maintainer)
+
+### D1155 — Reconstruct omitted and merged quantity columns
+
+- [x] [Restore the four receipts that lost strict row credit in D1153](tools/context/STRUCTURE.md).
+  Verify column positions, spans, line ranges and source boxes.
+  Checked resolved HTML for all ten affected rows in these receipts.
+  Also covered two additional single-item cases from the wider run.
+- [x] Keep a competing letter at the location of a printed digit
+  linked to that digit when the merged caption splits. On a failed
+  source check restore the old table, text and bindings.
+- [x] Compared 935 documents with D1154. Six changed, no printed
+  words lost. Complete tables 302 → 308. Separate quantity cells
+  282 → 294 of 753. Four fewer rows with unbound cells. No broken
+  links. CORD correct quantities 223/263 and payment scores unchanged.
+- [x] Passed 1,827 Kin laws per target, drift, 136 unchanged issue
+  pins, 110 resolution checks, 180 holdout statements, 332 general
+  layouts, 88 SDK, 57 engine and 18 audit tests, payment rows and
+  scanned ledger checks.
+- [ ] **Signed off** (maintainer)

@@ -1634,6 +1634,37 @@ func TestCroppedNumericName(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsLen(items), 30, "three real purchases")
 }
 
+func TestCountAliases(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var refs *port.Cells = port.NewCells()
+	var expected *port.Cells = port.NewCells()
+	var rebound *port.Cells = port.NewCells()
+	var aliases *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("1t2"))
+	sitBasketWord(w, 100, 100, 0, 0, 1)
+	sitBasketWord(w, 100, 100, 1, 1, 1)
+	sitBasketWord(w, 100, 100, 2, 2, 1)
+	sitBasketWord(w, 600, 100, 3, 1, 1)
+	sitBasketWord(w, 100, 100, 4, 1, 1)
+	port.CellsSet(w, 35, 1)
+	port.CellsSet(w, 54, 1)
+	port.CellsSet(w, 73, 1)
+	port.CellsGrow(refs, 5, 9)
+	port.CellsGrow(rebound, 5, 9)
+	port.CellsPush(expected, 0)
+	port.CellsPush(expected, 14)
+	port.CellsPush(expected, 3)
+	port.CellsPush(expected, 15)
+	semantic.SiCountAliases(w, s, refs, expected, rebound, aliases)
+	port.AssertEq(emonT, port.CellsLen(aliases), 2, "only the overlapping letter from a different pass")
+	port.AssertEq(emonT, port.CellsAt(aliases, 0), 1, "alternative source")
+	port.AssertEq(emonT, port.CellsAt(aliases, 1), 14, "quantity cell")
+	port.AssertEq(emonT, port.CellsAt(rebound, 1), -1, "rematch before restoring the alternative")
+	port.AssertEq(emonT, port.CellsAt(rebound, 2), 9, "do not remap a rival digit")
+	port.AssertEq(emonT, port.CellsAt(refs, 1), 9, "original bindings retained until commit")
+}
+
 func TestDistinctCounts(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

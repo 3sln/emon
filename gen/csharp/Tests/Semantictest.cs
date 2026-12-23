@@ -1619,6 +1619,37 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsLen(items), 30, "three real purchases");
     }
     [Xunit.Fact]
+    public static void TestCountAliases() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells expected = emon.Port.NewCells();
+        emon.Port.Cells rebound = emon.Port.NewCells();
+        emon.Port.Cells aliases = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("1t2"));
+        SitBasketWord(w, 100, 100, 0, 0, 1);
+        SitBasketWord(w, 100, 100, 1, 1, 1);
+        SitBasketWord(w, 100, 100, 2, 2, 1);
+        SitBasketWord(w, 600, 100, 3, 1, 1);
+        SitBasketWord(w, 100, 100, 4, 1, 1);
+        emon.Port.CellsSet(w, 35, 1);
+        emon.Port.CellsSet(w, 54, 1);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Port.CellsGrow(refs, 5, 9);
+        emon.Port.CellsGrow(rebound, 5, 9);
+        emon.Port.CellsPush(expected, 0);
+        emon.Port.CellsPush(expected, 14);
+        emon.Port.CellsPush(expected, 3);
+        emon.Port.CellsPush(expected, 15);
+        Semantic.SiCountAliases(w, s, refs, expected, rebound, aliases);
+        emon.Testport.AssertEq(emon.Port.CellsLen(aliases), 2, "only the overlapping letter from a different pass");
+        emon.Testport.AssertEq(emon.Port.CellsAt(aliases, 0), 1, "alternative source");
+        emon.Testport.AssertEq(emon.Port.CellsAt(aliases, 1), 14, "quantity cell");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rebound, 1), -1, "rematch before restoring the alternative");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rebound, 2), 9, "do not remap a rival digit");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 1), 9, "original bindings retained until commit");
+    }
+    [Xunit.Fact]
     public static void TestDistinctCounts() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

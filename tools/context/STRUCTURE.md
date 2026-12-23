@@ -1,5 +1,42 @@
 # Does interpretation change the reconstructed document?
 
+## Bringing observed quantities back into receipt rows · D1155
+
+An interpreted quantity can have an OCR box even when the reconstructed
+table has only two columns. A candidate third column needs repeated
+aligned counts, or a single observed 1 corroborated by a printed
+one-item summary. For a tilted single purchase the price must still
+be in the adjacent cell and pass the existing baseline tolerance.
+Headers and summaries span the two left columns. A leading I on the
+coffee receipt stays an I.
+
+An omitted count must be outside the caption cell, beside the exact
+product text and supported by another row in the same OCR pass.
+On Singapore 066 this restores four observed digits. The fifth was
+already inside the last caption. The new table includes the recovered
+boxes and the split line ranges refer to their own slices of text.
+
+For a reconciled multiline basket, check the count and first complete
+word before splitting. Keep all remaining words and serving instructions.
+A single letter from another OCR pass whose center falls inside the
+digit can be an alternative reading of the count. On issue 49 a t in
+the same location as 1 previously matched a letter in Spaghetti.
+Preserve the link to the quantity if the letter loses that accidental
+match. Leave conflicting digits alone.
+
+Validate the proposed document, rebind the sources and verify that
+every promoted quantity and the start of its caption point to the
+intended cells. Roll back the candidate and the appended text if
+any of these checks fail.
+
+Six of 935 documents changed against D1154. Each gained a complete
+table. Quantities in their own cells rose from 282 to 294 of 753
+counted pairs. The two additional single-item examples are CORD
+validation 80 and test 83. No printed words were lost. The four
+restored digits on Singapore 066 are the only additions. No product
+values or source word ranges changed. CORD recognition remains
+223 correct and 40 absent among 263 eligible counts.
+
 ## Reused quantity readings · D1154
 
 A second OCR word ID can refer to the same ink. Look for matching

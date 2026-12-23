@@ -1403,3 +1403,53 @@ for (const id of ['cordtest_38', 'cordvalidation_59']) {
   assert.equal(annotations.find(m => m.key === 'description').value, '*Rhum')
   assert.equal(annotations.find(m => m.key === 'quantity').value, '1')
 }
+
+// Reconstruct explicit counts even in single-item, multiline and
+// header-bearing tables. The aligned crop in Singapore 066 supplies
+// four counts the original two-column grid omitted.
+for (const [id, expected] of [
+  ['cordvalidation_47', ['Seaweed Chicken']],
+  ['cordvalidation_80', ['Sate Padang']],
+  ['cordtest_83', ['COOKIES AND CREAM']],
+  ['issue_26-pp', ['FLAT WH OAT', 'CINNAMON BUN']],
+  ['issue_49-blind2-en-00-single-mlkit', ['Spaghetti Con Pollo', 'Jugo de Chinola']],
+  ['issue_58-sg-066-mlkit', ['Cold Tomato Soup Spanish Style', 'Spicy Chicken Quesadilla',
+    'Seafood & Chicken Mixed Paella', 'Potatoes With Bravas Sauce & Aioli', 'Red Sangria By the Bottle']],
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = [...collectNodes(document).values()]
+  const products = purchaseRows(index).filter(r => r.cells.some(c => c.column === 'quantity'))
+  const table = nodes.find(({ node }) => node.kind === 'table' &&
+    node.metadata?.some(m => m.key === 'line_items')).node
+  assert.equal(table.columns, 3, id)
+  assert.equal(table.metadata.find(m => m.key === 'quantity').physicalColumn, 0, id)
+  assert.equal(table.metadata.find(m => m.key === 'line_total').physicalColumn, 2, id)
+  for (const row of table.children.flatMap(group => group.children)) {
+    assert.equal(row.children.reduce((n, c) => n + (c.colspan ?? 1), 0), 3, id)
+  }
+  assert.deepEqual(products.map(r => r.cells.find(c => c.column === 'description').value), expected, id)
+  for (const product of products) {
+    const row = ['quantity', 'description', 'line_total'].map(key => {
+      const cell = product.cells.find(c => c.column === key)
+      const found = nodes.filter(({ node }) => node.metadata?.some(m =>
+        m.key === key && m.valueWord === cell.valueWord && m.valueEnd === cell.valueEnd))
+      assert.equal(found.length, 1, id)
+      assert.equal(found[0].node.kind, 'cell', id)
+      if (key === 'quantity') assert.equal(found[0].node.text, cell.value, id)
+      return found[0]
+    })
+    assert(row[0].row && row.every(x => x.row === row[0].row), id)
+    assert.deepEqual(row.map(x => x.node.id), row[0].parent.children.map(c => c.id), id)
+    assert(row[0].node.at[0][3] <= row[1].node.at[0][1], id)
+    assert(table.at[0][1] <= row[0].node.at[0][1], id)
+    if (id === 'issue_58-sg-066-mlkit') {
+      const name = row[1].node
+      assert.deepEqual(name.lines[0].slice(0, 2), [0, name.text.length])
+      const count = product.cells.find(c => c.column === 'quantity')
+      assert.equal(count.sources[0].kind, 'ocr')
+      if (count.sources[0].run > 0) {
+        assert.deepEqual(row[0].node.at[0].slice(1), count.box.map(n => n / 100))
+      }
+    }
+  }
+}

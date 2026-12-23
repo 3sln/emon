@@ -4700,12 +4700,12 @@
     (if (or (<= qty 0) (<= rate 0) (<= amount 0) (!= (rem amount qty) 0) (!= (quot amount qty) rate)) (return -1))
     (return c)))
 
-(defn ^I32 si-simple-grid [^Cells nodes ^Cells attrs ^Cells text ^I32 table]
+(defn ^I32 si-grid-shape [^Cells nodes ^Cells attrs ^Cells text ^I32 table ^I32 counts]
   (let [^I32 a (node-attr nodes attrs table (fk-profile)) ^:mut ^I32 j 0 ^:mut ^I32 c 0
         ^:mut ^I32 row 0 ^:mut ^I32 g 0 ^:mut ^I32 k 0 ^:mut ^I32 attr 0]
     (set k (node-attr-int-or nodes attrs table (fk-columns) 0))
-    (if (or (< a 0) (!= (attr-len attrs a) 10) (and (!= k 2) (!= k 3))) (return 0))
-    (while (< j 10)
+    (if (and (!= counts 2) (or (< a 0) (!= (attr-len attrs a) 10) (and (!= k 2) (!= k 3)))) (return 0))
+    (while (and (!= counts 2) (< j 10))
       (do (if (!= (cells-at text (+ (attr-value attrs a) j)) (si-grid-char 0 j)) (return 0))
           (set j (+ j 1))))
     (set g (node-first-child nodes table))
@@ -4720,16 +4720,20 @@
                       (if (or (!= (node-aux nodes k) 1) (!= (node-region-count nodes k) 1)
                               (> (node-text-len nodes k) 0) (>= (node-first-child nodes k) 0)) (return 0))))
                 (while (>= c 0)
-                  (do (if (or (!= (node-kind nodes c) (nk-cell)) (> (node-sub nodes c) 0)) (return 0))
+                  (do (if (or (!= (node-kind nodes c) (nk-cell)) (and (== counts 0) (> (node-sub nodes c) 0))) (return 0))
                       (set attr (node-attr-head nodes c))
                       (while (>= attr 0)
                         (do (set k (attr-key attrs attr))
-                            (if (and (!= k (fk-align)) (!= k (fk-text-break-run)) (!= k (fk-text-breaks))) (return 0))
+                            (if (and (!= k (fk-align)) (!= k (fk-text-break-run)) (!= k (fk-text-breaks))
+                                     (or (== counts 0) (and (!= k (fk-line-run)) (!= k (fk-line-rows))))) (return 0))
                             (set attr (attr-next attrs attr))))
                       (set c (node-next nodes c))))
                 (set row (node-next nodes row))))
           (set g (node-next nodes g))))
     (return 1)))
+
+(defn ^I32 si-simple-grid [^Cells nodes ^Cells attrs ^Cells text ^I32 table]
+  (return (si-grid-shape nodes attrs text table 0)))
 
 (defn ^I32 si-piece [^Cells on ^Cells orr ^I32 c ^I32 parent ^I32 start ^I32 len0 ^I32 x ^I32 end
                      ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^I32 align]
@@ -10705,59 +10709,125 @@
           (set j (+ j 1))))
     (return c)))
 
-;; Separate the count only when its entire cell is accounted for.
-;; A standalone leading digit is not evidence of a quantity by itself.
+;; Split only observed quantity words from a receipt's left column.
+;; A detached word must sit outside the name cell and be corroborated
+;; by another count in the same OCR pass. Never copy an inferred count.
 (defn ^I32 si-count-prefix [^Cells w ^Cells s ^Cells items ^I32 i ^Cells refs ^Cells on ^Cells oa
-                           ^Cells orr ^Cells text ^:mut ^Cells raw]
+                           ^Cells orr ^Cells text ^I32 wrapped ^:mut ^Cells raw]
   (let [^I32 a (cells-at items i) ^I32 b (cells-at items (+ i 1)) ^I32 p (cells-at items (+ i 2))
         ^I32 q (cells-at items (+ i 3)) ^I32 c (cells-at refs a)
-        ^:mut ^I32 k 0 ^:mut ^I32 r 0 ^:mut ^I32 start 0 ^:mut ^I32 size 0]
-    (if (or (< q 0) (<= c 0) (!= (cells-at refs q) c) (!= (node-kind on c) (nk-cell))
+        ^:mut ^I32 k 0 ^:mut ^I32 r 0 ^:mut ^I32 start 0 ^:mut ^I32 size 0 ^:mut ^I32 lines 0]
+    (if (or (< q 0) (<= c 0) (!= (node-kind on c) (nk-cell)) (> (node-sub on c) 0)
             (>= (node-prev on c) 0) (< (node-next on c) 0) (!= (node-next on c) (cells-at refs p))
             (!= (node-region-count on c) 1) (>= (node-first-child on c) 0)
             (== (bit-and (node-flags on c) (fl-ocr-only)) 0)
-            (<= (si-digits w s q 2) 0) (!= (si-span-node refs a b) c)
-            (!= (rd-get w a (hd-page)) (rd-get w q (hd-page)))
+            (<= (si-digits w s q 2) 0)
             (!= (rd-get w a (hd-page)) (rd-get w p (hd-page)))
-            (== (rd-align w a q) 0) (== (rd-align w a p) 0)
-            (>= (rd-get w q (hd-x1)) (rd-get w a (hd-x0)))) (return -1))
+            (== (rd-align w a q) 0) (>= (rd-get w q (hd-x1)) (rd-get w a (hd-x0)))) (return -1))
+    (if (and (== wrapped 0)
+             (or (!= (si-span-node refs a b) c)
+                 (and (== (rd-align w a p) 0)
+                      (or (!= (cells-len items) 10) (== (si-item-adjacent w a p) 0))))) (return -1))
+    (set r (node-region-head on c)) (set start (node-text-start on c))
+    (if (or (!= (region-page orr r) (rd-get w q (hd-page)))
+            (>= (rd-get w a (hd-x0)) (region-x1 orr r))) (return -1))
+    (if (< (cells-at refs q) 0)
+      (do (if (or (== wrapped 1) (> (rd-get w q (hd-x1)) (region-x0 orr r))
+                  (== (si-count-witness w s items i q) 0)
+                  (== (si-label w s a b 1 raw) 0)
+                  (== (si-exact-run text start (node-text-len on c) raw) 0)) (return -1))
+          (return c)))
+    (if (or (!= (cells-at refs q) c) (<= (rd-get w q (hd-x1)) (region-x0 orr r))) (return -1))
     (set k (node-attr-head on c))
     (while (>= k 0)
-      (do (if (!= (attr-key oa k) (fk-align)) (return -1)) (set k (attr-next oa k))))
-    (set r (node-region-head on c))
-    (if (or (<= (rd-get w q (hd-x1)) (region-x0 orr r))
-            (>= (rd-get w a (hd-x0)) (region-x1 orr r))) (return -1))
-    (set start (node-text-start on c)) (set size (rd-get w q (hd-tlen)))
+      (do (if (== (attr-key oa k) (fk-line-rows)) (set lines (+ lines 1))
+            (if (and (!= (attr-key oa k) (fk-align)) (!= (attr-key oa k) (fk-line-run))) (return -1)))
+          (set k (attr-next oa k))))
+    (if (and (!= lines 0) (!= lines 7)) (return -1))
+    (set size (rd-get w q (hd-tlen)))
     (if (or (<= (node-text-len on c) (+ size 1)) (!= (cells-at text (+ start size)) 32)
-            (== (si-label w s q (+ q 1) 0 raw) 0) (== (si-exact-run text start size raw) 0)
-            (== (si-label w s a b 1 raw) 0)
-            (== (si-exact-run text (+ start size 1) (- (node-text-len on c) (+ size 1)) raw) 0)) (return -1))
+            (== (si-label w s q (+ q 1) 0 raw) 0) (== (si-exact-run text start size raw) 0)) (return -1))
+    (set start (+ start size 1)) (set size (- (node-text-len on c) (+ size 1)))
+    ;; A reconciled trailing-price table can include instructions after
+    ;; the product. Verify the first complete word and retain the rest.
+    (if (== wrapped 1)
+      (do (set k (rd-get w a (hd-tlen)))
+          (if (or (< k 2) (< size k) (and (> size k) (!= (cells-at text (+ start k)) 32))
+                  (== (si-label w s a (+ a 1) 0 raw) 0) (== (si-exact-run text start k raw) 0)) (return -1)))
+      (if (or (== (si-label w s a b 1 raw) 0) (== (si-exact-run text start size raw) 0)) (return -1)))
     (return c)))
 
-;; Promote only a repeated, aligned prefix in a two-column whitespace
-;; grid. A summary or unproven caption spans both columns unchanged.
+(defn ^I32 si-single-column [^Cells w ^Cells s ^Cells rows ^Cells items]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 found 0 ^I32 q (cells-at items 3)]
+    (if (or (!= (cells-len items) 10) (< q 0) (!= (si-digits w s q 1) 1)) (return 0))
+    (while (< i (cells-len rows))
+      (do (if (and (== (cells-at rows i) (si-count))
+                   (== (rd-get w (cells-at rows (+ i 6)) (hd-page)) (rd-get w q (hd-page))))
+            (do (if (!= (cells-at rows (+ i 8)) 100) (return 0)) (set found 1)))
+          (set i (+ i 11))))
+    (return found)))
+
+;; Rebase a split single-line cell on the new text slice and ink.
+(defn ^I32 si-count-line [^:mut ^Cells nodes ^:mut ^Cells attrs ^I32 c ^I32 start ^I32 size
+                         ^Cells w ^I32 first ^I32 last]
+  (node-add-attr-int nodes attrs c (fk-line-rows) 0)
+  (node-add-attr-int nodes attrs c (fk-line-rows) size)
+  (node-add-attr-int nodes attrs c (fk-line-rows) (rd-get w first (hd-page)))
+  (node-add-attr-int nodes attrs c (fk-line-rows) (rd-get w first (hd-x0)))
+  (node-add-attr-int nodes attrs c (fk-line-rows) (rd-get w first (hd-y0)))
+  (node-add-attr-int nodes attrs c (fk-line-rows) (rd-get w last (hd-x1)))
+  (node-add-attr-int nodes attrs c (fk-line-rows) (rd-get w last (hd-y1)))
+  (node-set-attr-int nodes attrs c (fk-line-run) start)
+  (return 0))
+
+;; A different reading of the digit can have matched an unrelated
+;; letter inside the old merged caption. Retain that source on the
+;; count only if its center lies inside the printed digit itself.
+(defn ^:pub ^I32 si-count-aliases [^Cells w ^Cells s ^Cells refs ^Cells expected ^:mut ^Cells rebound ^:mut ^Cells aliases]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 q 0 ^:mut ^I32 x 0]
+    (while (< i (cells-len expected))
+      (do (set q (cells-at expected i)) (set j 0)
+          (if (and (>= (cells-at refs q) 0) (== (rd-get w q (hd-tlen)) 1))
+            (while (< j (rd-count w))
+              (do (if (and (== (cells-at refs j) (cells-at refs q))
+                           (!= (rd-get w q 16) (rd-get w j 16)) (== (rd-get w j (hd-tlen)) 1)
+                           (== (rd-align w q j) 1) (== (si-letters w s j) 1))
+                    (do (set x (+ (quot (rd-get w j (hd-x0)) 2) (quot (rd-get w j (hd-x1)) 2)))
+                        (if (and (>= x (rd-get w q (hd-x0))) (< x (rd-get w q (hd-x1))))
+                          (do (cells-push aliases j) (cells-push aliases (cells-at expected (+ i 1)))
+                              (cells-set rebound j -1)))))
+                  (set j (+ j 1)))))
+          (set i (+ i 4))))
+    (return 0)))
+
+;; Promote a repeated count column, or a single explicit unit
+;; independently confirmed by the item summary. Leave other cells intact.
 (defn ^I32 si-count-columns [^Cells w ^Cells s ^Cells items ^Cells rows ^Cells repairs ^:mut ^Cells refs
                             ^:mut ^Cells raw ^:mut ^Cells on ^:mut ^Cells oa ^:mut ^Cells orr
-                            ^Cells text ^Cells pages ^Cells ledger ^Cells layout]
-  (let [^I32 nn (node-count on) ^Cells nm (new-cells) ^Cells plan (new-cells)
+                            ^:mut ^Cells text ^Cells pages ^Cells ledger ^Cells layout ^I32 trailing]
+  (let [^I32 nn (node-count on) ^I32 original (cells-len text) ^Cells expected (new-cells) ^Cells rebound (new-cells)
+        ^Cells aliases (new-cells) ^Cells nm (new-cells) ^Cells plan (new-cells)
         ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
         ^:mut ^I32 i 0 ^:mut ^I32 c 0 ^:mut ^I32 t 0 ^:mut ^I32 j 0 ^:mut ^I32 q 0
         ^:mut ^I32 k 0 ^:mut ^I32 parent 0 ^:mut ^I32 start 0 ^:mut ^I32 size 0
         ^:mut ^I32 r 0 ^:mut ^I32 changed 0]
-    (if (or (< (cells-len items) 20) (> (cells-len items) 640) (> nn 10000) (> (rd-count w) 2048)) (return 0))
+    (if (or (< (cells-len items) 10) (> (cells-len items) 640) (> nn 10000) (> (rd-count w) 2048)) (return 0))
     (cells-grow plan nn -1) (cells-grow nm nn -1)
     (while (< i (cells-len items))
-      (do (set c (si-count-prefix w s items i refs on oa orr text raw))
+      (do (set c (si-count-prefix w s items i refs on oa orr text trailing raw))
           (if (> c 0)
             (do (set t (si-table-of on c))
                 (if (and (> t 0) (== (node-attr-int-or on oa t (fk-columns) 0) 2))
                   (do (set j (cells-at plan t))
                       (if (== j -1)
-                        (if (== (si-simple-grid on oa text t) 1) (cells-set plan t i) (cells-set plan t -2))
+                        (if (== (si-grid-shape on oa text t (+ 1 trailing)) 1)
+                          (do (cells-set plan t i)
+                              (if (== (si-single-column w s rows items) 1)
+                                (do (cells-set nm t -3) (set changed 1)))) (cells-set plan t -2))
                         (if (>= j 0)
                           (do (set q (cells-at items (+ i 3))) (set k (cells-at items (+ j 3)))
                               (if (or (>= (cells-at plan c) 0) (!= (rd-get w k (hd-page)) (rd-get w q (hd-page)))
-                                      (== (si-under w q k) 0) (== (rd-align w q k) 1))
+                                      (and (== (si-under w q k) 0) (or (== trailing 0) (== (si-count-witness w s items i q) 0))) (== (rd-align w q k) 1))
                                 (cells-set plan t -2)
                                 (do (cells-set nm t -3) (set changed 1))))))
                       (cells-set plan c i)))))
@@ -10780,21 +10850,65 @@
           (if (and (> t 0) (>= j 0))
             (do (set q (cells-at items (+ j 3))) (set r (node-region-head on i))
                 (set start (node-text-start on i)) (set size (rd-get w q (hd-tlen)))
-                (set k (region-x0 orr r))
-                (set c (si-piece on orr i parent start size k (rd-get w q (hd-x1)) nodes attrs regions (al-end)))
-                (if (< c 0) (return 0))
-                (set k (- (node-text-len on i) (+ size 1))) (set r (region-x1 orr r))
-                (set c (si-piece on orr i parent (+ start size 1) k
-                                 (rd-get w (cells-at items j) (hd-x0)) r nodes attrs regions (al-start)))
-                (if (< c 0) (return 0))
-                (cells-set nm i c))
+                (if (< (cells-at refs q) 0)
+                  (do (set c (node-new nodes (nk-cell) parent))
+                      (if (< c 0) (do (cells-drop text original) (return 0)))
+                      (node-set-src nodes c (node-src on i)) (node-set-engine nodes c (node-engine on i))
+                      (node-set-conf nodes c (rd-get w q (hd-conf))) (node-set-flags nodes c (fl-ocr-only))
+                      (node-set-align nodes attrs c (al-end))
+                      (node-set-text nodes c (cells-len text) size)
+                      (set k 0)
+                      (while (< k size)
+                        (do (cells-push text (cells-at s (+ (rd-get w q (hd-tstart)) k))) (set k (+ k 1))))
+                      (node-add-region nodes regions c (rd-get w q (hd-page)) (rd-get w q (hd-x0))
+                                       (rd-get w q (hd-y0)) (rd-get w q (hd-x1)) (rd-get w q (hd-y1)))
+                      (node-extend-region nodes regions (cells-at nm t) (rd-get w q (hd-page)) (rd-get w q (hd-x0))
+                                          (rd-get w q (hd-y0)) (rd-get w q (hd-x1)) (rd-get w q (hd-y1)))
+                      (set c (rs-node on oa orr nodes attrs regions nm i parent))
+                      (if (< c 0) (do (cells-drop text original) (return 0)))
+                      (node-set-engine nodes c (node-engine on i)))
+                  (do (set k (region-x0 orr r))
+                      (set c (si-piece on orr i parent start size k (rd-get w q (hd-x1)) nodes attrs regions (al-end)))
+                      (if (< c 0) (do (cells-drop text original) (return 0)))
+                      (if (>= (node-attr on oa i (fk-line-run)) 0)
+                        (si-count-line nodes attrs c start size w q q))
+                      (set k (- (node-text-len on i) (+ size 1))) (set r (region-x1 orr r))
+                      (set c (si-piece on orr i parent (+ start size 1) k
+                                       (rd-get w (cells-at items j) (hd-x0)) r nodes attrs regions (al-start)))
+                      (if (< c 0) (do (cells-drop text original) (return 0)))
+                      (if (>= (node-attr on oa i (fk-line-run)) 0)
+                        (si-count-line nodes attrs c (+ start size 1) k w (cells-at items j) (- (cells-at items (+ j 1)) 1)))
+                      (cells-set nm i c)))
+                (cells-push expected q) (cells-push expected (- c 1))
+                (cells-push expected (cells-at items j)) (cells-push expected c))
             (do (set c (rs-node on oa orr nodes attrs regions nm i parent))
-                (if (< c 0) (return 0))
+                (if (< c 0) (do (cells-drop text original) (return 0)))
                 (node-set-engine nodes c (node-engine on i))
                 (if (== j -3) (node-set-attr-int nodes attrs c (fk-columns) 3))
                 (if (> t 0) (node-set-attr-int nodes attrs c (fk-colspan) 2))))
           (set i (+ i 1))))
-    (return (si-commit w s refs raw on oa orr text pages ledger layout nodes attrs regions nm 1 -1 -1 rows repairs))))
+    ;; Require every split count and caption to bind to its intended
+    ;; cell. The candidate arenas hold the old model after a commit.
+    (if (== (cells-len expected) 0) (return 0))
+    (set i 0)
+    (while (< i (cells-len refs))
+      (do (cells-push rebound (cells-at refs i)) (set i (+ i 1))))
+    (if (== trailing 1) (si-count-aliases w s refs expected rebound aliases))
+    (if (== (si-commit w s rebound raw on oa orr text pages ledger layout nodes attrs regions nm 1 -1 -1 rows repairs) 0)
+      (do (cells-drop text original) (return 0)))
+    (set i 0)
+    (while (< i (cells-len expected))
+      (do (if (!= (cells-at rebound (cells-at expected i)) (cells-at expected (+ i 1)))
+            (do (cells-swap on nodes) (cells-swap oa attrs) (cells-swap orr regions)
+                (cells-drop text original) (return 0)))
+          (set i (+ i 2))))
+    (set i 0)
+    (while (< i (cells-len aliases))
+      (do (set j (cells-at aliases i))
+          (if (< (cells-at rebound j) 0) (cells-set rebound j (cells-at aliases (+ i 1))))
+          (set i (+ i 2))))
+    (cells-swap refs rebound)
+    (return 1)))
 
 ;; A cropped pass can preserve a quantity column and the last price
 ;; that the two-column table lost. Only extend a complete, reconciled
@@ -11818,7 +11932,7 @@
                 (node-set-engine nodes c (node-engine on i)) (set i (+ i 1))))))
     (if (== j (cells-len plan))
       (set changed (si-commit w s refs raw on oa orr text pages ledger layout nodes attrs regions nm 1 -1 -1 rows repairs)))
-    (if (== changed 0) (cells-drop text original) (si-trailing-links w items on orr refs))
+    (if (== changed 0) (cells-drop text original))
     (return changed)))
 
 (defn ^I32 si-rebuild-slope [^Cells w ^Cells s ^Cells items ^Cells rows ^Cells repairs ^:mut ^Cells refs ^:mut ^Cells raw
@@ -12154,10 +12268,11 @@
                   (do (si-rebuild-charges w s rows 0 repairs refs raw nodes attrs regions text pages ledger layout)
                       (si-bind-separated w s rows 33 nodes regions text refs)))
                 (if (== genre 1) (si-extend-count-grid w s votes rows repairs refs raw nodes attrs regions text pages ledger layout))
-                (if (== trailing 1) (si-trailing-table w s rows repairs votes refs raw nodes attrs regions text pages ledger layout))
+                (if (== trailing 1) (set trailing (si-trailing-table w s rows repairs votes refs raw nodes attrs regions text pages ledger layout)))
                 (if (== sloped 1) (si-rebuild-slope w s votes rows repairs refs raw nodes attrs regions text pages ledger layout))
                 (si-restore-column w s rows repairs columns votes refs raw nodes attrs regions text pages ledger layout)
-                (if (== genre 1) (si-count-columns w s votes rows repairs refs raw nodes attrs regions text pages ledger layout))
+                (if (== genre 1) (si-count-columns w s votes rows repairs refs raw nodes attrs regions text pages ledger layout trailing))
+                (if (== trailing 1) (si-trailing-links w votes nodes regions refs))
                 (si-bind-tax w s nodes regions text rows repairs refs raw)
                 (si-bind-price-readings w s nodes regions rows columns repairs refs text raw)
                 (si-bind-punctuated w s nodes regions text rows columns refs raw)

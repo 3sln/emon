@@ -1623,6 +1623,37 @@ fn test_cropped_numeric_name() {
     crate::testport::assert_eq(crate::port::cells_len(items), 30, "three real purchases");
 }
 #[test]
+fn test_count_aliases() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let expected: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rebound: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let aliases: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("1t2")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 1);
+    sit_basket_word(w, 100, 100, 1, 1, 1);
+    sit_basket_word(w, 100, 100, 2, 2, 1);
+    sit_basket_word(w, 600, 100, 3, 1, 1);
+    sit_basket_word(w, 100, 100, 4, 1, 1);
+    crate::port::cells_set(w, 35, 1);
+    crate::port::cells_set(w, 54, 1);
+    crate::port::cells_set(w, 73, 1);
+    crate::port::cells_grow(refs, 5, 9);
+    crate::port::cells_grow(rebound, 5, 9);
+    crate::port::cells_push(expected, 0);
+    crate::port::cells_push(expected, 14);
+    crate::port::cells_push(expected, 3);
+    crate::port::cells_push(expected, 15);
+    si_count_aliases(w, s, refs, expected, rebound, aliases);
+    crate::testport::assert_eq(crate::port::cells_len(aliases), 2, "only the overlapping letter from a different pass");
+    crate::testport::assert_eq(crate::port::cells_at(aliases, 0), 1, "alternative source");
+    crate::testport::assert_eq(crate::port::cells_at(aliases, 1), 14, "quantity cell");
+    crate::testport::assert_eq(crate::port::cells_at(rebound, 1), -1, "rematch before restoring the alternative");
+    crate::testport::assert_eq(crate::port::cells_at(rebound, 2), 9, "do not remap a rival digit");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 1), 9, "original bindings retained until commit");
+}
+#[test]
 fn test_distinct_counts() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
