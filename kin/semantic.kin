@@ -7071,6 +7071,97 @@
     (cells-push repairs a)
     (return 1)))
 
+;; A crop sometimes repeats a count on a different product. An
+;; aligned owner has priority over an off-row copy of the same ink.
+;; Look for a separate digit followed by the current name before
+;; changing a bare digit. Allow slight overlap of the two OCR boxes.
+(defn ^I32 si-own-count [^Cells w ^Cells s ^I32 a ^I32 q]
+  (let [^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))
+        ^:mut ^I32 j 0 ^:mut ^I32 dx 0 ^:mut ^I32 best -1]
+    (while (< (+ j 1) (rd-count w))
+      (do (set dx (- (rd-get w a (hd-x0)) (rd-get w j (hd-x1))))
+          (if (and (== (rd-get w a (hd-page)) (rd-get w j (hd-page)))
+                   (== (rd-get w j 16) (rd-get w (+ j 1) 16))
+                   (< (si-row-distance w a j) h) (== (rd-align w a j) 1)
+                   (<= dx (* 2 h)) (>= (* 4 dx) (- 0 h))
+                   (< (rd-get w j (hd-x0)) (rd-get w a (hd-x0)))
+                   (> (si-digits w s j 2) 0) (== (si-same w q j) 0)
+                   (== (si-observation w s a (+ j 1)) 1))
+            (do (if (and (>= best 0) (== (si-observation w s j best) 0)) (return -1))
+                (set best j)))
+          (set j (+ j 1))))
+    (return best)))
+
+;; When a product size like "10x" is repeated as the count of later
+;; products, require an independent count column to reclaim the suffix.
+(defn ^I32 si-size-count [^Cells w ^Cells s ^Cells items ^I32 i ^I32 u]
+  (let [^I32 a (cells-at items i) ^I32 off (rd-get w u (hd-tstart))
+        ^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))
+        ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 q 0 ^:mut ^I32 b 0 ^:mut ^I32 best -1]
+    (if (or (!= u (cells-at items (+ i 1))) (<= u a) (!= (rd-get w u (hd-tlen)) 3)
+            (< (cells-at s off) 49) (> (cells-at s off) 57)
+            (< (cells-at s (+ off 1)) 48) (> (cells-at s (+ off 1)) 57)
+            (and (!= (cells-at s (+ off 2)) 120) (!= (cells-at s (+ off 2)) 88))
+            (>= (cells-at items (+ i 4)) 0) (>= (cells-at items (+ i 5)) 0)
+            (!= (rd-get w a 16) (rd-get w u 16))
+            (> (rd-get w (- u 1) (hd-x1)) (rd-get w u (hd-x0)))) (return -1))
+    (while (< j (rd-count w))
+      (do (if (and (== (rd-get w j 16) (rd-get w a 16)) (== (rd-align w j a) 1)
+                   (< (rd-get w j (hd-x1)) (rd-get w a (hd-x0)))
+                   (< (- (rd-get w a (hd-x0)) (rd-get w j (hd-x1))) (* 2 h))
+                   (> (si-digits w s j 2) 0))
+            (do (if (>= best 0) (return -1)) (set best j)))
+          (set j (+ j 1))))
+    (if (< best 0) (return -1))
+    (set j 0)
+    (while (< j (cells-len items))
+      (do (set q (cells-at items (+ j 3))) (set b (cells-at items j))
+          (if (and (>= q 0) (!= j i) (== (rd-get w q 16) (rd-get w best 16))
+                   (== (rd-get w q (hd-page)) (rd-get w best (hd-page)))
+                   (== (rd-align w q b) 1) (== (rd-align w q a) 0)
+                   (< (rd-get w q (hd-x1)) (rd-get w b (hd-x0)))
+                   (== (si-under w q best) 1) (> (si-digits w s q 2) 0))
+            (set k (+ k 1)))
+          (set j (+ j 10))))
+    (if (< k 2) (return -1))
+    (return best)))
+
+(defn ^:pub ^I32 si-distinct-counts [^Cells w ^Cells s ^:mut ^Cells items]
+  (let [^I32 n (cells-len items) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 a 0
+        ^:mut ^I32 b 0 ^:mut ^I32 q 0 ^:mut ^I32 u 0 ^:mut ^I32 changes 0 ^:mut ^I32 replacement 0
+        ^:mut ^I32 owner 0 ^:mut ^I32 k 0 ^:mut ^I32 v 0]
+    (if (or (< n 20) (> n 640) (> (rd-count w) 2048)) (return 0))
+    (while (< i n)
+      (do (set a (cells-at items i)) (set q (cells-at items (+ i 3)))
+          (if (and (>= q 0) (< (cells-at items (+ i 4)) 0) (< (cells-at items (+ i 5)) 0)
+                   (== (rd-align w q a) 0) (== (rd-get w a (hd-page)) (rd-get w q (hd-page))))
+            (do (set j 0)
+                (while (< j n)
+                  (do (set b (cells-at items j)) (set u (cells-at items (+ j 3)))
+                      (if (and (!= i j) (>= u 0) (!= (rd-get w q 16) (rd-get w u 16))
+                               (== (rd-get w b (hd-page)) (rd-get w a (hd-page)))
+                               (== (rd-get w u (hd-page)) (rd-get w a (hd-page)))
+                               (== (rd-align w u b) 1) (== (rd-align w q b) 1)
+                               (== (rd-align w a b) 0) (== (si-observation w s q u) 1))
+                        (do (set replacement (si-own-count w s a q))
+                            (set owner (si-size-count w s items j u))
+                            (if (>= owner 0)
+                              (do (cells-set items (+ j 1) (+ u 1)) (cells-set items (+ j 3) owner)
+                                  (set k 0)
+                                  (while (< k n)
+                                    (do (set v (cells-at items (+ k 3)))
+                                        (if (and (>= v 0) (== (si-observation w s v u) 1)
+                                                 (< (cells-at items (+ k 4)) 0)
+                                                 (== (rd-align w v (cells-at items k)) 0))
+                                          (cells-set items (+ k 3) -1))
+                                        (set k (+ k 10))))))
+                            (if (or (>= replacement 0) (>= owner 0))
+                              (do (cells-set items (+ i 3) replacement) (set changes (+ changes 1))))
+                            (set j n)))
+                      (set j (+ j 10))))))
+          (set i (+ i 10))))
+    (return changes)))
+
 ;; Count columns may be emitted as a separate block or read only by
 ;; a crop. Compare positions relative to the start of each name so a
 ;; tilted receipt does not need a fixed x coordinate.
@@ -12035,6 +12126,7 @@
                   (si-subtotal-pair w s rows i raw keys idx q work hits))
                 (set i (+ i 11))))))
     (si-select w s rows work doc columns q hits mode repairs)
+    (si-distinct-counts w s votes)
     (if (== genre 1)
       (do (si-numeric-suffix w s rows votes)
           (si-detached-counts w s rows votes)

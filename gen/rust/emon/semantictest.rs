@@ -1623,6 +1623,33 @@ fn test_cropped_numeric_name() {
     crate::testport::assert_eq(crate::port::cells_len(items), 30, "three real purchases");
 }
 #[test]
+fn test_distinct_counts() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("MilkTea21")[..]);
+    sit_basket_word(w, 600, 100, 0, 0, 4);
+    sit_basket_word(w, 600, 300, 1, 4, 3);
+    sit_basket_word(w, 100, 100, 0, 7, 1);
+    sit_basket_word(w, 100, 100, 2, 7, 1);
+    crate::port::cells_set(w, 73, 1);
+    sit_simple_price(items, 0);
+    sit_simple_price(items, 1);
+    crate::port::cells_set(items, 3, 2);
+    crate::port::cells_set(items, 13, 3);
+    crate::testport::assert_eq(si_distinct_counts(w, s, items), 0, "duplicate alone cannot prove a different digit");
+    crate::testport::assert_eq(crate::port::cells_at(items, 13), 3, "require evidence before changing a bare digit");
+    sit_basket_word(w, 210, 300, 3, 8, 1);
+    sit_basket_word(w, 600, 300, 3, 4, 3);
+    crate::port::cells_set(w, 92, 2);
+    crate::port::cells_set(w, 111, 2);
+    crate::port::cells_set(items, 13, 3);
+    crate::testport::assert_eq(si_distinct_counts(w, s, items), 1, "independent reading of second count");
+    crate::testport::assert_eq(crate::port::cells_at(items, 13), 4, "prefer count beside its own label");
+    crate::testport::assert_eq(crate::port::cells_at(items, 3), 2, "preserve aligned owner");
+    crate::testport::assert_eq(si_distinct_counts(w, s, items), 0, "stable after recovery");
+}
+#[test]
 fn test_detached_count_column() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

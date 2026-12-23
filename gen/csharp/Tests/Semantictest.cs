@@ -1619,6 +1619,33 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsLen(items), 30, "three real purchases");
     }
     [Xunit.Fact]
+    public static void TestDistinctCounts() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("MilkTea21"));
+        SitBasketWord(w, 600, 100, 0, 0, 4);
+        SitBasketWord(w, 600, 300, 1, 4, 3);
+        SitBasketWord(w, 100, 100, 0, 7, 1);
+        SitBasketWord(w, 100, 100, 2, 7, 1);
+        emon.Port.CellsSet(w, 73, 1);
+        SitSimplePrice(items, 0);
+        SitSimplePrice(items, 1);
+        emon.Port.CellsSet(items, 3, 2);
+        emon.Port.CellsSet(items, 13, 3);
+        emon.Testport.AssertEq(Semantic.SiDistinctCounts(w, s, items), 0, "duplicate alone cannot prove a different digit");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 13), 3, "require evidence before changing a bare digit");
+        SitBasketWord(w, 210, 300, 3, 8, 1);
+        SitBasketWord(w, 600, 300, 3, 4, 3);
+        emon.Port.CellsSet(w, 92, 2);
+        emon.Port.CellsSet(w, 111, 2);
+        emon.Port.CellsSet(items, 13, 3);
+        emon.Testport.AssertEq(Semantic.SiDistinctCounts(w, s, items), 1, "independent reading of second count");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 13), 4, "prefer count beside its own label");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 3), 2, "preserve aligned owner");
+        emon.Testport.AssertEq(Semantic.SiDistinctCounts(w, s, items), 0, "stable after recovery");
+    }
+    [Xunit.Fact]
     public static void TestDetachedCountColumn() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

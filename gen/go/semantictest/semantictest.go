@@ -1634,6 +1634,33 @@ func TestCroppedNumericName(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsLen(items), 30, "three real purchases")
 }
 
+func TestDistinctCounts(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var items *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("MilkTea21"))
+	sitBasketWord(w, 600, 100, 0, 0, 4)
+	sitBasketWord(w, 600, 300, 1, 4, 3)
+	sitBasketWord(w, 100, 100, 0, 7, 1)
+	sitBasketWord(w, 100, 100, 2, 7, 1)
+	port.CellsSet(w, 73, 1)
+	sitSimplePrice(items, 0)
+	sitSimplePrice(items, 1)
+	port.CellsSet(items, 3, 2)
+	port.CellsSet(items, 13, 3)
+	port.AssertEq(emonT, semantic.SiDistinctCounts(w, s, items), 0, "duplicate alone cannot prove a different digit")
+	port.AssertEq(emonT, port.CellsAt(items, 13), 3, "require evidence before changing a bare digit")
+	sitBasketWord(w, 210, 300, 3, 8, 1)
+	sitBasketWord(w, 600, 300, 3, 4, 3)
+	port.CellsSet(w, 92, 2)
+	port.CellsSet(w, 111, 2)
+	port.CellsSet(items, 13, 3)
+	port.AssertEq(emonT, semantic.SiDistinctCounts(w, s, items), 1, "independent reading of second count")
+	port.AssertEq(emonT, port.CellsAt(items, 13), 4, "prefer count beside its own label")
+	port.AssertEq(emonT, port.CellsAt(items, 3), 2, "preserve aligned owner")
+	port.AssertEq(emonT, semantic.SiDistinctCounts(w, s, items), 0, "stable after recovery")
+}
+
 func TestDetachedCountColumn(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

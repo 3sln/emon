@@ -1558,6 +1558,32 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(items, 1), 2, "include digits in description");
         emon.Testport.assertEq(emon.Port.cellsLen(items), 30, "three real purchases");
     }
+    public static void testDistinctCounts() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("MilkTea21"));
+        sitBasketWord(w, 600, 100, 0, 0, 4);
+        sitBasketWord(w, 600, 300, 1, 4, 3);
+        sitBasketWord(w, 100, 100, 0, 7, 1);
+        sitBasketWord(w, 100, 100, 2, 7, 1);
+        emon.Port.cellsSet(w, 73, 1);
+        sitSimplePrice(items, 0);
+        sitSimplePrice(items, 1);
+        emon.Port.cellsSet(items, 3, 2);
+        emon.Port.cellsSet(items, 13, 3);
+        emon.Testport.assertEq(Semantic.siDistinctCounts(w, s, items), 0, "duplicate alone cannot prove a different digit");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 13), 3, "require evidence before changing a bare digit");
+        sitBasketWord(w, 210, 300, 3, 8, 1);
+        sitBasketWord(w, 600, 300, 3, 4, 3);
+        emon.Port.cellsSet(w, 92, 2);
+        emon.Port.cellsSet(w, 111, 2);
+        emon.Port.cellsSet(items, 13, 3);
+        emon.Testport.assertEq(Semantic.siDistinctCounts(w, s, items), 1, "independent reading of second count");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 13), 4, "prefer count beside its own label");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 3), 2, "preserve aligned owner");
+        emon.Testport.assertEq(Semantic.siDistinctCounts(w, s, items), 0, "stable after recovery");
+    }
     public static void testDetachedCountColumn() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

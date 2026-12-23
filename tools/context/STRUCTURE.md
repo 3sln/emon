@@ -1,5 +1,40 @@
 # Does interpretation change the reconstructed document?
 
+## Reused quantity readings · D1154
+
+A second OCR word ID can refer to the same ink. Look for matching
+readings from different passes aligned to the same product, with
+one assigned to a different baseline. A copy alone cannot tell us
+what was on the other row. Change a bare digit only when another
+pass puts an independent count immediately before the right name
+and the alternatives agree. In CORD validation 20, a second view
+places 1 beside TAHU while the 2 belongs to JAMUR. The 1 has an OCR
+source but no corresponding printed digit in the reconstructed
+paragraph.
+
+A repeated two-digit multiplier right after a name may instead be
+part of the name. Require a unique observed count on the left,
+supported by two more products in that column. In CORD test 38 and
+validation 59 this restores “XLB Org Pork 10x” and the separate
+quantity 1. These are two scans of the same purchase. The following
+products no longer inherit 10x. This check is independent of genre.
+
+Rejected an earlier rule that discarded repeated digits even when
+it had no replacement. Correct CORD counts fell from 220 to 219.
+Two Hong Kong photos confirmed three more dropped ones. Preserving
+the old values in ambiguous cases leaves some shared source boxes.
+Treat those links as uncertain for highlighting or redaction.
+
+Across the 935-document comparison with D1153, five CORD scans
+changed. Correct quantities rose from 220/261 to 223/263. Restoring
+the full name on two scans added two eligible matches. TAHU changed
+from wrong to correct and Sicito Babi from wrong to absent. Among
+eligible matches, 40 counts remain missing and none conflict with
+the reference. Correct counts in distinct cells rose from 57 to 59.
+The two other scans improved source attribution for a modifier and a
+soup. The latter still has no direct cell. This is a development
+comparison with known cases.
+
 ## Quantities in the reconstructed table · D1153
 
 A quantity can be reported after the descriptions or in a separate

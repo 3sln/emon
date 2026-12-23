@@ -12746,6 +12746,113 @@ public static class Semantic {
         emon.Port.CellsPush(repairs, a);
         return 1;
     }
+    internal static int SiOwnCount(emon.Port.Cells w, emon.Port.Cells s, int a, int q) {
+        int h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
+        int j = 0;
+        int dx = 0;
+        int best = -1;
+        while ((j + 1) < Reading.RdCount(w)) {
+            dx = Reading.RdGet(w, a, Evidence.HdX0()) - Reading.RdGet(w, j, Evidence.HdX1());
+            if ((Reading.RdGet(w, a, Evidence.HdPage()) == Reading.RdGet(w, j, Evidence.HdPage())) && (Reading.RdGet(w, j, 16) == Reading.RdGet(w, j + 1, 16)) && (SiRowDistance(w, a, j) < h) && (Physical.RdAlign(w, a, j) == 1) && (dx <= (2 * h)) && ((4 * dx) >= (0 - h)) && (Reading.RdGet(w, j, Evidence.HdX0()) < Reading.RdGet(w, a, Evidence.HdX0())) && (SiDigits(w, s, j, 2) > 0) && (SiSame(w, q, j) == 0) && (SiObservation(w, s, a, j + 1) == 1)) {
+                if ((best >= 0) && (SiObservation(w, s, j, best) == 0)) {
+                    return -1;
+                }
+                best = j;
+            }
+            j += 1;
+        }
+        return best;
+    }
+    internal static int SiSizeCount(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i, int u) {
+        int a = emon.Port.CellsAt(items, i);
+        int off = Reading.RdGet(w, u, Evidence.HdTstart());
+        int h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
+        int j = 0;
+        int k = 0;
+        int q = 0;
+        int b = 0;
+        int best = -1;
+        if ((u != emon.Port.CellsAt(items, i + 1)) || (u <= a) || (Reading.RdGet(w, u, Evidence.HdTlen()) != 3) || (emon.Port.CellsAt(s, off) < 49) || (emon.Port.CellsAt(s, off) > 57) || (emon.Port.CellsAt(s, off + 1) < 48) || (emon.Port.CellsAt(s, off + 1) > 57) || ((emon.Port.CellsAt(s, off + 2) != 120) && (emon.Port.CellsAt(s, off + 2) != 88)) || (emon.Port.CellsAt(items, i + 4) >= 0) || (emon.Port.CellsAt(items, i + 5) >= 0) || (Reading.RdGet(w, a, 16) != Reading.RdGet(w, u, 16)) || (Reading.RdGet(w, u - 1, Evidence.HdX1()) > Reading.RdGet(w, u, Evidence.HdX0()))) {
+            return -1;
+        }
+        while (j < Reading.RdCount(w)) {
+            if ((Reading.RdGet(w, j, 16) == Reading.RdGet(w, a, 16)) && (Physical.RdAlign(w, j, a) == 1) && (Reading.RdGet(w, j, Evidence.HdX1()) < Reading.RdGet(w, a, Evidence.HdX0())) && ((Reading.RdGet(w, a, Evidence.HdX0()) - Reading.RdGet(w, j, Evidence.HdX1())) < (2 * h)) && (SiDigits(w, s, j, 2) > 0)) {
+                if (best >= 0) {
+                    return -1;
+                }
+                best = j;
+            }
+            j += 1;
+        }
+        if (best < 0) {
+            return -1;
+        }
+        j = 0;
+        while (j < emon.Port.CellsLen(items)) {
+            q = emon.Port.CellsAt(items, j + 3);
+            b = emon.Port.CellsAt(items, j);
+            if ((q >= 0) && (j != i) && (Reading.RdGet(w, q, 16) == Reading.RdGet(w, best, 16)) && (Reading.RdGet(w, q, Evidence.HdPage()) == Reading.RdGet(w, best, Evidence.HdPage())) && (Physical.RdAlign(w, q, b) == 1) && (Physical.RdAlign(w, q, a) == 0) && (Reading.RdGet(w, q, Evidence.HdX1()) < Reading.RdGet(w, b, Evidence.HdX0())) && (SiUnder(w, q, best) == 1) && (SiDigits(w, s, q, 2) > 0)) {
+                k += 1;
+            }
+            j += 10;
+        }
+        if (k < 2) {
+            return -1;
+        }
+        return best;
+    }
+    public static int SiDistinctCounts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items) {
+        int n = emon.Port.CellsLen(items);
+        int i = 0;
+        int j = 0;
+        int a = 0;
+        int b = 0;
+        int q = 0;
+        int u = 0;
+        int changes = 0;
+        int replacement = 0;
+        int owner = 0;
+        int k = 0;
+        int v = 0;
+        if ((n < 20) || (n > 640) || (Reading.RdCount(w) > 2048)) {
+            return 0;
+        }
+        while (i < n) {
+            a = emon.Port.CellsAt(items, i);
+            q = emon.Port.CellsAt(items, i + 3);
+            if ((q >= 0) && (emon.Port.CellsAt(items, i + 4) < 0) && (emon.Port.CellsAt(items, i + 5) < 0) && (Physical.RdAlign(w, q, a) == 0) && (Reading.RdGet(w, a, Evidence.HdPage()) == Reading.RdGet(w, q, Evidence.HdPage()))) {
+                j = 0;
+                while (j < n) {
+                    b = emon.Port.CellsAt(items, j);
+                    u = emon.Port.CellsAt(items, j + 3);
+                    if ((i != j) && (u >= 0) && (Reading.RdGet(w, q, 16) != Reading.RdGet(w, u, 16)) && (Reading.RdGet(w, b, Evidence.HdPage()) == Reading.RdGet(w, a, Evidence.HdPage())) && (Reading.RdGet(w, u, Evidence.HdPage()) == Reading.RdGet(w, a, Evidence.HdPage())) && (Physical.RdAlign(w, u, b) == 1) && (Physical.RdAlign(w, q, b) == 1) && (Physical.RdAlign(w, a, b) == 0) && (SiObservation(w, s, q, u) == 1)) {
+                        replacement = SiOwnCount(w, s, a, q);
+                        owner = SiSizeCount(w, s, items, j, u);
+                        if (owner >= 0) {
+                            emon.Port.CellsSet(items, j + 1, u + 1);
+                            emon.Port.CellsSet(items, j + 3, owner);
+                            k = 0;
+                            while (k < n) {
+                                v = emon.Port.CellsAt(items, k + 3);
+                                if ((v >= 0) && (SiObservation(w, s, v, u) == 1) && (emon.Port.CellsAt(items, k + 4) < 0) && (Physical.RdAlign(w, v, emon.Port.CellsAt(items, k)) == 0)) {
+                                    emon.Port.CellsSet(items, k + 3, -1);
+                                }
+                                k += 10;
+                            }
+                        }
+                        if ((replacement >= 0) || (owner >= 0)) {
+                            emon.Port.CellsSet(items, i + 3, replacement);
+                            changes += 1;
+                        }
+                        j = n;
+                    }
+                    j += 10;
+                }
+            }
+            i += 10;
+        }
+        return changes;
+    }
     internal static int SiCountWitness(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i, int q) {
         int a = emon.Port.CellsAt(items, i);
         int h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
@@ -20830,6 +20937,7 @@ public static class Semantic {
             }
         }
         SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs);
+        SiDistinctCounts(w, s, votes);
         if (genre == 1) {
             SiNumericSuffix(w, s, rows, votes);
             SiDetachedCounts(w, s, rows, votes);

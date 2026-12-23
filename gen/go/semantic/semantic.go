@@ -13053,6 +13053,116 @@ func SiPairedCounts(w *port.Cells, s *port.Cells, rows *port.Cells, groups *port
 	return 1
 }
 
+func siOwnCount(w *port.Cells, s *port.Cells, a int32, q int32) int32 {
+	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+	var j int32 = 0
+	var dx int32 = 0
+	var best int32 = -1
+	for (j + 1) < reading.RdCount(w) {
+		dx = reading.RdGet(w, a, evidence.HdX0()) - reading.RdGet(w, j, evidence.HdX1())
+		if (reading.RdGet(w, a, evidence.HdPage()) == reading.RdGet(w, j, evidence.HdPage())) && (reading.RdGet(w, j, 16) == reading.RdGet(w, j+1, 16)) && (siRowDistance(w, a, j) < h) && (physical.RdAlign(w, a, j) == 1) && (dx <= (2 * h)) && ((4 * dx) >= (0 - h)) && (reading.RdGet(w, j, evidence.HdX0()) < reading.RdGet(w, a, evidence.HdX0())) && (siDigits(w, s, j, 2) > 0) && (siSame(w, q, j) == 0) && (siObservation(w, s, a, j+1) == 1) {
+			if (best >= 0) && (siObservation(w, s, j, best) == 0) {
+				return -1
+			}
+			best = j
+		}
+		j += 1
+	}
+	return best
+}
+
+func siSizeCount(w *port.Cells, s *port.Cells, items *port.Cells, i int32, u int32) int32 {
+	var a int32 = port.CellsAt(items, i)
+	var off int32 = reading.RdGet(w, u, evidence.HdTstart())
+	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+	var j int32 = 0
+	var k int32 = 0
+	var q int32 = 0
+	var b int32 = 0
+	var best int32 = -1
+	if (u != port.CellsAt(items, i+1)) || (u <= a) || (reading.RdGet(w, u, evidence.HdTlen()) != 3) || (port.CellsAt(s, off) < 49) || (port.CellsAt(s, off) > 57) || (port.CellsAt(s, off+1) < 48) || (port.CellsAt(s, off+1) > 57) || ((port.CellsAt(s, off+2) != 120) && (port.CellsAt(s, off+2) != 88)) || (port.CellsAt(items, i+4) >= 0) || (port.CellsAt(items, i+5) >= 0) || (reading.RdGet(w, a, 16) != reading.RdGet(w, u, 16)) || (reading.RdGet(w, u-1, evidence.HdX1()) > reading.RdGet(w, u, evidence.HdX0())) {
+		return -1
+	}
+	for j < reading.RdCount(w) {
+		if (reading.RdGet(w, j, 16) == reading.RdGet(w, a, 16)) && (physical.RdAlign(w, j, a) == 1) && (reading.RdGet(w, j, evidence.HdX1()) < reading.RdGet(w, a, evidence.HdX0())) && ((reading.RdGet(w, a, evidence.HdX0()) - reading.RdGet(w, j, evidence.HdX1())) < (2 * h)) && (siDigits(w, s, j, 2) > 0) {
+			if best >= 0 {
+				return -1
+			}
+			best = j
+		}
+		j += 1
+	}
+	if best < 0 {
+		return -1
+	}
+	j = 0
+	for j < port.CellsLen(items) {
+		q = port.CellsAt(items, j+3)
+		b = port.CellsAt(items, j)
+		if (q >= 0) && (j != i) && (reading.RdGet(w, q, 16) == reading.RdGet(w, best, 16)) && (reading.RdGet(w, q, evidence.HdPage()) == reading.RdGet(w, best, evidence.HdPage())) && (physical.RdAlign(w, q, b) == 1) && (physical.RdAlign(w, q, a) == 0) && (reading.RdGet(w, q, evidence.HdX1()) < reading.RdGet(w, b, evidence.HdX0())) && (siUnder(w, q, best) == 1) && (siDigits(w, s, q, 2) > 0) {
+			k += 1
+		}
+		j += 10
+	}
+	if k < 2 {
+		return -1
+	}
+	return best
+}
+
+func SiDistinctCounts(w *port.Cells, s *port.Cells, items *port.Cells) int32 {
+	var n int32 = port.CellsLen(items)
+	var i int32 = 0
+	var j int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var q int32 = 0
+	var u int32 = 0
+	var changes int32 = 0
+	var replacement int32 = 0
+	var owner int32 = 0
+	var k int32 = 0
+	var v int32 = 0
+	if (n < 20) || (n > 640) || (reading.RdCount(w) > 2048) {
+		return 0
+	}
+	for i < n {
+		a = port.CellsAt(items, i)
+		q = port.CellsAt(items, i+3)
+		if (q >= 0) && (port.CellsAt(items, i+4) < 0) && (port.CellsAt(items, i+5) < 0) && (physical.RdAlign(w, q, a) == 0) && (reading.RdGet(w, a, evidence.HdPage()) == reading.RdGet(w, q, evidence.HdPage())) {
+			j = 0
+			for j < n {
+				b = port.CellsAt(items, j)
+				u = port.CellsAt(items, j+3)
+				if (i != j) && (u >= 0) && (reading.RdGet(w, q, 16) != reading.RdGet(w, u, 16)) && (reading.RdGet(w, b, evidence.HdPage()) == reading.RdGet(w, a, evidence.HdPage())) && (reading.RdGet(w, u, evidence.HdPage()) == reading.RdGet(w, a, evidence.HdPage())) && (physical.RdAlign(w, u, b) == 1) && (physical.RdAlign(w, q, b) == 1) && (physical.RdAlign(w, a, b) == 0) && (siObservation(w, s, q, u) == 1) {
+					replacement = siOwnCount(w, s, a, q)
+					owner = siSizeCount(w, s, items, j, u)
+					if owner >= 0 {
+						port.CellsSet(items, j+1, u+1)
+						port.CellsSet(items, j+3, owner)
+						k = 0
+						for k < n {
+							v = port.CellsAt(items, k+3)
+							if (v >= 0) && (siObservation(w, s, v, u) == 1) && (port.CellsAt(items, k+4) < 0) && (physical.RdAlign(w, v, port.CellsAt(items, k)) == 0) {
+								port.CellsSet(items, k+3, -1)
+							}
+							k += 10
+						}
+					}
+					if (replacement >= 0) || (owner >= 0) {
+						port.CellsSet(items, i+3, replacement)
+						changes += 1
+					}
+					j = n
+				}
+				j += 10
+			}
+		}
+		i += 10
+	}
+	return changes
+}
+
 func siCountWitness(w *port.Cells, s *port.Cells, items *port.Cells, i int32, q int32) int32 {
 	var a int32 = port.CellsAt(items, i)
 	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
@@ -21290,6 +21400,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		}
 	}
 	SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs)
+	SiDistinctCounts(w, s, votes)
 	if genre == 1 {
 		SiNumericSuffix(w, s, rows, votes)
 		SiDetachedCounts(w, s, rows, votes)

@@ -12756,6 +12756,113 @@ pub fn si_paired_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     crate::port::cells_push(repairs, a);
     return 1;
 }
+pub(crate) fn si_own_count(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, q: i32) -> i32 {
+    let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
+    let mut j: i32 = 0;
+    let mut dx: i32 = 0;
+    let mut best: i32 = -1;
+    while (j + 1) < rd_count(w) {
+        dx = rd_get(w, a, hd_x0()) - rd_get(w, j, hd_x1());
+        if (rd_get(w, a, hd_page()) == rd_get(w, j, hd_page())) && (rd_get(w, j, 16) == rd_get(w, j + 1, 16)) && (si_row_distance(w, a, j) < h) && (rd_align(w, a, j) == 1) && (dx <= (2 * h)) && ((4 * dx) >= (0 - h)) && (rd_get(w, j, hd_x0()) < rd_get(w, a, hd_x0())) && (si_digits(w, s, j, 2) > 0) && (si_same(w, q, j) == 0) && (si_observation(w, s, a, j + 1) == 1) {
+            if (best >= 0) && (si_observation(w, s, j, best) == 0) {
+                return -1;
+            }
+            best = j;
+        }
+        j += 1;
+    }
+    return best;
+}
+pub(crate) fn si_size_count(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32, u: i32) -> i32 {
+    let a: i32 = crate::port::cells_at(items, i);
+    let off: i32 = rd_get(w, u, hd_tstart());
+    let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
+    let mut j: i32 = 0;
+    let mut k: i32 = 0;
+    let mut q: i32 = 0;
+    let mut b: i32 = 0;
+    let mut best: i32 = -1;
+    if (u != crate::port::cells_at(items, i + 1)) || (u <= a) || (rd_get(w, u, hd_tlen()) != 3) || (crate::port::cells_at(s, off) < 49) || (crate::port::cells_at(s, off) > 57) || (crate::port::cells_at(s, off + 1) < 48) || (crate::port::cells_at(s, off + 1) > 57) || ((crate::port::cells_at(s, off + 2) != 120) && (crate::port::cells_at(s, off + 2) != 88)) || (crate::port::cells_at(items, i + 4) >= 0) || (crate::port::cells_at(items, i + 5) >= 0) || (rd_get(w, a, 16) != rd_get(w, u, 16)) || (rd_get(w, u - 1, hd_x1()) > rd_get(w, u, hd_x0())) {
+        return -1;
+    }
+    while j < rd_count(w) {
+        if (rd_get(w, j, 16) == rd_get(w, a, 16)) && (rd_align(w, j, a) == 1) && (rd_get(w, j, hd_x1()) < rd_get(w, a, hd_x0())) && ((rd_get(w, a, hd_x0()) - rd_get(w, j, hd_x1())) < (2 * h)) && (si_digits(w, s, j, 2) > 0) {
+            if best >= 0 {
+                return -1;
+            }
+            best = j;
+        }
+        j += 1;
+    }
+    if best < 0 {
+        return -1;
+    }
+    j = 0;
+    while j < crate::port::cells_len(items) {
+        q = crate::port::cells_at(items, j + 3);
+        b = crate::port::cells_at(items, j);
+        if (q >= 0) && (j != i) && (rd_get(w, q, 16) == rd_get(w, best, 16)) && (rd_get(w, q, hd_page()) == rd_get(w, best, hd_page())) && (rd_align(w, q, b) == 1) && (rd_align(w, q, a) == 0) && (rd_get(w, q, hd_x1()) < rd_get(w, b, hd_x0())) && (si_under(w, q, best) == 1) && (si_digits(w, s, q, 2) > 0) {
+            k += 1;
+        }
+        j += 10;
+    }
+    if k < 2 {
+        return -1;
+    }
+    return best;
+}
+pub fn si_distinct_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
+    let n: i32 = crate::port::cells_len(items);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut q: i32 = 0;
+    let mut u: i32 = 0;
+    let mut changes: i32 = 0;
+    let mut replacement: i32 = 0;
+    let mut owner: i32 = 0;
+    let mut k: i32 = 0;
+    let mut v: i32 = 0;
+    if (n < 20) || (n > 640) || (rd_count(w) > 2048) {
+        return 0;
+    }
+    while i < n {
+        a = crate::port::cells_at(items, i);
+        q = crate::port::cells_at(items, i + 3);
+        if (q >= 0) && (crate::port::cells_at(items, i + 4) < 0) && (crate::port::cells_at(items, i + 5) < 0) && (rd_align(w, q, a) == 0) && (rd_get(w, a, hd_page()) == rd_get(w, q, hd_page())) {
+            j = 0;
+            while j < n {
+                b = crate::port::cells_at(items, j);
+                u = crate::port::cells_at(items, j + 3);
+                if (i != j) && (u >= 0) && (rd_get(w, q, 16) != rd_get(w, u, 16)) && (rd_get(w, b, hd_page()) == rd_get(w, a, hd_page())) && (rd_get(w, u, hd_page()) == rd_get(w, a, hd_page())) && (rd_align(w, u, b) == 1) && (rd_align(w, q, b) == 1) && (rd_align(w, a, b) == 0) && (si_observation(w, s, q, u) == 1) {
+                    replacement = si_own_count(w, s, a, q);
+                    owner = si_size_count(w, s, items, j, u);
+                    if owner >= 0 {
+                        crate::port::cells_set(items, j + 1, u + 1);
+                        crate::port::cells_set(items, j + 3, owner);
+                        k = 0;
+                        while k < n {
+                            v = crate::port::cells_at(items, k + 3);
+                            if (v >= 0) && (si_observation(w, s, v, u) == 1) && (crate::port::cells_at(items, k + 4) < 0) && (rd_align(w, v, crate::port::cells_at(items, k)) == 0) {
+                                crate::port::cells_set(items, k + 3, -1);
+                            }
+                            k += 10;
+                        }
+                    }
+                    if (replacement >= 0) || (owner >= 0) {
+                        crate::port::cells_set(items, i + 3, replacement);
+                        changes += 1;
+                    }
+                    j = n;
+                }
+                j += 10;
+            }
+        }
+        i += 10;
+    }
+    return changes;
+}
 pub(crate) fn si_count_witness(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32, q: i32) -> i32 {
     let a: i32 = crate::port::cells_at(items, i);
     let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
@@ -20840,6 +20947,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
         }
     }
     si_select(w, s, rows, work, doc, columns, q, hits, mode, repairs);
+    si_distinct_counts(w, s, votes);
     if genre == 1 {
         si_numeric_suffix(w, s, rows, votes);
         si_detached_counts(w, s, rows, votes);

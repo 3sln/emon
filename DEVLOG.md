@@ -19946,3 +19946,22 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   110 resolution checks, 332 general layouts, 88 SDK, 57 engine,
   18 audit tests, payment rows and scanned ledger checks.
 - [ ] **Signed off** (maintainer)
+
+### D1154 — Distinguish repeated OCR evidence from printed counts
+
+- [x] [Check repeated count sources](tools/context/STRUCTURE.md)
+  regardless of genre. Rejected the broad deletion trial after
+  losing two correct CORD counts and three printed Hong Kong ones.
+  Preserve bare digits without independent replacement evidence.
+- [x] Restore the full XLB product name and its actual 1 on two
+  scans of the same receipt. TAHU now has its own 1. Fix modifier
+  and soup source attribution. Some ambiguous boxes remain shared.
+- [x] Five changes against D1153 in 935 documents, no physical text
+  lost. Eligible CORD counts 220/261 → 223/263 correct, two errors
+  → zero and 40 absent. Matched price and name pairs 340 → 342.
+  Separate count cells 280 → 282. No broken links. Payment scores,
+  180 holdout statements and all 332 general layouts unchanged.
+- [x] Passed 1,826 laws per target, drift, 136 pinned issue replays,
+  110 resolution checks, 88 SDK, 57 engine and 18 audit tests plus
+  payment and scanned ledger regressions.
+- [ ] **Signed off** (maintainer)

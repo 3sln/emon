@@ -1342,3 +1342,64 @@ for (const [id, count] of [['cordtest_74', 3], ['issue_33-split', 6], ['issue_7-
     }
   }
 }
+
+// Multiple OCR observations of a single glyph can be attached to
+// different products. Keep the aligned owner. Only accept a replacement
+// with a separate source on the second line.
+for (const [id, owner, other, replacement] of [
+  ['cordvalidation_20', 'JAMUR', 'TAHU', '1'],
+  ['cordtest_14', 'Fish n Chips', 'Chicken Baked Rice', '1'],
+  ['cordtest_15', 'Caramel Small', 'Lemon Tea (L)', '1'],
+  ['issue_41-pp', 'Iced Tea', 'Chamomile', '1'],
+  ['issue_58-rb-1-purchaseticket-1424-pp', 'Set Mussels', 'Set Pork Chop', '1'],
+  ['issue_58-rb-1-purchaseticket-1424-pp', 'Set Dessert', 'Set Molten Cheesecake', '1'],
+  ['issue_58-rb-1-purchaseticket-500-pp', '(T)curry chic.f/rice', '(T)a.sashiml rice', '1'],
+]) {
+  const { index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const count = name => {
+    const rows = purchaseRows(index).filter(r =>
+      r.cells.some(c => c.column === 'description' && c.value === name))
+    assert.equal(rows.length, 1, id)
+    return rows[0].cells.find(c => c.column === 'quantity')
+  }
+  const first = count(owner), second = count(other)
+  assert.equal(first.value, owner === 'JAMUR' ? '2' : '1', id)
+  assert.equal(second?.value, replacement, id)
+  if (owner === 'JAMUR') {
+    assert.notEqual(first.valueWord, second.valueWord)
+    assert(first.box[3] <= second.box[1])
+  }
+}
+
+// Neither scan has a receipt genre. The first product's "10x" cannot
+// supply a count for either later product.
+for (const id of ['cordtest_38', 'cordvalidation_59']) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const rows = purchaseRows(index)
+  const nodes = [...collectNodes(document).values()]
+  const pair = ['quantity', 'description'].map(key => {
+    const cell = rows[0].cells.find(c => c.column === key)
+    const matches = nodes.filter(({ node }) => node.metadata?.some(m =>
+      m.key === key && m.valueWord === cell.valueWord && m.valueEnd === cell.valueEnd))
+    assert.equal(matches.length, 1)
+    assert.equal(matches[0].node.text, cell.value)
+    return matches[0]
+  })
+  assert(pair[0].row && pair[0].row === pair[1].row)
+  assert.notEqual(pair[0].node.id, pair[1].node.id)
+  assert.equal(rows[0].cells.find(c => c.column === 'description').value, 'XLB Org Pork 10x')
+  assert.equal(rows[0].cells.find(c => c.column === 'quantity').value, '1')
+  const counts = rows.slice(1, 3).map(r => r.cells.find(c => c.column === 'quantity')?.value)
+  assert.deepEqual(counts, [id === 'cordtest_38' ? '1' : undefined, undefined], id)
+}
+
+// The modifier and its parent both say one. The quantity must be
+// sourced from the modifier itself, even though its value is unchanged.
+{
+  const { document } = JSON.parse(readFileSync(join(root, 'cordvalidation_53.resolved.json')))
+  const cells = [...collectNodes(document).values()].filter(({ node }) => node.text === '1 *Rhum')
+  assert.equal(cells.length, 1)
+  const annotations = cells[0].node.metadata.filter(m => m.kind === 'cell' && m.child === 0)
+  assert.equal(annotations.find(m => m.key === 'description').value, '*Rhum')
+  assert.equal(annotations.find(m => m.key === 'quantity').value, '1')
+}
