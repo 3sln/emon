@@ -1,5 +1,22 @@
 # Does interpretation change the reconstructed document?
 
+## Restoring payment sources · D1164
+
+A repeated literal amount can fill an empty spot beside its printed
+label. Require the primary OCR run and another pass to agree on the
+same box, no overlapping rival, the exact label and vacant space. This
+restored “50000” beside “Tunai” on CORD test 9 and two printed zeros
+on tests 82 and 99. A damaged currency prefix (“R+”) now binds to its
+own printed block when the two-letter marker and every digit agree.
+This linked the total on test 21. Never discard digits or change the
+selected value.
+
+Across 935 records only those four changed. Unbound fields 111 → 107.
+Remaining correct but unlinked payments: totals on tests 23, 56 and 58
+and validations 64 and 73, change on test 9 and validation 56, and
+cash on validation 7. Test 56 is a split amount (“• 8.” and “999”)
+recorded as a multipart field. Test 23 has an empty TOTAL value cell.
+
 ## Recovering the adjacent field label · D1163
 
 When the value already belongs to a cell or paragraph, check its

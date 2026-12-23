@@ -20096,3 +20096,15 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   110 resolution checks, 180 holdout statements, 332 general layouts,
   88 SDK, 57 engine and 19 audit tests, payment rows and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1164 — Restore payment amounts beside their labels
+
+- [x] [Restore repeated tender amounts and bind damaged currency prefixes](tools/context/STRUCTURE.md).
+  Pin the three restored definitions. Correct payments with a verified
+  source rose by four (cash 104 → 106, change 94 → 95, total 165 → 166).
+- [x] Only four of 935 records changed. Unbound fields 111 → 107. No
+  payment score, pair or label change.
+- [x] Passed 1,839 laws per target, drift, 136 unchanged issue pins,
+  110 resolution checks, 180 holdout statements, 332 general layouts,
+  88 SDK, 57 engine and 19 audit tests, payment rows and scanned ledgers.
+- [ ] **Signed off** (maintainer)

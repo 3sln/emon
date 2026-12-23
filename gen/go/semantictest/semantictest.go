@@ -1387,6 +1387,37 @@ func TestSideBySideSettlement(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "already accounted for")
 }
 
+func TestMarkedPrice(emonT *testing.T) {
+	var a *port.Cells = port.NewCells()
+	var b *port.Cells = port.NewCells()
+	sitLoad(a, port.TextBlob("R+38.000"))
+	sitLoad(b, port.TextBlob("Rp38.000"))
+	port.AssertEq(emonT, semantic.SiMarkedPrice(a, 0, 8, b), 1, "damaged currency marker")
+	port.CellsSet(a, 3, 57)
+	port.AssertEq(emonT, semantic.SiMarkedPrice(a, 0, 8, b), 0, "no digit edit")
+	sitLoad(a, port.TextBlob("*20,000"))
+	sitLoad(b, port.TextBlob("20.000"))
+	port.CellsSet(a, 0, 8226)
+	port.AssertEq(emonT, semantic.SiMarkedPrice(a, 0, 7, b), 1, "leading bullet and grouping mark")
+	port.CellsSet(a, 0, 45)
+	port.AssertEq(emonT, semantic.SiMarkedPrice(a, 0, 7, b), 0, "preserve sign")
+}
+
+func TestRepeatTender(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("5000050001"))
+	sitPriceWord(w, 100, 200, 0, 0, 5)
+	sitPriceWord(w, 100, 200, 0, 0, 5)
+	port.AssertEq(emonT, semantic.SiRepeatTender(w, s, 0), 0, "one pass only")
+	sitPriceWord(w, 102, 202, 1, 0, 5)
+	port.AssertEq(emonT, semantic.SiRepeatTender(w, s, 0), 1, "same observed price")
+	sitPriceWord(w, 300, 400, 2, 5, 5)
+	port.AssertEq(emonT, semantic.SiRepeatTender(w, s, 0), 1, "ignore next row")
+	sitPriceWord(w, 100, 200, 3, 5, 5)
+	port.AssertEq(emonT, semantic.SiRepeatTender(w, s, 0), 0, "conflicting price")
+}
+
 func TestGroupingMarkVariant(emonT *testing.T) {
 	var a *port.Cells = port.NewCells()
 	var b *port.Cells = port.NewCells()

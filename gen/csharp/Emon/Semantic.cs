@@ -9560,12 +9560,12 @@ public static class Semantic {
         }
         return -1;
     }
-    internal static int SiPairInside(emon.Port.Cells w, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells refs, int a, int c) {
+    internal static int SiPairRegion(emon.Port.Cells w, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells refs, int a, int c) {
         int i = a;
         int r = 0;
         int x = 0;
         int y = 0;
-        if ((c <= 0) || (Model.NodeKind(nodes, c) != Model.NkCell()) || (Model.NodeRegionCount(nodes, c) != 1) || ((Model.NodeFlags(nodes, c) & Model.FlOcrOnly()) == 0) || (Physical.RdAlign(w, a, a + 1) == 0) || (Reading.RdGet(w, a, 16) != Reading.RdGet(w, a + 1, 16)) || (Reading.RdGet(w, a, Evidence.HdX0()) >= Reading.RdGet(w, a + 1, Evidence.HdX0()))) {
+        if ((c <= 0) || (Model.NodeRegionCount(nodes, c) != 1) || ((Model.NodeFlags(nodes, c) & Model.FlOcrOnly()) == 0) || (Physical.RdAlign(w, a, a + 1) == 0) || (Reading.RdGet(w, a, 16) != Reading.RdGet(w, a + 1, 16)) || (Reading.RdGet(w, a, Evidence.HdX0()) >= Reading.RdGet(w, a + 1, Evidence.HdX0()))) {
             return 0;
         }
         r = Model.NodeRegionHead(nodes, c);
@@ -9578,6 +9578,12 @@ public static class Semantic {
             i += 1;
         }
         return 1;
+    }
+    internal static int SiPairInside(emon.Port.Cells w, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells refs, int a, int c) {
+        if ((c <= 0) || (Model.NodeKind(nodes, c) != Model.NkCell())) {
+            return 0;
+        }
+        return SiPairRegion(w, nodes, regions, refs, a, c);
     }
     internal static int SiPunctuatedSpan(emon.Port.Cells text, int start, int size, emon.Port.Cells raw, int off, int n) {
         int i = 0;
@@ -9669,6 +9675,34 @@ public static class Semantic {
         }
         return 0;
     }
+    public static int SiCurrencyVariant(emon.Port.Cells text, int start, int size, emon.Port.Cells raw) {
+        // An intact two-letter currency marker can identify a damaged printed prefix. Never discard digits or change the price suffix.
+        int i = 2;
+        int c = 0;
+        if ((size < 6) || (size > 18) || (size != emon.Port.CellsLen(raw)) || (emon.Port.CellsAt(raw, 0) != emon.Port.CellsAt(text, start)) || ((emon.Port.CellsAt(text, start + 1) != 48) && (emon.Port.CellsAt(text, start + 1) != 43)) || (emon.Port.CellsAt(raw, 0) < 65) || (emon.Port.CellsAt(raw, 0) > 90) || (emon.Port.CellsAt(raw, 1) < 97) || (emon.Port.CellsAt(raw, 1) > 122) || (Money.MnCode(raw, 0, 2) <= 0) || (emon.Port.CellsAt(raw, 2) < 49) || (emon.Port.CellsAt(raw, 2) > 57)) {
+            return 0;
+        }
+        while (i < size) {
+            c = emon.Port.CellsAt(raw, i);
+            if ((emon.Port.CellsAt(text, start + i) != c) || ((c != 44) && (c != 46) && ((c < 48) || (c > 57)))) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int SiMarkedPrice(emon.Port.Cells text, int start, int size, emon.Port.Cells raw) {
+        if ((size < 6) || (size > 18)) {
+            return 0;
+        }
+        if ((emon.Port.CellsAt(text, start) == 8226) && (size == (emon.Port.CellsLen(raw) + 1))) {
+            return SiGroupedVariant(text, start + 1, size - 1, raw);
+        }
+        if ((emon.Port.CellsAt(text, start + 1) == 43) && (emon.Port.CellsLen(raw) == size)) {
+            return SiCurrencyVariant(text, start, size, raw);
+        }
+        return 0;
+    }
     internal static int SiBindPunctuated(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells refs, emon.Port.Cells raw) {
         // Only a selected payment with no complete owner. Both word centres must point to one unambiguous OCR leaf.
         int nn = Model.NodeCount(nodes);
@@ -9700,7 +9734,7 @@ public static class Semantic {
                     kind = Model.NodeKind(nodes, n);
                     if (((kind == Model.NkCell()) || (kind == Model.NkParagraph()) || (kind == Model.NkDefinition())) && (Model.NodeRegionCount(nodes, n) == 1) && (Model.NodeFirstChild(nodes, n) < 0) && ((Model.NodeFlags(nodes, n) & Model.FlOcrOnly()) != 0)) {
                         r = Model.NodeRegionHead(nodes, n);
-                        if ((Model.RegionPage(regions, r) == Reading.RdGet(w, a, Evidence.HdPage())) && (x >= Model.RegionX0(regions, r)) && (x < Model.RegionX1(regions, r)) && (y >= Model.RegionY0(regions, r)) && (y < Model.RegionY1(regions, r)) && ((end == (a + 1)) || (SiPairInside(w, nodes, regions, refs, a, n) == 1)) && ((SiPricePunctuation(text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n), raw) == 1) || ((end == (a + 1)) && (SiPrintedWitness(w, s, rows, groups, k, text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n), regions, r) == 1)))) {
+                        if ((Model.RegionPage(regions, r) == Reading.RdGet(w, a, Evidence.HdPage())) && (x >= Model.RegionX0(regions, r)) && (x < Model.RegionX1(regions, r)) && (y >= Model.RegionY0(regions, r)) && (y < Model.RegionY1(regions, r)) && ((end == (a + 1)) || (SiPairRegion(w, nodes, regions, refs, a, n) == 1)) && ((SiMarkedPrice(text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n), raw) == 1) || (SiPricePunctuation(text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n), raw) == 1) || ((end == (a + 1)) && (SiPrintedWitness(w, s, rows, groups, k, text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n), regions, r) == 1)))) {
                             if (owner < 0) {
                                 owner = n;
                             } else {
@@ -9810,22 +9844,6 @@ public static class Semantic {
             i += 1;
         }
         return 0;
-    }
-    public static int SiCurrencyVariant(emon.Port.Cells text, int start, int size, emon.Port.Cells raw) {
-        // An intact two-letter currency marker can identify a damaged printed prefix. Never discard digits or change the price suffix.
-        int i = 2;
-        int c = 0;
-        if ((size < 6) || (size > 18) || (size != emon.Port.CellsLen(raw)) || (emon.Port.CellsAt(raw, 0) != emon.Port.CellsAt(text, start)) || (emon.Port.CellsAt(text, start + 1) != 48) || (emon.Port.CellsAt(raw, 0) < 65) || (emon.Port.CellsAt(raw, 0) > 90) || (emon.Port.CellsAt(raw, 1) < 97) || (emon.Port.CellsAt(raw, 1) > 122) || (Money.MnCode(raw, 0, 2) <= 0) || (emon.Port.CellsAt(raw, 2) < 49) || (emon.Port.CellsAt(raw, 2) > 57)) {
-            return 0;
-        }
-        while (i < size) {
-            c = emon.Port.CellsAt(raw, i);
-            if ((emon.Port.CellsAt(text, start + i) != c) || ((c != 44) && (c != 46) && ((c < 48) || (c > 57)))) {
-                return 0;
-            }
-            i += 1;
-        }
-        return 1;
     }
     internal static int SiPrintAnchor(emon.Port.Cells w, emon.Port.Cells rows, emon.Port.Cells refs, int k) {
         // A repaired prefix can disagree with the printed node. Match that node using a bound reading of the same price and caption, without replacing the selected source words.
@@ -17882,6 +17900,34 @@ public static class Semantic {
         }
         return 0;
     }
+    public static int SiRepeatTender(emon.Port.Cells w, emon.Port.Cells s, int v) {
+        int n = Reading.RdGet(w, v, Evidence.HdTlen());
+        int at = Reading.RdGet(w, v, Evidence.HdTstart());
+        int i = 0;
+        int c = 0;
+        int seen = 0;
+        if ((Reading.RdCount(w) > 512) || (Reading.RdSourceRun(w, v) != 0) || (n > 9) || ((n < 4) && ((n != 1) || (emon.Port.CellsAt(s, at) != 48)))) {
+            return 0;
+        }
+        while (i < n) {
+            c = emon.Port.CellsAt(s, at + i);
+            if ((c < 48) || (c > 57)) {
+                return 0;
+            }
+            i += 1;
+        }
+        i = 0;
+        while (i < Reading.RdCount(w)) {
+            if ((Reading.RdSourceRun(w, i) > 0) && (SiSame(w, v, i) == 1) && (Reading.RdGet(w, i, Evidence.HdX0()) < Reading.RdGet(w, v, Evidence.HdX1())) && (Reading.RdGet(w, i, Evidence.HdX1()) > Reading.RdGet(w, v, Evidence.HdX0()))) {
+                if (SiSameName(w, s, i, v, 1) == 0) {
+                    return 0;
+                }
+                seen = 1;
+            }
+            i += 1;
+        }
+        return seen;
+    }
     internal static int SiMissingPrice(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells refs, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells rows, int k, emon.Port.Cells slots, emon.Port.Cells plans, emon.Port.Cells raw) {
         // A reconciled value can be absent from reconstruction. Never cover existing content or invent a price from the equation.
         int a = emon.Port.CellsAt(rows, k + 4);
@@ -20004,7 +20050,7 @@ public static class Semantic {
         i = 0;
         while (i < emon.Port.CellsLen(repairs)) {
             k = emon.Port.CellsAt(repairs, i);
-            if ((required < 0) && ((emon.Port.CellsAt(rows, k) == SiProductCount()) || ((emon.Port.CellsAt(rows, k + 9) == SiQuantityRequest()) && (emon.Port.CellsAt(rows, k + 1) == 0) && (SiQuantityNode(w, on, orr, rows, k, refs) == 1)) || (emon.Port.CellsAt(rows, k + 9) == SiSettledRequest()) || ((emon.Port.CellsAt(rows, k + 9) == SiCardRequest()) && (emon.Port.CellsAt(rows, k) == SiChange()))) && (SiMissingPrice(w, s, refs, on, oa, orr, text, rows, k, slots, plans, raw) == 1)) {
+            if ((required < 0) && ((emon.Port.CellsAt(rows, k) == SiProductCount()) || ((crop < 0) && ((k == cash) || (k == change)) && (emon.Port.CellsAt(rows, k + 8) >= 0) && (emon.Port.CellsAt(refs, emon.Port.CellsAt(rows, k + 6)) < 0) && (SiRepeatTender(w, s, emon.Port.CellsAt(rows, k + 6)) == 1)) || ((emon.Port.CellsAt(rows, k + 9) == SiQuantityRequest()) && (emon.Port.CellsAt(rows, k + 1) == 0) && (SiQuantityNode(w, on, orr, rows, k, refs) == 1)) || (emon.Port.CellsAt(rows, k + 9) == SiSettledRequest()) || ((emon.Port.CellsAt(rows, k + 9) == SiCardRequest()) && (emon.Port.CellsAt(rows, k) == SiChange()))) && (SiMissingPrice(w, s, refs, on, oa, orr, text, rows, k, slots, plans, raw) == 1)) {
                 required = emon.Port.CellsAt(rows, k + 6);
                 changed += 1;
             }

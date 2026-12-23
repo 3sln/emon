@@ -1373,6 +1373,37 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiSideTotal(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "already accounted for");
     }
     [Xunit.Fact]
+    public static void TestMarkedPrice() {
+        emon.Port.Cells a = emon.Port.NewCells();
+        emon.Port.Cells b = emon.Port.NewCells();
+        SitLoad(a, emon.Testport.TextBlob("R+38.000"));
+        SitLoad(b, emon.Testport.TextBlob("Rp38.000"));
+        emon.Testport.AssertEq(Semantic.SiMarkedPrice(a, 0, 8, b), 1, "damaged currency marker");
+        emon.Port.CellsSet(a, 3, 57);
+        emon.Testport.AssertEq(Semantic.SiMarkedPrice(a, 0, 8, b), 0, "no digit edit");
+        SitLoad(a, emon.Testport.TextBlob("*20,000"));
+        SitLoad(b, emon.Testport.TextBlob("20.000"));
+        emon.Port.CellsSet(a, 0, 8226);
+        emon.Testport.AssertEq(Semantic.SiMarkedPrice(a, 0, 7, b), 1, "leading bullet and grouping mark");
+        emon.Port.CellsSet(a, 0, 45);
+        emon.Testport.AssertEq(Semantic.SiMarkedPrice(a, 0, 7, b), 0, "preserve sign");
+    }
+    [Xunit.Fact]
+    public static void TestRepeatTender() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("5000050001"));
+        SitPriceWord(w, 100, 200, 0, 0, 5);
+        SitPriceWord(w, 100, 200, 0, 0, 5);
+        emon.Testport.AssertEq(Semantic.SiRepeatTender(w, s, 0), 0, "one pass only");
+        SitPriceWord(w, 102, 202, 1, 0, 5);
+        emon.Testport.AssertEq(Semantic.SiRepeatTender(w, s, 0), 1, "same observed price");
+        SitPriceWord(w, 300, 400, 2, 5, 5);
+        emon.Testport.AssertEq(Semantic.SiRepeatTender(w, s, 0), 1, "ignore next row");
+        SitPriceWord(w, 100, 200, 3, 5, 5);
+        emon.Testport.AssertEq(Semantic.SiRepeatTender(w, s, 0), 0, "conflicting price");
+    }
+    [Xunit.Fact]
     public static void TestGroupingMarkVariant() {
         emon.Port.Cells a = emon.Port.NewCells();
         emon.Port.Cells b = emon.Port.NewCells();

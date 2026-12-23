@@ -9571,12 +9571,12 @@ pub(crate) fn si_change_anchor(w: &mut crate::port::Cells, s: &mut crate::port::
     }
     return -1;
 }
-pub(crate) fn si_pair_inside(w: &mut crate::port::Cells, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, refs: &mut crate::port::Cells, a: i32, c: i32) -> i32 {
+pub(crate) fn si_pair_region(w: &mut crate::port::Cells, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, refs: &mut crate::port::Cells, a: i32, c: i32) -> i32 {
     let mut i: i32 = a;
     let mut r: i32 = 0;
     let mut x: i32 = 0;
     let mut y: i32 = 0;
-    if (c <= 0) || (node_kind(nodes, c) != nk_cell()) || (node_region_count(nodes, c) != 1) || ((node_flags(nodes, c) & fl_ocr_only()) == 0) || (rd_align(w, a, a + 1) == 0) || (rd_get(w, a, 16) != rd_get(w, a + 1, 16)) || (rd_get(w, a, hd_x0()) >= rd_get(w, a + 1, hd_x0())) {
+    if (c <= 0) || (node_region_count(nodes, c) != 1) || ((node_flags(nodes, c) & fl_ocr_only()) == 0) || (rd_align(w, a, a + 1) == 0) || (rd_get(w, a, 16) != rd_get(w, a + 1, 16)) || (rd_get(w, a, hd_x0()) >= rd_get(w, a + 1, hd_x0())) {
         return 0;
     }
     r = node_region_head(nodes, c);
@@ -9589,6 +9589,12 @@ pub(crate) fn si_pair_inside(w: &mut crate::port::Cells, nodes: &mut crate::port
         i += 1;
     }
     return 1;
+}
+pub(crate) fn si_pair_inside(w: &mut crate::port::Cells, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, refs: &mut crate::port::Cells, a: i32, c: i32) -> i32 {
+    if (c <= 0) || (node_kind(nodes, c) != nk_cell()) {
+        return 0;
+    }
+    return si_pair_region(w, nodes, regions, refs, a, c);
 }
 pub(crate) fn si_punctuated_span(text: &mut crate::port::Cells, start: i32, size: i32, raw: &mut crate::port::Cells, off: i32, n: i32) -> i32 {
     let mut i: i32 = 0;
@@ -9680,6 +9686,34 @@ pub(crate) fn si_printed_witness(w: &mut crate::port::Cells, s: &mut crate::port
     }
     return 0;
 }
+pub fn si_currency_variant(text: &mut crate::port::Cells, start: i32, size: i32, raw: &mut crate::port::Cells) -> i32 {
+    // An intact two-letter currency marker can identify a damaged printed prefix. Never discard digits or change the price suffix.
+    let mut i: i32 = 2;
+    let mut c: i32 = 0;
+    if (size < 6) || (size > 18) || (size != crate::port::cells_len(raw)) || (crate::port::cells_at(raw, 0) != crate::port::cells_at(text, start)) || ((crate::port::cells_at(text, start + 1) != 48) && (crate::port::cells_at(text, start + 1) != 43)) || (crate::port::cells_at(raw, 0) < 65) || (crate::port::cells_at(raw, 0) > 90) || (crate::port::cells_at(raw, 1) < 97) || (crate::port::cells_at(raw, 1) > 122) || (mn_code(raw, 0, 2) <= 0) || (crate::port::cells_at(raw, 2) < 49) || (crate::port::cells_at(raw, 2) > 57) {
+        return 0;
+    }
+    while i < size {
+        c = crate::port::cells_at(raw, i);
+        if (crate::port::cells_at(text, start + i) != c) || ((c != 44) && (c != 46) && ((c < 48) || (c > 57))) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub fn si_marked_price(text: &mut crate::port::Cells, start: i32, size: i32, raw: &mut crate::port::Cells) -> i32 {
+    if (size < 6) || (size > 18) {
+        return 0;
+    }
+    if (crate::port::cells_at(text, start) == 8226) && (size == (crate::port::cells_len(raw) + 1)) {
+        return si_grouped_variant(text, start + 1, size - 1, raw);
+    }
+    if (crate::port::cells_at(text, start + 1) == 43) && (crate::port::cells_len(raw) == size) {
+        return si_currency_variant(text, start, size, raw);
+    }
+    return 0;
+}
 pub(crate) fn si_bind_punctuated(w: &mut crate::port::Cells, s: &mut crate::port::Cells, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // Only a selected payment with no complete owner. Both word centres must point to one unambiguous OCR leaf.
     let nn: i32 = node_count(nodes);
@@ -9711,7 +9745,7 @@ pub(crate) fn si_bind_punctuated(w: &mut crate::port::Cells, s: &mut crate::port
                 kind = node_kind(nodes, n);
                 if ((kind == nk_cell()) || (kind == nk_paragraph()) || (kind == nk_definition())) && (node_region_count(nodes, n) == 1) && (node_first_child(nodes, n) < 0) && ((node_flags(nodes, n) & fl_ocr_only()) != 0) {
                     r = node_region_head(nodes, n);
-                    if (region_page(regions, r) == rd_get(w, a, hd_page())) && (x >= region_x0(regions, r)) && (x < region_x1(regions, r)) && (y >= region_y0(regions, r)) && (y < region_y1(regions, r)) && ((end == (a + 1)) || (si_pair_inside(w, nodes, regions, refs, a, n) == 1)) && ((si_price_punctuation(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 1) || ((end == (a + 1)) && (si_printed_witness(w, s, rows, groups, k, text, node_text_start(nodes, n), node_text_len(nodes, n), regions, r) == 1))) {
+                    if (region_page(regions, r) == rd_get(w, a, hd_page())) && (x >= region_x0(regions, r)) && (x < region_x1(regions, r)) && (y >= region_y0(regions, r)) && (y < region_y1(regions, r)) && ((end == (a + 1)) || (si_pair_region(w, nodes, regions, refs, a, n) == 1)) && ((si_marked_price(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 1) || (si_price_punctuation(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 1) || ((end == (a + 1)) && (si_printed_witness(w, s, rows, groups, k, text, node_text_start(nodes, n), node_text_len(nodes, n), regions, r) == 1))) {
                         if owner < 0 {
                             owner = n;
                         } else {
@@ -9821,22 +9855,6 @@ pub(crate) fn si_bind_captions(w: &mut crate::port::Cells, s: &mut crate::port::
         i += 1;
     }
     return 0;
-}
-pub fn si_currency_variant(text: &mut crate::port::Cells, start: i32, size: i32, raw: &mut crate::port::Cells) -> i32 {
-    // An intact two-letter currency marker can identify a damaged printed prefix. Never discard digits or change the price suffix.
-    let mut i: i32 = 2;
-    let mut c: i32 = 0;
-    if (size < 6) || (size > 18) || (size != crate::port::cells_len(raw)) || (crate::port::cells_at(raw, 0) != crate::port::cells_at(text, start)) || (crate::port::cells_at(text, start + 1) != 48) || (crate::port::cells_at(raw, 0) < 65) || (crate::port::cells_at(raw, 0) > 90) || (crate::port::cells_at(raw, 1) < 97) || (crate::port::cells_at(raw, 1) > 122) || (mn_code(raw, 0, 2) <= 0) || (crate::port::cells_at(raw, 2) < 49) || (crate::port::cells_at(raw, 2) > 57) {
-        return 0;
-    }
-    while i < size {
-        c = crate::port::cells_at(raw, i);
-        if (crate::port::cells_at(text, start + i) != c) || ((c != 44) && (c != 46) && ((c < 48) || (c > 57))) {
-            return 0;
-        }
-        i += 1;
-    }
-    return 1;
 }
 pub(crate) fn si_print_anchor(w: &mut crate::port::Cells, rows: &mut crate::port::Cells, refs: &mut crate::port::Cells, k: i32) -> i32 {
     // A repaired prefix can disagree with the printed node. Match that node using a bound reading of the same price and caption, without replacing the selected source words.
@@ -17893,6 +17911,34 @@ pub(crate) fn si_bind_tax(w: &mut crate::port::Cells, s: &mut crate::port::Cells
     }
     return 0;
 }
+pub fn si_repeat_tender(w: &mut crate::port::Cells, s: &mut crate::port::Cells, v: i32) -> i32 {
+    let n: i32 = rd_get(w, v, hd_tlen());
+    let at: i32 = rd_get(w, v, hd_tstart());
+    let mut i: i32 = 0;
+    let mut c: i32 = 0;
+    let mut seen: i32 = 0;
+    if (rd_count(w) > 512) || (rd_source_run(w, v) != 0) || (n > 9) || ((n < 4) && ((n != 1) || (crate::port::cells_at(s, at) != 48))) {
+        return 0;
+    }
+    while i < n {
+        c = crate::port::cells_at(s, at + i);
+        if (c < 48) || (c > 57) {
+            return 0;
+        }
+        i += 1;
+    }
+    i = 0;
+    while i < rd_count(w) {
+        if (rd_source_run(w, i) > 0) && (si_same(w, v, i) == 1) && (rd_get(w, i, hd_x0()) < rd_get(w, v, hd_x1())) && (rd_get(w, i, hd_x1()) > rd_get(w, v, hd_x0())) {
+            if si_same_name(w, s, i, v, 1) == 0 {
+                return 0;
+            }
+            seen = 1;
+        }
+        i += 1;
+    }
+    return seen;
+}
 pub(crate) fn si_missing_price(w: &mut crate::port::Cells, s: &mut crate::port::Cells, refs: &mut crate::port::Cells, nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, rows: &mut crate::port::Cells, k: i32, mut slots: &mut crate::port::Cells, mut plans: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     // A reconciled value can be absent from reconstruction. Never cover existing content or invent a price from the equation.
     let a: i32 = crate::port::cells_at(rows, k + 4);
@@ -20015,7 +20061,7 @@ pub fn si_feedback(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys:
     i = 0;
     while i < crate::port::cells_len(repairs) {
         k = crate::port::cells_at(repairs, i);
-        if (required < 0) && ((crate::port::cells_at(rows, k) == si_product_count()) || ((crate::port::cells_at(rows, k + 9) == si_quantity_request()) && (crate::port::cells_at(rows, k + 1) == 0) && (si_quantity_node(w, on, orr, rows, k, refs) == 1)) || (crate::port::cells_at(rows, k + 9) == si_settled_request()) || ((crate::port::cells_at(rows, k + 9) == si_card_request()) && (crate::port::cells_at(rows, k) == si_change()))) && (si_missing_price(w, s, refs, on, oa, orr, text, rows, k, slots, plans, raw) == 1) {
+        if (required < 0) && ((crate::port::cells_at(rows, k) == si_product_count()) || ((crop < 0) && ((k == cash) || (k == change)) && (crate::port::cells_at(rows, k + 8) >= 0) && (crate::port::cells_at(refs, crate::port::cells_at(rows, k + 6)) < 0) && (si_repeat_tender(w, s, crate::port::cells_at(rows, k + 6)) == 1)) || ((crate::port::cells_at(rows, k + 9) == si_quantity_request()) && (crate::port::cells_at(rows, k + 1) == 0) && (si_quantity_node(w, on, orr, rows, k, refs) == 1)) || (crate::port::cells_at(rows, k + 9) == si_settled_request()) || ((crate::port::cells_at(rows, k + 9) == si_card_request()) && (crate::port::cells_at(rows, k) == si_change()))) && (si_missing_price(w, s, refs, on, oa, orr, text, rows, k, slots, plans, raw) == 1) {
             required = crate::port::cells_at(rows, k + 6);
             changed += 1;
         }

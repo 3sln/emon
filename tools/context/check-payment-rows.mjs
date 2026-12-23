@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { rupiah } from './score-cord-payments.mjs'
+import { paymentSources, rupiah } from './score-cord-payments.mjs'
 
 const root = process.argv[2]
 assert(root, 'Pass the structure audit directory')
@@ -1180,6 +1180,31 @@ for (const [id, key, printed] of [
 function purchaseRows(index) {
   return index.context.sections.flatMap(s => s.tables
     .filter(t => t.annotations.role === 'line_items').flatMap(t => t.rows))
+}
+
+// A repeated OCR amount can fill an empty spot beside its label.
+// Require the actual word box, including when two rows both say zero.
+for (const [id, key, label, value] of [
+  ['cordtest_9', 'cash', 'Tunai', '50000'],
+  ['cordtest_82', 'change', 'CHANGE', '0'],
+  ['cordtest_99', 'cash', 'TUNAI', '0'],
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const row = index.context.rows.find(r => r.selected && r.role === key)
+  assert.equal(row.value, value, id)
+  const matches = [...nodes.values()].filter(({ node }) => node.metadata?.some(m =>
+    m.kind === 'field' && m.key === key && m.sourceNode === node.id &&
+    m.valueWord === row.valueWord && nodes.get(m.labelNode)?.node.text === label))
+  assert.equal(matches.length, 1, id)
+  const { node, parent } = matches[0]
+  assert.equal(node.kind, 'definition', id)
+  assert.equal(node.text, value, id)
+  const term = parent.children[parent.children.indexOf(node) - 1]
+  assert.equal(term.kind, 'term', id)
+  assert.equal(term.text, label, id)
+  assert.deepEqual(node.at, [[row.page, ...row.box.map(x => x / 100)]], id)
+  assert(paymentSources({ document, index }).has(row.fieldId), id)
 }
 
 // A different OCR spelling can still name the adjacent printed block.

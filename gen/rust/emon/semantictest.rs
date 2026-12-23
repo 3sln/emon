@@ -1377,6 +1377,37 @@ fn test_side_by_side_settlement() {
     crate::testport::assert_eq(si_side_total(w, s, keys, idx, rows, 0, 11, raw, q, work, hits), 0, "already accounted for");
 }
 #[test]
+fn test_marked_price() {
+    let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let b: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(a, &crate::testport::text_blob("R+38.000")[..]);
+    sit_load(b, &crate::testport::text_blob("Rp38.000")[..]);
+    crate::testport::assert_eq(si_marked_price(a, 0, 8, b), 1, "damaged currency marker");
+    crate::port::cells_set(a, 3, 57);
+    crate::testport::assert_eq(si_marked_price(a, 0, 8, b), 0, "no digit edit");
+    sit_load(a, &crate::testport::text_blob("*20,000")[..]);
+    sit_load(b, &crate::testport::text_blob("20.000")[..]);
+    crate::port::cells_set(a, 0, 8226);
+    crate::testport::assert_eq(si_marked_price(a, 0, 7, b), 1, "leading bullet and grouping mark");
+    crate::port::cells_set(a, 0, 45);
+    crate::testport::assert_eq(si_marked_price(a, 0, 7, b), 0, "preserve sign");
+}
+#[test]
+fn test_repeat_tender() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("5000050001")[..]);
+    sit_price_word(w, 100, 200, 0, 0, 5);
+    sit_price_word(w, 100, 200, 0, 0, 5);
+    crate::testport::assert_eq(si_repeat_tender(w, s, 0), 0, "one pass only");
+    sit_price_word(w, 102, 202, 1, 0, 5);
+    crate::testport::assert_eq(si_repeat_tender(w, s, 0), 1, "same observed price");
+    sit_price_word(w, 300, 400, 2, 5, 5);
+    crate::testport::assert_eq(si_repeat_tender(w, s, 0), 1, "ignore next row");
+    sit_price_word(w, 100, 200, 3, 5, 5);
+    crate::testport::assert_eq(si_repeat_tender(w, s, 0), 0, "conflicting price");
+}
+#[test]
 fn test_grouping_mark_variant() {
     let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let b: &mut crate::port::Cells = &mut crate::port::Cells::new();

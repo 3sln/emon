@@ -5038,9 +5038,9 @@
 
 ;; Bind two adjacent OCR pieces only as a unit. Both centres must
 ;; fall in the same cell beside the already bound half of the field.
-(defn ^I32 si-pair-inside [^Cells w ^Cells nodes ^Cells regions ^Cells refs ^I32 a ^I32 c]
+(defn ^I32 si-pair-region [^Cells w ^Cells nodes ^Cells regions ^Cells refs ^I32 a ^I32 c]
   (let [^:mut ^I32 i a ^:mut ^I32 r 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0]
-    (if (or (<= c 0) (!= (node-kind nodes c) (nk-cell)) (!= (node-region-count nodes c) 1)
+    (if (or (<= c 0) (!= (node-region-count nodes c) 1)
             (== (bit-and (node-flags nodes c) (fl-ocr-only)) 0)
             (== (rd-align w a (+ a 1)) 0) (!= (rd-get w a 16) (rd-get w (+ a 1) 16))
             (>= (rd-get w a (hd-x0)) (rd-get w (+ a 1) (hd-x0)))) (return 0))
@@ -5054,6 +5054,10 @@
                   (< y (region-y0 regions r)) (>= y (region-y1 regions r))) (return 0))
           (set i (+ i 1))))
     (return 1)))
+
+(defn ^I32 si-pair-inside [^Cells w ^Cells nodes ^Cells regions ^Cells refs ^I32 a ^I32 c]
+  (if (or (<= c 0) (!= (node-kind nodes c) (nk-cell))) (return 0))
+  (return (si-pair-region w nodes regions refs a c)))
 
 ;; Match an OCR observation to a whole printed amount, without
 ;; normalizing the document text or changing the selected value.
@@ -5116,6 +5120,30 @@
           (set j (cells-at groups (+ (* 5 (quot j 11)) 1))) (set limit (- limit 1))))
     (return 0)))
 
+(defn ^:pub ^I32 si-currency-variant [^Cells text ^I32 start ^I32 size ^Cells raw]
+  (comment "An intact two-letter currency marker can identify a damaged printed prefix. Never discard digits or change the price suffix.")
+  (let [^:mut ^I32 i 2 ^:mut ^I32 c 0]
+    (if (or (< size 6) (> size 18) (!= size (cells-len raw))
+            (!= (cells-at raw 0) (cells-at text start))
+            (and (!= (cells-at text (+ start 1)) 48) (!= (cells-at text (+ start 1)) 43))
+            (< (cells-at raw 0) 65) (> (cells-at raw 0) 90)
+            (< (cells-at raw 1) 97) (> (cells-at raw 1) 122)
+            (<= (mn-code raw 0 2) 0) (< (cells-at raw 2) 49) (> (cells-at raw 2) 57)) (return 0))
+    (while (< i size)
+      (do (set c (cells-at raw i))
+          (if (or (!= (cells-at text (+ start i)) c)
+                  (and (!= c 44) (!= c 46) (or (< c 48) (> c 57)))) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 si-marked-price [^Cells text ^I32 start ^I32 size ^Cells raw]
+  (if (or (< size 6) (> size 18)) (return 0))
+  (if (and (== (cells-at text start) 8226) (== size (+ (cells-len raw) 1)))
+    (return (si-grouped-variant text (+ start 1) (- size 1) raw)))
+  (if (and (== (cells-at text (+ start 1)) 43) (== (cells-len raw) size))
+    (return (si-currency-variant text start size raw)))
+  (return 0))
+
 (defn ^I32 si-bind-punctuated [^Cells w ^Cells s ^Cells nodes ^Cells regions ^Cells text ^Cells rows ^Cells groups
                               ^:mut ^Cells refs ^:mut ^Cells raw]
   (comment "Only a selected payment with no complete owner. Both word centres must point to one unambiguous OCR leaf.")
@@ -5143,8 +5171,9 @@
                             (if (and (== (region-page regions r) (rd-get w a (hd-page)))
                                      (>= x (region-x0 regions r)) (< x (region-x1 regions r))
                                      (>= y (region-y0 regions r)) (< y (region-y1 regions r))
-                                     (or (== end (+ a 1)) (== (si-pair-inside w nodes regions refs a n) 1))
-                                     (or (== (si-price-punctuation text (node-text-start nodes n) (node-text-len nodes n) raw) 1)
+                                     (or (== end (+ a 1)) (== (si-pair-region w nodes regions refs a n) 1))
+                                     (or (== (si-marked-price text (node-text-start nodes n) (node-text-len nodes n) raw) 1)
+                                         (== (si-price-punctuation text (node-text-start nodes n) (node-text-len nodes n) raw) 1)
                                          (and (== end (+ a 1))
                                               (== (si-printed-witness w s rows groups k text (node-text-start nodes n) (node-text-len nodes n) regions r) 1))))
                               (if (< owner 0) (set owner n) (set owner -2)))))
@@ -5212,21 +5241,6 @@
                 (if (> found 0) (cells-set refs a found))))
           (set i (+ i 1))))
     (return 0)))
-
-(defn ^:pub ^I32 si-currency-variant [^Cells text ^I32 start ^I32 size ^Cells raw]
-  (comment "An intact two-letter currency marker can identify a damaged printed prefix. Never discard digits or change the price suffix.")
-  (let [^:mut ^I32 i 2 ^:mut ^I32 c 0]
-    (if (or (< size 6) (> size 18) (!= size (cells-len raw))
-            (!= (cells-at raw 0) (cells-at text start)) (!= (cells-at text (+ start 1)) 48)
-            (< (cells-at raw 0) 65) (> (cells-at raw 0) 90)
-            (< (cells-at raw 1) 97) (> (cells-at raw 1) 122)
-            (<= (mn-code raw 0 2) 0) (< (cells-at raw 2) 49) (> (cells-at raw 2) 57)) (return 0))
-    (while (< i size)
-      (do (set c (cells-at raw i))
-          (if (or (!= (cells-at text (+ start i)) c)
-                  (and (!= c 44) (!= c 46) (or (< c 48) (> c 57)))) (return 0))
-          (set i (+ i 1))))
-    (return 1)))
 
 (defn ^I32 si-print-anchor [^Cells w ^Cells rows ^Cells refs ^I32 k]
   (comment "A repaired prefix can disagree with the printed node. Match that node using a bound reading of the same price and caption, without replacing the selected source words.")
@@ -10341,6 +10355,27 @@
           (set i (+ i 1))))
     (return 0)))
 
+;; Restore only a literal amount seen in the primary run and another
+;; pass. An overlapping rival cancels the repair. The caller also
+;; requires the exact printed label and a vacant spot beside it.
+(defn ^:pub ^I32 si-repeat-tender [^Cells w ^Cells s ^I32 v]
+  (let [^I32 n (rd-get w v (hd-tlen)) ^I32 at (rd-get w v (hd-tstart))
+        ^:mut ^I32 i 0 ^:mut ^I32 c 0 ^:mut ^I32 seen 0]
+    (if (or (> (rd-count w) 512) (!= (rd-source-run w v) 0)
+            (> n 9) (and (< n 4) (or (!= n 1) (!= (cells-at s at) 48)))) (return 0))
+    (while (< i n)
+      (do (set c (cells-at s (+ at i)))
+          (if (or (< c 48) (> c 57)) (return 0))
+          (set i (+ i 1))))
+    (set i 0)
+    (while (< i (rd-count w))
+      (do (if (and (> (rd-source-run w i) 0) (== (si-same w v i) 1)
+                   (< (rd-get w i (hd-x0)) (rd-get w v (hd-x1)))
+                   (> (rd-get w i (hd-x1)) (rd-get w v (hd-x0))))
+            (do (if (== (si-same-name w s i v 1) 0) (return 0)) (set seen 1)))
+          (set i (+ i 1))))
+    (return seen)))
+
 (defn ^I32 si-missing-price [^Cells w ^Cells s ^Cells refs ^Cells nodes ^Cells attrs ^Cells regions ^Cells text
                              ^Cells rows ^I32 k ^:mut ^Cells slots ^:mut ^Cells plans ^:mut ^Cells raw]
   (comment "A reconciled value can be absent from reconstruction. Never cover existing content or invent a price from the equation.")
@@ -11638,6 +11673,9 @@
     (while (< i (cells-len repairs))
       (do (set k (cells-at repairs i))
           (if (and (< required 0) (or (== (cells-at rows k) (si-product-count))
+                       (and (< crop 0) (or (== k cash) (== k change)) (>= (cells-at rows (+ k 8)) 0)
+                            (< (cells-at refs (cells-at rows (+ k 6))) 0)
+                            (== (si-repeat-tender w s (cells-at rows (+ k 6))) 1))
                        (and (== (cells-at rows (+ k 9)) (si-quantity-request)) (== (cells-at rows (+ k 1)) 0)
                             (== (si-quantity-node w on orr rows k refs) 1)) (== (cells-at rows (+ k 9)) (si-settled-request))
                        (and (== (cells-at rows (+ k 9)) (si-card-request)) (== (cells-at rows k) (si-change))))

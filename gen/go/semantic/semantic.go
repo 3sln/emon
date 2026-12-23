@@ -9797,12 +9797,12 @@ func siChangeAnchor(w *port.Cells, s *port.Cells, rows *port.Cells, groups *port
 	return -1
 }
 
-func siPairInside(w *port.Cells, nodes *port.Cells, regions *port.Cells, refs *port.Cells, a int32, c int32) int32 {
+func siPairRegion(w *port.Cells, nodes *port.Cells, regions *port.Cells, refs *port.Cells, a int32, c int32) int32 {
 	var i int32 = a
 	var r int32 = 0
 	var x int32 = 0
 	var y int32 = 0
-	if (c <= 0) || (model.NodeKind(nodes, c) != model.NkCell()) || (model.NodeRegionCount(nodes, c) != 1) || ((model.NodeFlags(nodes, c) & model.FlOcrOnly()) == 0) || (physical.RdAlign(w, a, a+1) == 0) || (reading.RdGet(w, a, 16) != reading.RdGet(w, a+1, 16)) || (reading.RdGet(w, a, evidence.HdX0()) >= reading.RdGet(w, a+1, evidence.HdX0())) {
+	if (c <= 0) || (model.NodeRegionCount(nodes, c) != 1) || ((model.NodeFlags(nodes, c) & model.FlOcrOnly()) == 0) || (physical.RdAlign(w, a, a+1) == 0) || (reading.RdGet(w, a, 16) != reading.RdGet(w, a+1, 16)) || (reading.RdGet(w, a, evidence.HdX0()) >= reading.RdGet(w, a+1, evidence.HdX0())) {
 		return 0
 	}
 	r = model.NodeRegionHead(nodes, c)
@@ -9815,6 +9815,13 @@ func siPairInside(w *port.Cells, nodes *port.Cells, regions *port.Cells, refs *p
 		i += 1
 	}
 	return 1
+}
+
+func siPairInside(w *port.Cells, nodes *port.Cells, regions *port.Cells, refs *port.Cells, a int32, c int32) int32 {
+	if (c <= 0) || (model.NodeKind(nodes, c) != model.NkCell()) {
+		return 0
+	}
+	return siPairRegion(w, nodes, regions, refs, a, c)
 }
 
 func siPunctuatedSpan(text *port.Cells, start int32, size int32, raw *port.Cells, off int32, n int32) int32 {
@@ -9911,6 +9918,36 @@ func siPrintedWitness(w *port.Cells, s *port.Cells, rows *port.Cells, groups *po
 	return 0
 }
 
+func SiCurrencyVariant(text *port.Cells, start int32, size int32, raw *port.Cells) int32 {
+	// An intact two-letter currency marker can identify a damaged printed prefix. Never discard digits or change the price suffix.
+	var i int32 = 2
+	var c int32 = 0
+	if (size < 6) || (size > 18) || (size != port.CellsLen(raw)) || (port.CellsAt(raw, 0) != port.CellsAt(text, start)) || ((port.CellsAt(text, start+1) != 48) && (port.CellsAt(text, start+1) != 43)) || (port.CellsAt(raw, 0) < 65) || (port.CellsAt(raw, 0) > 90) || (port.CellsAt(raw, 1) < 97) || (port.CellsAt(raw, 1) > 122) || (money.MnCode(raw, 0, 2) <= 0) || (port.CellsAt(raw, 2) < 49) || (port.CellsAt(raw, 2) > 57) {
+		return 0
+	}
+	for i < size {
+		c = port.CellsAt(raw, i)
+		if (port.CellsAt(text, start+i) != c) || ((c != 44) && (c != 46) && ((c < 48) || (c > 57))) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func SiMarkedPrice(text *port.Cells, start int32, size int32, raw *port.Cells) int32 {
+	if (size < 6) || (size > 18) {
+		return 0
+	}
+	if (port.CellsAt(text, start) == 8226) && (size == (port.CellsLen(raw) + 1)) {
+		return SiGroupedVariant(text, start+1, size-1, raw)
+	}
+	if (port.CellsAt(text, start+1) == 43) && (port.CellsLen(raw) == size) {
+		return SiCurrencyVariant(text, start, size, raw)
+	}
+	return 0
+}
+
 func siBindPunctuated(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells, text *port.Cells, rows *port.Cells, groups *port.Cells, refs *port.Cells, raw *port.Cells) int32 {
 	// Only a selected payment with no complete owner. Both word centres must point to one unambiguous OCR leaf.
 	var nn int32 = model.NodeCount(nodes)
@@ -9942,7 +9979,7 @@ func siBindPunctuated(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *
 				kind = model.NodeKind(nodes, n)
 				if ((kind == model.NkCell()) || (kind == model.NkParagraph()) || (kind == model.NkDefinition())) && (model.NodeRegionCount(nodes, n) == 1) && (model.NodeFirstChild(nodes, n) < 0) && ((model.NodeFlags(nodes, n) & model.FlOcrOnly()) != 0) {
 					r = model.NodeRegionHead(nodes, n)
-					if (model.RegionPage(regions, r) == reading.RdGet(w, a, evidence.HdPage())) && (x >= model.RegionX0(regions, r)) && (x < model.RegionX1(regions, r)) && (y >= model.RegionY0(regions, r)) && (y < model.RegionY1(regions, r)) && ((end == (a + 1)) || (siPairInside(w, nodes, regions, refs, a, n) == 1)) && ((SiPricePunctuation(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), raw) == 1) || ((end == (a + 1)) && (siPrintedWitness(w, s, rows, groups, k, text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), regions, r) == 1))) {
+					if (model.RegionPage(regions, r) == reading.RdGet(w, a, evidence.HdPage())) && (x >= model.RegionX0(regions, r)) && (x < model.RegionX1(regions, r)) && (y >= model.RegionY0(regions, r)) && (y < model.RegionY1(regions, r)) && ((end == (a + 1)) || (siPairRegion(w, nodes, regions, refs, a, n) == 1)) && ((SiMarkedPrice(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), raw) == 1) || (SiPricePunctuation(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), raw) == 1) || ((end == (a + 1)) && (siPrintedWitness(w, s, rows, groups, k, text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), regions, r) == 1))) {
 						if owner < 0 {
 							owner = n
 						} else {
@@ -10054,23 +10091,6 @@ func siBindCaptions(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *po
 		i += 1
 	}
 	return 0
-}
-
-func SiCurrencyVariant(text *port.Cells, start int32, size int32, raw *port.Cells) int32 {
-	// An intact two-letter currency marker can identify a damaged printed prefix. Never discard digits or change the price suffix.
-	var i int32 = 2
-	var c int32 = 0
-	if (size < 6) || (size > 18) || (size != port.CellsLen(raw)) || (port.CellsAt(raw, 0) != port.CellsAt(text, start)) || (port.CellsAt(text, start+1) != 48) || (port.CellsAt(raw, 0) < 65) || (port.CellsAt(raw, 0) > 90) || (port.CellsAt(raw, 1) < 97) || (port.CellsAt(raw, 1) > 122) || (money.MnCode(raw, 0, 2) <= 0) || (port.CellsAt(raw, 2) < 49) || (port.CellsAt(raw, 2) > 57) {
-		return 0
-	}
-	for i < size {
-		c = port.CellsAt(raw, i)
-		if (port.CellsAt(text, start+i) != c) || ((c != 44) && (c != 46) && ((c < 48) || (c > 57))) {
-			return 0
-		}
-		i += 1
-	}
-	return 1
 }
 
 func siPrintAnchor(w *port.Cells, rows *port.Cells, refs *port.Cells, k int32) int32 {
@@ -18306,6 +18326,35 @@ func siBindTax(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Ce
 	return 0
 }
 
+func SiRepeatTender(w *port.Cells, s *port.Cells, v int32) int32 {
+	var n int32 = reading.RdGet(w, v, evidence.HdTlen())
+	var at int32 = reading.RdGet(w, v, evidence.HdTstart())
+	var i int32 = 0
+	var c int32 = 0
+	var seen int32 = 0
+	if (reading.RdCount(w) > 512) || (reading.RdSourceRun(w, v) != 0) || (n > 9) || ((n < 4) && ((n != 1) || (port.CellsAt(s, at) != 48))) {
+		return 0
+	}
+	for i < n {
+		c = port.CellsAt(s, at+i)
+		if (c < 48) || (c > 57) {
+			return 0
+		}
+		i += 1
+	}
+	i = 0
+	for i < reading.RdCount(w) {
+		if (reading.RdSourceRun(w, i) > 0) && (siSame(w, v, i) == 1) && (reading.RdGet(w, i, evidence.HdX0()) < reading.RdGet(w, v, evidence.HdX1())) && (reading.RdGet(w, i, evidence.HdX1()) > reading.RdGet(w, v, evidence.HdX0())) {
+			if siSameName(w, s, i, v, 1) == 0 {
+				return 0
+			}
+			seen = 1
+		}
+		i += 1
+	}
+	return seen
+}
+
 func siMissingPrice(w *port.Cells, s *port.Cells, refs *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, rows *port.Cells, k int32, slots *port.Cells, plans *port.Cells, raw *port.Cells) int32 {
 	// A reconciled value can be absent from reconstruction. Never cover existing content or invent a price from the equation.
 	var a int32 = port.CellsAt(rows, k+4)
@@ -20463,7 +20512,7 @@ func SiFeedback(w *port.Cells, s *port.Cells, keys *port.Cells, forms *port.Cell
 	i = 0
 	for i < port.CellsLen(repairs) {
 		k = port.CellsAt(repairs, i)
-		if (required < 0) && ((port.CellsAt(rows, k) == SiProductCount()) || ((port.CellsAt(rows, k+9) == siQuantityRequest()) && (port.CellsAt(rows, k+1) == 0) && (siQuantityNode(w, on, orr, rows, k, refs) == 1)) || (port.CellsAt(rows, k+9) == siSettledRequest()) || ((port.CellsAt(rows, k+9) == siCardRequest()) && (port.CellsAt(rows, k) == SiChange()))) && (siMissingPrice(w, s, refs, on, oa, orr, text, rows, k, slots, plans, raw) == 1) {
+		if (required < 0) && ((port.CellsAt(rows, k) == SiProductCount()) || ((crop < 0) && ((k == cash) || (k == change)) && (port.CellsAt(rows, k+8) >= 0) && (port.CellsAt(refs, port.CellsAt(rows, k+6)) < 0) && (SiRepeatTender(w, s, port.CellsAt(rows, k+6)) == 1)) || ((port.CellsAt(rows, k+9) == siQuantityRequest()) && (port.CellsAt(rows, k+1) == 0) && (siQuantityNode(w, on, orr, rows, k, refs) == 1)) || (port.CellsAt(rows, k+9) == siSettledRequest()) || ((port.CellsAt(rows, k+9) == siCardRequest()) && (port.CellsAt(rows, k) == SiChange()))) && (siMissingPrice(w, s, refs, on, oa, orr, text, rows, k, slots, plans, raw) == 1) {
 			required = port.CellsAt(rows, k+6)
 			changed += 1
 		}
