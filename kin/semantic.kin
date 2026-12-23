@@ -18,7 +18,7 @@
                                 node-attr-int-or node-attr-head node-engine node-conf node-src node-flags node-new node-set-engine
                                 node-set-src node-set-flags node-set-conf node-set-text node-set-align node-add-region
                                 node-set-attr-node node-set-attr-int nk-document nk-section nk-note nk-deflist fk-rowspan node-extend-region nk-table nk-rowgroup nk-row nk-cell nk-paragraph nk-heading nk-caption nk-term nk-definition nk-field nk-furniture nk-item
-                                node-set-sub node-aux node-set-aux rl-body sr-infer
+                                node-set-sub node-aux node-set-aux rl-body rl-sidebar sr-infer
                                 region-page region-next region-x0 region-y0 region-x1 region-y1 attr-value attr-len attr-key attr-vkind attr-next
                                 fk-text-breaks fk-text-break-run fk-target fk-align fk-columns fk-colspan av-node al-start al-end model-check page-count page-h]]
             [emon.evidence :refer [hd-page hd-line hd-x0 hd-x1 hd-y0 hd-y1 hd-tstart hd-tlen hd-conf]]
@@ -165,8 +165,10 @@
           ;; language evidence before context bonuses can make it eligible.
           (if (> d 0)
             (do (set strict (lx-acronym keys key))
-                ;; Also protect short identity and bank keys in lower-case shards.
-                (if (and (<= (cells-at keys key) 4) (>= kind (si-account-number)) (< kind (si-rounding)))
+                ;; Short gratuity words can be one edit from an unrelated category
+                ;; in another language. Require the same glyph proof as short IDs.
+                (if (and (<= (cells-at keys key) 4)
+                         (or (== kind (si-tip)) (and (>= kind (si-account-number)) (< kind (si-rounding)))))
                   (set strict 1))
                 (if (and (== d 1) (== (lx-ocr-edit q keys key) 1))
                   (set score (+ score (quot 500 (cells-len q))))
@@ -2632,6 +2634,49 @@
 
 ;; Later passes can recover a basket from detached columns after the
 ;; first header pass. Check that final basket against field evidence.
+;; Quantified products and a separate set of category totals may both
+;; reconcile to the printed subtotal. Keep the category text in the DOM.
+(defn ^:pub ^I32 si-category-totals [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items ^:mut ^Cells raw]
+  (let [^I32 n (cells-len items) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 p 0
+        ^:mut ^I32 out 0 ^:mut ^I32 page 0 ^:mut ^I32 bottom 0 ^:mut ^I32 amount 0
+        ^:mut ^I32 products 0 ^:mut ^I32 categories 0 ^:mut ^I32 count 0 ^:mut ^I32 summary 0]
+    (if (or (< n 60) (> n 1280) (< (cells-at items 3) 0) (>= (cells-at items (- n 7)) 0)) (return 0))
+    (set page (rd-get w (cells-at items 2) (hd-page)))
+    (while (< i n)
+      (do (set p (cells-at items (+ i 2)))
+          (set j (cells-at items (+ i 8)))
+          (if (or (!= (rd-get w p (hd-page)) page) (<= j p) (> j (+ p 2))
+                  (!= (rd-get w (- j 1) (hd-page)) page) (< (cells-at items (+ i 7)) -1)) (return 0))
+          (if (> (rd-get w p (hd-y0)) bottom) (set bottom (rd-get w p (hd-y0))))
+          (si-label w s p j 0 raw) (set amount (si-number raw (si-total)))
+          (if (<= amount 0) (return 0))
+          (if (>= (cells-at items (+ i 3)) 0)
+            (do (if (> amount (- 2147483647 products)) (return 0))
+                (set products (+ products amount)) (set count (+ count 1)))
+            (do (if (or (> amount (- 2147483647 categories)) (< count 2)
+                        (!= (cells-at items (+ i 1)) (+ (cells-at items i) 1))
+                        (>= (cells-at items (+ i 4)) 0)) (return 0))
+                (set categories (+ categories amount))))
+          (set i (+ i 10))))
+    (if (or (!= categories products) (< count 4) (< n (* (+ count 2) 10))) (return 0))
+    (set i 0)
+    (while (< i (cells-len rows))
+      (do (set p (cells-at rows (+ i 6)))
+          (if (and (== (cells-at rows i) (si-subtotal)) (== (cells-at rows (+ i 8)) products)
+                   (== (rd-get w p (hd-page)) page) (> (rd-get w p (hd-y0)) bottom)) (set summary 1))
+          (set i (+ i 11))))
+    (if (== summary 0) (return 0))
+    (set i 0)
+    (while (< i n)
+      (do (if (>= (cells-at items (+ i 3)) 0)
+            (do (set j 0)
+                (while (< j 10)
+                  (do (cells-set items (+ out j) (cells-at items (+ i j))) (set j (+ j 1))))
+                (set out (+ out 10))))
+          (set i (+ i 10))))
+    (cells-drop items out)
+    (return 1)))
+
 (defn ^:pub ^I32 si-basket-fields [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^:mut ^Cells items
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 out 0 ^:mut ^I32 keep 1
@@ -2779,6 +2824,30 @@
     (si-attach-label rows i a b)
     (return 1)))
 
+;; In a back-of-book index, "18, 20" can look like a decimal price.
+;; Require repeated ascending references at line ends, including both
+;; short and longer page numbers. Preserve ordinary decimal columns.
+(defn ^:pub ^I32 si-page-references [^Cells w ^Cells s ^I32 first ^I32 end ^I32 page]
+  (let [^:mut ^I32 i (+ first 1) ^:mut ^I32 j 0 ^:mut ^I32 stop 0 ^:mut ^I32 a 0
+        ^:mut ^I32 b 0 ^:mut ^I32 count 0 ^:mut ^I32 short-ref 0 ^:mut ^I32 long-ref 0]
+    (while (< (+ i 1) end)
+      (do (set j (rd-get w i (hd-tstart))) (set stop (+ j (rd-get w i (hd-tlen)) -1))
+          (if (and (> stop j) (<= (- stop j) 3) (== (cells-at s stop) 44)
+                   (> (cells-at s j) 48) (<= (cells-at s j) 57)
+                   (== (rd-get w (- i 1) (hd-line)) (rd-get w i (hd-line)))
+                   (== (rd-get w i (hd-line)) (rd-get w (+ i 1) (hd-line)))
+                   (or (== (+ i 2) end) (!= (rd-get w i (hd-line)) (rd-get w (+ i 2) (hd-line)))))
+            (do (set a 0)
+                (while (and (< j stop) (>= (cells-at s j) 48) (<= (cells-at s j) 57))
+                  (do (set a (+ (* a 10) (- (cells-at s j) 48))) (set j (+ j 1))))
+                (set b (si-digits w s (+ i 1) 3))
+                (if (and (== j stop) (> b a) (< b page) (!= (cells-at s (rd-get w (+ i 1) (hd-tstart))) 48))
+                  (do (set count (+ count 1))
+                      (if (< b 10) (set short-ref 1) (set long-ref 1))
+                      (if (and (>= count 4) (== short-ref 1) (== long-ref 1)) (return 1))))))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^I32 si-receipt [^Cells skip ^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 genre ^I32 doc
                        ^:mut ^Cells items ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "Bound the receipt block by a summary row. Never borrow words from another run or page.")
@@ -2832,7 +2901,9 @@
                          (< end (rd-count w)) (== (si-photo-summary w s rows end) 1))
                   (do (si-header w s keys idx rows first end summary q work hits) (set prev page)))
                 (if (and (or (== title 1) (>= reductions 2)) (== summary 2147483647)) (set summary 1000000000))
-                (if (and (< summary 2147483647) (or (!= genre 2) (== receipt 1) (== (+ has-subtotal has-total) 2)))
+                (if (and (< summary 2147483647) (or (!= genre 2) (== receipt 1) (== (+ has-subtotal has-total) 2))
+                         (or (>= run 0) (< page 12) (> (+ has-subtotal has-total title) 0)
+                             (== (si-page-references w s first end page) 0)))
                   (do (set n (cells-len items)) (set i first)
                       (while (< i end)
                         (do (set stop (si-purchase-end w s i end)) (if (and (< (- i first) 40) (== (si-part w s i keys idx q work hits) (si-receipt-title))) (set receipt 1))
@@ -3161,9 +3232,31 @@
           (set k (+ k 1))))
     (return 1)))
 
+;; One OCR run may bind a caption to an intervening number even
+;; though it also reads the full price farther right. Only fold it
+;; into the same decision if a second run links that exact price.
+(defn ^:pub ^I32 si-middle-number [^Cells w ^Cells s ^Cells rows ^I32 i ^I32 j]
+  (let [^I32 a (cells-at rows (+ i 6)) ^I32 b (cells-at rows (+ j 6))
+        ^I32 l (cells-at rows (+ i 4)) ^I32 m (cells-at rows (+ j 4))
+        ^:mut ^I32 p (+ a 1)]
+    (if (or (!= (cells-at rows i) (si-subtotal)) (!= (cells-at rows j) (si-subtotal))
+            (!= a (+ l 1)) (!= (cells-at rows (+ i 5)) a)
+            (!= (cells-at rows (+ j 5)) (+ m 1)) (!= (cells-at rows (+ i 10)) (+ a 1))
+            (!= (cells-at rows (+ j 10)) (+ b 1))
+            (!= (cells-at rows (+ i 7)) (cells-at rows (+ j 7)))
+            (<= (cells-at rows (+ i 8)) 0) (>= (cells-at rows (+ i 8)) (cells-at rows (+ j 8)))
+            (== (rd-get w a 16) (rd-get w b 16)) (>= (rd-get w a (hd-x1)) (rd-get w b (hd-x0)))
+            (== (rd-align w a b) 0) (== (si-same w l m) 0) (== (si-same-name w s l m 1) 0)
+            (<= (si-digits w s a 4) 0) (< (rd-get w b (hd-tlen)) 5)) (return 0))
+    (while (and (< p (rd-count w)) (<= p (+ a 16)) (== (rd-get w a 16) (rd-get w p 16)))
+      (do (if (and (== (si-same w p b) 1) (== (si-same-name w s p b 1) 1)) (return 1))
+          (set p (+ p 1))))
+    (return 0)))
+
 (defn ^:pub ^I32 si-clipped-price [^Cells w ^Cells s ^Cells rows ^I32 i ^I32 j]
   (if (and (== (cells-at rows i) (si-tax)) (== (cells-at rows j) (si-tax))
            (== (si-tax-rate-rival w s rows i j) 1)) (return 1))
+  (if (and (== (cells-at rows i) (si-subtotal)) (== (si-middle-number w s rows i j) 1)) (return 1))
   (comment "A second pass can stop at the separator. Match both label and left price edge across runs.")
   (let [^I32 a (cells-at rows (+ i 6)) ^I32 b (cells-at rows (+ j 6))
         ^I32 n (rd-get w a (hd-tlen)) ^I32 m (rd-get w b (hd-tlen))
@@ -3444,6 +3537,10 @@
                                         (== (si-same w (cells-at anchors (quot i 11)) (cells-at anchors (quot j 11))) 1))
                                    (and (or (== (cells-at rows (+ i 9)) (si-tax-request)) (== (cells-at rows (+ i 9)) (- 0 (si-tax-request))))
                                         (or (== (cells-at rows (+ j 9)) (si-tax-request)) (== (cells-at rows (+ j 9)) (- 0 (si-tax-request)))))
+                                   (and (== (cells-at rows i) (si-total)) (== (cells-at rows j) (si-count))
+                                        (== (cells-at rows (+ i 9)) (si-count-rival))
+                                        (== (cells-at rows (+ j 9)) (si-quantity-request))
+                                        (== (si-same w (cells-at rows (+ i 4)) (cells-at rows (+ j 4))) 1))
                                    (and (== (cells-at rows i) (si-count)) (== (cells-at rows j) (si-count))
                                         (or (== (cells-at rows (+ i 9)) (si-count-rival)) (== (cells-at rows (+ j 9)) (si-count-rival)))
                                         (== (si-same w (cells-at rows (+ i 4)) (cells-at rows (+ j 4))) 1))
@@ -5142,6 +5239,40 @@
           (set i (+ i 1))))
     (return 1)))
 
+;; The chosen product and printed cell may come from different OCR
+;; runs. Compare a complete cell, retaining punctuation and digits.
+(defn ^:pub ^I32 si-name-cell [^Cells text ^I32 start ^I32 size ^Cells raw]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0]
+    (if (or (< size 6) (!= size (cells-len raw))) (return 0))
+    (while (< i size)
+      (do (set x (cells-at text (+ start i))) (set y (cells-at raw i))
+          (if (and (>= x 65) (<= x 90)) (set x (+ x 32)))
+          (if (and (>= y 65) (<= y 90)) (set y (+ y 32)))
+          (if (!= x y) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 si-bind-name-cell [^Cells w ^Cells s ^Cells nodes ^Cells regions ^Cells text
+                             ^I32 a ^I32 b ^I32 p ^:mut ^Cells refs ^:mut ^Cells raw]
+  (let [^I32 c (cells-at refs p) ^:mut ^I32 n 0 ^:mut ^I32 i a ^:mut ^I32 first a]
+    (if (or (<= c 0) (!= (node-kind nodes c) (nk-cell)) (< (- b a) 2) (> (- b a) 16)
+            (>= (si-span-node refs a b) 0)) (return 0))
+    (set n (node-prev nodes c))
+    (if (or (<= n 0) (!= (node-kind nodes n) (nk-cell)) (> (node-sub nodes n) 0)
+            (>= (node-first-child nodes n) 0) (< (node-text-start nodes n) 0)
+            (== (rd-align w (- b 1) p) 0)) (return 0))
+    ;; An already bound quantity can be part of the printed cell.
+    (if (and (> a 0) (== (cells-at refs (- a 1)) n)
+             (== (rd-get w (- a 1) 16) (rd-get w a 16))) (set first (- a 1)))
+    (if (or (<= (si-label w s first b 1 raw) 0)
+            (== (si-name-cell text (node-text-start nodes n) (node-text-len nodes n) raw) 0)) (return 0))
+    (while (< i (- b 1))
+      (do (if (== (si-pair-inside w nodes regions refs i n) 0) (return 0))
+          (set i (+ i 1))))
+    (set i a)
+    (while (< i b) (do (cells-set refs i n) (set i (+ i 1))))
+    (return 1)))
+
 (defn ^I32 si-bind-item-prefixes [^Cells w ^Cells s ^Cells nodes ^Cells regions ^Cells text ^Cells items
                                 ^:mut ^Cells refs ^:mut ^Cells raw]
   (comment "Two or more exact words and a separate price in the same physical row can locate a damaged leading token. Keep both readings.")
@@ -5149,6 +5280,7 @@
         ^:mut ^I32 n 0 ^:mut ^I32 r 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0]
     (while (< i (cells-len items))
       (do (set a (cells-at items i)) (set b (cells-at items (+ i 1))) (set p (cells-at items (+ i 2)))
+          (si-bind-name-cell w s nodes regions text a b p refs raw)
           (if (and (>= (- b a) 3) (<= (- b a) 16) (< (cells-at refs a) 0)
                    (<= (rd-get w a (hd-tlen)) 8) (== (rd-neighbor w a (+ a 1)) 1)
                    (== (rd-align w a p) 1))
@@ -6444,6 +6576,177 @@
     (if (or (== n 4) (== n 5))
       (do (if (== n 4) (put-ascii work "item") (put-ascii work "items"))
           (if (== (si-exact-run work 1 n q) 1) (return 2))))
+    (return 0)))
+
+;; A sloped pair of prices can both claim the first caption. Prefer
+;; the next caption only when a different run already linked it to
+;; the second price. Keep the displaced subtotal as an alternative.
+(defn ^I32 si-subtotal-pair [^Cells w ^Cells s ^:mut ^Cells rows ^I32 at ^:mut ^Cells raw
+                             ^Cells keys ^Cells idx ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (let [^I32 a (cells-at rows (+ at 4)) ^I32 p (cells-at rows (+ at 6))
+        ^I32 next (+ a 1) ^I32 prev (- p 1) ^I32 limit (cells-len rows)
+        ^:mut ^I32 i 0 ^:mut ^I32 other 0 ^:mut ^I32 label 0 ^:mut ^I32 first -1
+        ^:mut ^I32 found -1 ^:mut ^I32 want (si-total) ^:mut ^I32 amount (cells-at rows (+ at 8))]
+    (if (or (< a 0) (<= p 0) (>= next (rd-count w)) (!= (cells-at rows (+ at 5)) next)
+            (!= (cells-at rows (+ at 10)) (+ p 1)) (!= (cells-at rows (+ at 1)) 0)
+            (== (si-close-row w a next 2) 0) (== (si-close-row w prev p 2) 0)
+            (== (si-under w p prev) 0) (>= (rd-get w next (hd-x1)) (rd-get w p (hd-x0)))) (return 0))
+    (if (< amount 0)
+      (do (si-label w s p (+ p 1) 0 raw)
+          (if (or (< (cells-len raw) 2) (and (!= (cells-at raw 0) 45) (!= (cells-at raw 0) 8722))) (return 0))
+          (set want (si-discount)) (set amount (si-number raw want))))
+    (if (<= amount 0) (return 0))
+    (while (< i limit)
+      (do (set other (cells-at rows (+ i 6))) (set label (cells-at rows (+ i 4)))
+          (if (and (!= (rd-get w p 16) (rd-get w other 16))
+                   (== (cells-at rows (+ i 5)) (+ label 1))
+                   (== (cells-at rows (+ i 7)) (cells-at rows (+ at 7))))
+            (do (if (and (== (cells-at rows i) (si-subtotal)) (== (si-same w a label) 1)
+                         (== (si-same w prev other) 1) (== (si-same-name w s prev other 1) 1))
+                  (set first (cells-at rows (+ i 8))))
+                (if (and (== (cells-at rows i) want) (== (si-same w next label) 1)
+                         (== (si-same w p other) 1) (>= (cells-at rows (+ i 8)) 0)
+                         (or (and (== want (si-total)) (== (cells-at rows (+ i 8)) amount)
+                                  (== (cells-at rows (+ i 1)) 0))
+                             (and (== want (si-discount)) (<= (cells-at rows (+ i 1)) 1))))
+                  (set found i))))
+          (set i (+ i 11))))
+    (if (or (< found 0) (<= first 0)) (return 0))
+    (if (== want (si-total))
+      (do (if (!= first amount) (return 0))
+          (cells-set rows (+ at 3) (- (cells-at rows (+ at 3)) 240)))
+      (do (if (>= amount first) (return 0))
+          (si-label w s next (+ next 1) 0 raw)
+          (set other (si-match keys idx raw 0 0 1 q work hits rows))
+          (if (> other 0) (do (set label (cells-at rows (+ limit 1))) (cells-drop rows limit)))
+          (if (or (!= other want) (> label 1)) (return 0))
+          (si-infer rows want p (+ p 1) 1160 (cells-at rows (+ at 7)) amount)
+          (si-attach-label rows limit next (+ next 1))
+          (cells-set rows (+ limit 1) label)))
+    (return 1)))
+
+;; A damaged second word of a count caption may look like the
+;; numeric value of TOTAL. Require the entire exact count key in
+;; another observation and a separate count in the price column.
+(defn ^:pub ^I32 si-count-inside [^Cells w ^Cells rows ^I32 i ^I32 a ^I32 b]
+  (let [^I32 first (cells-at rows (+ i 4)) ^I32 p (cells-at rows (+ i 6))]
+    (if (or (!= (cells-at rows i) (si-total)) (!= (cells-at rows (+ i 5)) p)
+            (!= p (+ first 1)) (!= (cells-at rows (+ i 10)) (+ p 1))
+            (== (rd-get w a 16) (rd-get w first 16)) (== (si-same w first a) 0)
+            (== (rd-align w p b) 0) (< (rd-get w p (hd-x0)) (rd-get w b (hd-x0)))
+            (> (rd-get w p (hd-x1)) (rd-get w b (hd-x1)))) (return 0))
+    (return 1)))
+
+;; A short caption may mean change in another language. Require a
+;; printed percentage and a complete tax key from the wider reading.
+;; The price can be rounded, but the actual cash settlement must be exact.
+(defn ^:pub ^I32 si-rounded-rate [^I32 net ^I32 tax ^I32 rate ^I32 gross]
+  (if (or (<= net 0) (<= tax 0) (<= gross net) (< rate 1) (> rate 40)) (return 0))
+  (let [^I32 expected (+ (* (quot net 100) rate) (quot (* (rem net 100) rate) 100))
+        ^I32 gap (- gross net tax) ^I32 unit (+ (quot tax 90) 1)]
+    (if (and (>= gap (- 0 unit)) (<= gap unit)
+             (>= tax (- expected unit)) (<= tax (+ expected unit))) (return 1))
+    (return 0)))
+
+(defn ^I32 si-charge-before-total [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
+                                    ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (let [^I32 n (cells-len rows) ^:mut ^I32 i 0 ^:mut ^I32 role 0 ^:mut ^I32 sub -1
+        ^:mut ^I32 paid -1 ^:mut ^I32 total -1 ^:mut ^I32 returned -1 ^:mut ^I32 fee -1
+        ^:mut ^I32 p 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 r -1 ^:mut ^I32 label -1
+        ^:mut ^I32 amount 0 ^:mut ^I32 edits 0 ^:mut ^I32 unit 0]
+    (if (or (< n 55) (> n 704) (> (rd-count w) 2048)) (return 0))
+    (while (< i n)
+      (do (set role (cells-at rows i))
+          ;; The same caption can be read in several passes. A distinct
+          ;; position, amount or currency is a competing settlement.
+          (set p -1)
+          (if (== role (si-subtotal)) (do (set p sub) (if (< sub 0) (set sub i))))
+          (if (== role (si-total)) (do (set p total) (if (< total 0) (set total i))))
+          (if (== role (si-cash)) (do (set p paid) (if (< paid 0) (set paid i))))
+          (if (and (>= p 0) (or (!= (cells-at rows (+ i 8)) (cells-at rows (+ p 8)))
+                                 (!= (cells-at rows (+ i 7)) (cells-at rows (+ p 7)))
+                                 (== (si-same w (cells-at rows (+ i 4)) (cells-at rows (+ p 4))) 0))) (return 0))
+          (if (or (== role (si-tax)) (== role (si-service)) (== role (si-tip)) (== role (si-discount))) (return 0))
+          (set i (+ i 11))))
+    (if (or (< sub 0) (< total 0) (< paid 0)) (return 0))
+    (set p (cells-at rows (+ sub 10))) (set a (cells-at rows (+ sub 5))) (set b (cells-at rows (+ total 6)))
+    (set unit (cells-at rows (+ sub 7)))
+    (if (or (!= b (+ p 1)) (< p 1) (>= a p) (> (- p a) 12)
+            (== (si-close-row w (- p 1) p 3) 0) (== (si-close-row w p b 3) 0)
+            (== (si-under w p (- p 1)) 0) (== (si-close-row w b (cells-at rows (+ paid 6)) 5) 0)
+            (< unit 0) (!= (si-local w s p) unit) (!= (cells-at rows (+ total 7)) unit)
+            (!= (cells-at rows (+ paid 7)) unit)) (return 0))
+    (set i 0)
+    (while (< i n)
+      (do (if (== (cells-at rows i) (si-change))
+            (do (if (!= (cells-at rows (+ i 7)) unit) (return 0))
+                (set role (cells-at rows (+ i 6)))
+                (if (and (== (si-same w p role) 1) (!= (rd-get w role 16) (rd-get w p 16)))
+                  (set fee i)
+                  (if (and (== (si-close-row w (cells-at rows (+ paid 6)) role 4) 1)
+                           (== (- (cells-at rows (+ paid 8)) (cells-at rows (+ i 8))) (cells-at rows (+ total 8))))
+                    (set returned i)))))
+          (set i (+ i 11))))
+    (if (or (< fee 0) (< returned 0)) (return 0))
+    (set amount (cells-at rows (+ fee 8)))
+    (si-label w s p b 0 raw)
+    (if (!= amount (si-number raw (si-tax))) (return 0))
+    (set i a)
+    (while (< i p)
+      (do (if (and (== (rd-align w i p) 1) (< (rd-get w i (hd-x1)) (rd-get w p (hd-x0))))
+            (do (if (== (si-same w i (cells-at rows (+ fee 4))) 1) (set label i))
+                (if (> (si-percent w s i) 0) (set r i))))
+          (set i (+ i 1))))
+    (if (or (<= label a) (< r 0) (== (rd-neighbor w (- label 1) label) 0)
+            (>= (rd-get w label (hd-x1)) (rd-get w r (hd-x0)))
+            (== (si-rounded-rate (cells-at rows (+ sub 8)) amount (si-percent w s r) (cells-at rows (+ total 8))) 0)) (return 0))
+    (si-label w s (- label 1) (+ label 1) 1 raw)
+    (set role (si-match keys idx raw 0 0 1 q work hits rows))
+    (if (> role 0) (do (set edits (cells-at rows (+ n 1))) (cells-drop rows n)))
+    (if (or (!= role (si-tax)) (> edits 1)) (return 0))
+    (si-infer rows role p b 1120 unit amount)
+    (si-attach-label rows n (- label 1) (+ label 1))
+    (cells-set rows (+ n 1) edits)
+    (return 1)))
+
+(defn ^I32 si-overlaid-count [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
+                              ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (let [^I32 n (rd-count w) ^I32 limit (cells-len rows) ^:mut ^I32 i 0 ^:mut ^I32 j 0
+        ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 v 0 ^:mut ^I32 amount 0 ^:mut ^I32 p 0]
+    (if (or (> n 1024) (> limit 704) (< limit 22)) (return 0))
+    (while (< i limit)
+      (do (if (== (cells-at rows i) (si-count)) (return 0))
+          (set i (+ i 11))))
+    (set i 0)
+    (while (< i limit)
+      (do (set p (cells-at rows (+ i 6)))
+          (if (and (== (cells-at rows i) (si-total)) (== (cells-at rows (+ i 1)) 0)
+                   (== p (+ (cells-at rows (+ i 4)) 1)) (> (si-digits w s p 4) 0))
+            (do (set a 0)
+                (while (< (+ a 1) n)
+                  (do (set b (+ a 1))
+                      (if (and (== (si-count-inside w rows i a b) 1) (== (rd-neighbor w a b) 1))
+                        (do (si-label w s a (+ b 1) 1 raw) (cells-drop q 0)
+                            (lx-clean raw 0 (cells-len raw) q work)
+                            (if (== (lx-component keys idx q hits work) (si-count))
+                              (do (set j 0)
+                                  (while (< j limit)
+                                    (do (set v (cells-at rows (+ j 10)))
+                                        (if (and (== (cells-at rows j) (si-total)) (== (cells-at rows (+ j 1)) 0)
+                                                 (> v 0) (< v n) (== (si-close-row w (- v 1) v 3) 1)
+                                                 (== (si-under w v (- v 1)) 1) (== (rd-align w v b) 1)
+                                                 (> (rd-get w v (hd-x0)) (rd-get w b (hd-x1)))
+                                                 (== (rd-align w v p) 1))
+                                          (do (set amount (si-digits w s v 4))
+                                              (if (and (> amount 0) (< (* amount 100) (cells-at rows (+ j 8))))
+                                                (do (si-infer rows (si-count) v (+ v 1) 1150 0 (* amount 100))
+                                                    (si-attach-label rows limit a (+ b 1))
+                                                    (cells-set rows (+ limit 9) (si-quantity-request))
+                                                    (cells-set rows (+ i 9) (si-count-rival))
+                                                    (return 1)))))
+                                        (set j (+ j 11))))))))
+                      (set a (+ a 1))))))
+          (set i (+ i 11))))
     (return 0)))
 
 (defn ^I32 si-quantity-caption [^Cells w ^Cells s ^I32 a ^Cells keys ^Cells idx
@@ -9911,6 +10214,126 @@
 
 ;; Materialize an otherwise unbound crop pair only after the semantic
 ;; choices agree with a printed subtotal or a complete settlement.
+;; Some OCR layouts isolate a short amount column as a sidebar.
+;; Consume entire source paragraphs one line at a time. Each plan
+;; entry holds the old node, text slice and original word interval.
+(defn ^I32 si-column-lines [^Cells w ^Cells s ^I32 word ^I32 stop ^I32 block ^Cells on ^Cells oa ^Cells orr
+                           ^Cells text ^:mut ^Cells plan ^:mut ^Cells raw]
+  (let [^I32 parent (node-parent on block) ^:mut ^I32 n block ^:mut ^I32 start 0 ^:mut ^I32 end 0
+        ^:mut ^I32 a word ^:mut ^I32 b 0 ^:mut ^I32 size 0 ^:mut ^I32 r 0 ^:mut ^I32 i 0
+        ^:mut ^I32 x 0 ^:mut ^I32 y 0]
+    (while (< a stop)
+      (do (if (or (>= n (node-count on)) (!= (node-parent on n) parent)
+                  (!= (node-kind on n) (nk-paragraph)) (>= (node-first-child on n) 0)
+                  (!= (node-region-count on n) 1) (== (bit-and (node-flags on n) (fl-ocr-only)) 0)) (return -1))
+          (set i (node-attr-head on n))
+          (while (>= i 0)
+            (do (if (!= (attr-key oa i) (fk-align)) (return -1)) (set i (attr-next oa i))))
+          (set r (node-region-head on n)) (set start (node-text-start on n)) (set end (+ start (node-text-len on n)))
+          (if (or (< start 0) (>= start end)) (return -1))
+          (while (< start end)
+            (do (if (or (>= a stop) (>= (cells-len plan) 320)) (return -1))
+                (set b a)
+                (while (and (< b stop) (== (rd-get w b (hd-line)) (rd-get w a (hd-line))))
+                  (do (set x (quot (+ (rd-get w b (hd-x0)) (rd-get w b (hd-x1))) 2))
+                      (set y (quot (+ (rd-get w b (hd-y0)) (rd-get w b (hd-y1))) 2))
+                      (if (or (!= (rd-get w b 16) (rd-get w word 16))
+                              (!= (rd-get w b (hd-page)) (region-page orr r))
+                              (< x (region-x0 orr r)) (>= x (region-x1 orr r))
+                              (< y (region-y0 orr r)) (>= y (region-y1 orr r))) (return -1))
+                      (set b (+ b 1))))
+                (set size (si-label w s a b 1 raw))
+                (if (or (> (+ start size) end) (== (si-exact-run text start size raw) 0)) (return -1))
+                (cells-push plan n) (cells-push plan start) (cells-push plan size)
+                (cells-push plan a) (cells-push plan b)
+                (set a b) (set start (+ start size))
+                (if (< start end)
+                  (do (if (or (!= (cells-at text start) 32) (>= (+ start 1) end)) (return -1))
+                      (set start (+ start 1))))))
+          (set n (+ n 1))))
+    (return n)))
+
+(defn ^I32 si-column-cell [^Cells w ^Cells plan ^I32 at ^I32 align ^Cells on ^I32 table ^I32 row
+                           ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells nm]
+  (let [^I32 old (cells-at plan at) ^I32 c (node-new nodes (nk-cell) row)
+        ^:mut ^I32 j (cells-at plan (+ at 3)) ^I32 end (cells-at plan (+ at 4))]
+    (if (< c 0) (return -1))
+    (if (< (cells-at nm old) 0) (cells-set nm old c))
+    (node-set-text nodes c (cells-at plan (+ at 1)) (cells-at plan (+ at 2)))
+    (node-set-src nodes c (node-src on old)) (node-set-engine nodes c (node-engine on old))
+    (node-set-conf nodes c (node-conf on old)) (node-set-flags nodes c (node-flags on old))
+    (node-set-align nodes attrs c align)
+    (while (< j end)
+      (do (node-extend-region nodes regions c (rd-get w j (hd-page)) (rd-get w j (hd-x0)) (rd-get w j (hd-y0))
+                              (rd-get w j (hd-x1)) (rd-get w j (hd-y1)))
+          (node-extend-region nodes regions table (rd-get w j (hd-page)) (rd-get w j (hd-x0)) (rd-get w j (hd-y0))
+                              (rd-get w j (hd-x1)) (rd-get w j (hd-y1)))
+          (set j (+ j 1))))
+    (return c)))
+
+(defn ^I32 si-sidebar-prices [^Cells w ^Cells s ^Cells rows ^Cells repairs ^Cells items ^I32 sub ^I32 total
+                              ^:mut ^Cells refs ^:mut ^Cells raw ^:mut ^Cells on ^:mut ^Cells oa ^:mut ^Cells orr
+                              ^Cells text ^Cells pages ^Cells ledger ^Cells layout]
+  (let [^I32 count (quot (cells-len items) 10) ^I32 first (cells-at items 0)
+        ^I32 p (cells-at items 2) ^I32 owner (cells-at refs p) ^I32 nn (node-count on)
+        ^:mut ^I32 note 0 ^:mut ^I32 left 0 ^:mut ^I32 stop 0 ^:mut ^I32 a first ^:mut ^I32 b 0
+        ^:mut ^I32 n 0 ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 price 0 ^:mut ^I32 parent 0
+        ^:mut ^I32 table 0 ^:mut ^I32 group 0 ^:mut ^I32 row 0 ^:mut ^I32 c 0
+        ^Cells l (new-cells) ^Cells r (new-cells) ^Cells nm (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)]
+    (if (or (< count 2) (> count 60) (<= owner 0) (>= owner nn) (<= p first) (> (- p first) 512)) (return 0))
+    (set note (node-parent on owner))
+    (if (or (<= note 0) (!= (node-kind on note) (nk-note)) (!= (node-first-child on note) owner)
+            (!= (node-sub on note) (rl-sidebar))) (return 0))
+    (set left (node-next on note))
+    (if (or (<= left owner) (>= left nn) (!= (node-parent on left) (node-parent on note))) (return 0))
+    (while (and (> a 0) (== (rd-get w (- a 1) 16) (rd-get w a 16))
+                (== (rd-get w (- a 1) (hd-line)) (rd-get w a (hd-line))) (< (- first a) 4)) (set a (- a 1)))
+    (set stop (si-column-lines w s a p left on oa orr text l raw))
+    (set n (quot (cells-len l) 5))
+    (if (or (< stop 0) (< n (+ count 2)) (> n (+ count 3)) (> (+ p n) (rd-count w))
+            (!= (si-column-lines w s p (+ p n) owner on oa orr text r raw) left)
+            (!= (cells-len l) (cells-len r))) (return 0))
+    (while (< i n)
+      (do (set j (* i 5)) (set a (cells-at l (+ j 3))) (set b (- (cells-at l (+ j 4)) 1))
+          (set price (+ p i))
+          (if (or (!= (cells-at r (+ j 3)) price) (>= (rd-get w b (hd-x1)) (rd-get w price (hd-x0)))
+                  (== (si-item-adjacent w a price) 0)
+                  (and (> i 0) (or (== (si-close-row w (- price 1) price 4) 0)
+                                   (== (si-under w price (- price 1)) 0)))) (return 0))
+          (if (< i count)
+            (do (set j (* i 10))
+                (if (or (== (si-same w price (cells-at items (+ j 2))) 0)
+                        (== (si-same w b (- (cells-at items (+ j 1)) 1)) 0)) (return 0)))
+            (if (< i (+ count 2))
+              (do (set j sub) (if (> i count) (set j total))
+                  (if (or (== (si-same w price (cells-at rows (+ j 6))) 0)
+                          (>= (cells-at rows (+ j 4)) (cells-at rows (+ j 5)))
+                          (== (si-same w a (cells-at rows (+ j 4))) 0)) (return 0)))
+              (if (== (si-same-name w s price (- price 1) 1) 0) (return 0))))
+          (set i (+ i 1))))
+    (cells-grow nm nn -1) (set i 0)
+    (while (< i nn)
+      (do (set parent (node-parent on i))
+          (if (>= parent 0) (set parent (cells-at nm parent)))
+          (if (== i note)
+            (do (set table (node-new nodes (nk-table) parent)) (if (< table 0) (return 0))
+                (cells-set nm note table) (node-set-src nodes table (sr-infer)) (node-set-conf nodes table 600)
+                (node-set-attr-int nodes attrs table (fk-columns) 2)
+                (set group (node-new nodes (nk-rowgroup) table)) (if (< group 0) (return 0))
+                (node-set-sub nodes group (rl-body)) (set j 0)
+                (while (< j (cells-len l))
+                  (do (set row (node-new nodes (nk-row) group)) (if (< row 0) (return 0))
+                      (node-set-src nodes row (sr-infer)) (node-set-conf nodes row 600)
+                      (if (< (si-column-cell w l j (al-start) on table row nodes attrs regions nm) 0) (return 0))
+                      (if (< (si-column-cell w r j (al-end) on table row nodes attrs regions nm) 0) (return 0))
+                      (set j (+ j 5))))
+                (set i stop))
+            (do (set c (rs-node on oa orr nodes attrs regions nm i parent)) (if (< c 0) (return 0))
+                (node-set-engine nodes c (node-engine on i)) (set i (+ i 1))))))
+    (return (si-commit w s refs raw on oa orr text pages ledger layout nodes attrs regions nm 1
+                       (+ p count) (+ p count 1) rows repairs))))
+
 (defn ^I32 si-restore-column [^Cells w ^Cells s ^Cells rows ^Cells repairs ^Cells groups ^Cells items ^:mut ^Cells refs ^:mut ^Cells raw
                               ^:mut ^Cells on ^:mut ^Cells oa ^:mut ^Cells orr ^:mut ^Cells text ^Cells pages ^Cells ledger ^Cells layout]
   (let [^I32 nn (node-count on) ^I32 original (cells-len text) ^Cells sources (new-cells) ^Cells rebound (new-cells)
@@ -9928,6 +10351,9 @@
                 (if (== (cells-at rows k) (si-change)) (if (== back -1) (set back k) (set back -2)))
                 (if (== (cells-at rows k) (si-subtotal)) (if (== sub -1) (set sub k) (set sub -2)))))
           (set i (+ i 11))))
+    (if (and (>= sub 0) (>= total 0) (>= (cells-len items) 20)
+             (== (si-sidebar-prices w s rows repairs items sub total refs raw on oa orr text pages ledger layout) 1))
+      (return 1))
     (if (and (>= total 0) (>= cash 0) (>= back 0)
              (== (cells-at rows (+ cash 4)) (cells-at rows (+ cash 5)))
              (== (si-unlabelled-cash w (cells-at rows (+ total 6)) (cells-at rows (+ cash 6)) (cells-at rows (+ back 6))) 1)
@@ -10838,6 +11264,8 @@
     (if (!= genre 2) (si-overlay-items w s votes rows raw))
     (if (and (!= genre 2) (== (si-sloped-basket w s rows votes raw) 1)) (do (set sloped 1) (set genre 1) (set family 1)))
     (if (!= genre 2) (si-basket-fields w s keys idx rows votes q work hits))
+    (if (and (!= genre 2) (== (si-category-totals w s rows votes raw) 1))
+      (do (set genre 1) (set family 1)))
     (si-footer-counts w s keys idx rows votes q work hits)
     (emit-ascii t "{\"emon-interpretation\":2,\"genre\":")
     (if (== genre 1) (emit-ascii t "\"receipt\"")
@@ -10890,6 +11318,14 @@
     (if (and (!= genre 2) (== (si-separated-payment w s keys idx rows raw q work hits) 1))
       (si-prefer-equation rows raw))
     (if (and (!= genre 2) (>= doc 0)) (si-cent-payments w s keys idx rows q work hits))
+    (if (and (!= genre 2) (>= doc 0) (<= (cells-len rows) 704))
+      (do (si-charge-before-total w s keys idx rows raw q work hits)
+          (si-overlaid-count w s keys idx rows raw q work hits)
+          (set i 0)
+          (while (< i (cells-len rows))
+            (do (if (== (cells-at rows i) (si-subtotal))
+                  (si-subtotal-pair w s rows i raw keys idx q work hits))
+                (set i (+ i 11))))))
     (si-select w s rows work doc columns q hits mode repairs)
     (set i (si-single-wrap w s votes keys idx raw q work hits))
     (si-children w s votes hits raw)

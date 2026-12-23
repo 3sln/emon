@@ -280,6 +280,30 @@ func sitBasketWord(w *port.Cells, x int32, y int32, line int32, off int32, size 
 	return 0
 }
 
+func TestPageReferences(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var i int32 = 0
+	sitLoad(s, port.TextBlob("Topic2,7121820"))
+	for i < 4 {
+		sitBasketWord(w, 0, i*200, i, 0, 5)
+		sitBasketWord(w, 500, i*200, i, 5, 2)
+		if i == 0 {
+			sitBasketWord(w, 1000, 0, 0, 7, 1)
+		} else {
+			sitBasketWord(w, 1000, i*200, i, 6+(2*i), 2)
+		}
+		i += 1
+	}
+	port.AssertEq(emonT, semantic.SiPageReferences(w, s, 0, 12, 30), 1, "ascending pairs on separate lines")
+	port.AssertEq(emonT, semantic.SiPageReferences(w, s, 0, 12, 18), 0, "references beyond current page")
+	port.AssertEq(emonT, semantic.SiPageReferences(w, s, 3, 12, 30), 0, "too few references")
+	sitBasketWord(w, 0, 800, 4, 0, 5)
+	sitBasketWord(w, 500, 800, 4, 5, 2)
+	sitBasketWord(w, 1000, 800, 4, 8, 2)
+	port.AssertEq(emonT, semantic.SiPageReferences(w, s, 3, 15, 30), 0, "four decimal-comma prices")
+}
+
 func TestOverlayRateBeforeNextPurchase(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()
@@ -1524,6 +1548,37 @@ func sitLabelledMoney(rows *port.Cells, role int32, label int32, word int32, amo
 	return 0
 }
 
+func TestCategoryTotals(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var items *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var i int32 = 0
+	sitLoad(s, port.TextBlob("1.001.002.001.001.002.004.00"))
+	for i < 7 {
+		sitBasketWord(w, 500, 100+(i*200), i, i*4, 4)
+		if i < 6 {
+			sitSimplePrice(items, i)
+		}
+		i += 1
+	}
+	port.CellsSet(items, 3, 0)
+	port.CellsSet(items, 13, 1)
+	port.CellsSet(items, 33, 3)
+	port.CellsSet(items, 43, 4)
+	sitLabelledMoney(rows, 2, 6, 6, 500)
+	port.AssertEq(emonT, semantic.SiCategoryTotals(w, s, rows, items, raw), 0, "subtotal disagrees")
+	port.CellsSet(rows, 8, 400)
+	port.CellsSet(s, 20, 51)
+	port.AssertEq(emonT, semantic.SiCategoryTotals(w, s, rows, items, raw), 0, "category sum disagrees")
+	port.AssertEq(emonT, port.CellsLen(items), 60, "failed repairs leave every item")
+	port.CellsSet(s, 20, 50)
+	port.AssertEq(emonT, semantic.SiCategoryTotals(w, s, rows, items, raw), 1, "both sets reconcile")
+	port.AssertEq(emonT, port.CellsLen(items), 40, "keep the four products")
+	port.AssertEq(emonT, port.CellsAt(items, 22), 3, "product order preserved")
+}
+
 func TestSplitIdentifierBeforeBasket(emonT *testing.T) {
 	var s *port.Cells = port.NewCells()
 	var w *port.Cells = port.NewCells()
@@ -1576,6 +1631,52 @@ func TestPaymentFragments(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiCurrencyCaption(w, s, 2, 4), 0, "longer product word")
 	port.CellsSet(w, 69, 3)
 	port.AssertEq(emonT, semantic.SiCurrencyCaption(w, s, 2, 4), 1, "ISO unit")
+}
+
+func TestInterveningSubtotal(emonT *testing.T) {
+	var s *port.Cells = port.NewCells()
+	var w *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("Sum12325,000Sum25,000"))
+	sitBasketWord(w, 0, 100, 0, 0, 3)
+	sitBasketWord(w, 600, 100, 0, 3, 3)
+	sitBasketWord(w, 1200, 100, 0, 6, 6)
+	sitBasketWord(w, 0, 100, 0, 12, 3)
+	sitBasketWord(w, 1200, 100, 0, 15, 6)
+	port.CellsSet(w, 73, 1)
+	port.CellsSet(w, 92, 1)
+	sitLabelledMoney(rows, 2, 0, 1, 12300)
+	sitLabelledMoney(rows, 2, 3, 4, 2500000)
+	port.AssertEq(emonT, semantic.SiMiddleNumber(w, s, rows, 0, 11), 1, "repeated outer amount")
+	port.CellsSet(s, 7, 52)
+	port.AssertEq(emonT, semantic.SiMiddleNumber(w, s, rows, 0, 11), 0, "outer amounts differ")
+	port.CellsSet(s, 7, 53)
+	port.CellsSet(w, 54, 1)
+	port.AssertEq(emonT, semantic.SiMiddleNumber(w, s, rows, 0, 11), 0, "no independent witness")
+}
+
+func TestOverlaidCount(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	sitBasketWord(w, 0, 100, 0, 0, 5)
+	sitBasketWord(w, 420, 100, 0, 5, 3)
+	sitBasketWord(w, 0, 100, 0, 8, 5)
+	sitBasketWord(w, 420, 100, 0, 13, 5)
+	sitLabelledMoney(rows, 1, 0, 1, 11100)
+	port.AssertEq(emonT, semantic.SiCountInside(w, rows, 0, 2, 3), 0, "same run")
+	port.CellsSet(w, 54, 1)
+	port.CellsSet(w, 73, 1)
+	port.AssertEq(emonT, semantic.SiCountInside(w, rows, 0, 2, 3), 1, "digits inside caption")
+	port.CellsSet(w, 22, 1200)
+	port.AssertEq(emonT, semantic.SiCountInside(w, rows, 0, 2, 3), 0, "value outside caption")
+}
+
+func TestRoundedRateWindow(emonT *testing.T) {
+	port.AssertEq(emonT, semantic.SiRoundedRate(430000, 43000, 10, 473000), 1, "exact charge")
+	port.AssertEq(emonT, semantic.SiRoundedRate(430000, 42700, 10, 473000), 1, "small rounding gap")
+	port.AssertEq(emonT, semantic.SiRoundedRate(430000, 42700, 15, 473000), 0, "different percentage")
+	port.AssertEq(emonT, semantic.SiRoundedRate(430000, 42700, 10, 480000), 0, "another adjustment")
+	port.AssertEq(emonT, semantic.SiRoundedRate(430000, 42700, 0, 473000), 0, "missing percentage")
 }
 
 func TestPriceWitness(emonT *testing.T) {
@@ -2318,6 +2419,21 @@ func TestBasketTail(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(rows, 41), 10100, "subtotal")
 	port.AssertEq(emonT, port.CellsAt(rows, 52), 800, "tax")
 	port.AssertEq(emonT, port.CellsAt(rows, 63), 10900, "before rounding")
+}
+
+func TestNameCell(emonT *testing.T) {
+	var text *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	sitLoad(text, port.TextBlob(" 1 Rice Box"))
+	sitLoad(raw, port.TextBlob("1 RICE BOX"))
+	port.AssertEq(emonT, semantic.SiNameCell(text, 1, 10, raw), 1, "full cell agrees across OCR case variants")
+	port.AssertEq(emonT, semantic.SiNameCell(text, 0, 10, raw), 0, "offset matters")
+	port.AssertEq(emonT, semantic.SiNameCell(text, 1, 9, raw), 0, "no truncated match")
+	port.CellsSet(raw, 0, 50)
+	port.AssertEq(emonT, semantic.SiNameCell(text, 1, 10, raw), 0, "quantity must agree")
+	port.CellsSet(raw, 0, 49)
+	port.CellsSet(raw, 6, 45)
+	port.AssertEq(emonT, semantic.SiNameCell(text, 1, 10, raw), 0, "preserve separators")
 }
 
 func TestDescriptionPrefix(emonT *testing.T) {

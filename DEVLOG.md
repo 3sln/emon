@@ -19862,3 +19862,43 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   resolution checks, 88 SDK tests, 57 engine tests, 17 audit tests,
   payment rows and scanned ledger regressions.
 - [ ] **Signed off** (maintainer)
+
+### D1151 — Resolve competing captions and restore detached prices
+
+- [x] [Reconcile observations before rebuilding rows](tools/context/STRUCTURE.md).
+  CORD test 2 now selects an item count of one and keeps 111 as
+  an alternative. The printed count and total still share a cell.
+  Test 74 keeps 3704 as an alternative to 278,000. Removed two
+  false FOOD tips and a suggested 7.57 gratuity on issue 49.
+- [x] Rebuild five physical rows from a detached amount column
+  on validation 51. Both products, their quantities and prices,
+  subtotal and total now link to distinct rows as appropriate.
+  Match whole product cells across OCR case changes. Check the
+  corresponding product and price links on three issue 43 scans.
+- [x] Recognize Indonesian restaurant tax on validation 95. Retain
+  the printed 2,700 and the residual of 28. Validation 96 recovers
+  the signed discount. Its total and cash remain unreliable.
+- [x] Compared 332 general layouts. Reject repeated page references
+  as purchases on a tax guide's index page. The page went from two
+  false tables to four during development and now has none. Nine
+  other spurious tables remain in the guide. The other 331 reports
+  and the 180-statement holdout were unchanged.
+- [x] Reconcile both the counted purchases and the category
+  summaries against the printed subtotal. Retained eight products
+  on test 70 and four on test 74. Removing the BEVERAGE summary
+  renumbered two products on test 74. Verified all four purchases
+  still point to the same words, rows and cells. The issue 49
+  suggestion block no longer anchors nine unreliable item pairs.
+  That receipt still needs credible item and payment recovery.
+- [x] Compared 935 documents with D1150. Thirteen outputs changed.
+  Unbound fields fell from 118 to 116 and intact description and
+  price pairs rose from 804 to 811. No broken links. Of 340 matched
+  reference pairs, 206 share a physical row, up from 204.
+  CORD primary payments improved from 556 to 563 of 660, sourced
+  matches from 544 to 551, and complete primary sets from 133 to
+  137 of 199. Additional sets rose from 65 to 66 of 98. Product
+  sets stayed at six of nine. These are development examples.
+- [x] Passed 1,821 laws per target, drift, 136 pinned replays, 110
+  resolution checks, 88 SDK tests, 57 engine tests, 17 audit tests,
+  payment rows and scanned ledger regressions.
+- [ ] **Signed off** (maintainer)

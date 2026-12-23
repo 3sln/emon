@@ -1123,8 +1123,25 @@ function purchaseRows(index) {
   assert.equal(products.length, 4)
   assert.equal(products[0].cells.find(c => c.column === 'description').value, 'Flat white')
   assert(!products.some(r => r.cells.some(c => c.value === '0142')))
+  checkProductLinks(document, products.slice(0, 3))
+}
+
+for (const part of ['single', 'split', 'overlap']) {
+  const id = 'issue_43-' + part + '-pp'
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const names = ['PKLI Green Curry Scallops']
+  if (part !== 'overlap') names.push('G1 Karma Cab Sauv')
+  const products = purchaseRows(index)
+  for (const name of names) {
+    const matches = products.filter(r => r.cells.some(c => c.column === 'description' && c.value === name))
+    assert.equal(matches.length, 1, id)
+    checkProductLinks(document, matches)
+  }
+}
+
+function checkProductLinks(document, products) {
   const nodes = [...collectNodes(document).values()]
-  for (const product of products.slice(0, 3)) {
+  for (const product of products) {
     const pair = ['description', 'line_total'].map(key => {
       const cell = product.cells.find(c => c.column === key)
       const found = nodes.filter(({ node }) => node.metadata?.some(m =>
@@ -1135,4 +1152,81 @@ function purchaseRows(index) {
     assert(pair[0].row && pair[0].row === pair[1].row)
     assert.notEqual(pair[0].node.id, pair[1].node.id)
   }
+}
+
+// An extra number inside a caption or a second reading of the same price
+// must remain inspectable without inflating the selected payment set.
+for (const [id, key, value, rival, other] of [
+  ['cordtest_2', 'item_count', '1', 'total', '111'],
+  ['cordtest_74', 'subtotal', '278,000', 'subtotal', '3704'],
+  ['cordvalidation_51', 'total', '57.200', 'subtotal', '57.200'],
+  ['cordvalidation_95', 'tax', '2,700', 'change', '2,700'],
+  ['cordvalidation_96', 'discount', '-2,045', 'subtotal', '-2,045'],
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const selected = index.context.rows.filter(r => r.selected)
+  const hits = selected.filter(r => r.role === key)
+  assert.deepEqual(hits.map(r => r.value), [value], id)
+  assert.equal(selected.filter(r => r.role === rival).length, 1, id)
+  assert(hits[0].alternatives.some(a => a.role === rival && a.value === other), id)
+  const facet = index.facets.find(f => f.key === key)
+  assert(facet.node > 0, id)
+  const node = collectNodes(document).get(facet.node).node
+  const field = node.metadata[facet.metadata]
+  assert.equal(field.fieldId, hits[0].fieldId, id)
+  assert(node.metadata.some(m => m.kind === 'alternative' && m.fieldId === field.fieldId &&
+    m.key === rival && m.value === other), id)
+}
+
+for (const id of ['cordtest_70', 'cordtest_74']) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  assert(!index.facets.some(f => f.key === 'tip'), id)
+  assert(index.facets.some(f => f.key === 'service_charge'), id)
+  assert.equal(index.context.genre, 'receipt', id)
+  const products = purchaseRows(index)
+  assert.equal(products.length, id === 'cordtest_70' ? 8 : 4, id)
+  const prices = products.map(r => r.cells.find(c => c.column === 'line_total'))
+  if (id === 'cordtest_70') assert(prices.some(price => price.valueEnd - price.valueWord === 2))
+  const sum = prices.reduce((acc, price) => acc + Number(rupiah(price.value)), 0)
+  const subtotal = index.context.rows.find(r => r.selected && r.role === 'subtotal')
+  assert.equal(sum.toFixed(2), subtotal.amount, id)
+  assert(!products.some(r => r.cells.some(c => /^(FOOD|BEVERAGES?|OTHERS)$/.test(c.value))), id)
+  assert([...collectNodes(document).values()].some(({ node }) => /\bFOOD\b/.test(node.text)), id)
+}
+summary('cordvalidation_95', { subtotal: 27272, tax: 2700, total: 30000, cash: 50000, change: 20000 }, 'table')
+summary('cordvalidation_96', { subtotal: 13636, discount: 2045 }, 'list')
+
+summary('cordvalidation_51', { subtotal: 57200, total: 57200 }, 'table')
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordvalidation_51.resolved.json')))
+  const nodes = [...collectNodes(document).values()]
+  const rows = nodes.filter(({ node }) => node.kind === 'row').map(({ node }) => node)
+  assert.deepEqual(rows.map(row => row.children.map(c => c.text)), [
+    ['118 Round Wagyu (1gr)', '47.200'],
+    ['1 Wagyu Rice Box', '10.000'],
+    ['Subtotal', '57.200'],
+    ['TOTAL', '57.200'],
+    ['ВСА', '57.200'],
+  ])
+  const purchases = purchaseRows(index)
+  assert.equal(purchases.length, 2)
+  purchases.forEach((purchase, i) => {
+    const name = purchase.cells.find(c => c.column === 'description')
+    assert(rows[i].children[0].metadata.some(m => m.key === 'description' &&
+      m.valueWord === name.valueWord && m.valueEnd === name.valueEnd))
+    const price = purchase.cells.find(c => c.column === 'line_total')
+    assert(rows[i].children[1].metadata.some(m => m.key === 'line_total' &&
+      m.valueWord === price.valueWord && m.valueEnd === price.valueEnd))
+  })
+}
+
+// The printed suggestion block begins with "158 tip is 7.57" in OCR.
+// The three remaining percentages make the purpose of that block clear.
+{
+  const id = 'issue_49-blind2-en-00-single-mlkit'
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const printed = [...collectNodes(document).values()].map(({ node }) => node.text).join(' ')
+  assert(printed.includes('7.57') && printed.includes('11.11'))
+  assert(!index.context.rows.some(r => r.selected && r.role === 'tip'))
+  assert(!index.facets.some(f => f.key === 'tip'))
 }

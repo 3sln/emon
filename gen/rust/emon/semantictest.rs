@@ -272,6 +272,30 @@ pub(crate) fn sit_basket_word(mut w: &mut crate::port::Cells, x: i32, y: i32, li
     return 0;
 }
 #[test]
+fn test_page_references() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    sit_load(s, &crate::testport::text_blob("Topic2,7121820")[..]);
+    while i < 4 {
+        sit_basket_word(w, 0, i * 200, i, 0, 5);
+        sit_basket_word(w, 500, i * 200, i, 5, 2);
+        if i == 0 {
+            sit_basket_word(w, 1000, 0, 0, 7, 1);
+        } else {
+            sit_basket_word(w, 1000, i * 200, i, 6 + (2 * i), 2);
+        }
+        i += 1;
+    }
+    crate::testport::assert_eq(si_page_references(w, s, 0, 12, 30), 1, "ascending pairs on separate lines");
+    crate::testport::assert_eq(si_page_references(w, s, 0, 12, 18), 0, "references beyond current page");
+    crate::testport::assert_eq(si_page_references(w, s, 3, 12, 30), 0, "too few references");
+    sit_basket_word(w, 0, 800, 4, 0, 5);
+    sit_basket_word(w, 500, 800, 4, 5, 2);
+    sit_basket_word(w, 1000, 800, 4, 8, 2);
+    crate::testport::assert_eq(si_page_references(w, s, 3, 15, 30), 0, "four decimal-comma prices");
+}
+#[test]
 fn test_overlay_rate_before_next_purchase() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -1513,6 +1537,37 @@ pub(crate) fn sit_labelled_money(mut rows: &mut crate::port::Cells, role: i32, l
     return 0;
 }
 #[test]
+fn test_category_totals() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    sit_load(s, &crate::testport::text_blob("1.001.002.001.001.002.004.00")[..]);
+    while i < 7 {
+        sit_basket_word(w, 500, 100 + (i * 200), i, i * 4, 4);
+        if i < 6 {
+            sit_simple_price(items, i);
+        }
+        i += 1;
+    }
+    crate::port::cells_set(items, 3, 0);
+    crate::port::cells_set(items, 13, 1);
+    crate::port::cells_set(items, 33, 3);
+    crate::port::cells_set(items, 43, 4);
+    sit_labelled_money(rows, 2, 6, 6, 500);
+    crate::testport::assert_eq(si_category_totals(w, s, rows, items, raw), 0, "subtotal disagrees");
+    crate::port::cells_set(rows, 8, 400);
+    crate::port::cells_set(s, 20, 51);
+    crate::testport::assert_eq(si_category_totals(w, s, rows, items, raw), 0, "category sum disagrees");
+    crate::testport::assert_eq(crate::port::cells_len(items), 60, "failed repairs leave every item");
+    crate::port::cells_set(s, 20, 50);
+    crate::testport::assert_eq(si_category_totals(w, s, rows, items, raw), 1, "both sets reconcile");
+    crate::testport::assert_eq(crate::port::cells_len(items), 40, "keep the four products");
+    crate::testport::assert_eq(crate::port::cells_at(items, 22), 3, "product order preserved");
+}
+#[test]
 fn test_split_identifier_before_basket() {
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -1565,6 +1620,52 @@ fn test_payment_fragments() {
     crate::testport::assert_eq(si_currency_caption(w, s, 2, 4), 0, "longer product word");
     crate::port::cells_set(w, 69, 3);
     crate::testport::assert_eq(si_currency_caption(w, s, 2, 4), 1, "ISO unit");
+}
+#[test]
+fn test_intervening_subtotal() {
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Sum12325,000Sum25,000")[..]);
+    sit_basket_word(w, 0, 100, 0, 0, 3);
+    sit_basket_word(w, 600, 100, 0, 3, 3);
+    sit_basket_word(w, 1200, 100, 0, 6, 6);
+    sit_basket_word(w, 0, 100, 0, 12, 3);
+    sit_basket_word(w, 1200, 100, 0, 15, 6);
+    crate::port::cells_set(w, 73, 1);
+    crate::port::cells_set(w, 92, 1);
+    sit_labelled_money(rows, 2, 0, 1, 12300);
+    sit_labelled_money(rows, 2, 3, 4, 2500000);
+    crate::testport::assert_eq(si_middle_number(w, s, rows, 0, 11), 1, "repeated outer amount");
+    crate::port::cells_set(s, 7, 52);
+    crate::testport::assert_eq(si_middle_number(w, s, rows, 0, 11), 0, "outer amounts differ");
+    crate::port::cells_set(s, 7, 53);
+    crate::port::cells_set(w, 54, 1);
+    crate::testport::assert_eq(si_middle_number(w, s, rows, 0, 11), 0, "no independent witness");
+}
+#[test]
+fn test_overlaid_count() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_basket_word(w, 0, 100, 0, 0, 5);
+    sit_basket_word(w, 420, 100, 0, 5, 3);
+    sit_basket_word(w, 0, 100, 0, 8, 5);
+    sit_basket_word(w, 420, 100, 0, 13, 5);
+    sit_labelled_money(rows, 1, 0, 1, 11100);
+    crate::testport::assert_eq(si_count_inside(w, rows, 0, 2, 3), 0, "same run");
+    crate::port::cells_set(w, 54, 1);
+    crate::port::cells_set(w, 73, 1);
+    crate::testport::assert_eq(si_count_inside(w, rows, 0, 2, 3), 1, "digits inside caption");
+    crate::port::cells_set(w, 22, 1200);
+    crate::testport::assert_eq(si_count_inside(w, rows, 0, 2, 3), 0, "value outside caption");
+}
+#[test]
+fn test_rounded_rate_window() {
+    crate::testport::assert_eq(si_rounded_rate(430000, 43000, 10, 473000), 1, "exact charge");
+    crate::testport::assert_eq(si_rounded_rate(430000, 42700, 10, 473000), 1, "small rounding gap");
+    crate::testport::assert_eq(si_rounded_rate(430000, 42700, 15, 473000), 0, "different percentage");
+    crate::testport::assert_eq(si_rounded_rate(430000, 42700, 10, 480000), 0, "another adjustment");
+    crate::testport::assert_eq(si_rounded_rate(430000, 42700, 0, 473000), 0, "missing percentage");
 }
 #[test]
 fn test_price_witness() {
@@ -2306,6 +2407,21 @@ fn test_basket_tail() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 41), 10100, "subtotal");
     crate::testport::assert_eq(crate::port::cells_at(rows, 52), 800, "tax");
     crate::testport::assert_eq(crate::port::cells_at(rows, 63), 10900, "before rounding");
+}
+#[test]
+fn test_name_cell() {
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(text, &crate::testport::text_blob(" 1 Rice Box")[..]);
+    sit_load(raw, &crate::testport::text_blob("1 RICE BOX")[..]);
+    crate::testport::assert_eq(si_name_cell(text, 1, 10, raw), 1, "full cell agrees across OCR case variants");
+    crate::testport::assert_eq(si_name_cell(text, 0, 10, raw), 0, "offset matters");
+    crate::testport::assert_eq(si_name_cell(text, 1, 9, raw), 0, "no truncated match");
+    crate::port::cells_set(raw, 0, 50);
+    crate::testport::assert_eq(si_name_cell(text, 1, 10, raw), 0, "quantity must agree");
+    crate::port::cells_set(raw, 0, 49);
+    crate::port::cells_set(raw, 6, 45);
+    crate::testport::assert_eq(si_name_cell(text, 1, 10, raw), 0, "preserve separators");
 }
 #[test]
 fn test_description_prefix() {

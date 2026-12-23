@@ -762,6 +762,7 @@ en	receipt	subtotal	net1 amt
 en	receipt	subtotal	net sales
 id	receipt	tax	pajak resto
 id	receipt	tax	p.rest
+id	receipt	tax	p.resto
 id	receipt	tax	ppn resto
 id	receipt	tax	pajak restoran
 id	receipt	tax	pb 1

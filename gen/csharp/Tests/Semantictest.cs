@@ -268,6 +268,30 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestPageReferences() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        int i = 0;
+        SitLoad(s, emon.Testport.TextBlob("Topic2,7121820"));
+        while (i < 4) {
+            SitBasketWord(w, 0, i * 200, i, 0, 5);
+            SitBasketWord(w, 500, i * 200, i, 5, 2);
+            if (i == 0) {
+                SitBasketWord(w, 1000, 0, 0, 7, 1);
+            } else {
+                SitBasketWord(w, 1000, i * 200, i, 6 + (2 * i), 2);
+            }
+            i += 1;
+        }
+        emon.Testport.AssertEq(Semantic.SiPageReferences(w, s, 0, 12, 30), 1, "ascending pairs on separate lines");
+        emon.Testport.AssertEq(Semantic.SiPageReferences(w, s, 0, 12, 18), 0, "references beyond current page");
+        emon.Testport.AssertEq(Semantic.SiPageReferences(w, s, 3, 12, 30), 0, "too few references");
+        SitBasketWord(w, 0, 800, 4, 0, 5);
+        SitBasketWord(w, 500, 800, 4, 5, 2);
+        SitBasketWord(w, 1000, 800, 4, 8, 2);
+        emon.Testport.AssertEq(Semantic.SiPageReferences(w, s, 3, 15, 30), 0, "four decimal-comma prices");
+    }
+    [Xunit.Fact]
     public static void TestOverlayRateBeforeNextPurchase() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();
@@ -1509,6 +1533,37 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestCategoryTotals() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        int i = 0;
+        SitLoad(s, emon.Testport.TextBlob("1.001.002.001.001.002.004.00"));
+        while (i < 7) {
+            SitBasketWord(w, 500, 100 + (i * 200), i, i * 4, 4);
+            if (i < 6) {
+                SitSimplePrice(items, i);
+            }
+            i += 1;
+        }
+        emon.Port.CellsSet(items, 3, 0);
+        emon.Port.CellsSet(items, 13, 1);
+        emon.Port.CellsSet(items, 33, 3);
+        emon.Port.CellsSet(items, 43, 4);
+        SitLabelledMoney(rows, 2, 6, 6, 500);
+        emon.Testport.AssertEq(Semantic.SiCategoryTotals(w, s, rows, items, raw), 0, "subtotal disagrees");
+        emon.Port.CellsSet(rows, 8, 400);
+        emon.Port.CellsSet(s, 20, 51);
+        emon.Testport.AssertEq(Semantic.SiCategoryTotals(w, s, rows, items, raw), 0, "category sum disagrees");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 60, "failed repairs leave every item");
+        emon.Port.CellsSet(s, 20, 50);
+        emon.Testport.AssertEq(Semantic.SiCategoryTotals(w, s, rows, items, raw), 1, "both sets reconcile");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 40, "keep the four products");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 22), 3, "product order preserved");
+    }
+    [Xunit.Fact]
     public static void TestSplitIdentifierBeforeBasket() {
         emon.Port.Cells s = emon.Port.NewCells();
         emon.Port.Cells w = emon.Port.NewCells();
@@ -1561,6 +1616,52 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiCurrencyCaption(w, s, 2, 4), 0, "longer product word");
         emon.Port.CellsSet(w, 69, 3);
         emon.Testport.AssertEq(Semantic.SiCurrencyCaption(w, s, 2, 4), 1, "ISO unit");
+    }
+    [Xunit.Fact]
+    public static void TestInterveningSubtotal() {
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Sum12325,000Sum25,000"));
+        SitBasketWord(w, 0, 100, 0, 0, 3);
+        SitBasketWord(w, 600, 100, 0, 3, 3);
+        SitBasketWord(w, 1200, 100, 0, 6, 6);
+        SitBasketWord(w, 0, 100, 0, 12, 3);
+        SitBasketWord(w, 1200, 100, 0, 15, 6);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Port.CellsSet(w, 92, 1);
+        SitLabelledMoney(rows, 2, 0, 1, 12300);
+        SitLabelledMoney(rows, 2, 3, 4, 2500000);
+        emon.Testport.AssertEq(Semantic.SiMiddleNumber(w, s, rows, 0, 11), 1, "repeated outer amount");
+        emon.Port.CellsSet(s, 7, 52);
+        emon.Testport.AssertEq(Semantic.SiMiddleNumber(w, s, rows, 0, 11), 0, "outer amounts differ");
+        emon.Port.CellsSet(s, 7, 53);
+        emon.Port.CellsSet(w, 54, 1);
+        emon.Testport.AssertEq(Semantic.SiMiddleNumber(w, s, rows, 0, 11), 0, "no independent witness");
+    }
+    [Xunit.Fact]
+    public static void TestOverlaidCount() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitBasketWord(w, 0, 100, 0, 0, 5);
+        SitBasketWord(w, 420, 100, 0, 5, 3);
+        SitBasketWord(w, 0, 100, 0, 8, 5);
+        SitBasketWord(w, 420, 100, 0, 13, 5);
+        SitLabelledMoney(rows, 1, 0, 1, 11100);
+        emon.Testport.AssertEq(Semantic.SiCountInside(w, rows, 0, 2, 3), 0, "same run");
+        emon.Port.CellsSet(w, 54, 1);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Testport.AssertEq(Semantic.SiCountInside(w, rows, 0, 2, 3), 1, "digits inside caption");
+        emon.Port.CellsSet(w, 22, 1200);
+        emon.Testport.AssertEq(Semantic.SiCountInside(w, rows, 0, 2, 3), 0, "value outside caption");
+    }
+    [Xunit.Fact]
+    public static void TestRoundedRateWindow() {
+        emon.Testport.AssertEq(Semantic.SiRoundedRate(430000, 43000, 10, 473000), 1, "exact charge");
+        emon.Testport.AssertEq(Semantic.SiRoundedRate(430000, 42700, 10, 473000), 1, "small rounding gap");
+        emon.Testport.AssertEq(Semantic.SiRoundedRate(430000, 42700, 15, 473000), 0, "different percentage");
+        emon.Testport.AssertEq(Semantic.SiRoundedRate(430000, 42700, 10, 480000), 0, "another adjustment");
+        emon.Testport.AssertEq(Semantic.SiRoundedRate(430000, 42700, 0, 473000), 0, "missing percentage");
     }
     [Xunit.Fact]
     public static void TestPriceWitness() {
@@ -2302,6 +2403,21 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 41), 10100, "subtotal");
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 52), 800, "tax");
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 63), 10900, "before rounding");
+    }
+    [Xunit.Fact]
+    public static void TestNameCell() {
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(text, emon.Testport.TextBlob(" 1 Rice Box"));
+        SitLoad(raw, emon.Testport.TextBlob("1 RICE BOX"));
+        emon.Testport.AssertEq(Semantic.SiNameCell(text, 1, 10, raw), 1, "full cell agrees across OCR case variants");
+        emon.Testport.AssertEq(Semantic.SiNameCell(text, 0, 10, raw), 0, "offset matters");
+        emon.Testport.AssertEq(Semantic.SiNameCell(text, 1, 9, raw), 0, "no truncated match");
+        emon.Port.CellsSet(raw, 0, 50);
+        emon.Testport.AssertEq(Semantic.SiNameCell(text, 1, 10, raw), 0, "quantity must agree");
+        emon.Port.CellsSet(raw, 0, 49);
+        emon.Port.CellsSet(raw, 6, 45);
+        emon.Testport.AssertEq(Semantic.SiNameCell(text, 1, 10, raw), 0, "preserve separators");
     }
     [Xunit.Fact]
     public static void TestDescriptionPrefix() {

@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -207,6 +207,23 @@
     (cells-set w (+ at 1) x) (cells-set w (+ at 3) (+ x 400))
     (cells-set w (+ at 13) line))
   (return 0))
+
+(deftest test-page-references
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^:mut ^I32 i 0]
+    (sit-load s (text-blob "Topic2,7121820"))
+    (while (< i 4)
+      (do (sit-basket-word w 0 (* i 200) i 0 5)
+          (sit-basket-word w 500 (* i 200) i 5 2)
+          (if (== i 0) (sit-basket-word w 1000 0 0 7 1)
+            (sit-basket-word w 1000 (* i 200) i (+ 6 (* 2 i)) 2))
+          (set i (+ i 1))))
+    (assert-eq (si-page-references w s 0 12 30) 1 "ascending pairs on separate lines")
+    (assert-eq (si-page-references w s 0 12 18) 0 "references beyond current page")
+    (assert-eq (si-page-references w s 3 12 30) 0 "too few references")
+    (sit-basket-word w 0 800 4 0 5)
+    (sit-basket-word w 500 800 4 5 2)
+    (sit-basket-word w 1000 800 4 8 2)
+    (assert-eq (si-page-references w s 3 15 30) 0 "four decimal-comma prices")))
 
 (deftest test-overlay-rate-before-next-purchase
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells items (new-cells) ^Cells raw (new-cells) ^Cells rows (new-cells)]
@@ -1099,6 +1116,26 @@
   (cells-push rows -1) (cells-push rows amount) (cells-push rows 0) (cells-push rows (+ word 1))
   (return 0))
 
+(deftest test-category-totals
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells items (new-cells)
+        ^Cells rows (new-cells) ^Cells raw (new-cells) ^:mut ^I32 i 0]
+    (sit-load s (text-blob "1.001.002.001.001.002.004.00"))
+    (while (< i 7)
+      (do (sit-basket-word w 500 (+ 100 (* i 200)) i (* i 4) 4)
+          (if (< i 6) (sit-simple-price items i))
+          (set i (+ i 1))))
+    (cells-set items 3 0) (cells-set items 13 1)
+    (cells-set items 33 3) (cells-set items 43 4)
+    (sit-labelled-money rows 2 6 6 500)
+    (assert-eq (si-category-totals w s rows items raw) 0 "subtotal disagrees")
+    (cells-set rows 8 400) (cells-set s 20 51)
+    (assert-eq (si-category-totals w s rows items raw) 0 "category sum disagrees")
+    (assert-eq (cells-len items) 60 "failed repairs leave every item")
+    (cells-set s 20 50)
+    (assert-eq (si-category-totals w s rows items raw) 1 "both sets reconcile")
+    (assert-eq (cells-len items) 40 "keep the four products")
+    (assert-eq (cells-at items 22) 3 "product order preserved")))
+
 (deftest test-split-identifier-before-basket
   (let [^Cells s (new-cells) ^Cells w (new-cells) ^Cells rows (new-cells) ^Cells items (new-cells)
         ^Cells keys (new-cells) ^Cells idx (new-cells) ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells)]
@@ -1140,6 +1177,46 @@
     (assert-eq (si-currency-caption w s 2 4) 0 "longer product word")
     (cells-set w 69 3)
     (assert-eq (si-currency-caption w s 2 4) 1 "ISO unit")))
+
+(deftest test-intervening-subtotal
+  (let [^Cells s (new-cells) ^Cells w (new-cells) ^Cells rows (new-cells)]
+    (sit-load s (text-blob "Sum12325,000Sum25,000"))
+    (sit-basket-word w 0 100 0 0 3)
+    (sit-basket-word w 600 100 0 3 3)
+    (sit-basket-word w 1200 100 0 6 6)
+    (sit-basket-word w 0 100 0 12 3)
+    (sit-basket-word w 1200 100 0 15 6)
+    (cells-set w 73 1)
+    (cells-set w 92 1)
+    (sit-labelled-money rows 2 0 1 12300)
+    (sit-labelled-money rows 2 3 4 2500000)
+    (assert-eq (si-middle-number w s rows 0 11) 1 "repeated outer amount")
+    (cells-set s 7 52)
+    (assert-eq (si-middle-number w s rows 0 11) 0 "outer amounts differ")
+    (cells-set s 7 53)
+    (cells-set w 54 1)
+    (assert-eq (si-middle-number w s rows 0 11) 0 "no independent witness")))
+
+(deftest test-overlaid-count
+  (let [^Cells w (new-cells) ^Cells rows (new-cells)]
+    (sit-basket-word w 0 100 0 0 5)
+    (sit-basket-word w 420 100 0 5 3)
+    (sit-basket-word w 0 100 0 8 5)
+    (sit-basket-word w 420 100 0 13 5)
+    (sit-labelled-money rows 1 0 1 11100)
+    (assert-eq (si-count-inside w rows 0 2 3) 0 "same run")
+    (cells-set w 54 1)
+    (cells-set w 73 1)
+    (assert-eq (si-count-inside w rows 0 2 3) 1 "digits inside caption")
+    (cells-set w 22 1200)
+    (assert-eq (si-count-inside w rows 0 2 3) 0 "value outside caption")))
+
+(deftest test-rounded-rate-window
+  (assert-eq (si-rounded-rate 430000 43000 10 473000) 1 "exact charge")
+  (assert-eq (si-rounded-rate 430000 42700 10 473000) 1 "small rounding gap")
+  (assert-eq (si-rounded-rate 430000 42700 15 473000) 0 "different percentage")
+  (assert-eq (si-rounded-rate 430000 42700 10 480000) 0 "another adjustment")
+  (assert-eq (si-rounded-rate 430000 42700 0 473000) 0 "missing percentage"))
 
 (deftest test-price-witness
   (let [^Cells s (new-cells) ^Cells w (new-cells) ^Cells rows (new-cells)]
@@ -1666,6 +1743,18 @@
     (assert-eq (cells-at rows 41) 10100 "subtotal")
     (assert-eq (cells-at rows 52) 800 "tax")
     (assert-eq (cells-at rows 63) 10900 "before rounding")))
+
+(deftest test-name-cell
+  (let [^Cells text (new-cells) ^Cells raw (new-cells)]
+    (sit-load text (text-blob " 1 Rice Box"))
+    (sit-load raw (text-blob "1 RICE BOX"))
+    (assert-eq (si-name-cell text 1 10 raw) 1 "full cell agrees across OCR case variants")
+    (assert-eq (si-name-cell text 0 10 raw) 0 "offset matters")
+    (assert-eq (si-name-cell text 1 9 raw) 0 "no truncated match")
+    (cells-set raw 0 50)
+    (assert-eq (si-name-cell text 1 10 raw) 0 "quantity must agree")
+    (cells-set raw 0 49) (cells-set raw 6 45)
+    (assert-eq (si-name-cell text 1 10 raw) 0 "preserve separators")))
 
 (deftest test-description-prefix
   (let [^Cells text (new-cells) ^Cells suffix (new-cells)]

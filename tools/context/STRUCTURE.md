@@ -1,5 +1,57 @@
 # Does interpretation change the reconstructed document?
 
+## Resolving conflicting receipt captions · D1151
+
+An OCR pass can put a count under TOTAL or pick an internal number
+as a price. Compare the competing captions and price positions before
+publishing two fields. Keep rejected observations as alternatives.
+For two equally priced lines, require independent evidence of the
+stacked captions before assigning one to subtotal and one to total.
+A signed discount also needs its own matching label and observation.
+
+Short fuzzy tip labels need plausible OCR substitutions and language
+support. In particular, FOOD alone cannot establish a Dutch tip.
+For Indonesian restaurant tax, require the enabled caption, a printed
+rate consistent with the amount, and a separate cash and change pair
+that settles the total. Collapse repeated observations of a settlement
+only when position, amount and currency agree. Keep the printed price
+even when rounding leaves a residual. Validation 95 has a subtotal of
+27,272, tax of 2,700 and a total of 30,000. The 28 difference remains.
+
+When a receipt shows category totals, count only the products if
+two independent sums agree with a lower printed subtotal on the same
+page. Require at least four products with quantities and at least two
+single-word categories without quantities or unit prices. Both sums
+use extended prices, including prices split over two OCR words. Keep
+the printed summaries in the document. Preserve every candidate if
+either sum disagrees.
+
+### Reuniting a detached OCR price column
+
+Only consider a leading sidebar of prices with a neighbouring stack
+of descriptions and captions. Consume whole OCR paragraphs in order,
+including any merged lines, using exact text slices and word centres
+inside the source regions. Check both columns against the individual
+purchases, subtotal and total. An optional final tender line must
+repeat the amount. Apply the new two-column table only if the model
+validates and all previously bound words still resolve.
+
+For unlinked product names, check the cell immediately before the
+known price. Match the entire cell, allowing ASCII case differences
+and an already bound quantity. Require the word centres in the cell
+and reject conflicting word links. The original printed spelling and
+the selected OCR spelling remain independently available.
+
+### Excluding page references from purchases
+
+A tax guide exposed a second problem. Removing a false tip let
+the basket parser reach more of the alphabetical index. On a digital
+page from page 12 onward, check for four or more lines ending in
+ascending pairs of earlier page numbers. Require both one-digit and
+longer final numbers. A receipt title, subtotal or total keeps the
+ordinary extraction path available. This guard only suppresses basket
+inference. It leaves the document text and the other fields intact.
+
 ## Reconciling printed prices and purchase rows · D1150
 
 For a selected price without a source, inspect up to eight alternatives
