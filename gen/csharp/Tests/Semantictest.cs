@@ -310,6 +310,72 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(items, 12), 6, "retain the extension");
     }
     [Xunit.Fact]
+    public static void TestSlopedCountWitnesses() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells draft = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Tea12"));
+        SitBasketWord(w, 100, 100, 0, 3, 1);
+        SitBasketWord(w, 600, 100, 0, 0, 3);
+        SitBasketWord(w, 600, 230, 1, 0, 3);
+        SitBasketWord(w, 100, 230, 1, 3, 1);
+        SitBasketWord(w, 100, 230, 1, 4, 1);
+        emon.Port.CellsGrow(draft, 20, -1);
+        emon.Port.CellsSet(draft, 0, 1);
+        emon.Port.CellsSet(draft, 3, 0);
+        emon.Port.CellsSet(draft, 10, 2);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Port.CellsSet(w, 92, 2);
+        emon.Testport.AssertEq(Semantic.SiSlopedCounts(w, s, draft), 0, "conflicting counts");
+        emon.Port.CellsSet(s, 4, 49);
+        emon.Port.CellsSet(w, 92, 1);
+        emon.Testport.AssertEq(Semantic.SiSlopedCounts(w, s, draft), 0, "two boxes in one pass");
+        emon.Port.CellsSet(w, 92, 2);
+        emon.Testport.AssertEq(Semantic.SiSlopedCounts(w, s, draft), 1, "two agreeing passes");
+        emon.Testport.AssertEq(emon.Port.CellsAt(draft, 13), 3, "preserve the first witness");
+    }
+    [Xunit.Fact]
+    public static void TestSlopedPriceSource() {
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(raw, emon.Testport.TextBlob("10.000"));
+        SitLoad(text, emon.Testport.TextBlob("10 1. 000"));
+        emon.Testport.AssertEq(Semantic.SiSlopePrice(text, 0, 9, raw), 1, "a separate stray one at the grouping mark");
+        emon.Port.CellsSet(text, 3, 50);
+        emon.Testport.AssertEq(Semantic.SiSlopePrice(text, 0, 9, raw), 0, "other digits are not a grouping mark");
+        SitLoad(text, emon.Testport.TextBlob("10 000"));
+        emon.Testport.AssertEq(Semantic.SiSlopePrice(text, 0, 6, raw), 1, "missing mark retained as a space");
+        emon.Port.CellsSet(text, 0, 50);
+        emon.Testport.AssertEq(Semantic.SiSlopePrice(text, 0, 6, raw), 0, "never change a leading digit");
+    }
+    [Xunit.Fact]
+    public static void TestSlopedColumnBalance() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells draft = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Tea1.0002.0003.0004.0005.000"));
+        SitBasketWord(w, 100, 100, 0, 0, 3);
+        SitBasketWord(w, 100, 220, 1, 0, 3);
+        SitBasketWord(w, 1100, 190, 1, 3, 5);
+        SitBasketWord(w, 100, 340, 2, 0, 3);
+        SitBasketWord(w, 1100, 310, 2, 8, 5);
+        SitBasketWord(w, 100, 460, 3, 0, 3);
+        SitBasketWord(w, 1100, 430, 3, 13, 5);
+        SitBasketWord(w, 100, 580, 4, 0, 3);
+        SitBasketWord(w, 1100, 550, 4, 18, 5);
+        SitBasketWord(w, 1100, 670, 5, 23, 5);
+        emon.Testport.AssertEq(Semantic.SiSlopedRun(w, s, 0, 10, 2, 1500001, draft, raw), 0, "wrong subtotal");
+        emon.Testport.AssertEq(Semantic.SiSlopedRun(w, s, 0, 9, 2, 1000000, draft, raw), 0, "unpriced last name");
+        emon.Port.CellsSet(w, 117, 2300);
+        emon.Testport.AssertEq(Semantic.SiSlopedRun(w, s, 0, 10, 2, 1500000, draft, raw), 0, "off-column price");
+        emon.Port.CellsSet(w, 117, 1500);
+        emon.Testport.AssertEq(Semantic.SiSlopedRun(w, s, 0, 10, 2, 1500000, draft, raw), 1, "all amounts reconcile");
+        emon.Testport.AssertEq(emon.Port.CellsAt(draft, 2), 2, "first price goes with the first name");
+        emon.Testport.AssertEq(emon.Port.CellsAt(draft, 40), 7, "last name precedes two amounts");
+        emon.Testport.AssertEq(emon.Port.CellsAt(draft, 42), 9, "last price");
+    }
+    [Xunit.Fact]
     public static void TestOverlayCodedPurchases() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

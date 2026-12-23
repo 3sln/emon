@@ -313,6 +313,72 @@ fn test_overlay_rate_before_next_purchase() {
     crate::testport::assert_eq(crate::port::cells_at(items, 12), 6, "retain the extension");
 }
 #[test]
+fn test_sloped_count_witnesses() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let draft: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Tea12")[..]);
+    sit_basket_word(w, 100, 100, 0, 3, 1);
+    sit_basket_word(w, 600, 100, 0, 0, 3);
+    sit_basket_word(w, 600, 230, 1, 0, 3);
+    sit_basket_word(w, 100, 230, 1, 3, 1);
+    sit_basket_word(w, 100, 230, 1, 4, 1);
+    crate::port::cells_grow(draft, 20, -1);
+    crate::port::cells_set(draft, 0, 1);
+    crate::port::cells_set(draft, 3, 0);
+    crate::port::cells_set(draft, 10, 2);
+    crate::port::cells_set(w, 73, 1);
+    crate::port::cells_set(w, 92, 2);
+    crate::testport::assert_eq(si_sloped_counts(w, s, draft), 0, "conflicting counts");
+    crate::port::cells_set(s, 4, 49);
+    crate::port::cells_set(w, 92, 1);
+    crate::testport::assert_eq(si_sloped_counts(w, s, draft), 0, "two boxes in one pass");
+    crate::port::cells_set(w, 92, 2);
+    crate::testport::assert_eq(si_sloped_counts(w, s, draft), 1, "two agreeing passes");
+    crate::testport::assert_eq(crate::port::cells_at(draft, 13), 3, "preserve the first witness");
+}
+#[test]
+fn test_sloped_price_source() {
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(raw, &crate::testport::text_blob("10.000")[..]);
+    sit_load(text, &crate::testport::text_blob("10 1. 000")[..]);
+    crate::testport::assert_eq(si_slope_price(text, 0, 9, raw), 1, "a separate stray one at the grouping mark");
+    crate::port::cells_set(text, 3, 50);
+    crate::testport::assert_eq(si_slope_price(text, 0, 9, raw), 0, "other digits are not a grouping mark");
+    sit_load(text, &crate::testport::text_blob("10 000")[..]);
+    crate::testport::assert_eq(si_slope_price(text, 0, 6, raw), 1, "missing mark retained as a space");
+    crate::port::cells_set(text, 0, 50);
+    crate::testport::assert_eq(si_slope_price(text, 0, 6, raw), 0, "never change a leading digit");
+}
+#[test]
+fn test_sloped_column_balance() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let draft: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Tea1.0002.0003.0004.0005.000")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 100, 220, 1, 0, 3);
+    sit_basket_word(w, 1100, 190, 1, 3, 5);
+    sit_basket_word(w, 100, 340, 2, 0, 3);
+    sit_basket_word(w, 1100, 310, 2, 8, 5);
+    sit_basket_word(w, 100, 460, 3, 0, 3);
+    sit_basket_word(w, 1100, 430, 3, 13, 5);
+    sit_basket_word(w, 100, 580, 4, 0, 3);
+    sit_basket_word(w, 1100, 550, 4, 18, 5);
+    sit_basket_word(w, 1100, 670, 5, 23, 5);
+    crate::testport::assert_eq(si_sloped_run(w, s, 0, 10, 2, 1500001, draft, raw), 0, "wrong subtotal");
+    crate::testport::assert_eq(si_sloped_run(w, s, 0, 9, 2, 1000000, draft, raw), 0, "unpriced last name");
+    crate::port::cells_set(w, 117, 2300);
+    crate::testport::assert_eq(si_sloped_run(w, s, 0, 10, 2, 1500000, draft, raw), 0, "off-column price");
+    crate::port::cells_set(w, 117, 1500);
+    crate::testport::assert_eq(si_sloped_run(w, s, 0, 10, 2, 1500000, draft, raw), 1, "all amounts reconcile");
+    crate::testport::assert_eq(crate::port::cells_at(draft, 2), 2, "first price goes with the first name");
+    crate::testport::assert_eq(crate::port::cells_at(draft, 40), 7, "last name precedes two amounts");
+    crate::testport::assert_eq(crate::port::cells_at(draft, 42), 9, "last price");
+}
+#[test]
 fn test_overlay_coded_purchases() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

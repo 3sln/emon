@@ -793,3 +793,46 @@ for (const id of ['cordtest_47', 'cordtest_97', 'cordtest_41', 'cordvalidation_4
     assert.deepEqual(items.map(r => r.unit_price?.value), ['20.000', undefined, '3.000'])
   }
 }
+
+// A sloping receipt can put the next name in reading order ahead of
+// the current price. Each selected pair must survive in one physical row.
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordtest_85.resolved.json')))
+  const nodes = [...collectNodes(document).values()]
+  const items = index.context.sections.flatMap(s => s.tables ?? [])
+    .filter(t => t.annotations.role === 'line_items').flatMap(t => t.rows)
+  const expected = [
+    ['Nasi Putih', 30000], ['Nasi Tambah', 7000], ['Ayam Pop', 40000], ['Samabal SP', 11000],
+    ['Sambal Gabus Asin Cb', 18000], ['Kerupuk Kuah', 15000], ['IKan Bawal Besa', 28500],
+    ['Telur Dadar', 10000], ['Teh Es', 7000], ['Teh Manis', 9000], ['Es Batu', 4000]
+  ]
+  assert.equal(items.length, expected.length)
+  const rows = new Set()
+  let sum = 0
+  for (const [i, item] of items.entries()) {
+    const get = key => item.cells.find(c => c.column === key)
+    const owner = key => {
+      const hits = nodes.filter(({ node }) => node.metadata?.some(m => m.kind === 'cell' &&
+        m.key === key && m.row === i && m.value === get(key).value &&
+        m.valueWord === get(key).valueWord && m.valueEnd === get(key).valueEnd))
+      assert.equal(hits.length, 1)
+      assert.equal(hits[0].node.kind, 'cell')
+      return hits[0]
+    }
+    const name = owner('description'), price = owner('line_total')
+    assert.equal(get('description').value, expected[i][0])
+    assert.equal(Number(rupiah(get('line_total').value)), expected[i][1])
+    assert.equal(name.row, price.row)
+    assert.notEqual(name.node.id, price.node.id)
+    assert.equal(name.parent.children.length, 2)
+    assert.equal(name.parent.children[0].id, name.node.id)
+    assert(name.node.text.toLowerCase().endsWith(expected[i][0].toLowerCase()))
+    if (get('quantity')) assert.equal(owner('quantity').row, name.row)
+    rows.add(name.row)
+    sum += expected[i][1]
+  }
+  assert.deepEqual(items.flatMap((item, i) => item.cells.filter(c => c.column === 'quantity')
+    .map(c => [i, c.value])), [[5, '1'], [8, '1'], [9, '1'], [10, '1']])
+  assert.equal(rows.size, expected.length)
+  assert(index.context.rows.some(r => r.selected && r.role === 'subtotal' && Number(r.amount) === sum))
+}

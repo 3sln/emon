@@ -19694,6 +19694,32 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   replays, 110 resolution checks, 88 SDK tests, 57 engine tests,
   17 audit tests, payment rows and scanned ledger checks. Unchanged
   332 general layout reports and 180-statement holdout.
-- [ ] Investigate the sloped price columns on test 85. The first and
+- [x] Investigate the sloped price columns on test 85. See D1144. The first and
   second passes attach different prices to the same item name.
+- [ ] **Signed off** (maintainer)
+
+### D1144 — Recover sloped receipt columns and their physical rows
+
+- [x] [Match the columns in order](tools/context/STRUCTURE.md) on test 85.
+  A long name reaching into the price column required measuring skew
+  from the last word when the price line also had extra vertical space.
+  All 11 reference name and amount pairs now match and sum to 179,500.
+  Only one OCR pass carried a complete price sequence.
+- [x] Join complementary empty cells, split two spanning cells, preserve
+  the original OCR text and bind all 11 pairs to two cells per row.
+  Two price cells retain a stray digit in the physical text. Use the
+  selected value on the cell. Four quantities were observed, three
+  recovered through agreement of two other OCR passes.
+- [x] One of 935 documents changed. No lost words, broken links or
+  payment regressions. On the CORD development set, reference matches
+  rose from 329 to 340 on 1,337 predicted pairs. Same-row reference
+  matches rose from 185 to 196. Across the audit, strict rows rose
+  from 33,267 to 33,274. Rows with missing bindings fell from 268 to 260.
+- [x] Passed 1,804 laws on each of Go, Rust, Java and C#, generated
+  drift, 136 pinned replays, 110 resolution checks, 88 SDK tests,
+  57 Rust engine tests, 17 audit tests, payment rows and scanned
+  ledgers. Unchanged 332 general layout reports and 180-statement
+  holdout. Test 85 informed development and is a regression case.
+- [ ] Seven quantities remain unresolved. Avoid distributing a printed
+  quantity total among products without individual evidence.
 - [ ] **Signed off** (maintainer)

@@ -1,5 +1,33 @@
 # Does interpretation change the reconstructed document?
 
+## Sloped columns and price fragments · D1144
+
+CORD test 85 has an extra name before the first price, then an extra
+price before the subtotal. On this camera angle a price can vertically
+overlap the next name. The earlier interpretation assigned the first
+amount to the second name, repeated two names and mistook digits of
+amounts for quantities. Parts of the physical table were already
+correct.
+
+Try the column repair only for a small, simple basket with at least
+two repeated name observations from different OCR passes. Require a
+consistent subtotal and separate name and price columns from a single
+pass. Bound the offset between columns, changes in skew, row spacing,
+word count and amount size. A long name can extend into the amount
+column when the price spacing also allows a wrap. The count of names
+must match the count of prices, both price endpoints must agree with
+the earlier basket and the entire sum must balance. Never synthesize
+an amount from the residual. A missing quantity needs an established
+count column and two agreeing independent readings at that location.
+
+For an OCR grid, check all captions and amounts before changing any
+row. Join complementary empty cells and split spanning cells along
+the selected source ranges. Retain the physical text, including
+`10 1. 000` and `4 1. 000`. The indexed values are `10.000` and
+`4.000`. Revalidate the document and all previous word bindings before
+committing. The four observed quantities still share cells with their
+names, so seven rows satisfy the stricter one-cell-per-value measure.
+
 ## Duplicate purchases across OCR passes · D1143
 
 On CORD test 47 the name, quantity and unit price occupy one physical
