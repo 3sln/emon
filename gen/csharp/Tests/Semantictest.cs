@@ -2727,6 +2727,53 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 63), 10900, "before rounding");
     }
     [Xunit.Fact]
+    public static void TestCaptionChoice() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells other = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("HotplateTahuTainu58000"));
+        SitBasketWord(w, 100, 100, 0, 0, 8);
+        SitBasketWord(w, 600, 100, 0, 8, 4);
+        SitBasketWord(w, 1600, 100, 0, 17, 5);
+        SitBasketWord(w, 100, 100, 1, 0, 8);
+        SitBasketWord(w, 600, 100, 1, 12, 5);
+        SitBasketWord(w, 1600, 100, 1, 17, 5);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Port.CellsSet(w, 92, 1);
+        emon.Port.CellsSet(w, 111, 1);
+        emon.Testport.AssertEq(Semantic.SiCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "no corroboration");
+        SitBasketWord(w, 100, 100, 2, 0, 8);
+        SitBasketWord(w, 600, 100, 2, 8, 4);
+        emon.Port.CellsSet(w, 130, 2);
+        emon.Port.CellsSet(w, 149, 2);
+        emon.Testport.AssertEq(Semantic.SiCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "duplicate view");
+        emon.Port.CellsSet(w, 134, 601);
+        emon.Testport.AssertEq(Semantic.SiCaptionChoice(w, s, 3, 5, 5, raw, other), 0, "corroborated full caption");
+        emon.Port.CellsSet(w, 147, 100);
+        emon.Testport.AssertEq(Semantic.SiCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "weak support");
+        emon.Port.CellsSet(w, 147, 900);
+        emon.Port.CellsSet(w, 49, 16);
+        emon.Testport.AssertEq(Semantic.SiCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "different amount");
+    }
+    [Xunit.Fact]
+    public static void TestCaptionVariant() {
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(text, emon.Testport.TextBlob("Hotplate Tahu"));
+        SitLoad(raw, emon.Testport.TextBlob("Hotplate Tainu"));
+        emon.Testport.AssertEq(Semantic.SiCaptionVariant(text, 0, 13, raw), 1, "two edits in one word");
+        emon.Port.CellsSet(raw, 11, 49);
+        emon.Testport.AssertEq(Semantic.SiCaptionVariant(text, 0, 13, raw), 0, "preserve identifiers");
+        emon.Port.CellsSet(raw, 11, 105);
+        emon.Port.CellsSet(raw, 9, 66);
+        emon.Testport.AssertEq(Semantic.SiCaptionVariant(text, 0, 13, raw), 0, "changed initial");
+        SitLoad(raw, emon.Testport.TextBlob("Hotplate Tofu"));
+        emon.Testport.AssertEq(Semantic.SiCaptionVariant(text, 0, 13, raw), 0, "insufficient shared letters");
+        SitLoad(raw, emon.Testport.TextBlob("Hotplata Taku"));
+        emon.Testport.AssertEq(Semantic.SiCaptionVariant(text, 0, 13, raw), 0, "damage in two words");
+    }
+    [Xunit.Fact]
     public static void TestNameCell() {
         emon.Port.Cells text = emon.Port.NewCells();
         emon.Port.Cells raw = emon.Port.NewCells();

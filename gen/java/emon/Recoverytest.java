@@ -814,6 +814,37 @@ public final class Recoverytest {
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 3), 14, "next row ownership");
         emon.Testport.assertEq(Semantic.siGridNext(m.nodes, 13), -1, "stop at end");
     }
+    public static void testBindNormalizedSourceWords() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.pageNew(m.pages, 1, 200, 1600, 0, 1);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("fine"), 0, 4);
+        emon.Port.cellsPush(m.text, 27700);
+        emon.Port.cellsPush(m.text, 233);
+        emon.Port.cellsPush(s, 64257);
+        emon.Port.cellsPush(s, 110);
+        emon.Port.cellsPush(s, 101);
+        emon.Port.cellsPush(s, 12116);
+        emon.Port.cellsPush(s, 101);
+        emon.Port.cellsPush(s, 769);
+        rctLeaf(m, Model.nkParagraph(), 0, 0, 4, 10, 50, 90);
+        rctLeaf(m, Model.nkParagraph(), 0, 4, 1, 10, 100, 140);
+        rctLeaf(m, Model.nkParagraph(), 0, 5, 1, 10, 150, 190);
+        rctWord(w, 19, 10, 55, 40, 65, 0, 3);
+        rctWord(w, 19, 10, 105, 40, 115, 3, 1);
+        rctWord(w, 19, 10, 155, 40, 165, 4, 2);
+        emon.Testport.assertEq(Semantic.siBind(w, s, m.nodes, m.regions, m.text, m.pages, refs), 0, "bounded normalization");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 0), 1, "ligature expansion");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 1), 2, "water radical");
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 2), 3, "composed accent");
+        emon.Testport.assertEq(emon.Port.cellsAt(s, 0), 64257, "original reading unchanged");
+        rctLeaf(m, Model.nkParagraph(), 0, 0, 4, 10, 50, 90);
+        Semantic.siBind(w, s, m.nodes, m.regions, m.text, m.pages, refs);
+        emon.Testport.assertEq(emon.Port.cellsAt(refs, 0), -1, "two owners remain ambiguous");
+    }
     public static void testDenseBindingRevisitsWordsAndCrossingRegions() {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
         emon.Port.Cells refs = emon.Port.newCells();

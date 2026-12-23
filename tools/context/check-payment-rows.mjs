@@ -860,8 +860,8 @@ for (const [id, caption, price] of [
 // resolve to the same characters when two physical rows become one.
 for (const [id, expected] of [
   ['cordtest_4', ['CUbECHIKEN KATSU FE', '1', '51,000']],
-  ['cordtest_38', ['', 'Hotplate Tahu', '58,000']],
-  ['cordvalidation_59', ['', 'Hotplate Tahu', '58,000']],
+  ['cordtest_38', ['1', 'Hotplate Tahu', '58,000']],
+  ['cordvalidation_59', ['1', 'Hotplate Tahu', '58,000']],
   ['issue_49-portuguese-01-single-mlkit', ['2.00', '0 81 Arrancadores sl', '23%', '1.62']],
 ]) {
   const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
@@ -1182,6 +1182,44 @@ function purchaseRows(index) {
     .filter(t => t.annotations.role === 'line_items').flatMap(t => t.rows))
 }
 
+// Label and value can occupy separate cells or share one printed line.
+for (const [id, key, label, value, printedLabel, printedValue] of [
+  ['financial_095c96753df890b4', 'issue_date', '账单⽇期', '2026-09-01', '账单日期', '2026-09-01'],
+  ['financial_fed6364ed5946078', 'date', '⽇付', '2026年05⽉20⽇', '日付 2026年05月20日', '日付 2026年05月20日'],
+  ['financial_fed6364ed5946078', 'subtotal', '⼩計', '¥1,650', '小計', '¥1,650'],
+  ['financial_a18a8784e9025222', 'address', '', 'Calle del Ejemplo 14, Villaﬁcticia', '', 'Calle del Ejemplo 14, Villaficticia'],
+]) {
+  const { document } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const fields = [...nodes.values()].flatMap(({ node }) => node.metadata ?? [])
+    .filter(m => m.key === key && (m.label ?? '') === label && m.value === value)
+  assert.equal(fields.length, 1, id)
+  if (label) assert.equal(nodes.get(fields[0].labelNode).node.text, printedLabel, id)
+  assert.equal(nodes.get(fields[0].sourceNode).node.text, printedValue, id)
+}
+
+// PDFs may encode the same printed character as a ligature or a radical.
+// Preserve the original reading, source range and reconstructed spelling.
+for (const [id, captions] of [
+  ['financial_55cf121c1e9a3bbd', [['矿泉⽔', '矿泉水'], ['⽅便⾯', '方便面'], ['苹果 1 ⽄', '苹果 1 斤']]],
+  ['financial_2061ae0faa7e9d7c', [['サーバー費⽤', 'サーバー費用']]],
+  ['financial_7d154929d29b620d', [['Blueberry mufﬁn', 'Blueberry muffin']]],
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const products = purchaseRows(index)
+  const nodes = [...collectNodes(document).values()]
+  checkProductLinks(document, products)
+  for (const [reading, printed] of captions) {
+    const cells = products.flatMap(r => r.cells.filter(c => c.column === 'description' && c.value === reading))
+    assert.equal(cells.length, 1, id)
+    const [cell] = cells
+    const matches = nodes.filter(({ node }) => node.kind === 'cell' && node.text === printed &&
+      node.metadata?.some(m => m.key === 'description' && m.value === reading &&
+        m.valueWord === cell.valueWord && m.valueEnd === cell.valueEnd))
+    assert.equal(matches.length, 1, id)
+  }
+}
+
 // The phone field and the basket must agree about the last phone group.
 {
   const { document, index } = JSON.parse(readFileSync(join(root, 'financial_7d154929d29b620d.resolved.json')))
@@ -1190,7 +1228,7 @@ function purchaseRows(index) {
   assert.equal(products.length, 4)
   assert.equal(products[0].cells.find(c => c.column === 'description').value, 'Flat white')
   assert(!products.some(r => r.cells.some(c => c.value === '0142')))
-  checkProductLinks(document, products.slice(0, 3))
+  checkProductLinks(document, products)
 }
 
 for (const part of ['single', 'split', 'overlap']) {
@@ -1585,7 +1623,11 @@ for (const id of ['cordtest_38', 'cordvalidation_59']) {
   const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
   const rows = purchaseRows(index)
   const nodes = [...collectNodes(document).values()]
-  for (const i of [0, 1, 3, 5, 6, 7, 8]) {
+  assert.equal(rows.length, 9, id)
+  const caption = rows[2].cells.find(c => c.column === 'description')
+  assert.equal(caption.value, 'Hotplate Tahu', id)
+  assert(caption.sources.every(source => source.run === 0), id)
+  for (const i of rows.keys()) {
     const pair = ['quantity', 'description'].map(key => {
       const cell = rows[i].cells.find(c => c.column === key)
       const matches = nodes.filter(({ node }) => node.metadata?.some(m =>

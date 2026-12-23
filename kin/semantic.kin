@@ -2,11 +2,12 @@
 (ns emon.semantic
   (:require [emon.lang :refer [I32 I64 i32 i64 shl32 add64 mul64 Cells Text new-cells defenum emit-ascii put-ascii]]
             [emon.port :refer [cells-at cells-len cells-push cells-grow cells-drop cells-swap cells-set text-cp text-i32]]
+            [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.profile :refer [pf-damaged-reference pf-word-term]]
             [emon.reading :refer [rd-count-pass rd-crop-pass rd-source-run rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
             [emon.ordinal :refer [ord-number ord-ending]]
             [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
-            [emon.lexicon :refer [lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
+            [emon.lexicon :refer [lx-distance lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
             [emon.hypothesis :refer [hy-add hy-use hy-solve hy-next hy-value hy-chosen]]
             [emon.money :refer [mn-code mn-compatible mn-default mn-emit mn-order]]
             [emon.temporal :refer [tm-order-evidence tm-facts tm-value]]
@@ -4656,11 +4657,25 @@
     (if (> b 15) (return 16))
     (return (+ b 1))))
 
+;; The reconstructed text uses NFC with ligature and radical folds.
+;; Reuse a bounded scratch buffer and leave the source tape unchanged.
+(defn ^I32 si-word-form [^Cells s ^I32 a ^I32 size ^:mut ^Cells form ^:mut ^Cells tmp]
+  (let [^:mut ^I32 i 0]
+    (if (> size 128) (return 0))
+    (while (< i size)
+      (do (if (>= (cells-at s (+ a i)) 128)
+            (do (cells-drop form 0)
+                (nz-nfc s a (+ a size) form tmp (+ (nz-flag-ligatures) (nz-flag-radicals)))
+                (return (cells-len form))))
+          (set i (+ i 1))))
+    (return 0)))
+
 ;; The document pass is optional. Bind reading words to text-bearing blocks by
 ;; page, centre and exact printed text. Never choose between overlapping blocks.
 ;; Index by page so the work budget covers long, sparse documents too.
 (defn ^:pub ^I32 si-bind [^Cells w ^Cells s ^Cells nodes ^Cells regions ^Cells text ^Cells pages ^:mut ^Cells refs]
   (let [^Cells heads (new-cells) ^Cells links0 (new-cells) ^Cells cursor (new-cells)
+        ^Cells form (new-cells) ^Cells tmp (new-cells) ^:mut ^I32 normalized 0
         ^I32 np (page-count pages) ^:mut ^I32 stride 1 ^:mut ^I32 extra -1 ^:mut ^I32 bin 0
         ^:mut ^I32 start 0 ^:mut ^I32 pivot 0
         ^:mut ^I32 n 0 ^:mut ^I32 r 0 ^:mut ^I32 p 0 ^:mut ^I32 i 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0
@@ -4702,6 +4717,8 @@
             (do (set k (cells-at heads (* p stride)))
                 (if (> stride 1) (set extra (cells-at heads (+ (* p stride) (si-band pages p y)))))))
           (set a (rd-get w i (hd-tstart))) (set len0 (rd-get w i (hd-tlen))) (set best -1)
+          (set normalized (si-word-form s a len0 form tmp))
+          (if (> normalized 0) (set len0 normalized))
           (while (and (or (>= k 0) (>= extra 0)) (> len0 0) (>= best -1))
             (do (if (< k 0) (do (set k extra) (set extra -1)))
                 (set budget (- budget 1)) (if (<= budget 0) (return 1))
@@ -4718,7 +4735,9 @@
                       (set pivot at)
                       (while (<= at stop)
                         (do (set j 0)
-                            (while (and (< j len0) (== (cells-at s (+ a j)) (cells-at text (+ at j)))) (set j (+ j 1)))
+                            (if (> normalized 0)
+                              (while (and (< j len0) (== (cells-at form j) (cells-at text (+ at j)))) (set j (+ j 1)))
+                              (while (and (< j len0) (== (cells-at s (+ a j)) (cells-at text (+ at j)))) (set j (+ j 1))))
                             (set budget (- budget (+ j 1))) (if (<= budget 0) (return 1))
                             (if (== j len0)
                               (do (if (and (>= best 0) (!= best owner)) (set best -2) (set best owner))
@@ -5330,6 +5349,106 @@
           (set i (+ i 1))))
     (return 1)))
 
+;; Bind two readings of one caption, without substituting either text.
+;; Permit damage inside one alphabetic token. Digits, punctuation and
+;; the rest of the phrase must match, including a substantial anchor.
+(defn ^:pub ^I32 si-caption-variant [^Cells text ^I32 start ^I32 size ^Cells raw]
+  (let [^I32 n (cells-len raw) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 left 0
+        ^:mut ^I32 right 0 ^:mut ^I32 anchor 0 ^:mut ^I32 c 0 ^Cells work (new-cells)]
+    (if (or (< size 10) (> size 96) (< n 10) (> n 96) (> (- n size) 2) (> (- size n) 2)) (return 0))
+    (while (and (< i n) (< i size) (== (cells-at text (+ start i)) (cells-at raw i)))
+      (do (if (== (cells-at raw i) 32) (set left (+ i 1))) (set i (+ i 1))))
+    (while (and (< j (- n left)) (< j (- size left))
+                (== (cells-at text (+ start size -1 (- 0 j))) (cells-at raw (- n j 1))))
+      (do (if (== (cells-at raw (- n j 1)) 32) (set right (+ j 1))) (set j (+ j 1))))
+    (if (or (< (- n left right) 4) (< (- size left right) 4)
+            (< i (+ left 1)) (< j (+ right 1)) (< (+ i j) (+ left right 3))) (return 0))
+    (set i 0)
+    (while (< i n)
+      (do (set c (cells-at raw i))
+          (if (or (< i left) (>= i (- n right)))
+            (do (if (or (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122)) (>= c 192))
+                  (set anchor (+ anchor 1))))
+            (do (if (or (<= c 64) (and (> c 90) (< c 97)) (> c 122)) (return 0))))
+          (set i (+ i 1))))
+    (if (< anchor 6) (return 0))
+    (set i left)
+    (while (< i (- size right))
+      (do (set c (cells-at text (+ start i)))
+          (if (or (<= c 64) (and (> c 90) (< c 97)) (> c 122)) (return 0))
+          (set i (+ i 1))))
+    (if (> (lx-distance raw text start size 2 work) 2) (return 0))
+    (return 1)))
+
+;; A supplemental pass can recover the price but damage one word of
+;; the name. Prefer a complete first-pass name corroborated by another
+;; run at the same location. Identical boxes can be a replayed view.
+(defn ^I32 si-caption-overlap [^Cells w ^I32 a ^I32 b ^I32 size]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 h 0 ^:mut ^I32 d 0]
+    (while (< i size)
+      (do (set x (+ a i)) (set y (+ b i))
+          (set h (- (rd-get w x (hd-y1)) (rd-get w x (hd-y0))))
+          (set d (- (rd-get w x (hd-x0)) (rd-get w y (hd-x0))))
+          (if (or (<= h 0) (> d h) (< d (- 0 h)) (== (si-same w x y) 0)
+                  (!= (rd-source-run w y) (rd-source-run w b))
+                  (!= (rd-source-run w x) (rd-source-run w a))
+                  (!= (rd-get w b (hd-line)) (rd-get w y (hd-line)))
+                  (!= (rd-get w a (hd-line)) (rd-get w x (hd-line)))
+                  (<= (rd-get w y (hd-tlen)) 0) (> (rd-get w y (hd-tlen)) 48)
+                  (<= (rd-get w x (hd-tlen)) 0) (> (rd-get w x (hd-tlen)) 48)
+                  (< (rd-get w y (hd-conf)) (rd-get w x (hd-conf)))) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 si-caption-choice [^Cells w ^Cells s ^I32 a ^I32 end ^I32 price ^:mut ^Cells raw ^:mut ^Cells other]
+  (if (or (< a 0) (< price 0) (>= price (rd-count w)) (> end (rd-count w))) (return a))
+  (let [^I32 n (- end a) ^I32 run (rd-source-run w a) ^:mut ^I32 i 0 ^:mut ^I32 first -1
+        ^:mut ^I32 seen 0 ^:mut ^I32 k 0 ^:mut ^I32 changed -1 ^:mut ^I32 p -1]
+    (if (or (< n 2) (> n 10) (<= run 0) (> (rd-count w) 512)
+            (!= run (rd-source-run w price)) (== (rd-align w a price) 0)
+            (>= (rd-get w (- end 1) (hd-x1)) (rd-get w price (hd-x0)))) (return a))
+    (while (< i a)
+      (do (if (== (rd-source-run w i) 0)
+            (do (if (and (<= (+ i n) a) (== (si-caption-overlap w a i n) 1))
+                  (do (if (>= first 0) (return a)) (set first i)))
+                (if (== (si-observation w s price i) 1) (set p i))))
+          (set i (+ i 1))))
+    (if (or (< first 0) (< p 0) (== (rd-align w first p) 0)
+            (== (si-same-name w s a first n) 1)) (return a))
+    (si-label w s first (+ first n) 1 raw)
+    (si-label w s a end 1 other)
+    (if (== (si-caption-variant raw 0 (cells-len raw) other) 0) (return a))
+    (while (< k n)
+      (do (if (== (si-same-name w s (+ a k) (+ first k) 1) 0)
+            (do (if (>= changed 0) (return a)) (set changed k)))
+          (set k (+ k 1))))
+    (if (< changed 0) (return a))
+    (set i 0)
+    (while (<= (+ i n) (rd-count w))
+      (do (if (and (> (rd-source-run w i) 0) (!= (rd-source-run w i) run)
+                   (== (si-same w a i) 1) (== (si-caption-overlap w a i n) 1))
+            (do (if (== (si-same-name w s first i n) 0) (return a))
+                (set k 1)
+                (while (<= k 4)
+                  (do (if (!= (rd-get w (+ first changed) k) (rd-get w (+ i changed) k)) (set seen 1))
+                      (set k (+ k 1))))))
+          (set i (+ i 1))))
+    (if (== seen 1) (return first))
+    (return a)))
+
+(defn ^I32 si-caption-choices [^Cells w ^Cells s ^:mut ^Cells items ^:mut ^Cells raw]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 k 0 ^Cells other (new-cells)]
+    (if (or (> (cells-len items) 320) (> (rd-count w) 512)) (return 0))
+    (while (< i (cells-len items))
+      (do (set a (cells-at items i)) (set b (cells-at items (+ i 1)))
+          (if (and (< (cells-at items (+ i 5)) 0) (< (cells-at items (+ i 4)) 0)
+                   (== (cells-at items (+ i 8)) (+ (cells-at items (+ i 2)) 1)))
+            (do (set k (si-caption-choice w s a b (cells-at items (+ i 2)) raw other))
+                (if (!= k a)
+                  (do (cells-set items i k) (cells-set items (+ i 1) (+ k (- b a)))))))
+          (set i (+ i 10))))
+    (return 0)))
+
 (defn ^I32 si-bind-name-cell [^Cells w ^Cells s ^Cells nodes ^Cells regions ^Cells text
                              ^I32 a ^I32 b ^I32 p ^:mut ^Cells refs ^:mut ^Cells raw]
   (let [^I32 c (cells-at refs p) ^:mut ^I32 n 0 ^:mut ^I32 i a ^:mut ^I32 first a]
@@ -5343,7 +5462,9 @@
     (if (and (> a 0) (== (cells-at refs (- a 1)) n)
              (== (rd-get w (- a 1) 16) (rd-get w a 16))) (set first (- a 1)))
     (if (or (<= (si-label w s first b 1 raw) 0)
-            (== (si-name-cell text (node-text-start nodes n) (node-text-len nodes n) raw) 0)) (return 0))
+            (and (== (si-name-cell text (node-text-start nodes n) (node-text-len nodes n) raw) 0)
+                 (or (and (!= (cells-at refs a) n) (!= (cells-at refs (- b 1)) n))
+                     (== (si-caption-variant text (node-text-start nodes n) (node-text-len nodes n) raw) 0)))) (return 0))
     (while (< i (- b 1))
       (do (if (== (si-pair-inside w nodes regions refs i n) 0) (return 0))
           (set i (+ i 1))))
@@ -12798,6 +12919,7 @@
     (set single i)
     (si-count-support w s rows votes)
     (si-complete-names w s votes)
+    (if (and (!= genre 2) (== (cells-len hits) 0) (== trailing 0)) (si-caption-choices w s votes raw))
     (cells-drop q 0)
     (if (and (== genre 1) (== (cells-len hits) 0) (== trailing 0)) (set basket (si-basket w s rows columns votes raw)))
     (si-purchases basket w s rows votes hits q raw mode parts i continuous)

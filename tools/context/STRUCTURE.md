@@ -1,5 +1,33 @@
 # Does interpretation change the reconstructed document?
 
+## Restoring word and caption links · D1161
+
+Match source words using the same NFC, ligature and radical folds as
+the reconstructed text. Leave the reading and its word ranges alone.
+For example, the English receipt keeps the original “mufﬁn” spelling
+as evidence for “muffin”. Six PDFs exercise Chinese, Japanese, Spanish
+and English captions, dates, a subtotal and an address.
+
+A price pass can introduce a typo. For short purchase lists, switch
+the entire caption to the primary reading only when the same printed
+price agrees and a separate view corroborates the caption at the same
+location. Require comparable confidence and distinct geometry for
+the disputed word. An equally strong rival blocks the switch. Restrict
+differences to two edits in one alphabetic word with matching ends
+and at least six matching letters elsewhere. A near match can bind to
+an existing cell only with an anchored word, all word centers inside
+the cell and the aligned price to its right.
+
+CORD test 38 and validation 59 show the same purchase. Both now read
+“1 | Hotplate Tahu | 58,000”, with all nine quantities and descriptions
+attached to their own rows. This is one distinct spelling correction.
+Across 935 records, intact pairs rose from 826 to 833, complete tables
+from 309 to 312 and matched reference rows from 342 to 344.
+Correct separate counts rose from 74 to 76. No lost pairs or payment
+score changes. Reran 200 live receipts, 598 PDF inputs and 135 issue
+outputs. The two scanned statements were rerun for the binding change
+and reused for the caption vote.
+
 ## Reuniting split OCR table rows · D1160
 
 The 935-record audit found 18 adjacent pairs of OCR rows with at
@@ -31,7 +59,7 @@ Two more rows have a shared caption cell.
 A physical merge does not guarantee a source binding. The two
 readings of Hotplate Tahu still disagree on the final word, so
 the price is now on the right row but the interpreted name and
-recovered quantity remain unbound.
+recovered quantity remain unbound at D1160. D1161 closes this gap.
 
 ## Decimal quantities and mixed reading order · D1159
 

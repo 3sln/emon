@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -1982,6 +1982,42 @@
     (assert-eq (cells-at rows 41) 10100 "subtotal")
     (assert-eq (cells-at rows 52) 800 "tax")
     (assert-eq (cells-at rows 63) 10900 "before rounding")))
+
+(deftest test-caption-choice
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells raw (new-cells) ^Cells other (new-cells)]
+    (sit-load s (text-blob "HotplateTahuTainu58000"))
+    (sit-basket-word w 100 100 0 0 8)
+    (sit-basket-word w 600 100 0 8 4)
+    (sit-basket-word w 1600 100 0 17 5)
+    (sit-basket-word w 100 100 1 0 8)
+    (sit-basket-word w 600 100 1 12 5)
+    (sit-basket-word w 1600 100 1 17 5)
+    (cells-set w 73 1) (cells-set w 92 1) (cells-set w 111 1)
+    (assert-eq (si-caption-choice w s 3 5 5 raw other) 3 "no corroboration")
+    (sit-basket-word w 100 100 2 0 8)
+    (sit-basket-word w 600 100 2 8 4)
+    (cells-set w 130 2) (cells-set w 149 2)
+    (assert-eq (si-caption-choice w s 3 5 5 raw other) 3 "duplicate view")
+    (cells-set w 134 601)
+    (assert-eq (si-caption-choice w s 3 5 5 raw other) 0 "corroborated full caption")
+    (cells-set w 147 100)
+    (assert-eq (si-caption-choice w s 3 5 5 raw other) 3 "weak support")
+    (cells-set w 147 900) (cells-set w 49 16)
+    (assert-eq (si-caption-choice w s 3 5 5 raw other) 3 "different amount")))
+
+(deftest test-caption-variant
+  (let [^Cells text (new-cells) ^Cells raw (new-cells)]
+    (sit-load text (text-blob "Hotplate Tahu"))
+    (sit-load raw (text-blob "Hotplate Tainu"))
+    (assert-eq (si-caption-variant text 0 13 raw) 1 "two edits in one word")
+    (cells-set raw 11 49)
+    (assert-eq (si-caption-variant text 0 13 raw) 0 "preserve identifiers")
+    (cells-set raw 11 105) (cells-set raw 9 66)
+    (assert-eq (si-caption-variant text 0 13 raw) 0 "changed initial")
+    (sit-load raw (text-blob "Hotplate Tofu"))
+    (assert-eq (si-caption-variant text 0 13 raw) 0 "insufficient shared letters")
+    (sit-load raw (text-blob "Hotplata Taku"))
+    (assert-eq (si-caption-variant text 0 13 raw) 0 "damage in two words")))
 
 (deftest test-name-cell
   (let [^Cells text (new-cells) ^Cells raw (new-cells)]

@@ -846,6 +846,38 @@ func TestGroupedRowsPreserveArithmeticNeighbors(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiGridNext(m.Nodes, 13), -1, "stop at end")
 }
 
+func TestBindNormalizedSourceWords(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var refs *port.Cells = port.NewCells()
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.PageNew(m.Pages, 1, 200, 1600, 0, 1)
+	model.TextAppendUtf8(m.Text, port.TextBlob("fine"), 0, 4)
+	port.CellsPush(m.Text, 27700)
+	port.CellsPush(m.Text, 233)
+	port.CellsPush(s, 64257)
+	port.CellsPush(s, 110)
+	port.CellsPush(s, 101)
+	port.CellsPush(s, 12116)
+	port.CellsPush(s, 101)
+	port.CellsPush(s, 769)
+	rctLeaf(m, model.NkParagraph(), 0, 0, 4, 10, 50, 90)
+	rctLeaf(m, model.NkParagraph(), 0, 4, 1, 10, 100, 140)
+	rctLeaf(m, model.NkParagraph(), 0, 5, 1, 10, 150, 190)
+	rctWord(w, 19, 10, 55, 40, 65, 0, 3)
+	rctWord(w, 19, 10, 105, 40, 115, 3, 1)
+	rctWord(w, 19, 10, 155, 40, 165, 4, 2)
+	port.AssertEq(emonT, semantic.SiBind(w, s, m.Nodes, m.Regions, m.Text, m.Pages, refs), 0, "bounded normalization")
+	port.AssertEq(emonT, port.CellsAt(refs, 0), 1, "ligature expansion")
+	port.AssertEq(emonT, port.CellsAt(refs, 1), 2, "water radical")
+	port.AssertEq(emonT, port.CellsAt(refs, 2), 3, "composed accent")
+	port.AssertEq(emonT, port.CellsAt(s, 0), 64257, "original reading unchanged")
+	rctLeaf(m, model.NkParagraph(), 0, 0, 4, 10, 50, 90)
+	semantic.SiBind(w, s, m.Nodes, m.Regions, m.Text, m.Pages, refs)
+	port.AssertEq(emonT, port.CellsAt(refs, 0), -1, "two owners remain ambiguous")
+}
+
 func TestDenseBindingRevisitsWordsAndCrossingRegions(emonT *testing.T) {
 	var m *enctx.Arenas = enctx.NewArenas()
 	var refs *port.Cells = port.NewCells()

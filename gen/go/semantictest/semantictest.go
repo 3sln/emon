@@ -2744,6 +2744,53 @@ func TestBasketTail(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(rows, 63), 10900, "before rounding")
 }
 
+func TestCaptionChoice(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var other *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("HotplateTahuTainu58000"))
+	sitBasketWord(w, 100, 100, 0, 0, 8)
+	sitBasketWord(w, 600, 100, 0, 8, 4)
+	sitBasketWord(w, 1600, 100, 0, 17, 5)
+	sitBasketWord(w, 100, 100, 1, 0, 8)
+	sitBasketWord(w, 600, 100, 1, 12, 5)
+	sitBasketWord(w, 1600, 100, 1, 17, 5)
+	port.CellsSet(w, 73, 1)
+	port.CellsSet(w, 92, 1)
+	port.CellsSet(w, 111, 1)
+	port.AssertEq(emonT, semantic.SiCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "no corroboration")
+	sitBasketWord(w, 100, 100, 2, 0, 8)
+	sitBasketWord(w, 600, 100, 2, 8, 4)
+	port.CellsSet(w, 130, 2)
+	port.CellsSet(w, 149, 2)
+	port.AssertEq(emonT, semantic.SiCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "duplicate view")
+	port.CellsSet(w, 134, 601)
+	port.AssertEq(emonT, semantic.SiCaptionChoice(w, s, 3, 5, 5, raw, other), 0, "corroborated full caption")
+	port.CellsSet(w, 147, 100)
+	port.AssertEq(emonT, semantic.SiCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "weak support")
+	port.CellsSet(w, 147, 900)
+	port.CellsSet(w, 49, 16)
+	port.AssertEq(emonT, semantic.SiCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "different amount")
+}
+
+func TestCaptionVariant(emonT *testing.T) {
+	var text *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	sitLoad(text, port.TextBlob("Hotplate Tahu"))
+	sitLoad(raw, port.TextBlob("Hotplate Tainu"))
+	port.AssertEq(emonT, semantic.SiCaptionVariant(text, 0, 13, raw), 1, "two edits in one word")
+	port.CellsSet(raw, 11, 49)
+	port.AssertEq(emonT, semantic.SiCaptionVariant(text, 0, 13, raw), 0, "preserve identifiers")
+	port.CellsSet(raw, 11, 105)
+	port.CellsSet(raw, 9, 66)
+	port.AssertEq(emonT, semantic.SiCaptionVariant(text, 0, 13, raw), 0, "changed initial")
+	sitLoad(raw, port.TextBlob("Hotplate Tofu"))
+	port.AssertEq(emonT, semantic.SiCaptionVariant(text, 0, 13, raw), 0, "insufficient shared letters")
+	sitLoad(raw, port.TextBlob("Hotplata Taku"))
+	port.AssertEq(emonT, semantic.SiCaptionVariant(text, 0, 13, raw), 0, "damage in two words")
+}
+
 func TestNameCell(emonT *testing.T) {
 	var text *port.Cells = port.NewCells()
 	var raw *port.Cells = port.NewCells()

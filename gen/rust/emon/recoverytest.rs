@@ -835,6 +835,38 @@ fn test_grouped_rows_preserve_arithmetic_neighbors() {
     crate::testport::assert_eq(si_grid_next(&mut m.nodes, 13), -1, "stop at end");
 }
 #[test]
+fn test_bind_normalized_source_words() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+    page_new(&mut m.pages, 1, 200, 1600, 0, 1);
+    text_append_utf8(&mut m.text, &crate::testport::text_blob("fine")[..], 0, 4);
+    crate::port::cells_push(&mut m.text, 27700);
+    crate::port::cells_push(&mut m.text, 233);
+    crate::port::cells_push(s, 64257);
+    crate::port::cells_push(s, 110);
+    crate::port::cells_push(s, 101);
+    crate::port::cells_push(s, 12116);
+    crate::port::cells_push(s, 101);
+    crate::port::cells_push(s, 769);
+    rct_leaf(m, nk_paragraph(), 0, 0, 4, 10, 50, 90);
+    rct_leaf(m, nk_paragraph(), 0, 4, 1, 10, 100, 140);
+    rct_leaf(m, nk_paragraph(), 0, 5, 1, 10, 150, 190);
+    rct_word(w, 19, 10, 55, 40, 65, 0, 3);
+    rct_word(w, 19, 10, 105, 40, 115, 3, 1);
+    rct_word(w, 19, 10, 155, 40, 165, 4, 2);
+    crate::testport::assert_eq(si_bind(w, s, &mut m.nodes, &mut m.regions, &mut m.text, &mut m.pages, refs), 0, "bounded normalization");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 0), 1, "ligature expansion");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 1), 2, "water radical");
+    crate::testport::assert_eq(crate::port::cells_at(refs, 2), 3, "composed accent");
+    crate::testport::assert_eq(crate::port::cells_at(s, 0), 64257, "original reading unchanged");
+    rct_leaf(m, nk_paragraph(), 0, 0, 4, 10, 50, 90);
+    si_bind(w, s, &mut m.nodes, &mut m.regions, &mut m.text, &mut m.pages, refs);
+    crate::testport::assert_eq(crate::port::cells_at(refs, 0), -1, "two owners remain ambiguous");
+}
+#[test]
 fn test_dense_binding_revisits_words_and_crossing_regions() {
     let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
     let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -8894,10 +8894,28 @@ public final class Semantic {
         }
         return b + 1;
     }
+    public static int siWordForm(emon.Port.Cells s, int a, int size, emon.Port.Cells form, emon.Port.Cells tmp) {
+        int i = 0;
+        if (size > 128) {
+            return 0;
+        }
+        while (i < size) {
+            if (emon.Port.cellsAt(s, a + i) >= 128) {
+                emon.Port.cellsDrop(form, 0);
+                Normalize.nzNfc(s, a, a + size, form, tmp, Normalize.nzFlagLigatures() + Normalize.nzFlagRadicals());
+                return emon.Port.cellsLen(form);
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int siBind(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells refs) {
         emon.Port.Cells heads = emon.Port.newCells();
         emon.Port.Cells links0 = emon.Port.newCells();
         emon.Port.Cells cursor = emon.Port.newCells();
+        emon.Port.Cells form = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        int normalized = 0;
         int np = Model.pageCount(pages);
         int stride = 1;
         int extra = -1;
@@ -8976,6 +8994,10 @@ public final class Semantic {
             a = Reading.rdGet(w, i, Evidence.hdTstart());
             len0 = Reading.rdGet(w, i, Evidence.hdTlen());
             best = -1;
+            normalized = siWordForm(s, a, len0, form, tmp);
+            if (normalized > 0) {
+                len0 = normalized;
+            }
             while (((k >= 0) || (extra >= 0)) && (len0 > 0) && (best >= -1)) {
                 if (k < 0) {
                     k = extra;
@@ -9002,8 +9024,14 @@ public final class Semantic {
                     pivot = at;
                     while (at <= stop) {
                         j = 0;
-                        while ((j < len0) && (emon.Port.cellsAt(s, a + j) == emon.Port.cellsAt(text, at + j))) {
-                            j += 1;
+                        if (normalized > 0) {
+                            while ((j < len0) && (emon.Port.cellsAt(form, j) == emon.Port.cellsAt(text, at + j))) {
+                                j += 1;
+                            }
+                        } else {
+                            while ((j < len0) && (emon.Port.cellsAt(s, a + j) == emon.Port.cellsAt(text, at + j))) {
+                                j += 1;
+                            }
                         }
                         budget -= j + 1;
                         if (budget <= 0) {
@@ -9966,6 +9994,174 @@ public final class Semantic {
         }
         return 1;
     }
+    public static int siCaptionVariant(emon.Port.Cells text, int start, int size, emon.Port.Cells raw) {
+        int n = emon.Port.cellsLen(raw);
+        int i = 0;
+        int j = 0;
+        int left = 0;
+        int right = 0;
+        int anchor = 0;
+        int c = 0;
+        emon.Port.Cells work = emon.Port.newCells();
+        if ((size < 10) || (size > 96) || (n < 10) || (n > 96) || ((n - size) > 2) || ((size - n) > 2)) {
+            return 0;
+        }
+        while ((i < n) && (i < size) && (emon.Port.cellsAt(text, start + i) == emon.Port.cellsAt(raw, i))) {
+            if (emon.Port.cellsAt(raw, i) == 32) {
+                left = i + 1;
+            }
+            i += 1;
+        }
+        while ((j < (n - left)) && (j < (size - left)) && (emon.Port.cellsAt(text, start + size + -1 + (0 - j)) == emon.Port.cellsAt(raw, n - j - 1))) {
+            if (emon.Port.cellsAt(raw, n - j - 1) == 32) {
+                right = j + 1;
+            }
+            j += 1;
+        }
+        if (((n - left - right) < 4) || ((size - left - right) < 4) || (i < (left + 1)) || (j < (right + 1)) || ((i + j) < (left + right + 3))) {
+            return 0;
+        }
+        i = 0;
+        while (i < n) {
+            c = emon.Port.cellsAt(raw, i);
+            if ((i < left) || (i >= (n - right))) {
+                if (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) || (c >= 192)) {
+                    anchor += 1;
+                }
+            } else {
+                if ((c <= 64) || ((c > 90) && (c < 97)) || (c > 122)) {
+                    return 0;
+                }
+            }
+            i += 1;
+        }
+        if (anchor < 6) {
+            return 0;
+        }
+        i = left;
+        while (i < (size - right)) {
+            c = emon.Port.cellsAt(text, start + i);
+            if ((c <= 64) || ((c > 90) && (c < 97)) || (c > 122)) {
+                return 0;
+            }
+            i += 1;
+        }
+        if (Lexicon.lxDistance(raw, text, start, size, 2, work) > 2) {
+            return 0;
+        }
+        return 1;
+    }
+    public static int siCaptionOverlap(emon.Port.Cells w, int a, int b, int size) {
+        int i = 0;
+        int x = 0;
+        int y = 0;
+        int h = 0;
+        int d = 0;
+        while (i < size) {
+            x = a + i;
+            y = b + i;
+            h = Reading.rdGet(w, x, Evidence.hdY1()) - Reading.rdGet(w, x, Evidence.hdY0());
+            d = Reading.rdGet(w, x, Evidence.hdX0()) - Reading.rdGet(w, y, Evidence.hdX0());
+            if ((h <= 0) || (d > h) || (d < (0 - h)) || (siSame(w, x, y) == 0) || (Reading.rdSourceRun(w, y) != Reading.rdSourceRun(w, b)) || (Reading.rdSourceRun(w, x) != Reading.rdSourceRun(w, a)) || (Reading.rdGet(w, b, Evidence.hdLine()) != Reading.rdGet(w, y, Evidence.hdLine())) || (Reading.rdGet(w, a, Evidence.hdLine()) != Reading.rdGet(w, x, Evidence.hdLine())) || (Reading.rdGet(w, y, Evidence.hdTlen()) <= 0) || (Reading.rdGet(w, y, Evidence.hdTlen()) > 48) || (Reading.rdGet(w, x, Evidence.hdTlen()) <= 0) || (Reading.rdGet(w, x, Evidence.hdTlen()) > 48) || (Reading.rdGet(w, y, Evidence.hdConf()) < Reading.rdGet(w, x, Evidence.hdConf()))) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int siCaptionChoice(emon.Port.Cells w, emon.Port.Cells s, int a, int end, int price, emon.Port.Cells raw, emon.Port.Cells other) {
+        if ((a < 0) || (price < 0) || (price >= Reading.rdCount(w)) || (end > Reading.rdCount(w))) {
+            return a;
+        }
+        int n = end - a;
+        int run = Reading.rdSourceRun(w, a);
+        int i = 0;
+        int first = -1;
+        int seen = 0;
+        int k = 0;
+        int changed = -1;
+        int p = -1;
+        if ((n < 2) || (n > 10) || (run <= 0) || (Reading.rdCount(w) > 512) || (run != Reading.rdSourceRun(w, price)) || (Physical.rdAlign(w, a, price) == 0) || (Reading.rdGet(w, end - 1, Evidence.hdX1()) >= Reading.rdGet(w, price, Evidence.hdX0()))) {
+            return a;
+        }
+        while (i < a) {
+            if (Reading.rdSourceRun(w, i) == 0) {
+                if (((i + n) <= a) && (siCaptionOverlap(w, a, i, n) == 1)) {
+                    if (first >= 0) {
+                        return a;
+                    }
+                    first = i;
+                }
+                if (siObservation(w, s, price, i) == 1) {
+                    p = i;
+                }
+            }
+            i += 1;
+        }
+        if ((first < 0) || (p < 0) || (Physical.rdAlign(w, first, p) == 0) || (siSameName(w, s, a, first, n) == 1)) {
+            return a;
+        }
+        siLabel(w, s, first, first + n, 1, raw);
+        siLabel(w, s, a, end, 1, other);
+        if (siCaptionVariant(raw, 0, emon.Port.cellsLen(raw), other) == 0) {
+            return a;
+        }
+        while (k < n) {
+            if (siSameName(w, s, a + k, first + k, 1) == 0) {
+                if (changed >= 0) {
+                    return a;
+                }
+                changed = k;
+            }
+            k += 1;
+        }
+        if (changed < 0) {
+            return a;
+        }
+        i = 0;
+        while ((i + n) <= Reading.rdCount(w)) {
+            if ((Reading.rdSourceRun(w, i) > 0) && (Reading.rdSourceRun(w, i) != run) && (siSame(w, a, i) == 1) && (siCaptionOverlap(w, a, i, n) == 1)) {
+                if (siSameName(w, s, first, i, n) == 0) {
+                    return a;
+                }
+                k = 1;
+                while (k <= 4) {
+                    if (Reading.rdGet(w, first + changed, k) != Reading.rdGet(w, i + changed, k)) {
+                        seen = 1;
+                    }
+                    k += 1;
+                }
+            }
+            i += 1;
+        }
+        if (seen == 1) {
+            return first;
+        }
+        return a;
+    }
+    public static int siCaptionChoices(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, emon.Port.Cells raw) {
+        int i = 0;
+        int a = 0;
+        int b = 0;
+        int k = 0;
+        emon.Port.Cells other = emon.Port.newCells();
+        if ((emon.Port.cellsLen(items) > 320) || (Reading.rdCount(w) > 512)) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(items)) {
+            a = emon.Port.cellsAt(items, i);
+            b = emon.Port.cellsAt(items, i + 1);
+            if ((emon.Port.cellsAt(items, i + 5) < 0) && (emon.Port.cellsAt(items, i + 4) < 0) && (emon.Port.cellsAt(items, i + 8) == (emon.Port.cellsAt(items, i + 2) + 1))) {
+                k = siCaptionChoice(w, s, a, b, emon.Port.cellsAt(items, i + 2), raw, other);
+                if (k != a) {
+                    emon.Port.cellsSet(items, i, k);
+                    emon.Port.cellsSet(items, i + 1, k + (b - a));
+                }
+            }
+            i += 10;
+        }
+        return 0;
+    }
     public static int siBindNameCell(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells nodes, emon.Port.Cells regions, emon.Port.Cells text, int a, int b, int p, emon.Port.Cells refs, emon.Port.Cells raw) {
         int c = emon.Port.cellsAt(refs, p);
         int n = 0;
@@ -9981,7 +10177,7 @@ public final class Semantic {
         if ((a > 0) && (emon.Port.cellsAt(refs, a - 1) == n) && (Reading.rdGet(w, a - 1, 16) == Reading.rdGet(w, a, 16))) {
             first = a - 1;
         }
-        if ((siLabel(w, s, first, b, 1, raw) <= 0) || (siNameCell(text, Model.nodeTextStart(nodes, n), Model.nodeTextLen(nodes, n), raw) == 0)) {
+        if ((siLabel(w, s, first, b, 1, raw) <= 0) || ((siNameCell(text, Model.nodeTextStart(nodes, n), Model.nodeTextLen(nodes, n), raw) == 0) && (((emon.Port.cellsAt(refs, a) != n) && (emon.Port.cellsAt(refs, b - 1) != n)) || (siCaptionVariant(text, Model.nodeTextStart(nodes, n), Model.nodeTextLen(nodes, n), raw) == 0)))) {
             return 0;
         }
         while (i < (b - 1)) {
@@ -22059,6 +22255,9 @@ public final class Semantic {
         single = i;
         siCountSupport(w, s, rows, votes);
         siCompleteNames(w, s, votes);
+        if ((genre != 2) && (emon.Port.cellsLen(hits) == 0) && (trailing == 0)) {
+            siCaptionChoices(w, s, votes, raw);
+        }
         emon.Port.cellsDrop(q, 0);
         if ((genre == 1) && (emon.Port.cellsLen(hits) == 0) && (trailing == 0)) {
             basket = siBasket(w, s, rows, columns, votes, raw);

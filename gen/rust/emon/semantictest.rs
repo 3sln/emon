@@ -2731,6 +2731,53 @@ fn test_basket_tail() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 63), 10900, "before rounding");
 }
 #[test]
+fn test_caption_choice() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let other: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("HotplateTahuTainu58000")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 8);
+    sit_basket_word(w, 600, 100, 0, 8, 4);
+    sit_basket_word(w, 1600, 100, 0, 17, 5);
+    sit_basket_word(w, 100, 100, 1, 0, 8);
+    sit_basket_word(w, 600, 100, 1, 12, 5);
+    sit_basket_word(w, 1600, 100, 1, 17, 5);
+    crate::port::cells_set(w, 73, 1);
+    crate::port::cells_set(w, 92, 1);
+    crate::port::cells_set(w, 111, 1);
+    crate::testport::assert_eq(si_caption_choice(w, s, 3, 5, 5, raw, other), 3, "no corroboration");
+    sit_basket_word(w, 100, 100, 2, 0, 8);
+    sit_basket_word(w, 600, 100, 2, 8, 4);
+    crate::port::cells_set(w, 130, 2);
+    crate::port::cells_set(w, 149, 2);
+    crate::testport::assert_eq(si_caption_choice(w, s, 3, 5, 5, raw, other), 3, "duplicate view");
+    crate::port::cells_set(w, 134, 601);
+    crate::testport::assert_eq(si_caption_choice(w, s, 3, 5, 5, raw, other), 0, "corroborated full caption");
+    crate::port::cells_set(w, 147, 100);
+    crate::testport::assert_eq(si_caption_choice(w, s, 3, 5, 5, raw, other), 3, "weak support");
+    crate::port::cells_set(w, 147, 900);
+    crate::port::cells_set(w, 49, 16);
+    crate::testport::assert_eq(si_caption_choice(w, s, 3, 5, 5, raw, other), 3, "different amount");
+}
+#[test]
+fn test_caption_variant() {
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(text, &crate::testport::text_blob("Hotplate Tahu")[..]);
+    sit_load(raw, &crate::testport::text_blob("Hotplate Tainu")[..]);
+    crate::testport::assert_eq(si_caption_variant(text, 0, 13, raw), 1, "two edits in one word");
+    crate::port::cells_set(raw, 11, 49);
+    crate::testport::assert_eq(si_caption_variant(text, 0, 13, raw), 0, "preserve identifiers");
+    crate::port::cells_set(raw, 11, 105);
+    crate::port::cells_set(raw, 9, 66);
+    crate::testport::assert_eq(si_caption_variant(text, 0, 13, raw), 0, "changed initial");
+    sit_load(raw, &crate::testport::text_blob("Hotplate Tofu")[..]);
+    crate::testport::assert_eq(si_caption_variant(text, 0, 13, raw), 0, "insufficient shared letters");
+    sit_load(raw, &crate::testport::text_blob("Hotplata Taku")[..]);
+    crate::testport::assert_eq(si_caption_variant(text, 0, 13, raw), 0, "damage in two words");
+}
+#[test]
 fn test_name_cell() {
     let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();

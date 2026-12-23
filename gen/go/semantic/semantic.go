@@ -11,6 +11,7 @@ import (
 	"emon/lexicon"
 	"emon/model"
 	"emon/money"
+	"emon/normalize"
 	"emon/ordinal"
 	"emon/physical"
 	"emon/port"
@@ -9112,10 +9113,29 @@ func siBand(pages *port.Cells, p int32, y int32) int32 {
 	return b + 1
 }
 
+func siWordForm(s *port.Cells, a int32, size int32, form *port.Cells, tmp *port.Cells) int32 {
+	var i int32 = 0
+	if size > 128 {
+		return 0
+	}
+	for i < size {
+		if port.CellsAt(s, a+i) >= 128 {
+			port.CellsDrop(form, 0)
+			normalize.NzNfc(s, a, a+size, form, tmp, normalize.NzFlagLigatures()+normalize.NzFlagRadicals())
+			return port.CellsLen(form)
+		}
+		i += 1
+	}
+	return 0
+}
+
 func SiBind(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells, text *port.Cells, pages *port.Cells, refs *port.Cells) int32 {
 	var heads *port.Cells = port.NewCells()
 	var links0 *port.Cells = port.NewCells()
 	var cursor *port.Cells = port.NewCells()
+	var form *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var normalized int32 = 0
 	var np int32 = model.PageCount(pages)
 	var stride int32 = 1
 	var extra int32 = -1
@@ -9194,6 +9214,10 @@ func SiBind(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells
 		a = reading.RdGet(w, i, evidence.HdTstart())
 		len0 = reading.RdGet(w, i, evidence.HdTlen())
 		best = -1
+		normalized = siWordForm(s, a, len0, form, tmp)
+		if normalized > 0 {
+			len0 = normalized
+		}
 		for ((k >= 0) || (extra >= 0)) && (len0 > 0) && (best >= -1) {
 			if k < 0 {
 				k = extra
@@ -9220,8 +9244,14 @@ func SiBind(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells
 				pivot = at
 				for at <= stop {
 					j = 0
-					for (j < len0) && (port.CellsAt(s, a+j) == port.CellsAt(text, at+j)) {
-						j += 1
+					if normalized > 0 {
+						for (j < len0) && (port.CellsAt(form, j) == port.CellsAt(text, at+j)) {
+							j += 1
+						}
+					} else {
+						for (j < len0) && (port.CellsAt(s, a+j) == port.CellsAt(text, at+j)) {
+							j += 1
+						}
 					}
 					budget -= j + 1
 					if budget <= 0 {
@@ -10215,6 +10245,178 @@ func SiNameCell(text *port.Cells, start int32, size int32, raw *port.Cells) int3
 	return 1
 }
 
+func SiCaptionVariant(text *port.Cells, start int32, size int32, raw *port.Cells) int32 {
+	var n int32 = port.CellsLen(raw)
+	var i int32 = 0
+	var j int32 = 0
+	var left int32 = 0
+	var right int32 = 0
+	var anchor int32 = 0
+	var c int32 = 0
+	var work *port.Cells = port.NewCells()
+	if (size < 10) || (size > 96) || (n < 10) || (n > 96) || ((n - size) > 2) || ((size - n) > 2) {
+		return 0
+	}
+	for (i < n) && (i < size) && (port.CellsAt(text, start+i) == port.CellsAt(raw, i)) {
+		if port.CellsAt(raw, i) == 32 {
+			left = i + 1
+		}
+		i += 1
+	}
+	for (j < (n - left)) && (j < (size - left)) && (port.CellsAt(text, start+size+-1+(0-j)) == port.CellsAt(raw, n-j-1)) {
+		if port.CellsAt(raw, n-j-1) == 32 {
+			right = j + 1
+		}
+		j += 1
+	}
+	if ((n - left - right) < 4) || ((size - left - right) < 4) || (i < (left + 1)) || (j < (right + 1)) || ((i + j) < (left + right + 3)) {
+		return 0
+	}
+	i = 0
+	for i < n {
+		c = port.CellsAt(raw, i)
+		if (i < left) || (i >= (n - right)) {
+			if ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) || (c >= 192) {
+				anchor += 1
+			}
+		} else {
+			if (c <= 64) || ((c > 90) && (c < 97)) || (c > 122) {
+				return 0
+			}
+		}
+		i += 1
+	}
+	if anchor < 6 {
+		return 0
+	}
+	i = left
+	for i < (size - right) {
+		c = port.CellsAt(text, start+i)
+		if (c <= 64) || ((c > 90) && (c < 97)) || (c > 122) {
+			return 0
+		}
+		i += 1
+	}
+	if lexicon.LxDistance(raw, text, start, size, 2, work) > 2 {
+		return 0
+	}
+	return 1
+}
+
+func siCaptionOverlap(w *port.Cells, a int32, b int32, size int32) int32 {
+	var i int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	var h int32 = 0
+	var d int32 = 0
+	for i < size {
+		x = a + i
+		y = b + i
+		h = reading.RdGet(w, x, evidence.HdY1()) - reading.RdGet(w, x, evidence.HdY0())
+		d = reading.RdGet(w, x, evidence.HdX0()) - reading.RdGet(w, y, evidence.HdX0())
+		if (h <= 0) || (d > h) || (d < (0 - h)) || (siSame(w, x, y) == 0) || (reading.RdSourceRun(w, y) != reading.RdSourceRun(w, b)) || (reading.RdSourceRun(w, x) != reading.RdSourceRun(w, a)) || (reading.RdGet(w, b, evidence.HdLine()) != reading.RdGet(w, y, evidence.HdLine())) || (reading.RdGet(w, a, evidence.HdLine()) != reading.RdGet(w, x, evidence.HdLine())) || (reading.RdGet(w, y, evidence.HdTlen()) <= 0) || (reading.RdGet(w, y, evidence.HdTlen()) > 48) || (reading.RdGet(w, x, evidence.HdTlen()) <= 0) || (reading.RdGet(w, x, evidence.HdTlen()) > 48) || (reading.RdGet(w, y, evidence.HdConf()) < reading.RdGet(w, x, evidence.HdConf())) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func SiCaptionChoice(w *port.Cells, s *port.Cells, a int32, end int32, price int32, raw *port.Cells, other *port.Cells) int32 {
+	if (a < 0) || (price < 0) || (price >= reading.RdCount(w)) || (end > reading.RdCount(w)) {
+		return a
+	}
+	var n int32 = end - a
+	var run int32 = reading.RdSourceRun(w, a)
+	var i int32 = 0
+	var first int32 = -1
+	var seen int32 = 0
+	var k int32 = 0
+	var changed int32 = -1
+	var p int32 = -1
+	if (n < 2) || (n > 10) || (run <= 0) || (reading.RdCount(w) > 512) || (run != reading.RdSourceRun(w, price)) || (physical.RdAlign(w, a, price) == 0) || (reading.RdGet(w, end-1, evidence.HdX1()) >= reading.RdGet(w, price, evidence.HdX0())) {
+		return a
+	}
+	for i < a {
+		if reading.RdSourceRun(w, i) == 0 {
+			if ((i + n) <= a) && (siCaptionOverlap(w, a, i, n) == 1) {
+				if first >= 0 {
+					return a
+				}
+				first = i
+			}
+			if siObservation(w, s, price, i) == 1 {
+				p = i
+			}
+		}
+		i += 1
+	}
+	if (first < 0) || (p < 0) || (physical.RdAlign(w, first, p) == 0) || (siSameName(w, s, a, first, n) == 1) {
+		return a
+	}
+	siLabel(w, s, first, first+n, 1, raw)
+	siLabel(w, s, a, end, 1, other)
+	if SiCaptionVariant(raw, 0, port.CellsLen(raw), other) == 0 {
+		return a
+	}
+	for k < n {
+		if siSameName(w, s, a+k, first+k, 1) == 0 {
+			if changed >= 0 {
+				return a
+			}
+			changed = k
+		}
+		k += 1
+	}
+	if changed < 0 {
+		return a
+	}
+	i = 0
+	for (i + n) <= reading.RdCount(w) {
+		if (reading.RdSourceRun(w, i) > 0) && (reading.RdSourceRun(w, i) != run) && (siSame(w, a, i) == 1) && (siCaptionOverlap(w, a, i, n) == 1) {
+			if siSameName(w, s, first, i, n) == 0 {
+				return a
+			}
+			k = 1
+			for k <= 4 {
+				if reading.RdGet(w, first+changed, k) != reading.RdGet(w, i+changed, k) {
+					seen = 1
+				}
+				k += 1
+			}
+		}
+		i += 1
+	}
+	if seen == 1 {
+		return first
+	}
+	return a
+}
+
+func siCaptionChoices(w *port.Cells, s *port.Cells, items *port.Cells, raw *port.Cells) int32 {
+	var i int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var k int32 = 0
+	var other *port.Cells = port.NewCells()
+	if (port.CellsLen(items) > 320) || (reading.RdCount(w) > 512) {
+		return 0
+	}
+	for i < port.CellsLen(items) {
+		a = port.CellsAt(items, i)
+		b = port.CellsAt(items, i+1)
+		if (port.CellsAt(items, i+5) < 0) && (port.CellsAt(items, i+4) < 0) && (port.CellsAt(items, i+8) == (port.CellsAt(items, i+2) + 1)) {
+			k = SiCaptionChoice(w, s, a, b, port.CellsAt(items, i+2), raw, other)
+			if k != a {
+				port.CellsSet(items, i, k)
+				port.CellsSet(items, i+1, k+(b-a))
+			}
+		}
+		i += 10
+	}
+	return 0
+}
+
 func siBindNameCell(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells, text *port.Cells, a int32, b int32, p int32, refs *port.Cells, raw *port.Cells) int32 {
 	var c int32 = port.CellsAt(refs, p)
 	var n int32 = 0
@@ -10230,7 +10432,7 @@ func siBindNameCell(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *po
 	if (a > 0) && (port.CellsAt(refs, a-1) == n) && (reading.RdGet(w, a-1, 16) == reading.RdGet(w, a, 16)) {
 		first = a - 1
 	}
-	if (siLabel(w, s, first, b, 1, raw) <= 0) || (SiNameCell(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), raw) == 0) {
+	if (siLabel(w, s, first, b, 1, raw) <= 0) || ((SiNameCell(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), raw) == 0) && (((port.CellsAt(refs, a) != n) && (port.CellsAt(refs, b-1) != n)) || (SiCaptionVariant(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), raw) == 0))) {
 		return 0
 	}
 	for i < (b - 1) {
@@ -22540,6 +22742,9 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	single = i
 	siCountSupport(w, s, rows, votes)
 	siCompleteNames(w, s, votes)
+	if (genre != 2) && (port.CellsLen(hits) == 0) && (trailing == 0) {
+		siCaptionChoices(w, s, votes, raw)
+	}
 	port.CellsDrop(q, 0)
 	if (genre == 1) && (port.CellsLen(hits) == 0) && (trailing == 0) {
 		basket = SiBasket(w, s, rows, columns, votes, raw)

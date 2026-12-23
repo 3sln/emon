@@ -831,6 +831,38 @@ public static class Recoverytest {
         emon.Testport.AssertEq(Semantic.SiGridNext(m.Nodes, 13), -1, "stop at end");
     }
     [Xunit.Fact]
+    public static void TestBindNormalizedSourceWords() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.PageNew(m.Pages, 1, 200, 1600, 0, 1);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("fine"), 0, 4);
+        emon.Port.CellsPush(m.Text, 27700);
+        emon.Port.CellsPush(m.Text, 233);
+        emon.Port.CellsPush(s, 64257);
+        emon.Port.CellsPush(s, 110);
+        emon.Port.CellsPush(s, 101);
+        emon.Port.CellsPush(s, 12116);
+        emon.Port.CellsPush(s, 101);
+        emon.Port.CellsPush(s, 769);
+        RctLeaf(m, Model.NkParagraph(), 0, 0, 4, 10, 50, 90);
+        RctLeaf(m, Model.NkParagraph(), 0, 4, 1, 10, 100, 140);
+        RctLeaf(m, Model.NkParagraph(), 0, 5, 1, 10, 150, 190);
+        RctWord(w, 19, 10, 55, 40, 65, 0, 3);
+        RctWord(w, 19, 10, 105, 40, 115, 3, 1);
+        RctWord(w, 19, 10, 155, 40, 165, 4, 2);
+        emon.Testport.AssertEq(Semantic.SiBind(w, s, m.Nodes, m.Regions, m.Text, m.Pages, refs), 0, "bounded normalization");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 0), 1, "ligature expansion");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 1), 2, "water radical");
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 2), 3, "composed accent");
+        emon.Testport.AssertEq(emon.Port.CellsAt(s, 0), 64257, "original reading unchanged");
+        RctLeaf(m, Model.NkParagraph(), 0, 0, 4, 10, 50, 90);
+        Semantic.SiBind(w, s, m.Nodes, m.Regions, m.Text, m.Pages, refs);
+        emon.Testport.AssertEq(emon.Port.CellsAt(refs, 0), -1, "two owners remain ambiguous");
+    }
+    [Xunit.Fact]
     public static void TestDenseBindingRevisitsWordsAndCrossingRegions() {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
         emon.Port.Cells refs = emon.Port.NewCells();

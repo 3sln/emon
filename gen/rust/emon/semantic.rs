@@ -8,6 +8,7 @@ use crate::emon::json::*;
 use crate::emon::lexicon::*;
 use crate::emon::model::*;
 use crate::emon::money::*;
+use crate::emon::normalize::*;
 use crate::emon::ordinal::*;
 use crate::emon::physical::*;
 use crate::emon::profile::*;
@@ -8904,10 +8905,28 @@ pub(crate) fn si_band(pages: &mut crate::port::Cells, p: i32, y: i32) -> i32 {
     }
     return b + 1;
 }
+pub(crate) fn si_word_form(s: &mut crate::port::Cells, a: i32, size: i32, mut form: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    if size > 128 {
+        return 0;
+    }
+    while i < size {
+        if crate::port::cells_at(s, a + i) >= 128 {
+            crate::port::cells_drop(form, 0);
+            nz_nfc(s, a, a + size, form, tmp, nz_flag_ligatures() + nz_flag_radicals());
+            return crate::port::cells_len(form);
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub fn si_bind(w: &mut crate::port::Cells, s: &mut crate::port::Cells, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, pages: &mut crate::port::Cells, mut refs: &mut crate::port::Cells) -> i32 {
     let heads: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let links0: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let cursor: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let form: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut normalized: i32 = 0;
     let np: i32 = page_count(pages);
     let mut stride: i32 = 1;
     let mut extra: i32 = -1;
@@ -8986,6 +9005,10 @@ pub fn si_bind(w: &mut crate::port::Cells, s: &mut crate::port::Cells, nodes: &m
         a = rd_get(w, i, hd_tstart());
         len0 = rd_get(w, i, hd_tlen());
         best = -1;
+        normalized = si_word_form(s, a, len0, form, tmp);
+        if normalized > 0 {
+            len0 = normalized;
+        }
         while ((k >= 0) || (extra >= 0)) && (len0 > 0) && (best >= -1) {
             if k < 0 {
                 k = extra;
@@ -9012,8 +9035,14 @@ pub fn si_bind(w: &mut crate::port::Cells, s: &mut crate::port::Cells, nodes: &m
                 pivot = at;
                 while at <= stop {
                     j = 0;
-                    while (j < len0) && (crate::port::cells_at(s, a + j) == crate::port::cells_at(text, at + j)) {
-                        j += 1;
+                    if normalized > 0 {
+                        while (j < len0) && (crate::port::cells_at(form, j) == crate::port::cells_at(text, at + j)) {
+                            j += 1;
+                        }
+                    } else {
+                        while (j < len0) && (crate::port::cells_at(s, a + j) == crate::port::cells_at(text, at + j)) {
+                            j += 1;
+                        }
                     }
                     budget -= j + 1;
                     if budget <= 0 {
@@ -9976,6 +10005,174 @@ pub fn si_name_cell(text: &mut crate::port::Cells, start: i32, size: i32, raw: &
     }
     return 1;
 }
+pub fn si_caption_variant(text: &mut crate::port::Cells, start: i32, size: i32, raw: &mut crate::port::Cells) -> i32 {
+    let n: i32 = crate::port::cells_len(raw);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut left: i32 = 0;
+    let mut right: i32 = 0;
+    let mut anchor: i32 = 0;
+    let mut c: i32 = 0;
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    if (size < 10) || (size > 96) || (n < 10) || (n > 96) || ((n - size) > 2) || ((size - n) > 2) {
+        return 0;
+    }
+    while (i < n) && (i < size) && (crate::port::cells_at(text, start + i) == crate::port::cells_at(raw, i)) {
+        if crate::port::cells_at(raw, i) == 32 {
+            left = i + 1;
+        }
+        i += 1;
+    }
+    while (j < (n - left)) && (j < (size - left)) && (crate::port::cells_at(text, start + size + -1 + (0 - j)) == crate::port::cells_at(raw, n - j - 1)) {
+        if crate::port::cells_at(raw, n - j - 1) == 32 {
+            right = j + 1;
+        }
+        j += 1;
+    }
+    if ((n - left - right) < 4) || ((size - left - right) < 4) || (i < (left + 1)) || (j < (right + 1)) || ((i + j) < (left + right + 3)) {
+        return 0;
+    }
+    i = 0;
+    while i < n {
+        c = crate::port::cells_at(raw, i);
+        if (i < left) || (i >= (n - right)) {
+            if ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) || (c >= 192) {
+                anchor += 1;
+            }
+        } else {
+            if (c <= 64) || ((c > 90) && (c < 97)) || (c > 122) {
+                return 0;
+            }
+        }
+        i += 1;
+    }
+    if anchor < 6 {
+        return 0;
+    }
+    i = left;
+    while i < (size - right) {
+        c = crate::port::cells_at(text, start + i);
+        if (c <= 64) || ((c > 90) && (c < 97)) || (c > 122) {
+            return 0;
+        }
+        i += 1;
+    }
+    if lx_distance(raw, text, start, size, 2, work) > 2 {
+        return 0;
+    }
+    return 1;
+}
+pub(crate) fn si_caption_overlap(w: &mut crate::port::Cells, a: i32, b: i32, size: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut h: i32 = 0;
+    let mut d: i32 = 0;
+    while i < size {
+        x = a + i;
+        y = b + i;
+        h = rd_get(w, x, hd_y1()) - rd_get(w, x, hd_y0());
+        d = rd_get(w, x, hd_x0()) - rd_get(w, y, hd_x0());
+        if (h <= 0) || (d > h) || (d < (0 - h)) || (si_same(w, x, y) == 0) || (rd_source_run(w, y) != rd_source_run(w, b)) || (rd_source_run(w, x) != rd_source_run(w, a)) || (rd_get(w, b, hd_line()) != rd_get(w, y, hd_line())) || (rd_get(w, a, hd_line()) != rd_get(w, x, hd_line())) || (rd_get(w, y, hd_tlen()) <= 0) || (rd_get(w, y, hd_tlen()) > 48) || (rd_get(w, x, hd_tlen()) <= 0) || (rd_get(w, x, hd_tlen()) > 48) || (rd_get(w, y, hd_conf()) < rd_get(w, x, hd_conf())) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub fn si_caption_choice(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, end: i32, price: i32, mut raw: &mut crate::port::Cells, mut other: &mut crate::port::Cells) -> i32 {
+    if (a < 0) || (price < 0) || (price >= rd_count(w)) || (end > rd_count(w)) {
+        return a;
+    }
+    let n: i32 = end - a;
+    let run: i32 = rd_source_run(w, a);
+    let mut i: i32 = 0;
+    let mut first: i32 = -1;
+    let mut seen: i32 = 0;
+    let mut k: i32 = 0;
+    let mut changed: i32 = -1;
+    let mut p: i32 = -1;
+    if (n < 2) || (n > 10) || (run <= 0) || (rd_count(w) > 512) || (run != rd_source_run(w, price)) || (rd_align(w, a, price) == 0) || (rd_get(w, end - 1, hd_x1()) >= rd_get(w, price, hd_x0())) {
+        return a;
+    }
+    while i < a {
+        if rd_source_run(w, i) == 0 {
+            if ((i + n) <= a) && (si_caption_overlap(w, a, i, n) == 1) {
+                if first >= 0 {
+                    return a;
+                }
+                first = i;
+            }
+            if si_observation(w, s, price, i) == 1 {
+                p = i;
+            }
+        }
+        i += 1;
+    }
+    if (first < 0) || (p < 0) || (rd_align(w, first, p) == 0) || (si_same_name(w, s, a, first, n) == 1) {
+        return a;
+    }
+    si_label(w, s, first, first + n, 1, raw);
+    si_label(w, s, a, end, 1, other);
+    if si_caption_variant(raw, 0, crate::port::cells_len(raw), other) == 0 {
+        return a;
+    }
+    while k < n {
+        if si_same_name(w, s, a + k, first + k, 1) == 0 {
+            if changed >= 0 {
+                return a;
+            }
+            changed = k;
+        }
+        k += 1;
+    }
+    if changed < 0 {
+        return a;
+    }
+    i = 0;
+    while (i + n) <= rd_count(w) {
+        if (rd_source_run(w, i) > 0) && (rd_source_run(w, i) != run) && (si_same(w, a, i) == 1) && (si_caption_overlap(w, a, i, n) == 1) {
+            if si_same_name(w, s, first, i, n) == 0 {
+                return a;
+            }
+            k = 1;
+            while k <= 4 {
+                if rd_get(w, first + changed, k) != rd_get(w, i + changed, k) {
+                    seen = 1;
+                }
+                k += 1;
+            }
+        }
+        i += 1;
+    }
+    if seen == 1 {
+        return first;
+    }
+    return a;
+}
+pub(crate) fn si_caption_choices(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut k: i32 = 0;
+    let other: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    if (crate::port::cells_len(items) > 320) || (rd_count(w) > 512) {
+        return 0;
+    }
+    while i < crate::port::cells_len(items) {
+        a = crate::port::cells_at(items, i);
+        b = crate::port::cells_at(items, i + 1);
+        if (crate::port::cells_at(items, i + 5) < 0) && (crate::port::cells_at(items, i + 4) < 0) && (crate::port::cells_at(items, i + 8) == (crate::port::cells_at(items, i + 2) + 1)) {
+            k = si_caption_choice(w, s, a, b, crate::port::cells_at(items, i + 2), raw, other);
+            if k != a {
+                crate::port::cells_set(items, i, k);
+                crate::port::cells_set(items, i + 1, k + (b - a));
+            }
+        }
+        i += 10;
+    }
+    return 0;
+}
 pub(crate) fn si_bind_name_cell(w: &mut crate::port::Cells, s: &mut crate::port::Cells, nodes: &mut crate::port::Cells, regions: &mut crate::port::Cells, text: &mut crate::port::Cells, a: i32, b: i32, p: i32, mut refs: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     let c: i32 = crate::port::cells_at(refs, p);
     let mut n: i32 = 0;
@@ -9991,7 +10188,7 @@ pub(crate) fn si_bind_name_cell(w: &mut crate::port::Cells, s: &mut crate::port:
     if (a > 0) && (crate::port::cells_at(refs, a - 1) == n) && (rd_get(w, a - 1, 16) == rd_get(w, a, 16)) {
         first = a - 1;
     }
-    if (si_label(w, s, first, b, 1, raw) <= 0) || (si_name_cell(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 0) {
+    if (si_label(w, s, first, b, 1, raw) <= 0) || ((si_name_cell(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 0) && (((crate::port::cells_at(refs, a) != n) && (crate::port::cells_at(refs, b - 1) != n)) || (si_caption_variant(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 0))) {
         return 0;
     }
     while i < (b - 1) {
@@ -22069,6 +22266,9 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     single = i;
     si_count_support(w, s, rows, votes);
     si_complete_names(w, s, votes);
+    if (genre != 2) && (crate::port::cells_len(hits) == 0) && (trailing == 0) {
+        si_caption_choices(w, s, votes, raw);
+    }
     crate::port::cells_drop(q, 0);
     if (genre == 1) && (crate::port::cells_len(hits) == 0) && (trailing == 0) {
         basket = si_basket(w, s, rows, columns, votes, raw);

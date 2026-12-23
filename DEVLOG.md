@@ -20057,3 +20057,16 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   110 resolution checks, 180 holdout statements, 332 general layouts,
   88 SDK, 57 engine and 19 audit tests, payment rows and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1161 — Reconcile source spellings with reconstructed cells
+
+- [x] [Bind normalized words and corroborate OCR captions](tools/context/STRUCTURE.md).
+  Keep literal source ranges. Check six multilingual PDFs and every
+  quantity and description on two recordings of one CORD receipt.
+- [x] Intact pairs 826 → 833, missing product links 244 → 237,
+  unbound fields 116 → 111, missing labels 250 → 242. Two additional
+  matched rows from one distinct spelling fix. No payment score change.
+- [x] Passed 1,835 laws per target, drift, 136 unchanged issue pins,
+  110 resolution checks, 180 holdout statements, 332 general layouts,
+  88 SDK, 57 engine and 19 audit tests, payment rows and scanned ledgers.
+- [ ] **Signed off** (maintainer)

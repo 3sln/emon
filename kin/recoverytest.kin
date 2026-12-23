@@ -566,6 +566,29 @@
     (assert-eq (cells-at refs 3) 14 "next row ownership")
     (assert-eq (si-grid-next (fd m nodes) 13) -1 "stop at end")))
 
+(deftest test-bind-normalized-source-words
+  (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells) ^Cells w (new-cells) ^Cells s (new-cells)]
+    (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
+    (page-new (fd m pages) 1 200 1600 0 1)
+    (text-append-utf8 (fd m text) (text-blob "fine") 0 4)
+    (cells-push (fd m text) 27700) (cells-push (fd m text) 233)
+    (cells-push s 64257) (cells-push s 110) (cells-push s 101)
+    (cells-push s 12116) (cells-push s 101) (cells-push s 769)
+    (rct-leaf m (nk-paragraph) 0 0 4 10 50 90)
+    (rct-leaf m (nk-paragraph) 0 4 1 10 100 140)
+    (rct-leaf m (nk-paragraph) 0 5 1 10 150 190)
+    (rct-word w 19 10 55 40 65 0 3)
+    (rct-word w 19 10 105 40 115 3 1)
+    (rct-word w 19 10 155 40 165 4 2)
+    (assert-eq (si-bind w s (fd m nodes) (fd m regions) (fd m text) (fd m pages) refs) 0 "bounded normalization")
+    (assert-eq (cells-at refs 0) 1 "ligature expansion")
+    (assert-eq (cells-at refs 1) 2 "water radical")
+    (assert-eq (cells-at refs 2) 3 "composed accent")
+    (assert-eq (cells-at s 0) 64257 "original reading unchanged")
+    (rct-leaf m (nk-paragraph) 0 0 4 10 50 90)
+    (si-bind w s (fd m nodes) (fd m regions) (fd m text) (fd m pages) refs)
+    (assert-eq (cells-at refs 0) -1 "two owners remain ambiguous")))
+
 (deftest test-dense-binding-revisits-words-and-crossing-regions
   (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells) ^Cells w (new-cells) ^Cells s (new-cells)
         ^:mut ^I32 i 0]

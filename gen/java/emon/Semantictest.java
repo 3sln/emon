@@ -2627,6 +2627,51 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 52), 800, "tax");
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 63), 10900, "before rounding");
     }
+    public static void testCaptionChoice() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells other = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("HotplateTahuTainu58000"));
+        sitBasketWord(w, 100, 100, 0, 0, 8);
+        sitBasketWord(w, 600, 100, 0, 8, 4);
+        sitBasketWord(w, 1600, 100, 0, 17, 5);
+        sitBasketWord(w, 100, 100, 1, 0, 8);
+        sitBasketWord(w, 600, 100, 1, 12, 5);
+        sitBasketWord(w, 1600, 100, 1, 17, 5);
+        emon.Port.cellsSet(w, 73, 1);
+        emon.Port.cellsSet(w, 92, 1);
+        emon.Port.cellsSet(w, 111, 1);
+        emon.Testport.assertEq(Semantic.siCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "no corroboration");
+        sitBasketWord(w, 100, 100, 2, 0, 8);
+        sitBasketWord(w, 600, 100, 2, 8, 4);
+        emon.Port.cellsSet(w, 130, 2);
+        emon.Port.cellsSet(w, 149, 2);
+        emon.Testport.assertEq(Semantic.siCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "duplicate view");
+        emon.Port.cellsSet(w, 134, 601);
+        emon.Testport.assertEq(Semantic.siCaptionChoice(w, s, 3, 5, 5, raw, other), 0, "corroborated full caption");
+        emon.Port.cellsSet(w, 147, 100);
+        emon.Testport.assertEq(Semantic.siCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "weak support");
+        emon.Port.cellsSet(w, 147, 900);
+        emon.Port.cellsSet(w, 49, 16);
+        emon.Testport.assertEq(Semantic.siCaptionChoice(w, s, 3, 5, 5, raw, other), 3, "different amount");
+    }
+    public static void testCaptionVariant() {
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(text, emon.Testport.textBlob("Hotplate Tahu"));
+        sitLoad(raw, emon.Testport.textBlob("Hotplate Tainu"));
+        emon.Testport.assertEq(Semantic.siCaptionVariant(text, 0, 13, raw), 1, "two edits in one word");
+        emon.Port.cellsSet(raw, 11, 49);
+        emon.Testport.assertEq(Semantic.siCaptionVariant(text, 0, 13, raw), 0, "preserve identifiers");
+        emon.Port.cellsSet(raw, 11, 105);
+        emon.Port.cellsSet(raw, 9, 66);
+        emon.Testport.assertEq(Semantic.siCaptionVariant(text, 0, 13, raw), 0, "changed initial");
+        sitLoad(raw, emon.Testport.textBlob("Hotplate Tofu"));
+        emon.Testport.assertEq(Semantic.siCaptionVariant(text, 0, 13, raw), 0, "insufficient shared letters");
+        sitLoad(raw, emon.Testport.textBlob("Hotplata Taku"));
+        emon.Testport.assertEq(Semantic.siCaptionVariant(text, 0, 13, raw), 0, "damage in two words");
+    }
     public static void testNameCell() {
         emon.Port.Cells text = emon.Port.newCells();
         emon.Port.Cells raw = emon.Port.newCells();
