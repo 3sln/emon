@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -1343,3 +1343,27 @@
     (assert-eq (si-description-prefix text 0 16 suffix) 0 "multiple tokens")
     (cells-set text 2 52) (cells-set text 8 65)
     (assert-eq (si-description-prefix text 0 16 suffix) 0 "different name")))
+
+(deftest test-column-ordered-wrap
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells items (new-cells)]
+    (sit-load s (text-blob "Rice2MedanSoup100200"))
+    (sit-price-word w 100 130 0 0 4)
+    (sit-price-word w 100 130 0 4 1)
+    (sit-price-word w 140 170 0 5 5)
+    (sit-price-word w 180 210 0 10 4)
+    (sit-price-word w 100 130 0 14 3)
+    (sit-price-word w 180 210 0 17 3)
+    (cells-set w 20 600) (cells-set w 22 630)
+    (cells-set w 77 700) (cells-set w 79 800)
+    (cells-set w 96 700) (cells-set w 98 800)
+    (cells-grow items 20 -1)
+    (cells-set items 0 0) (cells-set items 1 1) (cells-set items 2 4)
+    (cells-set items 3 1) (cells-set items 8 5)
+    (cells-set items 10 3) (cells-set items 12 5)
+    (assert-eq (si-continuation w s items 0) 3 "one line follows the quantity before the separate price column")
+    (cells-set w 98 900)
+    (assert-eq (si-continuation w s items 0) 0 "different price column")
+    (cells-set w 98 800) (cells-set w 39 210)
+    (assert-eq (si-continuation w s items 0) 0 "indented modifier")
+    (cells-set w 39 100) (cells-set s 5 43)
+    (assert-eq (si-continuation w s items 0) 0 "marked modifier")))

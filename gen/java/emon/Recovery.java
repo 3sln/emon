@@ -1411,10 +1411,21 @@ public final class Recovery {
         }
         return n;
     }
-    public static int rcCellNode(emon.Port.Cells refs, emon.Port.Cells tape, int cell) {
-        int n = rcOwner(refs, emon.Port.cellsAt(tape, cell + 1), emon.Port.cellsAt(tape, cell + 2), 0);
-        if ((emon.Port.cellsAt(tape, cell + 3) == -2) && (n != rcOwner(refs, emon.Port.cellsAt(tape, cell + 4), emon.Port.cellsAt(tape, cell + 5), 0))) {
+    public static int rcPreviousRow(emon.Enctx.Arenas m, int cell) {
+        int row = Model.nodeParent(m.nodes, cell);
+        if (row < 0) {
             return -1;
+        }
+        return Model.nodePrev(m.nodes, row);
+    }
+    public static int rcCellNode(emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells tape, int cell) {
+        int n = rcOwner(refs, emon.Port.cellsAt(tape, cell + 1), emon.Port.cellsAt(tape, cell + 2), 0);
+        if (emon.Port.cellsAt(tape, cell + 3) == -2) {
+            int tail = rcOwner(refs, emon.Port.cellsAt(tape, cell + 4), emon.Port.cellsAt(tape, cell + 5), 0);
+            // A wrapped name can occupy the first cell of two adjacent physical rows.
+            if ((n != tail) && ((n <= 0) || (tail <= 0) || (Model.nodeKind(m.nodes, n) != Model.nkCell()) || (Model.nodeKind(m.nodes, tail) != Model.nkCell()) || (Model.nodePrev(m.nodes, n) >= 0) || (Model.nodePrev(m.nodes, tail) >= 0) || (Model.nodeParent(m.nodes, n) != rcPreviousRow(m, tail)))) {
+                return -1;
+            }
         }
         return n;
     }
@@ -1743,7 +1754,7 @@ public final class Recovery {
             if (emon.Port.cellsAt(tape, row + 1) != 1) {
                 cell = row + 2;
                 while (cell < emon.Port.cellsAt(tape, row)) {
-                    n = rcCellNode(refs, tape, cell);
+                    n = rcCellNode(m, refs, tape, cell);
                     column = base;
                     while ((column < limit) && (emon.Port.cellsAt(tape, column) != emon.Port.cellsAt(tape, cell))) {
                         column += 5;
@@ -1818,7 +1829,7 @@ public final class Recovery {
     public static int rcBindCell(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells tape, int j, int id, int row, int child, emon.Port.Cells raw) {
         int start = emon.Port.cellsLen(m.text);
         int field = emon.Port.cellsAt(tape, j + 3);
-        int node = rcMax(0, rcCellNode(refs, tape, j));
+        int node = rcMax(0, rcCellNode(m, refs, tape, j));
         emon.Port.cellsAscii(m.text, "kind");
         emon.Port.cellsAscii(m.text, "cell");
         rcTableKey(m.text, emon.Port.cellsAt(tape, j), id, node);
@@ -1845,6 +1856,13 @@ public final class Recovery {
             rcInt(m.text, emon.Port.cellsAt(tape, j + 4));
             emon.Port.cellsAscii(m.text, "continuationEnd");
             rcInt(m.text, emon.Port.cellsAt(tape, j + 5));
+            if (node > 0) {
+                int tail = rcOwner(refs, emon.Port.cellsAt(tape, j + 4), emon.Port.cellsAt(tape, j + 5), 0);
+                if (tail != node) {
+                    emon.Port.cellsAscii(m.text, "continuationNode");
+                    rcInt(m.text, tail);
+                }
+            }
         }
         rcAttach(m, counts, node, start);
         return 0;

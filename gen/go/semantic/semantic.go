@@ -7047,18 +7047,32 @@ func siAddCell(tape *port.Cells, at int32, role int32, a int32, b int32, id int3
 	return 0
 }
 
-func siContinuation(w *port.Cells, s *port.Cells, items *port.Cells, i int32) int32 {
+func siWrapStart(items *port.Cells, i int32) int32 {
+	var after int32 = port.CellsAt(items, i+1) + 1
+	if after == port.CellsAt(items, i+2) {
+		return port.CellsAt(items, i+8)
+	}
+	return after
+}
+
+func SiContinuation(w *port.Cells, s *port.Cells, items *port.Cells, i int32) int32 {
 	// One unpriced line after a quantity and price, before the next purchase. Require matching columns.
 	var a int32 = port.CellsAt(items, i)
 	var b int32 = port.CellsAt(items, i+1)
 	var price int32 = port.CellsAt(items, i+2)
-	var first int32 = port.CellsAt(items, i+8)
+	var first int32 = siWrapStart(items, i)
 	var next int32 = port.CellsAt(items, i+10)
 	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
 	var j int32 = first
 	var dx int32 = 0
 	var stop int32 = 0
-	if (first >= reading.RdCount(w)) || (port.CellsAt(items, i+3) != b) || (price != (b + 1)) || (reading.RdGet(w, b, 16) != reading.RdGet(w, a, 16)) || (physical.RdAlign(w, a, price) == 0) || (physical.RdAlign(w, a, b) == 0) || (siCloseRow(w, a, first, 2) == 0) || (physical.RdAlign(w, first, next) == 1) || (reading.RdGet(w, next, evidence.HdY0()) <= reading.RdGet(w, first, evidence.HdY0())) || ((reading.RdGet(w, next, evidence.HdY0()) - reading.RdGet(w, first, evidence.HdY0())) > (3 * h)) || (siLetters(w, s, first) < 2) || (siMarked(w, s, first) != 0) {
+	// When OCR reads down columns, the continuation follows the quantity. Require consecutive prices in a separate column and no skipped words before the next item.
+	if price != (b + 1) {
+		if (next <= first) || ((next - first) > 8) || (price <= next) || (port.CellsAt(items, i+8) != (price + 1)) || (port.CellsAt(items, i+12) != (price + 1)) || (reading.RdGet(w, next, 16) != reading.RdGet(w, a, 16)) || (reading.RdGet(w, price, 16) != reading.RdGet(w, a, 16)) || (siCloseRow(w, price, price+1, 4) == 0) || (physical.RdAlign(w, next, price+1) == 0) || (siUnder(w, price, price+1) == 0) || (reading.RdGet(w, price, evidence.HdX0()) <= reading.RdGet(w, b, evidence.HdX1())) {
+			return 0
+		}
+	}
+	if (first >= reading.RdCount(w)) || (port.CellsAt(items, i+3) != b) || (reading.RdGet(w, b, 16) != reading.RdGet(w, a, 16)) || (physical.RdAlign(w, a, price) == 0) || (physical.RdAlign(w, a, b) == 0) || (siCloseRow(w, a, first, 2) == 0) || (physical.RdAlign(w, first, next) == 1) || (reading.RdGet(w, next, evidence.HdY0()) <= reading.RdGet(w, first, evidence.HdY0())) || ((reading.RdGet(w, next, evidence.HdY0()) - reading.RdGet(w, first, evidence.HdY0())) > (3 * h)) || (siLetters(w, s, first) < 2) || (siMarked(w, s, first) != 0) {
 		return 0
 	}
 	dx = reading.RdGet(w, first, evidence.HdX0()) - reading.RdGet(w, a, evidence.HdX0())
@@ -7074,6 +7088,9 @@ func siContinuation(w *port.Cells, s *port.Cells, items *port.Cells, i int32) in
 			return 0
 		}
 		j += 1
+	}
+	if (price != (b + 1)) && (j != next) {
+		return 0
 	}
 	stop = j
 	j = first - 32
@@ -7172,13 +7189,13 @@ func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cel
 			}
 			b = 0
 			if ((i + 10) < end) && ((child >= port.CellsLen(children)) || (port.CellsAt(children, child) != i)) {
-				b = siContinuation(w, s, items, i)
+				b = SiContinuation(w, s, items, i)
 			}
 			siAddCell(tape, at, SiDescription(), port.CellsAt(items, i), port.CellsAt(items, i+1), -1, 0, 0, -1)
 			// A -2 field id extends the cell with one extra half-open source range.
 			if b > 0 {
 				port.CellsSet(tape, port.CellsLen(tape)-1, -2)
-				port.CellsPush(tape, port.CellsAt(items, i+8))
+				port.CellsPush(tape, siWrapStart(items, i))
 				port.CellsPush(tape, b)
 			}
 			j = 2

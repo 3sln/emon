@@ -1488,10 +1488,22 @@ func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port
 	return n
 }
 
-func rcCellNode(refs *port.Cells, tape *port.Cells, cell int32) int32 {
-	var n int32 = rcOwner(refs, port.CellsAt(tape, cell+1), port.CellsAt(tape, cell+2), 0)
-	if (port.CellsAt(tape, cell+3) == -2) && (n != rcOwner(refs, port.CellsAt(tape, cell+4), port.CellsAt(tape, cell+5), 0)) {
+func rcPreviousRow(m *enctx.Arenas, cell int32) int32 {
+	var row int32 = model.NodeParent(m.Nodes, cell)
+	if row < 0 {
 		return -1
+	}
+	return model.NodePrev(m.Nodes, row)
+}
+
+func rcCellNode(m *enctx.Arenas, refs *port.Cells, tape *port.Cells, cell int32) int32 {
+	var n int32 = rcOwner(refs, port.CellsAt(tape, cell+1), port.CellsAt(tape, cell+2), 0)
+	if port.CellsAt(tape, cell+3) == -2 {
+		var tail int32 = rcOwner(refs, port.CellsAt(tape, cell+4), port.CellsAt(tape, cell+5), 0)
+		// A wrapped name can occupy the first cell of two adjacent physical rows.
+		if (n != tail) && ((n <= 0) || (tail <= 0) || (model.NodeKind(m.Nodes, n) != model.NkCell()) || (model.NodeKind(m.Nodes, tail) != model.NkCell()) || (model.NodePrev(m.Nodes, n) >= 0) || (model.NodePrev(m.Nodes, tail) >= 0) || (model.NodeParent(m.Nodes, n) != rcPreviousRow(m, tail))) {
+			return -1
+		}
 	}
 	return n
 }
@@ -1832,7 +1844,7 @@ func rcGrid(m *enctx.Arenas, refs *port.Cells, tape *port.Cells, at int32, posit
 		if port.CellsAt(tape, row+1) != 1 {
 			cell = row + 2
 			for cell < port.CellsAt(tape, row) {
-				n = rcCellNode(refs, tape, cell)
+				n = rcCellNode(m, refs, tape, cell)
 				column = base
 				for (column < limit) && (port.CellsAt(tape, column) != port.CellsAt(tape, cell)) {
 					column += 5
@@ -1910,7 +1922,7 @@ func rcBindColumn(m *enctx.Arenas, counts *port.Cells, tape *port.Cells, j int32
 func rcBindCell(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.Cells, s *port.Cells, tape *port.Cells, j int32, id int32, row int32, child int32, raw *port.Cells) int32 {
 	var start int32 = port.CellsLen(m.Text)
 	var field int32 = port.CellsAt(tape, j+3)
-	var node int32 = rcMax(0, rcCellNode(refs, tape, j))
+	var node int32 = rcMax(0, rcCellNode(m, refs, tape, j))
 	port.CellsAscii(m.Text, "kind")
 	port.CellsAscii(m.Text, "cell")
 	rcTableKey(m.Text, port.CellsAt(tape, j), id, node)
@@ -1937,6 +1949,13 @@ func rcBindCell(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.C
 		rcInt(m.Text, port.CellsAt(tape, j+4))
 		port.CellsAscii(m.Text, "continuationEnd")
 		rcInt(m.Text, port.CellsAt(tape, j+5))
+		if node > 0 {
+			var tail int32 = rcOwner(refs, port.CellsAt(tape, j+4), port.CellsAt(tape, j+5), 0)
+			if tail != node {
+				port.CellsAscii(m.Text, "continuationNode")
+				rcInt(m.Text, tail)
+			}
+		}
 	}
 	rcAttach(m, counts, node, start)
 	return 0

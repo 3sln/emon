@@ -864,10 +864,22 @@
     (return n)))
 
 ;; A wrapped value owns a cell only if both word spans agree.
-(defn ^I32 rc-cell-node [^Cells refs ^Cells tape ^I32 cell]
+(defn ^I32 rc-previous-row [^Arenas m ^I32 cell]
+  (let [^I32 row (node-parent (fd m nodes) cell)]
+    (if (< row 0) (return -1))
+    (return (node-prev (fd m nodes) row))))
+
+(defn ^I32 rc-cell-node [^Arenas m ^Cells refs ^Cells tape ^I32 cell]
   (let [^I32 n (rc-owner refs (cells-at tape (+ cell 1)) (cells-at tape (+ cell 2)) 0)]
-    (if (and (== (cells-at tape (+ cell 3)) -2)
-             (!= n (rc-owner refs (cells-at tape (+ cell 4)) (cells-at tape (+ cell 5)) 0))) (return -1))
+    (if (== (cells-at tape (+ cell 3)) -2)
+      (let [^I32 tail (rc-owner refs (cells-at tape (+ cell 4)) (cells-at tape (+ cell 5)) 0)]
+        (comment "A wrapped name can occupy the first cell of two adjacent physical rows.")
+        (if (and (!= n tail)
+                 (or (<= n 0) (<= tail 0) (!= (node-kind (fd m nodes) n) (nk-cell))
+                     (!= (node-kind (fd m nodes) tail) (nk-cell))
+                     (>= (node-prev (fd m nodes) n) 0) (>= (node-prev (fd m nodes) tail) 0)
+                     (!= (node-parent (fd m nodes) n) (rc-previous-row m tail))))
+          (return -1))))
     (return n)))
 
 (defn ^I32 rc-next-cell [^Cells tape ^I32 cell]
@@ -1080,7 +1092,7 @@
       (do (if (!= (cells-at tape (+ row 1)) 1)
             (do (set cell (+ row 2))
                 (while (< cell (cells-at tape row))
-                  (do (set n (rc-cell-node refs tape cell))
+                  (do (set n (rc-cell-node m refs tape cell))
                       (set column base)
                       (while (and (< column limit) (!= (cells-at tape column) (cells-at tape cell)))
                         (set column (+ column 5)))
@@ -1121,7 +1133,7 @@
 (defn ^I32 rc-bind-cell [^Arenas m ^:mut ^Cells counts ^Cells refs ^Cells w ^Cells s ^Cells tape ^I32 j
                     ^I32 id ^I32 row ^I32 child ^:mut ^Cells raw]
   (let [^I32 start (cells-len (fd m text)) ^I32 field (cells-at tape (+ j 3))
-        ^I32 node (rc-max 0 (rc-cell-node refs tape j))]
+        ^I32 node (rc-max 0 (rc-cell-node m refs tape j))]
     (put-ascii (fd m text) "kind") (put-ascii (fd m text) "cell")
     (rc-table-key (fd m text) (cells-at tape j) id node)
     (put-ascii (fd m text) "row") (rc-int (fd m text) row)
@@ -1134,7 +1146,11 @@
     (put-ascii (fd m text) "valueEnd") (rc-int (fd m text) (cells-at tape (+ j 2)))
     (if (== field -2)
       (do (put-ascii (fd m text) "continuationWord") (rc-int (fd m text) (cells-at tape (+ j 4)))
-          (put-ascii (fd m text) "continuationEnd") (rc-int (fd m text) (cells-at tape (+ j 5)))))
+          (put-ascii (fd m text) "continuationEnd") (rc-int (fd m text) (cells-at tape (+ j 5)))
+          (if (> node 0)
+            (let [^I32 tail (rc-owner refs (cells-at tape (+ j 4)) (cells-at tape (+ j 5)) 0)]
+              (if (!= tail node)
+                (do (put-ascii (fd m text) "continuationNode") (rc-int (fd m text) tail)))))))
     (rc-attach m counts node start))
   (return 0))
 

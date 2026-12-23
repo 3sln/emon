@@ -80,6 +80,14 @@ export function audit(before, { document, index }, menu = []) {
     for (const key of ['sourceNode', 'nextNode', 'labelNode', 'headerNode']) {
       if (key in m && !nodes.has(m[key])) out.badLinks++
     }
+    if ('continuationNode' in m) {
+      const tail = nodes.get(m.continuationNode)
+      const headRow = nodes.get(row), tailRow = nodes.get(tail?.row)
+      if (loc.n.kind !== 'cell' || tail?.n.kind !== 'cell' ||
+          loc.position !== 0 || tail.position !== 0 ||
+          !headRow || !tailRow || headRow.parent !== tailRow.parent ||
+          tailRow.order <= headRow.order || tailRow.position !== headRow.position + 1) out.badLinks++
+    }
     if (m.kind === 'field') {
       out.fields++
       if (m.binding === 'unbound') out.unbound++

@@ -1,5 +1,23 @@
 # Does interpretation change the reconstructed document?
 
+## Wrapped names in column-ordered OCR · D1140
+
+On CORD test 51 the engine reads names and quantities down the left
+before returning to the prices on the right. Looking immediately
+after the price for a second line misses MEDAN, SEAFOOD and SIRAM.
+For this order require consecutive prices in one column, aligned
+with the two purchases. The gap from the quantity to the next
+description must consist of one aligned line with no intervening
+words, numeric price or modifier marker. Preserve the existing
+row-ordered path.
+
+Check that the combined name includes both word ranges and excludes
+the quantity. Keep the original physical rows. Bind a two-cell name
+to the first cell only when the continuation is the first cell of
+the next sibling row and the name also starts in the first column.
+Audit the continuation node link and keep the table facet on the
+physical table. A name that crosses unrelated nodes stays unbound.
+
 ## Counts and prices in one receipt word · D1139
 
 Test 92 has an aligned total caption and one word containing

@@ -604,6 +604,31 @@ for (const id of ['cordtest_39', 'cordtest_96']) {
   assert(printed.node.metadata.some(m => m.kind === 'cell' && m.key === 'description' &&
     m.value === '(TA; NASI GORENG' && m.row === 3))
   const items = purchases[0].rows
+  const suffixes = ['MEDAN', 'SEAFOOD', 'SIRAM']
+  for (const [row, item] of items.entries()) {
+    const description = item.cells.find(c => c.column === 'description')
+    if (row === 3) {
+      assert.equal(description.continuationWord, undefined)
+      continue
+    }
+    const quantity = item.cells.find(c => c.column === 'quantity')
+    assert.equal(description.continuationWord, quantity.valueEnd)
+    assert.equal(description.continuationEnd, description.continuationWord + 1)
+    assert.equal(description.sources.at(-1).word, description.continuationWord)
+    assert(!description.sources.some(s => s.word === quantity.valueWord))
+    assert(description.value.endsWith(' ' + suffixes[row]))
+    const head = [...nodes.values()].find(({ node }) => node.metadata?.some(m =>
+      m.kind === 'cell' && m.key === 'description' && m.row === row && m.tableId === 0))
+    assert.equal(head.node.kind, 'cell')
+    const meta = head.node.metadata.find(m => m.key === 'description')
+    assert.equal(meta.value, description.value)
+    assert.equal(meta.continuationWord, description.continuationWord)
+    assert.equal(meta.continuationEnd, description.continuationEnd)
+    const tail = nodes.get(meta.continuationNode)
+    assert.equal(tail.node.text, suffixes[row])
+    assert.equal(tail.node.kind, 'cell')
+    assert.equal(nodes.get(head.row).parent, nodes.get(tail.row).parent)
+  }
   assert.deepEqual(items.map(r => r.cells.find(c => c.column === 'quantity').value), ['4', '1', '1', '2'])
   assert.deepEqual(items.map(r => r.cells.find(c => c.column === 'line_total').value),
     ['165,460', '40,456', '42,274', '55,456'])

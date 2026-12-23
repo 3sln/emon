@@ -1880,3 +1880,39 @@ fn test_description_prefix() {
     crate::port::cells_set(text, 8, 65);
     crate::testport::assert_eq(si_description_prefix(text, 0, 16, suffix), 0, "different name");
 }
+#[test]
+fn test_column_ordered_wrap() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Rice2MedanSoup100200")[..]);
+    sit_price_word(w, 100, 130, 0, 0, 4);
+    sit_price_word(w, 100, 130, 0, 4, 1);
+    sit_price_word(w, 140, 170, 0, 5, 5);
+    sit_price_word(w, 180, 210, 0, 10, 4);
+    sit_price_word(w, 100, 130, 0, 14, 3);
+    sit_price_word(w, 180, 210, 0, 17, 3);
+    crate::port::cells_set(w, 20, 600);
+    crate::port::cells_set(w, 22, 630);
+    crate::port::cells_set(w, 77, 700);
+    crate::port::cells_set(w, 79, 800);
+    crate::port::cells_set(w, 96, 700);
+    crate::port::cells_set(w, 98, 800);
+    crate::port::cells_grow(items, 20, -1);
+    crate::port::cells_set(items, 0, 0);
+    crate::port::cells_set(items, 1, 1);
+    crate::port::cells_set(items, 2, 4);
+    crate::port::cells_set(items, 3, 1);
+    crate::port::cells_set(items, 8, 5);
+    crate::port::cells_set(items, 10, 3);
+    crate::port::cells_set(items, 12, 5);
+    crate::testport::assert_eq(si_continuation(w, s, items, 0), 3, "one line follows the quantity before the separate price column");
+    crate::port::cells_set(w, 98, 900);
+    crate::testport::assert_eq(si_continuation(w, s, items, 0), 0, "different price column");
+    crate::port::cells_set(w, 98, 800);
+    crate::port::cells_set(w, 39, 210);
+    crate::testport::assert_eq(si_continuation(w, s, items, 0), 0, "indented modifier");
+    crate::port::cells_set(w, 39, 100);
+    crate::port::cells_set(s, 5, 43);
+    crate::testport::assert_eq(si_continuation(w, s, items, 0), 0, "marked modifier");
+}

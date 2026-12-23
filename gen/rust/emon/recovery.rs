@@ -1421,10 +1421,21 @@ pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate
     }
     return n;
 }
-pub(crate) fn rc_cell_node(refs: &mut crate::port::Cells, tape: &mut crate::port::Cells, cell: i32) -> i32 {
-    let n: i32 = rc_owner(refs, crate::port::cells_at(tape, cell + 1), crate::port::cells_at(tape, cell + 2), 0);
-    if (crate::port::cells_at(tape, cell + 3) == -2) && (n != rc_owner(refs, crate::port::cells_at(tape, cell + 4), crate::port::cells_at(tape, cell + 5), 0)) {
+pub(crate) fn rc_previous_row(m: &mut crate::emon::enctx::Arenas, cell: i32) -> i32 {
+    let row: i32 = node_parent(&mut m.nodes, cell);
+    if row < 0 {
         return -1;
+    }
+    return node_prev(&mut m.nodes, row);
+}
+pub(crate) fn rc_cell_node(m: &mut crate::emon::enctx::Arenas, refs: &mut crate::port::Cells, tape: &mut crate::port::Cells, cell: i32) -> i32 {
+    let n: i32 = rc_owner(refs, crate::port::cells_at(tape, cell + 1), crate::port::cells_at(tape, cell + 2), 0);
+    if crate::port::cells_at(tape, cell + 3) == -2 {
+        let tail: i32 = rc_owner(refs, crate::port::cells_at(tape, cell + 4), crate::port::cells_at(tape, cell + 5), 0);
+        // A wrapped name can occupy the first cell of two adjacent physical rows.
+        if (n != tail) && ((n <= 0) || (tail <= 0) || (node_kind(&mut m.nodes, n) != nk_cell()) || (node_kind(&mut m.nodes, tail) != nk_cell()) || (node_prev(&mut m.nodes, n) >= 0) || (node_prev(&mut m.nodes, tail) >= 0) || (node_parent(&mut m.nodes, n) != rc_previous_row(m, tail))) {
+            return -1;
+        }
     }
     return n;
 }
@@ -1753,7 +1764,7 @@ pub(crate) fn rc_grid(m: &mut crate::emon::enctx::Arenas, refs: &mut crate::port
         if crate::port::cells_at(tape, row + 1) != 1 {
             cell = row + 2;
             while cell < crate::port::cells_at(tape, row) {
-                n = rc_cell_node(refs, tape, cell);
+                n = rc_cell_node(m, refs, tape, cell);
                 column = base;
                 while (column < limit) && (crate::port::cells_at(tape, column) != crate::port::cells_at(tape, cell)) {
                     column += 5;
@@ -1828,7 +1839,7 @@ pub(crate) fn rc_bind_column(m: &mut crate::emon::enctx::Arenas, mut counts: &mu
 pub(crate) fn rc_bind_cell(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, tape: &mut crate::port::Cells, j: i32, id: i32, row: i32, child: i32, mut raw: &mut crate::port::Cells) -> i32 {
     let start: i32 = crate::port::cells_len(&mut m.text);
     let field: i32 = crate::port::cells_at(tape, j + 3);
-    let node: i32 = rc_max(0, rc_cell_node(refs, tape, j));
+    let node: i32 = rc_max(0, rc_cell_node(m, refs, tape, j));
     crate::port::cells_ascii(&mut m.text, "kind");
     crate::port::cells_ascii(&mut m.text, "cell");
     rc_table_key(&mut m.text, crate::port::cells_at(tape, j), id, node);
@@ -1855,6 +1866,13 @@ pub(crate) fn rc_bind_cell(m: &mut crate::emon::enctx::Arenas, mut counts: &mut 
         rc_int(&mut m.text, crate::port::cells_at(tape, j + 4));
         crate::port::cells_ascii(&mut m.text, "continuationEnd");
         rc_int(&mut m.text, crate::port::cells_at(tape, j + 5));
+        if node > 0 {
+            let tail: i32 = rc_owner(refs, crate::port::cells_at(tape, j + 4), crate::port::cells_at(tape, j + 5), 0);
+            if tail != node {
+                crate::port::cells_ascii(&mut m.text, "continuationNode");
+                rc_int(&mut m.text, tail);
+            }
+        }
     }
     rc_attach(m, counts, node, start);
     return 0;

@@ -1877,4 +1877,40 @@ public static class Semantictest {
         emon.Port.CellsSet(text, 8, 65);
         emon.Testport.AssertEq(Semantic.SiDescriptionPrefix(text, 0, 16, suffix), 0, "different name");
     }
+    [Xunit.Fact]
+    public static void TestColumnOrderedWrap() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Rice2MedanSoup100200"));
+        SitPriceWord(w, 100, 130, 0, 0, 4);
+        SitPriceWord(w, 100, 130, 0, 4, 1);
+        SitPriceWord(w, 140, 170, 0, 5, 5);
+        SitPriceWord(w, 180, 210, 0, 10, 4);
+        SitPriceWord(w, 100, 130, 0, 14, 3);
+        SitPriceWord(w, 180, 210, 0, 17, 3);
+        emon.Port.CellsSet(w, 20, 600);
+        emon.Port.CellsSet(w, 22, 630);
+        emon.Port.CellsSet(w, 77, 700);
+        emon.Port.CellsSet(w, 79, 800);
+        emon.Port.CellsSet(w, 96, 700);
+        emon.Port.CellsSet(w, 98, 800);
+        emon.Port.CellsGrow(items, 20, -1);
+        emon.Port.CellsSet(items, 0, 0);
+        emon.Port.CellsSet(items, 1, 1);
+        emon.Port.CellsSet(items, 2, 4);
+        emon.Port.CellsSet(items, 3, 1);
+        emon.Port.CellsSet(items, 8, 5);
+        emon.Port.CellsSet(items, 10, 3);
+        emon.Port.CellsSet(items, 12, 5);
+        emon.Testport.AssertEq(Semantic.SiContinuation(w, s, items, 0), 3, "one line follows the quantity before the separate price column");
+        emon.Port.CellsSet(w, 98, 900);
+        emon.Testport.AssertEq(Semantic.SiContinuation(w, s, items, 0), 0, "different price column");
+        emon.Port.CellsSet(w, 98, 800);
+        emon.Port.CellsSet(w, 39, 210);
+        emon.Testport.AssertEq(Semantic.SiContinuation(w, s, items, 0), 0, "indented modifier");
+        emon.Port.CellsSet(w, 39, 100);
+        emon.Port.CellsSet(s, 5, 43);
+        emon.Testport.AssertEq(Semantic.SiContinuation(w, s, items, 0), 0, "marked modifier");
+    }
 }

@@ -194,3 +194,14 @@ test('separate payment words in the same cell count once even with matching labe
   assert.equal(run().sameRowFields, 4)
   assert.equal(run().sharedAmountCells, 1)
 })
+
+test('wrapped descriptions must point to a surviving continuation cell', () => {
+  const { cells, table, run } = receipt()
+  table.children.push({ id: 5, kind: 'row', children: [{ id: 6, kind: 'cell', text: 'Green' }] })
+  cells[0].metadata[0].continuationNode = 6
+  assert.equal(run().badLinks, 0)
+  cells[0].metadata[0].continuationNode = cells[1].id
+  assert.equal(run().badLinks, 1)
+  cells[0].metadata[0].continuationNode = -1
+  assert.equal(run().badLinks, 1)
+})

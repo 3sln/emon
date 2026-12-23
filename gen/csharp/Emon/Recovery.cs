@@ -1411,10 +1411,21 @@ public static class Recovery {
         }
         return n;
     }
-    internal static int RcCellNode(emon.Port.Cells refs, emon.Port.Cells tape, int cell) {
-        int n = RcOwner(refs, emon.Port.CellsAt(tape, cell + 1), emon.Port.CellsAt(tape, cell + 2), 0);
-        if ((emon.Port.CellsAt(tape, cell + 3) == -2) && (n != RcOwner(refs, emon.Port.CellsAt(tape, cell + 4), emon.Port.CellsAt(tape, cell + 5), 0))) {
+    internal static int RcPreviousRow(emon.Enctx.Arenas m, int cell) {
+        int row = Model.NodeParent(m.Nodes, cell);
+        if (row < 0) {
             return -1;
+        }
+        return Model.NodePrev(m.Nodes, row);
+    }
+    internal static int RcCellNode(emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells tape, int cell) {
+        int n = RcOwner(refs, emon.Port.CellsAt(tape, cell + 1), emon.Port.CellsAt(tape, cell + 2), 0);
+        if (emon.Port.CellsAt(tape, cell + 3) == -2) {
+            int tail = RcOwner(refs, emon.Port.CellsAt(tape, cell + 4), emon.Port.CellsAt(tape, cell + 5), 0);
+            // A wrapped name can occupy the first cell of two adjacent physical rows.
+            if ((n != tail) && ((n <= 0) || (tail <= 0) || (Model.NodeKind(m.Nodes, n) != Model.NkCell()) || (Model.NodeKind(m.Nodes, tail) != Model.NkCell()) || (Model.NodePrev(m.Nodes, n) >= 0) || (Model.NodePrev(m.Nodes, tail) >= 0) || (Model.NodeParent(m.Nodes, n) != RcPreviousRow(m, tail)))) {
+                return -1;
+            }
         }
         return n;
     }
@@ -1743,7 +1754,7 @@ public static class Recovery {
             if (emon.Port.CellsAt(tape, row + 1) != 1) {
                 cell = row + 2;
                 while (cell < emon.Port.CellsAt(tape, row)) {
-                    n = RcCellNode(refs, tape, cell);
+                    n = RcCellNode(m, refs, tape, cell);
                     column = @base;
                     while ((column < limit) && (emon.Port.CellsAt(tape, column) != emon.Port.CellsAt(tape, cell))) {
                         column += 5;
@@ -1818,7 +1829,7 @@ public static class Recovery {
     internal static int RcBindCell(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells tape, int j, int id, int row, int child, emon.Port.Cells raw) {
         int start = emon.Port.CellsLen(m.Text);
         int field = emon.Port.CellsAt(tape, j + 3);
-        int node = RcMax(0, RcCellNode(refs, tape, j));
+        int node = RcMax(0, RcCellNode(m, refs, tape, j));
         emon.Port.CellsAscii(m.Text, "kind");
         emon.Port.CellsAscii(m.Text, "cell");
         RcTableKey(m.Text, emon.Port.CellsAt(tape, j), id, node);
@@ -1845,6 +1856,13 @@ public static class Recovery {
             RcInt(m.Text, emon.Port.CellsAt(tape, j + 4));
             emon.Port.CellsAscii(m.Text, "continuationEnd");
             RcInt(m.Text, emon.Port.CellsAt(tape, j + 5));
+            if (node > 0) {
+                int tail = RcOwner(refs, emon.Port.CellsAt(tape, j + 4), emon.Port.CellsAt(tape, j + 5), 0);
+                if (tail != node) {
+                    emon.Port.CellsAscii(m.Text, "continuationNode");
+                    RcInt(m.Text, tail);
+                }
+            }
         }
         RcAttach(m, counts, node, start);
         return 0;

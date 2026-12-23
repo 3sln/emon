@@ -6884,18 +6884,31 @@ public final class Semantic {
         emon.Port.cellsPush(tape, id);
         return 0;
     }
+    public static int siWrapStart(emon.Port.Cells items, int i) {
+        int after = emon.Port.cellsAt(items, i + 1) + 1;
+        if (after == emon.Port.cellsAt(items, i + 2)) {
+            return emon.Port.cellsAt(items, i + 8);
+        }
+        return after;
+    }
     public static int siContinuation(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i) {
         // One unpriced line after a quantity and price, before the next purchase. Require matching columns.
         int a = emon.Port.cellsAt(items, i);
         int b = emon.Port.cellsAt(items, i + 1);
         int price = emon.Port.cellsAt(items, i + 2);
-        int first = emon.Port.cellsAt(items, i + 8);
+        int first = siWrapStart(items, i);
         int next = emon.Port.cellsAt(items, i + 10);
         int h = Reading.rdGet(w, a, Evidence.hdY1()) - Reading.rdGet(w, a, Evidence.hdY0());
         int j = first;
         int dx = 0;
         int stop = 0;
-        if ((first >= Reading.rdCount(w)) || (emon.Port.cellsAt(items, i + 3) != b) || (price != (b + 1)) || (Reading.rdGet(w, b, 16) != Reading.rdGet(w, a, 16)) || (Physical.rdAlign(w, a, price) == 0) || (Physical.rdAlign(w, a, b) == 0) || (siCloseRow(w, a, first, 2) == 0) || (Physical.rdAlign(w, first, next) == 1) || (Reading.rdGet(w, next, Evidence.hdY0()) <= Reading.rdGet(w, first, Evidence.hdY0())) || ((Reading.rdGet(w, next, Evidence.hdY0()) - Reading.rdGet(w, first, Evidence.hdY0())) > (3 * h)) || (siLetters(w, s, first) < 2) || (siMarked(w, s, first) != 0)) {
+        // When OCR reads down columns, the continuation follows the quantity. Require consecutive prices in a separate column and no skipped words before the next item.
+        if (price != (b + 1)) {
+            if ((next <= first) || ((next - first) > 8) || (price <= next) || (emon.Port.cellsAt(items, i + 8) != (price + 1)) || (emon.Port.cellsAt(items, i + 12) != (price + 1)) || (Reading.rdGet(w, next, 16) != Reading.rdGet(w, a, 16)) || (Reading.rdGet(w, price, 16) != Reading.rdGet(w, a, 16)) || (siCloseRow(w, price, price + 1, 4) == 0) || (Physical.rdAlign(w, next, price + 1) == 0) || (siUnder(w, price, price + 1) == 0) || (Reading.rdGet(w, price, Evidence.hdX0()) <= Reading.rdGet(w, b, Evidence.hdX1()))) {
+                return 0;
+            }
+        }
+        if ((first >= Reading.rdCount(w)) || (emon.Port.cellsAt(items, i + 3) != b) || (Reading.rdGet(w, b, 16) != Reading.rdGet(w, a, 16)) || (Physical.rdAlign(w, a, price) == 0) || (Physical.rdAlign(w, a, b) == 0) || (siCloseRow(w, a, first, 2) == 0) || (Physical.rdAlign(w, first, next) == 1) || (Reading.rdGet(w, next, Evidence.hdY0()) <= Reading.rdGet(w, first, Evidence.hdY0())) || ((Reading.rdGet(w, next, Evidence.hdY0()) - Reading.rdGet(w, first, Evidence.hdY0())) > (3 * h)) || (siLetters(w, s, first) < 2) || (siMarked(w, s, first) != 0)) {
             return 0;
         }
         dx = Reading.rdGet(w, first, Evidence.hdX0()) - Reading.rdGet(w, a, Evidence.hdX0());
@@ -6911,6 +6924,9 @@ public final class Semantic {
                 return 0;
             }
             j += 1;
+        }
+        if ((price != (b + 1)) && (j != next)) {
+            return 0;
         }
         stop = j;
         j = first - 32;
@@ -7011,7 +7027,7 @@ public final class Semantic {
                 // A -2 field id extends the cell with one extra half-open source range.
                 if (b > 0) {
                     emon.Port.cellsSet(tape, emon.Port.cellsLen(tape) - 1, -2);
-                    emon.Port.cellsPush(tape, emon.Port.cellsAt(items, i + 8));
+                    emon.Port.cellsPush(tape, siWrapStart(items, i));
                     emon.Port.cellsPush(tape, b);
                 }
                 j = 2;

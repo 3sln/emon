@@ -19585,6 +19585,37 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   values rose from 548 to 551 of 660, sourced values from 526 to
   529 and complete payment sets from 128 to 130 of 199. Correct
   unit counts rose from 42 to 44 of 55.
-- [ ] Recover wrapped description words on the first three items
-  of test 51. Check the separate payment error on validation 70.
+- [x] Recover wrapped description words on the first three items
+  of test 51. See D1140 for the separate validation 70 diagnosis.
+- [ ] **Signed off** (maintainer)
+
+### D1140 — Keep wrapped descriptions when OCR reads down columns
+
+- [x] [Recover a second line after the quantity](tools/context/STRUCTURE.md)
+  when neighbouring prices occupy a separate column. Check for
+  competing prices, indentation and modifier markers. Preserve the
+  word and box of each part without including the quantity.
+- [x] Link adjacent first-column cells through `continuationNode`.
+  The original table rows and text survive. Check the physical
+  owner, metadata, suffix text, source ranges and table facet on
+  test 51. Reject missing and misdirected links in the audit.
+- [x] On test 51 all three suffixes now appear in the interpreted
+  names. Exact normalized name and price matches rose from one
+  to three of four. The first name still reads NAST URG in place
+  of NASI GRG. No OCR pass supplies that full correction.
+- [x] One of 935 resolved documents changed. Exact CORD name and
+  price matches rose from 325 to 327 and preserved pairs from 185
+  to 187. No changed payment or quantity scores, lost tokens,
+  broken links or regressions in the 332 general layouts and
+  180-statement holdout. These receipts are development cases.
+- [x] Passed 1,795 laws per native target, generated drift, 136
+  pinned replays, 110 resolution cases, 88 SDK tests, 57 engine
+  tests, 14 audit tests, payment rows and scanned ledger checks.
+- [ ] Check other layouts separately. Test 60 wraps inside a word
+  in parentheses before the quantity line. Validation 41 has
+  a prefix above the priced line. Validation 94 has a continuation
+  before the subtotal with no following purchase.
+- [ ] Validation 70 needs separate amount ranges for 121 and 798.
+  The subtotal, service and tax sum to 121,798. The two observed
+  groups are separated by unrelated words in the same OCR run.
 - [ ] **Signed off** (maintainer)

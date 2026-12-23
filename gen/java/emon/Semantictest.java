@@ -1808,4 +1808,39 @@ public final class Semantictest {
         emon.Port.cellsSet(text, 8, 65);
         emon.Testport.assertEq(Semantic.siDescriptionPrefix(text, 0, 16, suffix), 0, "different name");
     }
+    public static void testColumnOrderedWrap() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("Rice2MedanSoup100200"));
+        sitPriceWord(w, 100, 130, 0, 0, 4);
+        sitPriceWord(w, 100, 130, 0, 4, 1);
+        sitPriceWord(w, 140, 170, 0, 5, 5);
+        sitPriceWord(w, 180, 210, 0, 10, 4);
+        sitPriceWord(w, 100, 130, 0, 14, 3);
+        sitPriceWord(w, 180, 210, 0, 17, 3);
+        emon.Port.cellsSet(w, 20, 600);
+        emon.Port.cellsSet(w, 22, 630);
+        emon.Port.cellsSet(w, 77, 700);
+        emon.Port.cellsSet(w, 79, 800);
+        emon.Port.cellsSet(w, 96, 700);
+        emon.Port.cellsSet(w, 98, 800);
+        emon.Port.cellsGrow(items, 20, -1);
+        emon.Port.cellsSet(items, 0, 0);
+        emon.Port.cellsSet(items, 1, 1);
+        emon.Port.cellsSet(items, 2, 4);
+        emon.Port.cellsSet(items, 3, 1);
+        emon.Port.cellsSet(items, 8, 5);
+        emon.Port.cellsSet(items, 10, 3);
+        emon.Port.cellsSet(items, 12, 5);
+        emon.Testport.assertEq(Semantic.siContinuation(w, s, items, 0), 3, "one line follows the quantity before the separate price column");
+        emon.Port.cellsSet(w, 98, 900);
+        emon.Testport.assertEq(Semantic.siContinuation(w, s, items, 0), 0, "different price column");
+        emon.Port.cellsSet(w, 98, 800);
+        emon.Port.cellsSet(w, 39, 210);
+        emon.Testport.assertEq(Semantic.siContinuation(w, s, items, 0), 0, "indented modifier");
+        emon.Port.cellsSet(w, 39, 100);
+        emon.Port.cellsSet(s, 5, 43);
+        emon.Testport.assertEq(Semantic.siContinuation(w, s, items, 0), 0, "marked modifier");
+    }
 }

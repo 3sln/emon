@@ -6893,18 +6893,31 @@ pub(crate) fn si_add_cell(mut tape: &mut crate::port::Cells, at: i32, role: i32,
     crate::port::cells_push(tape, id);
     return 0;
 }
-pub(crate) fn si_continuation(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32) -> i32 {
+pub(crate) fn si_wrap_start(items: &mut crate::port::Cells, i: i32) -> i32 {
+    let after: i32 = crate::port::cells_at(items, i + 1) + 1;
+    if after == crate::port::cells_at(items, i + 2) {
+        return crate::port::cells_at(items, i + 8);
+    }
+    return after;
+}
+pub fn si_continuation(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32) -> i32 {
     // One unpriced line after a quantity and price, before the next purchase. Require matching columns.
     let a: i32 = crate::port::cells_at(items, i);
     let b: i32 = crate::port::cells_at(items, i + 1);
     let price: i32 = crate::port::cells_at(items, i + 2);
-    let first: i32 = crate::port::cells_at(items, i + 8);
+    let first: i32 = si_wrap_start(items, i);
     let next: i32 = crate::port::cells_at(items, i + 10);
     let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
     let mut j: i32 = first;
     let mut dx: i32 = 0;
     let mut stop: i32 = 0;
-    if (first >= rd_count(w)) || (crate::port::cells_at(items, i + 3) != b) || (price != (b + 1)) || (rd_get(w, b, 16) != rd_get(w, a, 16)) || (rd_align(w, a, price) == 0) || (rd_align(w, a, b) == 0) || (si_close_row(w, a, first, 2) == 0) || (rd_align(w, first, next) == 1) || (rd_get(w, next, hd_y0()) <= rd_get(w, first, hd_y0())) || ((rd_get(w, next, hd_y0()) - rd_get(w, first, hd_y0())) > (3 * h)) || (si_letters(w, s, first) < 2) || (si_marked(w, s, first) != 0) {
+    // When OCR reads down columns, the continuation follows the quantity. Require consecutive prices in a separate column and no skipped words before the next item.
+    if price != (b + 1) {
+        if (next <= first) || ((next - first) > 8) || (price <= next) || (crate::port::cells_at(items, i + 8) != (price + 1)) || (crate::port::cells_at(items, i + 12) != (price + 1)) || (rd_get(w, next, 16) != rd_get(w, a, 16)) || (rd_get(w, price, 16) != rd_get(w, a, 16)) || (si_close_row(w, price, price + 1, 4) == 0) || (rd_align(w, next, price + 1) == 0) || (si_under(w, price, price + 1) == 0) || (rd_get(w, price, hd_x0()) <= rd_get(w, b, hd_x1())) {
+            return 0;
+        }
+    }
+    if (first >= rd_count(w)) || (crate::port::cells_at(items, i + 3) != b) || (rd_get(w, b, 16) != rd_get(w, a, 16)) || (rd_align(w, a, price) == 0) || (rd_align(w, a, b) == 0) || (si_close_row(w, a, first, 2) == 0) || (rd_align(w, first, next) == 1) || (rd_get(w, next, hd_y0()) <= rd_get(w, first, hd_y0())) || ((rd_get(w, next, hd_y0()) - rd_get(w, first, hd_y0())) > (3 * h)) || (si_letters(w, s, first) < 2) || (si_marked(w, s, first) != 0) {
         return 0;
     }
     dx = rd_get(w, first, hd_x0()) - rd_get(w, a, hd_x0());
@@ -6920,6 +6933,9 @@ pub(crate) fn si_continuation(w: &mut crate::port::Cells, s: &mut crate::port::C
             return 0;
         }
         j += 1;
+    }
+    if (price != (b + 1)) && (j != next) {
+        return 0;
     }
     stop = j;
     j = first - 32;
@@ -7020,7 +7036,7 @@ pub(crate) fn si_purchases(w: &mut crate::port::Cells, s: &mut crate::port::Cell
             // A -2 field id extends the cell with one extra half-open source range.
             if b > 0 {
                 crate::port::cells_set(tape, crate::port::cells_len(tape) - 1, -2);
-                crate::port::cells_push(tape, crate::port::cells_at(items, i + 8));
+                crate::port::cells_push(tape, si_wrap_start(items, i));
                 crate::port::cells_push(tape, b);
             }
             j = 2;

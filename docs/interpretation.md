@@ -537,6 +537,14 @@ value joins both spans with a space. JSON `sources` lists the actual
 words in order. Use their individual boxes for precise highlighting
 because the enclosing `box` can cover unrelated content.
 
+Some OCR engines read the price column separately. A continuation
+can then follow the quantity in word order. Emon checks consecutive
+prices against both purchase rows before joining the description.
+When the two parts occupy the first cells of consecutive physical
+rows, the first cell carries the full description in metadata and
+`continuationNode` gives the second cell's document ID. Both cells
+retain their printed text and regions.
+
 Rows are anchored to printed prices above the settlement section.
 A second OCR observation can supply a missing quantity or unit price
 when the price agrees at the same location. The selector compares competing
