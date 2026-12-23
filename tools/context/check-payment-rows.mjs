@@ -1227,6 +1227,41 @@ summary('cordvalidation_51', { subtotal: 57200, total: 57200 }, 'table')
   const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
   const printed = [...collectNodes(document).values()].map(({ node }) => node.text).join(' ')
   assert(printed.includes('7.57') && printed.includes('11.11'))
-  assert(!index.context.rows.some(r => r.selected && r.role === 'tip'))
-  assert(!index.facets.some(f => f.key === 'tip'))
+  const payments = index.context.rows.filter(r => r.selected)
+  assert.deepEqual(payments.map(r => [r.role, r.amount]), [
+    ['subtotal', '50.49'], ['tax', '2.74'], ['total', '53.23'], ['tip', '6.59'],
+  ])
+  const nodes = collectNodes(document)
+  const tips = index.facets.filter(f => f.key === 'tip')
+  assert.equal(tips.length, 1)
+  const tip = nodes.get(tips[0].node).node
+  assert.equal(tip.text, '6.59')
+  assert.equal(nodes.get(tip.metadata[tips[0].metadata].labelNode).node.text, '1 Gratuity.')
+  const products = purchaseRows(index)
+  assert.deepEqual(products.map(r => ['description', 'line_total'].map(k =>
+    r.cells.find(c => c.column === k).value)), [
+    ['Bistec Palomilla Enc', '15.95'],
+    ['Spaghetti Con Pollo', '14.95'],
+    ['Copa Vino', '5.50'],
+    ['Lemonada', '3.50'],
+    ['Jugo de Chinola', '4.00'],
+  ])
+  checkProductLinks(document, products)
+  const table = index.facets.filter(f => f.key === 'line_items')
+  assert.equal(table.length, 1)
+  assert.equal(nodes.get(table[0].node).node.kind, 'table')
+  const definitions = ['subtotal', 'tax', 'total'].map(key => {
+    const f = index.facets.find(f => f.key === key)
+    const { node, parent } = nodes.get(f.node)
+    const field = node.metadata[f.metadata]
+    assert.equal(node.kind, 'definition')
+    assert.equal(nodes.get(field.labelNode).node.kind, 'term')
+    assert.equal(parent.kind, 'deflist')
+    assert.equal(nodes.get(field.labelNode).parent.id, parent.id)
+    return parent.id
+  })
+  assert.equal(new Set(definitions).size, 1)
+  assert(printed.includes('Spaghetti Con Poli0'))
+  assert(printed.includes('1 Jugo de Chinola'))
+  assert(!payments.some(r => ['7.57', '9.09', '10.10', '11.11'].includes(r.value)))
 }

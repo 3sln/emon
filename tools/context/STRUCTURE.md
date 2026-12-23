@@ -1,5 +1,38 @@
 # Does interpretation change the reconstructed document?
 
+## Reading prices at the ends of product descriptions · D1152
+
+Some OCR engines return a block of captions and a separate block
+of amounts. On a receipt with no payment rows, inspect the first OCR
+run for exact subtotal, tax and total captions from the enabled shards.
+Require unique aligned two-decimal prices, compatible currency evidence,
+a common right edge, and an exact subtotal plus tax equation. This scan
+is bounded to 1,024 words across runs, 384 in the first run and 40
+positive price probes. Captions can include a qualifier or a currency
+marker. The reconstructed definition retains its printed colon.
+
+A second check can recover a missing basket. Sort the aligned prices
+above the subtotal by vertical position. Require their full sum to
+match the subtotal, a repeated two-word instruction on at least three
+product lines and a final explicitly labelled gratuity with quantity
+one. A tip suggestion printed after the total cannot enter this
+column. If the evidence is incomplete the payment fields stand alone.
+
+Rebuild the table only from contiguous OCR blocks with literal price
+nodes and identifiable names. Preserve continuation text, including
+dining instructions. A final product mistaken for a numbered heading
+can contribute its number when the quantity word independently agrees.
+Rebind the document before accepting the table. For a damaged final
+word, require at least two preceding words linked to one cell, the
+price in its next cell and both final word centres inside the name cell.
+
+Issue 49, blind2 English 00 on ML Kit, supplies the regression example.
+The five products sum to 43.90 and the charged gratuity adds 6.59.
+The printed subtotal of 50.49 and tax of 2.74 give 53.23. The extra
+tip line is blank. Only the juice quantity is linked. Other quantity
+marks are absent, fused or detached in the OCR. The printed text still
+contains reading errors in the continuation lines and total caption.
+
 ## Resolving conflicting receipt captions · D1151
 
 An OCR pass can put a count under TOTAL or pick an internal number

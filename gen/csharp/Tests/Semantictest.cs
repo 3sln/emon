@@ -268,6 +268,57 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestTrailingPrices() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells prices = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("1.002.003.000.906.90"));
+        SitBasketWord(w, 900, 200, 0, 4, 4);
+        SitBasketWord(w, 900, 100, 1, 0, 4);
+        SitBasketWord(w, 900, 300, 2, 8, 4);
+        SitBasketWord(w, 900, 400, 3, 12, 4);
+        SitBasketWord(w, 900, 500, 4, 16, 4);
+        SitBasketWord(w, 900, 700, 5, 4, 4);
+        emon.Testport.AssertEq(Semantic.SiTrailingPrices(w, s, 6, 4, 690, prices), 1, "only prices before the subtotal");
+        emon.Testport.AssertEq(emon.Port.CellsAt(prices, 0), 1, "geometry overrides object order");
+        emon.Testport.AssertEq(emon.Port.CellsLen(prices), 4, "exclude suggestion after subtotal");
+        emon.Port.CellsDrop(prices, 0);
+        emon.Testport.AssertEq(Semantic.SiTrailingPrices(w, s, 6, 4, 600, prices), 0, "charge outside subtotal");
+        emon.Port.CellsDrop(prices, 0);
+        emon.Testport.AssertEq(Semantic.SiTrailingPrices(w, s, 6, 4, 691, prices), 0, "missing cent");
+    }
+    [Xunit.Fact]
+    public static void TestUnorderedCentGrid() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("010en--\ttotal\n020en--\tsubtotal\n030en--\ttax\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("SubtotalTaxTotal10.0011.001.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 8);
+        SitBasketWord(w, 100, 250, 1, 8, 3);
+        SitBasketWord(w, 100, 400, 2, 11, 5);
+        SitBasketWord(w, 900, 100, 3, 16, 5);
+        SitBasketWord(w, 900, 400, 4, 21, 5);
+        SitBasketWord(w, 900, 250, 5, 26, 4);
+        emon.Port.CellsSet(s, 29, 49);
+        emon.Testport.AssertEq(Semantic.SiCentGrid(w, s, keys, idx, rows, raw, q, work, hits), 0, "a cent off");
+        emon.Port.CellsSet(s, 29, 48);
+        emon.Port.CellsSet(w, 98, 1700);
+        emon.Testport.AssertEq(Semantic.SiCentGrid(w, s, keys, idx, rows, raw, q, work, hits), 0, "another column");
+        emon.Port.CellsSet(w, 98, 1300);
+        emon.Testport.AssertEq(Semantic.SiCentGrid(w, s, keys, idx, rows, raw, q, work, hits), 1, "price order follows geometry");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 17), 5, "tax word");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 28), 4, "total word");
+        emon.Testport.AssertEq(Semantic.SiCentGrid(w, s, keys, idx, rows, raw, q, work, hits), 0, "do not duplicate rows");
+    }
+    [Xunit.Fact]
     public static void TestPageReferences() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();
@@ -1998,6 +2049,11 @@ public static class Semantictest {
     public static void TestPriceNodeCurrencyPrefix() {
         emon.Port.Cells text = emon.Port.NewCells();
         emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(text, emon.Testport.TextBlob(": 50.49"));
+        SitLoad(raw, emon.Testport.TextBlob("50.49"));
+        emon.Testport.AssertEq(Semantic.SiPrefixedPrice(text, 0, 7, raw, 0), 1, "literal price after colon");
+        emon.Port.CellsSet(text, 6, 56);
+        emon.Testport.AssertEq(Semantic.SiPrefixedPrice(text, 0, 7, raw, 0), 0, "preserve printed cents");
         SitLoad(text, emon.Testport.TextBlob("Rp 35000.00"));
         SitLoad(raw, emon.Testport.TextBlob("35000.00"));
         emon.Testport.AssertEq(Semantic.SiPrefixedPrice(text, 0, 11, raw, 1204818), 1, "separate rupiah prefix");

@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -207,6 +207,46 @@
     (cells-set w (+ at 1) x) (cells-set w (+ at 3) (+ x 400))
     (cells-set w (+ at 13) line))
   (return 0))
+
+(deftest test-trailing-prices
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells prices (new-cells)]
+    (sit-load s (text-blob "1.002.003.000.906.90"))
+    (sit-basket-word w 900 200 0 4 4)
+    (sit-basket-word w 900 100 1 0 4)
+    (sit-basket-word w 900 300 2 8 4)
+    (sit-basket-word w 900 400 3 12 4)
+    (sit-basket-word w 900 500 4 16 4)
+    (sit-basket-word w 900 700 5 4 4)
+    (assert-eq (si-trailing-prices w s 6 4 690 prices) 1 "only prices before the subtotal")
+    (assert-eq (cells-at prices 0) 1 "geometry overrides object order")
+    (assert-eq (cells-len prices) 4 "exclude suggestion after subtotal")
+    (cells-drop prices 0)
+    (assert-eq (si-trailing-prices w s 6 4 600 prices) 0 "charge outside subtotal")
+    (cells-drop prices 0)
+    (assert-eq (si-trailing-prices w s 6 4 691 prices) 0 "missing cent")))
+
+(deftest test-unordered-cent-grid
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells raw (new-cells)
+        ^Cells keys (new-cells) ^Cells idx (new-cells) ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells)]
+    (sit-load s (text-blob "010en--\ttotal\n020en--\tsubtotal\n030en--\ttax\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "SubtotalTaxTotal10.0011.001.00"))
+    (sit-basket-word w 100 100 0 0 8)
+    (sit-basket-word w 100 250 1 8 3)
+    (sit-basket-word w 100 400 2 11 5)
+    (sit-basket-word w 900 100 3 16 5)
+    (sit-basket-word w 900 400 4 21 5)
+    (sit-basket-word w 900 250 5 26 4)
+    (cells-set s 29 49)
+    (assert-eq (si-cent-grid w s keys idx rows raw q work hits) 0 "a cent off")
+    (cells-set s 29 48)
+    (cells-set w 98 1700)
+    (assert-eq (si-cent-grid w s keys idx rows raw q work hits) 0 "another column")
+    (cells-set w 98 1300)
+    (assert-eq (si-cent-grid w s keys idx rows raw q work hits) 1 "price order follows geometry")
+    (assert-eq (cells-at rows 17) 5 "tax word")
+    (assert-eq (cells-at rows 28) 4 "total word")
+    (assert-eq (si-cent-grid w s keys idx rows raw q work hits) 0 "do not duplicate rows")))
 
 (deftest test-page-references
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^:mut ^I32 i 0]
@@ -1463,6 +1503,11 @@
 
 (deftest test-price-node-currency-prefix
   (let [^Cells text (new-cells) ^Cells raw (new-cells)]
+    (sit-load text (text-blob ": 50.49"))
+    (sit-load raw (text-blob "50.49"))
+    (assert-eq (si-prefixed-price text 0 7 raw 0) 1 "literal price after colon")
+    (cells-set text 6 56)
+    (assert-eq (si-prefixed-price text 0 7 raw 0) 0 "preserve printed cents")
     (sit-load text (text-blob "Rp 35000.00"))
     (sit-load raw (text-blob "35000.00"))
     (assert-eq (si-prefixed-price text 0 11 raw 1204818) 1 "separate rupiah prefix")

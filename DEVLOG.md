@@ -19902,3 +19902,27 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   resolution checks, 88 SDK tests, 57 engine tests, 17 audit tests,
   payment rows and scanned ledger regressions.
 - [ ] **Signed off** (maintainer)
+
+### D1152 — Recover item prices below multiline descriptions
+
+- [x] [Recover a payment block reported out of order](tools/context/STRUCTURE.md).
+  The issue 49 blind2 English 00 ML Kit replay now yields three
+  linked definitions for subtotal 50.49, tax 2.74 and total 53.23.
+  Require exact captions, alignment and an exact equation.
+- [x] Checked the original photo. The five products sum to 43.90.
+  The 6.59 gratuity is already in the subtotal. No suggested tip
+  was selected. The separate additional tip line is blank.
+- [x] Restore one physical table and link all five description and
+  price pairs. Four rows pass the stricter distinct-cell check.
+  The juice quantity shares its description cell. It is the sole
+  linked quantity. Moving it out of heading metadata restores a
+  single printed 1 to the text inventory. No words were lost.
+- [x] Compared 935 documents with D1151. Only this development
+  example changed. Intact pairs rose from 811 to 816, definition
+  pairs from 273 to 276. No broken links. The CORD scores, 332
+  general layouts and 180-statement holdout are unchanged. Wider
+  applicability of the basket recovery remains unmeasured.
+- [x] Passed 1,823 laws per target, drift, 136 pinned replays, 110
+  resolution checks, 88 SDK tests, 57 engine tests, 17 audit tests,
+  payment rows and scanned ledger regressions.
+- [ ] **Signed off** (maintainer)

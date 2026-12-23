@@ -272,6 +272,57 @@ pub(crate) fn sit_basket_word(mut w: &mut crate::port::Cells, x: i32, y: i32, li
     return 0;
 }
 #[test]
+fn test_trailing_prices() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let prices: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("1.002.003.000.906.90")[..]);
+    sit_basket_word(w, 900, 200, 0, 4, 4);
+    sit_basket_word(w, 900, 100, 1, 0, 4);
+    sit_basket_word(w, 900, 300, 2, 8, 4);
+    sit_basket_word(w, 900, 400, 3, 12, 4);
+    sit_basket_word(w, 900, 500, 4, 16, 4);
+    sit_basket_word(w, 900, 700, 5, 4, 4);
+    crate::testport::assert_eq(si_trailing_prices(w, s, 6, 4, 690, prices), 1, "only prices before the subtotal");
+    crate::testport::assert_eq(crate::port::cells_at(prices, 0), 1, "geometry overrides object order");
+    crate::testport::assert_eq(crate::port::cells_len(prices), 4, "exclude suggestion after subtotal");
+    crate::port::cells_drop(prices, 0);
+    crate::testport::assert_eq(si_trailing_prices(w, s, 6, 4, 600, prices), 0, "charge outside subtotal");
+    crate::port::cells_drop(prices, 0);
+    crate::testport::assert_eq(si_trailing_prices(w, s, 6, 4, 691, prices), 0, "missing cent");
+}
+#[test]
+fn test_unordered_cent_grid() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n020en--\tsubtotal\n030en--\ttax\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("SubtotalTaxTotal10.0011.001.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 8);
+    sit_basket_word(w, 100, 250, 1, 8, 3);
+    sit_basket_word(w, 100, 400, 2, 11, 5);
+    sit_basket_word(w, 900, 100, 3, 16, 5);
+    sit_basket_word(w, 900, 400, 4, 21, 5);
+    sit_basket_word(w, 900, 250, 5, 26, 4);
+    crate::port::cells_set(s, 29, 49);
+    crate::testport::assert_eq(si_cent_grid(w, s, keys, idx, rows, raw, q, work, hits), 0, "a cent off");
+    crate::port::cells_set(s, 29, 48);
+    crate::port::cells_set(w, 98, 1700);
+    crate::testport::assert_eq(si_cent_grid(w, s, keys, idx, rows, raw, q, work, hits), 0, "another column");
+    crate::port::cells_set(w, 98, 1300);
+    crate::testport::assert_eq(si_cent_grid(w, s, keys, idx, rows, raw, q, work, hits), 1, "price order follows geometry");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 17), 5, "tax word");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 28), 4, "total word");
+    crate::testport::assert_eq(si_cent_grid(w, s, keys, idx, rows, raw, q, work, hits), 0, "do not duplicate rows");
+}
+#[test]
 fn test_page_references() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -2002,6 +2053,11 @@ fn test_contained_tax_alternative() {
 fn test_price_node_currency_prefix() {
     let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(text, &crate::testport::text_blob(": 50.49")[..]);
+    sit_load(raw, &crate::testport::text_blob("50.49")[..]);
+    crate::testport::assert_eq(si_prefixed_price(text, 0, 7, raw, 0), 1, "literal price after colon");
+    crate::port::cells_set(text, 6, 56);
+    crate::testport::assert_eq(si_prefixed_price(text, 0, 7, raw, 0), 0, "preserve printed cents");
     sit_load(text, &crate::testport::text_blob("Rp 35000.00")[..]);
     sit_load(raw, &crate::testport::text_blob("35000.00")[..]);
     crate::testport::assert_eq(si_prefixed_price(text, 0, 11, raw, 1204818), 1, "separate rupiah prefix");
