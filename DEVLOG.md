@@ -20137,9 +20137,11 @@ resolved to byte-identical results with both modules. Conversion took
 31% longer (about 18 ms → 23 ms a document).
 
 - [x] `bb tools/demo/build.clj` passes every size budget locally.
-- [ ] **Decision for the maintainer**: keep the slower, smaller demo
-  module, or raise the 6.5 MiB first-load cap (D536) and return to `"s"`.
-  Interpretation keeps growing, so either choice needs a size plan.
+- [x] Decided: keep `"z"` for the demo. It meets the D536 cap without
+  changing the cap, outputs are byte-identical, and the 31% slowdown
+  touches only the in-browser demo, whose conversions take seconds.
+  Size plan: when growth meets the cap again, split interpretation into
+  a lazily loaded module before raising the cap.
 - [ ] **Signed off** (maintainer)
 
 ### D1167 — Captions are not products
