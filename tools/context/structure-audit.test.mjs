@@ -205,3 +205,14 @@ test('wrapped descriptions must point to a surviving continuation cell', () => {
   cells[0].metadata[0].continuationNode = -1
   assert.equal(run().badLinks, 1)
 })
+
+test('a continuation in prose must target the following sibling paragraph', () => {
+  const { body, cells, run } = receipt()
+  const head = cells.shift()
+  head.kind = 'paragraph'
+  head.metadata[0].continuationNode = 6
+  body.children.push(head, { id: 6, kind: 'paragraph', text: 'Green' })
+  assert.equal(run().badLinks, 0)
+  body.children.splice(-1, 0, { id: 7, kind: 'paragraph', text: 'Coffee' })
+  assert.equal(run().badLinks, 1)
+})

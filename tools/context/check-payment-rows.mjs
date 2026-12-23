@@ -650,3 +650,55 @@ for (const id of ['cordtest_39', 'cordtest_96']) {
     } else assert.equal(node.text, value)
   }
 }
+
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordtest_60.resolved.json')))
+  const items = index.context.sections.flatMap(s => s.tables ?? [])
+    .filter(t => t.annotations.role === 'line_items').flatMap(t => t.rows)
+  assert.equal(items.length, 2, 'a second OCR reading of the package size is not a purchase')
+  const first = items[0].cells.find(c => c.column === 'description')
+  assert.equal(first.value, 'Topping Milo Sparkle (untuk 1 Po rsi)')
+  assert.deepEqual(first.sources.map(s => s.word), [0, 1, 2, 3, 4, 5, 6])
+  const owners = [...collectNodes(document).values()].filter(({ node }) => node.text?.includes('rsi)'))
+  assert.equal(owners.length, 1)
+  const { node } = owners[0]
+  assert.equal(node.kind, 'paragraph')
+  assert.equal(node.text, first.value)
+  assert.equal(node.at.length, 2)
+  assert.deepEqual(node.at[1].slice(1), first.sources.at(-1).box.map(n => n / 100))
+  assert(node.metadata.some(m => m.key === 'description' && m.row === 0 && m.value === first.value))
+  assert.equal(items[1].cells.find(c => c.column === 'description').value, 'Bola Ubi Mini Original (14 Pcs')
+  let sum = 0
+  for (const [i, item] of items.entries()) {
+    const get = key => item.cells.find(c => c.column === key).value
+    const count = Number(get('quantity').replace(/x$/, ''))
+    const price = Number(rupiah(get('line_total')))
+    assert.equal(count, i + 1)
+    assert.equal(count * Number(rupiah(get('unit_price'))), price)
+    sum += price
+  }
+  assert.equal(sum, 26250)
+  assert(index.context.rows.some(r => r.selected && r.role === 'subtotal' && Number(r.amount) === sum))
+}
+
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordvalidation_94.resolved.json')))
+  const items = index.context.sections.flatMap(s => s.tables ?? [])
+    .filter(t => t.annotations.role === 'line_items').flatMap(t => t.rows)
+  assert.equal(items.length, 1)
+  const description = items[0].cells.find(c => c.column === 'description')
+  assert.equal(description.value, "Emily's Shrimp Scampi Fettucine")
+  assert.deepEqual(description.sources.map(s => s.word), [76, 77, 78, 79])
+  assert.equal(description.continuationWord, description.valueEnd)
+  assert.equal(description.continuationEnd, 80)
+  const nodes = collectNodes(document)
+  const { node, parent } = [...nodes.values()].find(({ node }) => node.text === "1 Emily's Shrimp Scampi")
+  const cell = node.metadata.find(m => m.key === 'description')
+  assert.equal(cell.value, description.value)
+  const tail = nodes.get(cell.continuationNode)
+  assert.equal(tail.node.text, 'Fettucine')
+  assert.equal(tail.node.kind, 'paragraph')
+  assert.equal(tail.parent, parent)
+  assert.equal(parent.children.indexOf(tail.node), parent.children.indexOf(node) + 1)
+  assert.equal(items[0].cells.find(c => c.column === 'line_total').value, '69.000')
+}

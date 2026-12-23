@@ -1,5 +1,26 @@
 # Does interpretation change the reconstructed document?
 
+## Product names above a price line or before a subtotal · D1141
+
+Test 60 prints a quantity, unit price and line total below each
+name. Check that multiplication before accepting either repair.
+The first name ends with an unclosed parenthesis and a short
+fragment on the following line. Join the contiguous words. When
+the exact preceding paragraph survives and the fragment lacks a
+node, restore its text and source region there. Another OCR pass
+reads the second name's package count as a purchase price. Require
+the same preceding word at the same position and identical digits
+after the 1 versus opening parenthesis before dropping that rival.
+
+Validation 94 has one purchase, with a quantity of one and a
+second line aligned under its name. Use the matching repeated
+price and exact subtotal dictionary entry to establish the end of
+the name. Keep both paragraphs and link them. Check the sibling
+relationship as well as the four source words. Reject unknown
+captions, price mismatches and marked modifiers. Neither example
+puts the complete name and price in separate cells of one physical
+row, so the stricter preservation metric does not increase.
+
 ## Wrapped names in column-ordered OCR · D1140
 
 On CORD test 51 the engine reads names and quantities down the left

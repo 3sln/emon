@@ -1916,3 +1916,108 @@ fn test_column_ordered_wrap() {
     crate::port::cells_set(s, 5, 43);
     crate::testport::assert_eq(si_continuation(w, s, items, 0), 0, "marked modifier");
 }
+#[test]
+fn test_closed_name_fragment() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Tea(lar ge)")[..]);
+    sit_price_word(w, 100, 130, 0, 0, 3);
+    sit_price_word(w, 100, 130, 0, 3, 4);
+    sit_price_word(w, 140, 170, 0, 8, 3);
+    crate::port::cells_set(w, 20, 510);
+    crate::port::cells_set(w, 22, 580);
+    crate::port::cells_set(w, 51, 11);
+    crate::testport::assert_eq(si_parenthesis_head(w, s, 2), 0, "a dropped word ending closes the label");
+    crate::port::cells_set(s, 3, 65);
+    crate::testport::assert_eq(si_parenthesis_head(w, s, 2), -1, "no unmatched opening parenthesis");
+    crate::port::cells_set(s, 3, 40);
+    crate::port::cells_set(w, 39, 160);
+    crate::testport::assert_eq(si_parenthesis_head(w, s, 2), -1, "indented modifier");
+    crate::port::cells_set(w, 39, 100);
+    crate::port::cells_set(s, 8, 51);
+    crate::testport::assert_eq(si_parenthesis_head(w, s, 2), -1, "numeric suffix");
+}
+#[test]
+fn test_package_rival_needs_extension() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, (&crate::testport::text_blob("Tea114Tea(14Pcs2x12.50025.000")[..]));
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 550, 100, 0, 3, 3);
+    crate::port::cells_set(w, 16, 1);
+    crate::port::cells_set(w, 35, 1);
+    sit_basket_word(w, 100, 100, 1, 6, 3);
+    sit_basket_word(w, 550, 100, 1, 9, 3);
+    sit_basket_word(w, 1000, 100, 1, 12, 3);
+    sit_basket_word(w, 100, 250, 2, 15, 2);
+    sit_basket_word(w, 550, 250, 2, 17, 6);
+    sit_basket_word(w, 1000, 250, 2, 23, 6);
+    crate::port::cells_grow(items, 20, -1);
+    crate::port::cells_set(items, 0, 0);
+    crate::port::cells_set(items, 1, 1);
+    crate::port::cells_set(items, 2, 1);
+    crate::port::cells_set(items, 8, 2);
+    crate::port::cells_set(items, 10, 2);
+    crate::port::cells_set(items, 11, 5);
+    crate::port::cells_set(items, 12, 7);
+    crate::port::cells_set(items, 13, 5);
+    crate::port::cells_set(items, 14, 6);
+    crate::port::cells_set(items, 18, 8);
+    crate::port::cells_set(items, 19, 7);
+    crate::port::cells_set(s, 15, 51);
+    si_stack_names(w, s, items, raw);
+    crate::testport::assert_eq(crate::port::cells_len(items), 20, "keep both readings if the multiplication fails");
+    crate::port::cells_set(s, 15, 50);
+    crate::port::cells_set(s, 5, 53);
+    si_stack_names(w, s, items, raw);
+    crate::testport::assert_eq(crate::port::cells_len(items), 20, "different package digits");
+    crate::port::cells_set(s, 5, 52);
+    si_stack_names(w, s, items, raw);
+    crate::testport::assert_eq(crate::port::cells_len(items), 10, "overlapping package size is not a price");
+    crate::testport::assert_eq(crate::port::cells_at(items, 2), 7, "keep the complete purchase");
+}
+#[test]
+fn test_last_description_before_subtotal() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("020en--\tsub total\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("1GreenTeaLatteSUBTOTAL10.00010.000")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 1);
+    sit_basket_word(w, 550, 100, 0, 1, 5);
+    sit_basket_word(w, 1000, 100, 0, 6, 3);
+    sit_basket_word(w, 550, 230, 1, 9, 5);
+    sit_basket_word(w, 100, 400, 2, 14, 3);
+    sit_basket_word(w, 550, 400, 2, 17, 5);
+    sit_basket_word(w, 1600, 100, 3, 22, 6);
+    sit_basket_word(w, 1600, 400, 4, 28, 6);
+    crate::port::cells_grow(items, 10, -1);
+    crate::port::cells_set(items, 0, 1);
+    crate::port::cells_set(items, 1, 3);
+    crate::port::cells_set(items, 2, 6);
+    crate::port::cells_set(items, 3, 0);
+    crate::port::cells_set(items, 8, 7);
+    crate::testport::assert_eq(si_single_wrap(w, s, items, keys, idx, raw, q, work, hits), 4, "one unit and a matching subtotal");
+    crate::port::cells_set(w, 78, 520);
+    crate::port::cells_set(w, 80, 620);
+    crate::testport::assert_eq(si_single_wrap(w, s, items, keys, idx, raw, q, work, hits), 0, "unrelated repeated amount");
+    crate::port::cells_set(w, 78, 400);
+    crate::port::cells_set(w, 80, 500);
+    crate::port::cells_set(s, 29, 53);
+    crate::testport::assert_eq(si_single_wrap(w, s, items, keys, idx, raw, q, work, hits), 0, "price mismatch");
+    crate::port::cells_set(s, 29, 48);
+    crate::port::cells_set(s, 14, 88);
+    crate::testport::assert_eq(si_single_wrap(w, s, items, keys, idx, raw, q, work, hits), 0, "unknown summary label");
+    crate::port::cells_set(s, 14, 83);
+    crate::port::cells_set(s, 9, 43);
+    crate::testport::assert_eq(si_single_wrap(w, s, items, keys, idx, raw, q, work, hits), 0, "marked modifier");
+}

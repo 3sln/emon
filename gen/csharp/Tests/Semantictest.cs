@@ -1913,4 +1913,109 @@ public static class Semantictest {
         emon.Port.CellsSet(s, 5, 43);
         emon.Testport.AssertEq(Semantic.SiContinuation(w, s, items, 0), 0, "marked modifier");
     }
+    [Xunit.Fact]
+    public static void TestClosedNameFragment() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Tea(lar ge)"));
+        SitPriceWord(w, 100, 130, 0, 0, 3);
+        SitPriceWord(w, 100, 130, 0, 3, 4);
+        SitPriceWord(w, 140, 170, 0, 8, 3);
+        emon.Port.CellsSet(w, 20, 510);
+        emon.Port.CellsSet(w, 22, 580);
+        emon.Port.CellsSet(w, 51, 11);
+        emon.Testport.AssertEq(Semantic.SiParenthesisHead(w, s, 2), 0, "a dropped word ending closes the label");
+        emon.Port.CellsSet(s, 3, 65);
+        emon.Testport.AssertEq(Semantic.SiParenthesisHead(w, s, 2), -1, "no unmatched opening parenthesis");
+        emon.Port.CellsSet(s, 3, 40);
+        emon.Port.CellsSet(w, 39, 160);
+        emon.Testport.AssertEq(Semantic.SiParenthesisHead(w, s, 2), -1, "indented modifier");
+        emon.Port.CellsSet(w, 39, 100);
+        emon.Port.CellsSet(s, 8, 51);
+        emon.Testport.AssertEq(Semantic.SiParenthesisHead(w, s, 2), -1, "numeric suffix");
+    }
+    [Xunit.Fact]
+    public static void TestPackageRivalNeedsExtension() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Tea114Tea(14Pcs2x12.50025.000"));
+        SitBasketWord(w, 100, 100, 0, 0, 3);
+        SitBasketWord(w, 550, 100, 0, 3, 3);
+        emon.Port.CellsSet(w, 16, 1);
+        emon.Port.CellsSet(w, 35, 1);
+        SitBasketWord(w, 100, 100, 1, 6, 3);
+        SitBasketWord(w, 550, 100, 1, 9, 3);
+        SitBasketWord(w, 1000, 100, 1, 12, 3);
+        SitBasketWord(w, 100, 250, 2, 15, 2);
+        SitBasketWord(w, 550, 250, 2, 17, 6);
+        SitBasketWord(w, 1000, 250, 2, 23, 6);
+        emon.Port.CellsGrow(items, 20, -1);
+        emon.Port.CellsSet(items, 0, 0);
+        emon.Port.CellsSet(items, 1, 1);
+        emon.Port.CellsSet(items, 2, 1);
+        emon.Port.CellsSet(items, 8, 2);
+        emon.Port.CellsSet(items, 10, 2);
+        emon.Port.CellsSet(items, 11, 5);
+        emon.Port.CellsSet(items, 12, 7);
+        emon.Port.CellsSet(items, 13, 5);
+        emon.Port.CellsSet(items, 14, 6);
+        emon.Port.CellsSet(items, 18, 8);
+        emon.Port.CellsSet(items, 19, 7);
+        emon.Port.CellsSet(s, 15, 51);
+        Semantic.SiStackNames(w, s, items, raw);
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 20, "keep both readings if the multiplication fails");
+        emon.Port.CellsSet(s, 15, 50);
+        emon.Port.CellsSet(s, 5, 53);
+        Semantic.SiStackNames(w, s, items, raw);
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 20, "different package digits");
+        emon.Port.CellsSet(s, 5, 52);
+        Semantic.SiStackNames(w, s, items, raw);
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 10, "overlapping package size is not a price");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 2), 7, "keep the complete purchase");
+    }
+    [Xunit.Fact]
+    public static void TestLastDescriptionBeforeSubtotal() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("020en--\tsub total\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("1GreenTeaLatteSUBTOTAL10.00010.000"));
+        SitBasketWord(w, 100, 100, 0, 0, 1);
+        SitBasketWord(w, 550, 100, 0, 1, 5);
+        SitBasketWord(w, 1000, 100, 0, 6, 3);
+        SitBasketWord(w, 550, 230, 1, 9, 5);
+        SitBasketWord(w, 100, 400, 2, 14, 3);
+        SitBasketWord(w, 550, 400, 2, 17, 5);
+        SitBasketWord(w, 1600, 100, 3, 22, 6);
+        SitBasketWord(w, 1600, 400, 4, 28, 6);
+        emon.Port.CellsGrow(items, 10, -1);
+        emon.Port.CellsSet(items, 0, 1);
+        emon.Port.CellsSet(items, 1, 3);
+        emon.Port.CellsSet(items, 2, 6);
+        emon.Port.CellsSet(items, 3, 0);
+        emon.Port.CellsSet(items, 8, 7);
+        emon.Testport.AssertEq(Semantic.SiSingleWrap(w, s, items, keys, idx, raw, q, work, hits), 4, "one unit and a matching subtotal");
+        emon.Port.CellsSet(w, 78, 520);
+        emon.Port.CellsSet(w, 80, 620);
+        emon.Testport.AssertEq(Semantic.SiSingleWrap(w, s, items, keys, idx, raw, q, work, hits), 0, "unrelated repeated amount");
+        emon.Port.CellsSet(w, 78, 400);
+        emon.Port.CellsSet(w, 80, 500);
+        emon.Port.CellsSet(s, 29, 53);
+        emon.Testport.AssertEq(Semantic.SiSingleWrap(w, s, items, keys, idx, raw, q, work, hits), 0, "price mismatch");
+        emon.Port.CellsSet(s, 29, 48);
+        emon.Port.CellsSet(s, 14, 88);
+        emon.Testport.AssertEq(Semantic.SiSingleWrap(w, s, items, keys, idx, raw, q, work, hits), 0, "unknown summary label");
+        emon.Port.CellsSet(s, 14, 83);
+        emon.Port.CellsSet(s, 9, 43);
+        emon.Testport.AssertEq(Semantic.SiSingleWrap(w, s, items, keys, idx, raw, q, work, hits), 0, "marked modifier");
+    }
 }

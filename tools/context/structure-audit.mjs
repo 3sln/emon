@@ -83,10 +83,12 @@ export function audit(before, { document, index }, menu = []) {
     if ('continuationNode' in m) {
       const tail = nodes.get(m.continuationNode)
       const headRow = nodes.get(row), tailRow = nodes.get(tail?.row)
-      if (loc.n.kind !== 'cell' || tail?.n.kind !== 'cell' ||
-          loc.position !== 0 || tail.position !== 0 ||
-          !headRow || !tailRow || headRow.parent !== tailRow.parent ||
-          tailRow.order <= headRow.order || tailRow.position !== headRow.position + 1) out.badLinks++
+      const paragraphs = loc.n.kind === 'paragraph' && tail?.n.kind === 'paragraph' &&
+        loc.parent === tail.parent && tail.position === loc.position + 1
+      const cells = loc.n.kind === 'cell' && tail?.n.kind === 'cell' &&
+        loc.position === 0 && tail.position === 0 && headRow && tailRow &&
+        headRow.parent === tailRow.parent && tailRow.position === headRow.position + 1
+      if (!paragraphs && !cells) out.badLinks++
     }
     if (m.kind === 'field') {
       out.fields++

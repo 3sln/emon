@@ -545,6 +545,19 @@ rows, the first cell carries the full description in metadata and
 `continuationNode` gives the second cell's document ID. Both cells
 retain their printed text and regions.
 
+On a single-purchase receipt, the description can continue in the
+next paragraph. Emon requires a one-unit purchase, a recognized
+subtotal caption and a repeated price. The first paragraph's
+description metadata then links to the following paragraph through
+`continuationNode`.
+
+When a short word ending closes a parenthesis on the preceding
+line, Emon can recover the full name above a quantity and price
+line. The quantity times unit price must equal the line total.
+A recovered ending that was missing from the paragraph adds its
+own region. Word boundaries follow the OCR reading, so a word
+split across lines can still contain a space.
+
 Rows are anchored to printed prices above the settlement section.
 A second OCR observation can supply a missing quantity or unit price
 when the price agrees at the same location. The selector compares competing

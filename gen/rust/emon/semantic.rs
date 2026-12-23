@@ -6979,7 +6979,7 @@ pub(crate) fn si_modifier_request() -> i32 {
 pub(crate) fn si_ledger_request() -> i32 {
     return -2;
 }
-pub(crate) fn si_purchases(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, items: &mut crate::port::Cells, children: &mut crate::port::Cells, mut tape: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mode: i32, mut parts: &mut crate::port::Cells) -> i32 {
+pub(crate) fn si_purchases(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, items: &mut crate::port::Cells, children: &mut crate::port::Cells, mut tape: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mode: i32, mut parts: &mut crate::port::Cells, single: i32) -> i32 {
     let mut i: i32 = 0;
     let mut end: i32 = 0;
     let mut at: i32 = 0;
@@ -7028,7 +7028,7 @@ pub(crate) fn si_purchases(w: &mut crate::port::Cells, s: &mut crate::port::Cell
             if (child >= crate::port::cells_len(children)) || (crate::port::cells_at(children, child) != i) {
                 crate::port::cells_set(tape, row + 1, 0 - si_implied_count(w, s, items, i, raw));
             }
-            b = 0;
+            b = single;
             if ((i + 10) < end) && ((child >= crate::port::cells_len(children)) || (crate::port::cells_at(children, child) != i)) {
                 b = si_continuation(w, s, items, i);
             }
@@ -7036,7 +7036,11 @@ pub(crate) fn si_purchases(w: &mut crate::port::Cells, s: &mut crate::port::Cell
             // A -2 field id extends the cell with one extra half-open source range.
             if b > 0 {
                 crate::port::cells_set(tape, crate::port::cells_len(tape) - 1, -2);
-                crate::port::cells_push(tape, si_wrap_start(items, i));
+                if single > 0 {
+                    crate::port::cells_push(tape, crate::port::cells_at(items, i + 1));
+                } else {
+                    crate::port::cells_push(tape, si_wrap_start(items, i));
+                }
                 crate::port::cells_push(tape, b);
             }
             j = 2;
@@ -12126,6 +12130,232 @@ pub fn si_owned_end(w: &mut crate::port::Cells, a: i32, b: i32, p: i32, next: i3
     }
     return b;
 }
+pub(crate) fn si_stack_extension(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32, mut raw: &mut crate::port::Cells) -> i32 {
+    // A name above a complete count-times, unit price and extended price line.
+    let q: i32 = crate::port::cells_at(items, i + 3);
+    let p: i32 = crate::port::cells_at(items, i + 2);
+    let mut j: i32 = 0;
+    let mut n: i32 = 0;
+    let mut c: i32 = 0;
+    let mut count: i32 = 0;
+    let mut total: i32 = 0;
+    if (q < 1) || (q != crate::port::cells_at(items, i + 1)) || (p != (q + 2)) || (crate::port::cells_at(items, i + 4) != (q + 1)) || (crate::port::cells_at(items, i + 8) != (p + 1)) || (crate::port::cells_at(items, i + 9) != p) || (rd_get(w, q, 16) != rd_get(w, p, 16)) || (si_close_row(w, q - 1, q, 3) == 0) || (rd_align(w, q, p) == 0) || (rd_align(w, q, q + 1) == 0) {
+        return 0;
+    }
+    n = rd_get(w, q, hd_tlen());
+    if (n < 2) || (n > 4) {
+        return 0;
+    }
+    while j < (n - 1) {
+        c = crate::port::cells_at(s, rd_get(w, q, hd_tstart()) + j);
+        if (c < 48) || (c > 57) {
+            return 0;
+        }
+        count = (count * 10) + (c - 48);
+        j += 1;
+    }
+    c = crate::port::cells_at(s, rd_get(w, q, hd_tstart()) + j);
+    if (count <= 0) || ((c != 120) && (c != 88) && (c != 215)) {
+        return 0;
+    }
+    si_label(w, s, p, p + 1, 0, raw);
+    total = si_number(raw, si_total());
+    if (total <= 0) || ((total % count) != 0) {
+        return 0;
+    }
+    si_label(w, s, q + 1, p, 0, raw);
+    if si_number(raw, si_total()) != (total / count) {
+        return 0;
+    }
+    return total;
+}
+pub fn si_parenthesis_head(w: &mut crate::port::Cells, s: &mut crate::port::Cells, tail: i32) -> i32 {
+    // A short alphabetic fragment closes an unmatched parenthesis on the preceding line.
+    let size: i32 = rd_get(w, tail, hd_tlen());
+    let mut a: i32 = tail;
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut opened: i32 = 0;
+    let mut dx: i32 = 0;
+    let mut h: i32 = 0;
+    let mut c: i32 = 0;
+    if (tail < 2) || (size < 3) || (size > 4) || (si_letters(w, s, tail) != (size - 1)) || (crate::port::cells_at(s, rd_get(w, tail, hd_tstart()) + size + -1) != 41) {
+        return -1;
+    }
+    while (a > 0) && (rd_get(w, a - 1, hd_line()) == rd_get(w, tail - 1, hd_line())) && (rd_get(w, a - 1, 16) == rd_get(w, tail, 16)) {
+        a -= 1;
+        if (tail - a) > 16 {
+            return -1;
+        }
+    }
+    if ((tail - a) < 2) || (si_close_row(w, a, tail, 2) == 0) || (si_letters(w, s, a) < 2) || (si_marked(w, s, a) != 0) {
+        return -1;
+    }
+    h = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
+    dx = rd_get(w, a, hd_x0()) - rd_get(w, tail, hd_x0());
+    if (dx > (h / 2)) || (dx < (0 - (h / 2))) {
+        return -1;
+    }
+    i = a;
+    while i < tail {
+        if (rd_align(w, a, i) == 0) || ((i > a) && (rd_neighbor(w, i - 1, i) == 0)) {
+            return -1;
+        }
+        j = 0;
+        while j < rd_get(w, i, hd_tlen()) {
+            c = crate::port::cells_at(s, rd_get(w, i, hd_tstart()) + j);
+            if c == 41 {
+                return -1;
+            }
+            if c == 40 {
+                opened += 1;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    if opened == 1 {
+        return a;
+    }
+    return -1;
+}
+pub(crate) fn si_package_rival(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32) -> i32 {
+    // An alternate pass can price a word inside the next product's name by mistaking an opening parenthesis for a digit.
+    let a: i32 = crate::port::cells_at(items, i);
+    let p: i32 = crate::port::cells_at(items, i + 2);
+    let end: i32 = crate::port::cells_at(items, i + 11);
+    let mut j: i32 = crate::port::cells_at(items, i + 10);
+    let n: i32 = rd_get(w, p, hd_tlen());
+    let mut k: i32 = 0;
+    if (crate::port::cells_at(items, i + 1) != (a + 1)) || (p != (a + 1)) || (crate::port::cells_at(items, i + 3) >= 0) || (crate::port::cells_at(items, i + 4) >= 0) || (n < 2) || (n > 4) || (crate::port::cells_at(s, rd_get(w, p, hd_tstart())) != 49) || (si_digits(w, s, p, 4) <= 0) || (rd_get(w, p, 16) == rd_get(w, j, 16)) || ((end - j) > 16) {
+        return 0;
+    }
+    while (j + 2) < end {
+        if (si_observation(w, s, a, j) == 1) && (si_same(w, p, j + 1) == 1) && (rd_get(w, j + 1, hd_tlen()) == n) && (crate::port::cells_at(s, rd_get(w, j + 1, hd_tstart())) == 40) && (si_letters(w, s, j + 2) >= 2) {
+            k = 1;
+            while k < n {
+                if crate::port::cells_at(s, rd_get(w, p, hd_tstart()) + k) != crate::port::cells_at(s, rd_get(w, j + 1, hd_tstart()) + k) {
+                    return 0;
+                }
+                k += 1;
+            }
+            return 1;
+        }
+        j += 1;
+    }
+    return 0;
+}
+pub fn si_stack_names(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut out: i32 = 0;
+    let mut a: i32 = 0;
+    let mut head: i32 = 0;
+    while i < crate::port::cells_len(items) {
+        if ((i + 10) < crate::port::cells_len(items)) && (si_package_rival(w, s, items, i) == 1) && (si_stack_extension(w, s, items, i + 10, raw) > 0) {
+            i += 10;
+        }
+        a = crate::port::cells_at(items, i);
+        if (crate::port::cells_at(items, i + 1) == (a + 1)) && (si_stack_extension(w, s, items, i, raw) > 0) {
+            head = si_parenthesis_head(w, s, a);
+            if (head >= 0) && ((out == 0) || ((head >= crate::port::cells_at(items, out - 9)) && (head >= crate::port::cells_at(items, out - 2)))) {
+                crate::port::cells_set(items, i, head);
+            }
+        }
+        if i != out {
+            j = 0;
+            while j < 10 {
+                crate::port::cells_set(items, out + j, crate::port::cells_at(items, i + j));
+                j += 1;
+            }
+        }
+        i += 10;
+        out += 10;
+    }
+    crate::port::cells_drop(items, out);
+    return 0;
+}
+pub(crate) fn si_bind_stack_tail(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, items: &mut crate::port::Cells, mut refs: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    // Restore only a dropped closing fragment below an exact paragraph, before the separate price line.
+    let mut i: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut n: i32 = 0;
+    let mut off: i32 = 0;
+    let mut j: i32 = 0;
+    while i < crate::port::cells_len(items) {
+        a = crate::port::cells_at(items, i);
+        b = crate::port::cells_at(items, i + 1) - 1;
+        if (b > a) && (crate::port::cells_at(refs, b) < 0) && (si_parenthesis_head(w, s, b) == a) && (si_stack_extension(w, s, items, i, raw) > 0) {
+            n = si_span_node(refs, a, b);
+            if (n > 0) && (node_kind(nodes, n) == nk_paragraph()) && (node_region_count(nodes, n) == 1) && (node_child_count(nodes, n) == 0) && (node_attr_head(nodes, n) == -1) && (si_label(w, s, a, b, 2, raw) > 0) && (si_exact_run(text, node_text_start(nodes, n), node_text_len(nodes, n), raw) == 1) {
+                off = crate::port::cells_len(text);
+                si_label(w, s, a, b + 1, 2, raw);
+                j = 0;
+                while j < crate::port::cells_len(raw) {
+                    crate::port::cells_push(text, crate::port::cells_at(raw, j));
+                    j += 1;
+                }
+                node_set_text(nodes, n, off, j);
+                node_add_region(nodes, regions, n, rd_get(w, b, hd_page()), rd_get(w, b, hd_x0()), rd_get(w, b, hd_y0()), rd_get(w, b, hd_x1()), rd_get(w, b, hd_y1()));
+                crate::port::cells_set(refs, b, n);
+            }
+        }
+        i += 10;
+    }
+    return 0;
+}
+pub fn si_single_wrap(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // A lone counted product can end with a continuation before a subtotal equal to the printed price.
+    if crate::port::cells_len(items) != 10 {
+        return 0;
+    }
+    let a: i32 = crate::port::cells_at(items, 0);
+    let b: i32 = crate::port::cells_at(items, 1);
+    let p: i32 = crate::port::cells_at(items, 2);
+    let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
+    let mut j: i32 = b;
+    let mut dx: i32 = 0;
+    if (a < 1) || (crate::port::cells_at(items, 3) != (a - 1)) || (si_digits(w, s, a - 1, 2) != 1) || ((b - a) < 2) || (p <= (b + 1)) || ((p + 1) >= rd_count(w)) || (crate::port::cells_at(items, 8) != (p + 1)) || (rd_get(w, a, 16) != rd_get(w, p + 1, 16)) || (rd_neighbor(w, a - 1, a) == 0) || (rd_align(w, b - 1, p) == 0) || (si_close_row(w, a, b, 2) == 0) || (si_close_row(w, p, p + 1, 4) == 0) || (si_under(w, p, p + 1) == 0) || (si_same_name(w, s, p, p + 1, 1) == 0) || (rd_align(w, b, p) == 1) || (rd_align(w, b, p + 1) == 1) {
+        return 0;
+    }
+    dx = rd_get(w, a, hd_x0()) - rd_get(w, b, hd_x0());
+    if (dx > (h / 3)) || (dx < (0 - (h / 3))) {
+        return 0;
+    }
+    while (j < p) && (rd_get(w, j, hd_line()) == rd_get(w, b, hd_line())) {
+        if ((j - b) >= 5) || (si_letters(w, s, j) < 2) || (si_marked(w, s, j) != 0) || (rd_get(w, j, hd_x1()) >= rd_get(w, p, hd_x0())) {
+            return 0;
+        }
+        j += 1;
+    }
+    if (j >= p) || (si_close_row(w, b, j, 3) == 0) {
+        return 0;
+    }
+    // The subtotal may align exactly or be skewed like the purchase. Bound both the offset and its change across the two rows.
+    dx = rd_get(w, j, hd_y0()) - rd_get(w, p + 1, hd_y0());
+    if (dx > (h * 2)) || (dx < (0 - (h * 2))) {
+        return 0;
+    }
+    dx -= rd_get(w, a, hd_y0()) - rd_get(w, p, hd_y0());
+    if (dx > h) || (dx < (0 - h)) {
+        return 0;
+    }
+    dx = j;
+    while (dx < p) && (rd_get(w, dx, hd_line()) == rd_get(w, j, hd_line())) {
+        if (dx - j) >= 3 {
+            return 0;
+        }
+        dx += 1;
+    }
+    si_label(w, s, j, dx, 1, raw);
+    crate::port::cells_drop(q, 0);
+    lx_clean(raw, 0, crate::port::cells_len(raw), q, work);
+    if lx_component(keys, idx, q, hits, work) != si_subtotal() {
+        return 0;
+    }
+    return j;
+}
 pub(crate) fn si_trim_wraps(w: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut stop: i32 = 0;
@@ -16337,6 +16567,9 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
         si_lone_purchase(w, s, keys, idx, rows, votes, raw, q, work, hits);
     }
     si_trim_wraps(w, votes);
+    if genre != 2 {
+        si_stack_names(w, s, votes, raw);
+    }
     if genre == 1 {
         si_basket_tail(w, s, keys, idx, rows, votes, raw, q, work, hits);
     }
@@ -16452,11 +16685,12 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
         si_detached_quantity(w, s, keys, idx, rows, raw, q, work, hits);
     }
     si_select(w, s, rows, work, doc, columns, q, hits, mode, repairs);
+    i = si_single_wrap(w, s, votes, keys, idx, raw, q, work, hits);
     si_children(w, s, votes, hits, raw);
     si_count_support(w, s, rows, votes);
     si_complete_names(w, s, votes);
     crate::port::cells_drop(q, 0);
-    si_purchases(w, s, rows, votes, hits, q, raw, mode, parts);
+    si_purchases(w, s, rows, votes, hits, q, raw, mode, parts, i);
     si_ledgers(w, rows, columns, q, mode, parts);
     if genre != 2 {
         si_paired_counts(w, s, rows, columns, repairs, raw, work);
@@ -16470,6 +16704,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
             si_bind_tax(w, s, nodes, regions, text, rows, repairs, refs, raw);
             si_bind_price_readings(w, s, nodes, regions, rows, columns, repairs, refs, text, raw);
             si_bind_captions(w, s, nodes, regions, text, rows, repairs, refs, raw);
+            si_bind_stack_tail(w, s, nodes, regions, text, votes, refs, raw);
             si_bind_item_prefixes(w, s, nodes, regions, text, votes, refs, raw);
         }
         crate::port::text_ascii(t, ",\"bindingLimited\":");

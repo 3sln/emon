@@ -1422,7 +1422,10 @@ public static class Recovery {
         int n = RcOwner(refs, emon.Port.CellsAt(tape, cell + 1), emon.Port.CellsAt(tape, cell + 2), 0);
         if (emon.Port.CellsAt(tape, cell + 3) == -2) {
             int tail = RcOwner(refs, emon.Port.CellsAt(tape, cell + 4), emon.Port.CellsAt(tape, cell + 5), 0);
-            // A wrapped name can occupy the first cell of two adjacent physical rows.
+            // Accept adjacent paragraphs, or the first cells of two adjacent physical rows.
+            if ((n > 0) && (tail > 0) && (Model.NodeKind(m.Nodes, n) == Model.NkParagraph()) && (Model.NodeKind(m.Nodes, tail) == Model.NkParagraph()) && (Model.NodePrev(m.Nodes, tail) == n)) {
+                return n;
+            }
             if ((n != tail) && ((n <= 0) || (tail <= 0) || (Model.NodeKind(m.Nodes, n) != Model.NkCell()) || (Model.NodeKind(m.Nodes, tail) != Model.NkCell()) || (Model.NodePrev(m.Nodes, n) >= 0) || (Model.NodePrev(m.Nodes, tail) >= 0) || (Model.NodeParent(m.Nodes, n) != RcPreviousRow(m, tail)))) {
                 return -1;
             }

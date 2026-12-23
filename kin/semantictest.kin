@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-stack-names si-single-wrap si-parenthesis-head si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -1367,3 +1367,73 @@
     (assert-eq (si-continuation w s items 0) 0 "indented modifier")
     (cells-set w 39 100) (cells-set s 5 43)
     (assert-eq (si-continuation w s items 0) 0 "marked modifier")))
+
+(deftest test-closed-name-fragment
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "Tea(lar ge)"))
+    (sit-price-word w 100 130 0 0 3)
+    (sit-price-word w 100 130 0 3 4)
+    (sit-price-word w 140 170 0 8 3)
+    (cells-set w 20 510) (cells-set w 22 580) (cells-set w 51 11)
+    (assert-eq (si-parenthesis-head w s 2) 0 "a dropped word ending closes the label")
+    (cells-set s 3 65)
+    (assert-eq (si-parenthesis-head w s 2) -1 "no unmatched opening parenthesis")
+    (cells-set s 3 40) (cells-set w 39 160)
+    (assert-eq (si-parenthesis-head w s 2) -1 "indented modifier")
+    (cells-set w 39 100) (cells-set s 8 51)
+    (assert-eq (si-parenthesis-head w s 2) -1 "numeric suffix")))
+
+(deftest test-package-rival-needs-extension
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells items (new-cells) ^Cells raw (new-cells)]
+    (sit-load s (text-blob "Tea114Tea(14Pcs2x12.50025.000"))
+    (sit-basket-word w 100 100 0 0 3)
+    (sit-basket-word w 550 100 0 3 3)
+    (cells-set w 16 1) (cells-set w 35 1)
+    (sit-basket-word w 100 100 1 6 3)
+    (sit-basket-word w 550 100 1 9 3)
+    (sit-basket-word w 1000 100 1 12 3)
+    (sit-basket-word w 100 250 2 15 2)
+    (sit-basket-word w 550 250 2 17 6)
+    (sit-basket-word w 1000 250 2 23 6)
+    (cells-grow items 20 -1)
+    (cells-set items 0 0) (cells-set items 1 1) (cells-set items 2 1) (cells-set items 8 2)
+    (cells-set items 10 2) (cells-set items 11 5) (cells-set items 12 7)
+    (cells-set items 13 5) (cells-set items 14 6) (cells-set items 18 8) (cells-set items 19 7)
+    (cells-set s 15 51)
+    (si-stack-names w s items raw)
+    (assert-eq (cells-len items) 20 "keep both readings if the multiplication fails")
+    (cells-set s 15 50) (cells-set s 5 53)
+    (si-stack-names w s items raw)
+    (assert-eq (cells-len items) 20 "different package digits")
+    (cells-set s 5 52)
+    (si-stack-names w s items raw)
+    (assert-eq (cells-len items) 10 "overlapping package size is not a price")
+    (assert-eq (cells-at items 2) 7 "keep the complete purchase")))
+
+(deftest test-last-description-before-subtotal
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells) ^Cells raw (new-cells) ^Cells items (new-cells)]
+    (sit-load s (text-blob "020en--\tsub total\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "1GreenTeaLatteSUBTOTAL10.00010.000"))
+    (sit-basket-word w 100 100 0 0 1)
+    (sit-basket-word w 550 100 0 1 5)
+    (sit-basket-word w 1000 100 0 6 3)
+    (sit-basket-word w 550 230 1 9 5)
+    (sit-basket-word w 100 400 2 14 3)
+    (sit-basket-word w 550 400 2 17 5)
+    (sit-basket-word w 1600 100 3 22 6)
+    (sit-basket-word w 1600 400 4 28 6)
+    (cells-grow items 10 -1)
+    (cells-set items 0 1) (cells-set items 1 3) (cells-set items 2 6)
+    (cells-set items 3 0) (cells-set items 8 7)
+    (assert-eq (si-single-wrap w s items keys idx raw q work hits) 4 "one unit and a matching subtotal")
+    (cells-set w 78 520) (cells-set w 80 620)
+    (assert-eq (si-single-wrap w s items keys idx raw q work hits) 0 "unrelated repeated amount")
+    (cells-set w 78 400) (cells-set w 80 500)
+    (cells-set s 29 53)
+    (assert-eq (si-single-wrap w s items keys idx raw q work hits) 0 "price mismatch")
+    (cells-set s 29 48) (cells-set s 14 88)
+    (assert-eq (si-single-wrap w s items keys idx raw q work hits) 0 "unknown summary label")
+    (cells-set s 14 83) (cells-set s 9 43)
+    (assert-eq (si-single-wrap w s items keys idx raw q work hits) 0 "marked modifier")))

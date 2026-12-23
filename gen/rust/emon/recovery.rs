@@ -1432,7 +1432,10 @@ pub(crate) fn rc_cell_node(m: &mut crate::emon::enctx::Arenas, refs: &mut crate:
     let n: i32 = rc_owner(refs, crate::port::cells_at(tape, cell + 1), crate::port::cells_at(tape, cell + 2), 0);
     if crate::port::cells_at(tape, cell + 3) == -2 {
         let tail: i32 = rc_owner(refs, crate::port::cells_at(tape, cell + 4), crate::port::cells_at(tape, cell + 5), 0);
-        // A wrapped name can occupy the first cell of two adjacent physical rows.
+        // Accept adjacent paragraphs, or the first cells of two adjacent physical rows.
+        if (n > 0) && (tail > 0) && (node_kind(&mut m.nodes, n) == nk_paragraph()) && (node_kind(&mut m.nodes, tail) == nk_paragraph()) && (node_prev(&mut m.nodes, tail) == n) {
+            return n;
+        }
         if (n != tail) && ((n <= 0) || (tail <= 0) || (node_kind(&mut m.nodes, n) != nk_cell()) || (node_kind(&mut m.nodes, tail) != nk_cell()) || (node_prev(&mut m.nodes, n) >= 0) || (node_prev(&mut m.nodes, tail) >= 0) || (node_parent(&mut m.nodes, n) != rc_previous_row(m, tail))) {
             return -1;
         }

@@ -19611,11 +19611,39 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [x] Passed 1,795 laws per native target, generated drift, 136
   pinned replays, 110 resolution cases, 88 SDK tests, 57 engine
   tests, 14 audit tests, payment rows and scanned ledger checks.
-- [ ] Check other layouts separately. Test 60 wraps inside a word
+- [x] Check other layouts separately. See D1141. Test 60 wraps inside a word
   in parentheses before the quantity line. Validation 41 has
   a prefix above the priced line. Validation 94 has a continuation
   before the subtotal with no following purchase.
 - [ ] Validation 70 needs separate amount ranges for 121 and 798.
   The subtotal, service and tax sum to 121,798. The two observed
   groups are separated by unrelated words in the same OCR run.
+- [ ] **Signed off** (maintainer)
+
+### D1141 — Recover product names on separate lines
+
+- [x] [Repair two wrapped receipt layouts](tools/context/STRUCTURE.md).
+  Test 60 now has the two purchases in its reference. Restore
+  the closing fragment of the first description to its paragraph
+  with a separate region and keep all seven source words. Reject
+  the false price 114 over the second item's package size. The
+  two printed extensions add to the subtotal of 26,250.
+- [x] On validation 94 link Fettucine to the counted product above
+  it. Keep both paragraphs, the price and the four name sources.
+  Audit adjacent paragraph links and reject a skipped sibling.
+- [x] Do not widen the same rule to validation 41. Two consecutive
+  unpriced lines belong to different purchases there.
+- [x] Corrected the initial geometry test after an aligned synthetic
+  subtotal failed. Allow small offsets consistent with the price
+  above. Reject a distant amount. Passed 1,798 laws per native
+  target, generated drift, 136 pinned replays, 110 resolution
+  checks, 88 SDK tests, 57 engine tests and 15 audit tests.
+- [x] Two of 935 outputs changed. CORD development name and price
+  matches rose from 327 to 329. Predicted pairs fell from 1,344
+  to 1,343 with the removal of the false 114. Same-row preserved
+  pairs stayed at 187. No lost text, broken links or payment and
+  count regressions. The 332 general layout reports and the
+  180-statement holdout were unchanged. Scanned ledgers passed.
+- [ ] Investigate ownership of the heading and paragraph on
+  validation 41. Keep the split payment on validation 70 open.
 - [ ] **Signed off** (maintainer)

@@ -1500,7 +1500,10 @@ func rcCellNode(m *enctx.Arenas, refs *port.Cells, tape *port.Cells, cell int32)
 	var n int32 = rcOwner(refs, port.CellsAt(tape, cell+1), port.CellsAt(tape, cell+2), 0)
 	if port.CellsAt(tape, cell+3) == -2 {
 		var tail int32 = rcOwner(refs, port.CellsAt(tape, cell+4), port.CellsAt(tape, cell+5), 0)
-		// A wrapped name can occupy the first cell of two adjacent physical rows.
+		// Accept adjacent paragraphs, or the first cells of two adjacent physical rows.
+		if (n > 0) && (tail > 0) && (model.NodeKind(m.Nodes, n) == model.NkParagraph()) && (model.NodeKind(m.Nodes, tail) == model.NkParagraph()) && (model.NodePrev(m.Nodes, tail) == n) {
+			return n
+		}
 		if (n != tail) && ((n <= 0) || (tail <= 0) || (model.NodeKind(m.Nodes, n) != model.NkCell()) || (model.NodeKind(m.Nodes, tail) != model.NkCell()) || (model.NodePrev(m.Nodes, n) >= 0) || (model.NodePrev(m.Nodes, tail) >= 0) || (model.NodeParent(m.Nodes, n) != rcPreviousRow(m, tail))) {
 			return -1
 		}

@@ -15,7 +15,7 @@
             [emon.ocrengine :refer [oe-select]]
             [emon.oil :refer [oil-record-check-bitmap oil-get oh-engine oil-first-word oil-nwords oil-word-next oil-wcp oil-wlen]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
-            [emon.model :refer [page-w page-h model-init node-prev node-attr-int-or fk-colspan nk-cell node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
+            [emon.model :refer [page-w page-h model-init node-prev node-attr-int-or fk-colspan nk-cell nk-paragraph node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
             [emon.semantic :refer [si-product-count si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
@@ -873,7 +873,10 @@
   (let [^I32 n (rc-owner refs (cells-at tape (+ cell 1)) (cells-at tape (+ cell 2)) 0)]
     (if (== (cells-at tape (+ cell 3)) -2)
       (let [^I32 tail (rc-owner refs (cells-at tape (+ cell 4)) (cells-at tape (+ cell 5)) 0)]
-        (comment "A wrapped name can occupy the first cell of two adjacent physical rows.")
+        (comment "Accept adjacent paragraphs, or the first cells of two adjacent physical rows.")
+        (if (and (> n 0) (> tail 0) (== (node-kind (fd m nodes) n) (nk-paragraph))
+                 (== (node-kind (fd m nodes) tail) (nk-paragraph)) (== (node-prev (fd m nodes) tail) n))
+          (return n))
         (if (and (!= n tail)
                  (or (<= n 0) (<= tail 0) (!= (node-kind (fd m nodes) n) (nk-cell))
                      (!= (node-kind (fd m nodes) tail) (nk-cell))

@@ -7138,7 +7138,7 @@ func siLedgerRequest() int32 {
 	return -2
 }
 
-func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, children *port.Cells, tape *port.Cells, raw *port.Cells, mode int32, parts *port.Cells) int32 {
+func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, children *port.Cells, tape *port.Cells, raw *port.Cells, mode int32, parts *port.Cells, single int32) int32 {
 	var i int32 = 0
 	var end int32 = 0
 	var at int32 = 0
@@ -7187,7 +7187,7 @@ func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cel
 			if (child >= port.CellsLen(children)) || (port.CellsAt(children, child) != i) {
 				port.CellsSet(tape, row+1, 0-siImpliedCount(w, s, items, i, raw))
 			}
-			b = 0
+			b = single
 			if ((i + 10) < end) && ((child >= port.CellsLen(children)) || (port.CellsAt(children, child) != i)) {
 				b = SiContinuation(w, s, items, i)
 			}
@@ -7195,7 +7195,11 @@ func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cel
 			// A -2 field id extends the cell with one extra half-open source range.
 			if b > 0 {
 				port.CellsSet(tape, port.CellsLen(tape)-1, -2)
-				port.CellsPush(tape, siWrapStart(items, i))
+				if single > 0 {
+					port.CellsPush(tape, port.CellsAt(items, i+1))
+				} else {
+					port.CellsPush(tape, siWrapStart(items, i))
+				}
 				port.CellsPush(tape, b)
 			}
 			j = 2
@@ -12399,6 +12403,238 @@ func SiOwnedEnd(w *port.Cells, a int32, b int32, p int32, next int32, price int3
 	return b
 }
 
+func siStackExtension(w *port.Cells, s *port.Cells, items *port.Cells, i int32, raw *port.Cells) int32 {
+	// A name above a complete count-times, unit price and extended price line.
+	var q int32 = port.CellsAt(items, i+3)
+	var p int32 = port.CellsAt(items, i+2)
+	var j int32 = 0
+	var n int32 = 0
+	var c int32 = 0
+	var count int32 = 0
+	var total int32 = 0
+	if (q < 1) || (q != port.CellsAt(items, i+1)) || (p != (q + 2)) || (port.CellsAt(items, i+4) != (q + 1)) || (port.CellsAt(items, i+8) != (p + 1)) || (port.CellsAt(items, i+9) != p) || (reading.RdGet(w, q, 16) != reading.RdGet(w, p, 16)) || (siCloseRow(w, q-1, q, 3) == 0) || (physical.RdAlign(w, q, p) == 0) || (physical.RdAlign(w, q, q+1) == 0) {
+		return 0
+	}
+	n = reading.RdGet(w, q, evidence.HdTlen())
+	if (n < 2) || (n > 4) {
+		return 0
+	}
+	for j < (n - 1) {
+		c = port.CellsAt(s, reading.RdGet(w, q, evidence.HdTstart())+j)
+		if (c < 48) || (c > 57) {
+			return 0
+		}
+		count = (count * 10) + (c - 48)
+		j += 1
+	}
+	c = port.CellsAt(s, reading.RdGet(w, q, evidence.HdTstart())+j)
+	if (count <= 0) || ((c != 120) && (c != 88) && (c != 215)) {
+		return 0
+	}
+	siLabel(w, s, p, p+1, 0, raw)
+	total = SiNumber(raw, SiTotal())
+	if (total <= 0) || ((total % count) != 0) {
+		return 0
+	}
+	siLabel(w, s, q+1, p, 0, raw)
+	if SiNumber(raw, SiTotal()) != (total / count) {
+		return 0
+	}
+	return total
+}
+
+func SiParenthesisHead(w *port.Cells, s *port.Cells, tail int32) int32 {
+	// A short alphabetic fragment closes an unmatched parenthesis on the preceding line.
+	var size int32 = reading.RdGet(w, tail, evidence.HdTlen())
+	var a int32 = tail
+	var i int32 = 0
+	var j int32 = 0
+	var opened int32 = 0
+	var dx int32 = 0
+	var h int32 = 0
+	var c int32 = 0
+	if (tail < 2) || (size < 3) || (size > 4) || (siLetters(w, s, tail) != (size - 1)) || (port.CellsAt(s, reading.RdGet(w, tail, evidence.HdTstart())+size+-1) != 41) {
+		return -1
+	}
+	for (a > 0) && (reading.RdGet(w, a-1, evidence.HdLine()) == reading.RdGet(w, tail-1, evidence.HdLine())) && (reading.RdGet(w, a-1, 16) == reading.RdGet(w, tail, 16)) {
+		a -= 1
+		if (tail - a) > 16 {
+			return -1
+		}
+	}
+	if ((tail - a) < 2) || (siCloseRow(w, a, tail, 2) == 0) || (siLetters(w, s, a) < 2) || (siMarked(w, s, a) != 0) {
+		return -1
+	}
+	h = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+	dx = reading.RdGet(w, a, evidence.HdX0()) - reading.RdGet(w, tail, evidence.HdX0())
+	if (dx > (h / 2)) || (dx < (0 - (h / 2))) {
+		return -1
+	}
+	i = a
+	for i < tail {
+		if (physical.RdAlign(w, a, i) == 0) || ((i > a) && (physical.RdNeighbor(w, i-1, i) == 0)) {
+			return -1
+		}
+		j = 0
+		for j < reading.RdGet(w, i, evidence.HdTlen()) {
+			c = port.CellsAt(s, reading.RdGet(w, i, evidence.HdTstart())+j)
+			if c == 41 {
+				return -1
+			}
+			if c == 40 {
+				opened += 1
+			}
+			j += 1
+		}
+		i += 1
+	}
+	if opened == 1 {
+		return a
+	}
+	return -1
+}
+
+func siPackageRival(w *port.Cells, s *port.Cells, items *port.Cells, i int32) int32 {
+	// An alternate pass can price a word inside the next product's name by mistaking an opening parenthesis for a digit.
+	var a int32 = port.CellsAt(items, i)
+	var p int32 = port.CellsAt(items, i+2)
+	var end int32 = port.CellsAt(items, i+11)
+	var j int32 = port.CellsAt(items, i+10)
+	var n int32 = reading.RdGet(w, p, evidence.HdTlen())
+	var k int32 = 0
+	if (port.CellsAt(items, i+1) != (a + 1)) || (p != (a + 1)) || (port.CellsAt(items, i+3) >= 0) || (port.CellsAt(items, i+4) >= 0) || (n < 2) || (n > 4) || (port.CellsAt(s, reading.RdGet(w, p, evidence.HdTstart())) != 49) || (siDigits(w, s, p, 4) <= 0) || (reading.RdGet(w, p, 16) == reading.RdGet(w, j, 16)) || ((end - j) > 16) {
+		return 0
+	}
+	for (j + 2) < end {
+		if (siObservation(w, s, a, j) == 1) && (siSame(w, p, j+1) == 1) && (reading.RdGet(w, j+1, evidence.HdTlen()) == n) && (port.CellsAt(s, reading.RdGet(w, j+1, evidence.HdTstart())) == 40) && (siLetters(w, s, j+2) >= 2) {
+			k = 1
+			for k < n {
+				if port.CellsAt(s, reading.RdGet(w, p, evidence.HdTstart())+k) != port.CellsAt(s, reading.RdGet(w, j+1, evidence.HdTstart())+k) {
+					return 0
+				}
+				k += 1
+			}
+			return 1
+		}
+		j += 1
+	}
+	return 0
+}
+
+func SiStackNames(w *port.Cells, s *port.Cells, items *port.Cells, raw *port.Cells) int32 {
+	var i int32 = 0
+	var j int32 = 0
+	var out int32 = 0
+	var a int32 = 0
+	var head int32 = 0
+	for i < port.CellsLen(items) {
+		if ((i + 10) < port.CellsLen(items)) && (siPackageRival(w, s, items, i) == 1) && (siStackExtension(w, s, items, i+10, raw) > 0) {
+			i += 10
+		}
+		a = port.CellsAt(items, i)
+		if (port.CellsAt(items, i+1) == (a + 1)) && (siStackExtension(w, s, items, i, raw) > 0) {
+			head = SiParenthesisHead(w, s, a)
+			if (head >= 0) && ((out == 0) || ((head >= port.CellsAt(items, out-9)) && (head >= port.CellsAt(items, out-2)))) {
+				port.CellsSet(items, i, head)
+			}
+		}
+		if i != out {
+			j = 0
+			for j < 10 {
+				port.CellsSet(items, out+j, port.CellsAt(items, i+j))
+				j += 1
+			}
+		}
+		i += 10
+		out += 10
+	}
+	port.CellsDrop(items, out)
+	return 0
+}
+
+func siBindStackTail(w *port.Cells, s *port.Cells, nodes *port.Cells, regions *port.Cells, text *port.Cells, items *port.Cells, refs *port.Cells, raw *port.Cells) int32 {
+	// Restore only a dropped closing fragment below an exact paragraph, before the separate price line.
+	var i int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var n int32 = 0
+	var off int32 = 0
+	var j int32 = 0
+	for i < port.CellsLen(items) {
+		a = port.CellsAt(items, i)
+		b = port.CellsAt(items, i+1) - 1
+		if (b > a) && (port.CellsAt(refs, b) < 0) && (SiParenthesisHead(w, s, b) == a) && (siStackExtension(w, s, items, i, raw) > 0) {
+			n = siSpanNode(refs, a, b)
+			if (n > 0) && (model.NodeKind(nodes, n) == model.NkParagraph()) && (model.NodeRegionCount(nodes, n) == 1) && (model.NodeChildCount(nodes, n) == 0) && (model.NodeAttrHead(nodes, n) == -1) && (siLabel(w, s, a, b, 2, raw) > 0) && (siExactRun(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), raw) == 1) {
+				off = port.CellsLen(text)
+				siLabel(w, s, a, b+1, 2, raw)
+				j = 0
+				for j < port.CellsLen(raw) {
+					port.CellsPush(text, port.CellsAt(raw, j))
+					j += 1
+				}
+				model.NodeSetText(nodes, n, off, j)
+				model.NodeAddRegion(nodes, regions, n, reading.RdGet(w, b, evidence.HdPage()), reading.RdGet(w, b, evidence.HdX0()), reading.RdGet(w, b, evidence.HdY0()), reading.RdGet(w, b, evidence.HdX1()), reading.RdGet(w, b, evidence.HdY1()))
+				port.CellsSet(refs, b, n)
+			}
+		}
+		i += 10
+	}
+	return 0
+}
+
+func SiSingleWrap(w *port.Cells, s *port.Cells, items *port.Cells, keys *port.Cells, idx *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// A lone counted product can end with a continuation before a subtotal equal to the printed price.
+	if port.CellsLen(items) != 10 {
+		return 0
+	}
+	var a int32 = port.CellsAt(items, 0)
+	var b int32 = port.CellsAt(items, 1)
+	var p int32 = port.CellsAt(items, 2)
+	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
+	var j int32 = b
+	var dx int32 = 0
+	if (a < 1) || (port.CellsAt(items, 3) != (a - 1)) || (siDigits(w, s, a-1, 2) != 1) || ((b - a) < 2) || (p <= (b + 1)) || ((p + 1) >= reading.RdCount(w)) || (port.CellsAt(items, 8) != (p + 1)) || (reading.RdGet(w, a, 16) != reading.RdGet(w, p+1, 16)) || (physical.RdNeighbor(w, a-1, a) == 0) || (physical.RdAlign(w, b-1, p) == 0) || (siCloseRow(w, a, b, 2) == 0) || (siCloseRow(w, p, p+1, 4) == 0) || (siUnder(w, p, p+1) == 0) || (siSameName(w, s, p, p+1, 1) == 0) || (physical.RdAlign(w, b, p) == 1) || (physical.RdAlign(w, b, p+1) == 1) {
+		return 0
+	}
+	dx = reading.RdGet(w, a, evidence.HdX0()) - reading.RdGet(w, b, evidence.HdX0())
+	if (dx > (h / 3)) || (dx < (0 - (h / 3))) {
+		return 0
+	}
+	for (j < p) && (reading.RdGet(w, j, evidence.HdLine()) == reading.RdGet(w, b, evidence.HdLine())) {
+		if ((j - b) >= 5) || (siLetters(w, s, j) < 2) || (siMarked(w, s, j) != 0) || (reading.RdGet(w, j, evidence.HdX1()) >= reading.RdGet(w, p, evidence.HdX0())) {
+			return 0
+		}
+		j += 1
+	}
+	if (j >= p) || (siCloseRow(w, b, j, 3) == 0) {
+		return 0
+	}
+	// The subtotal may align exactly or be skewed like the purchase. Bound both the offset and its change across the two rows.
+	dx = reading.RdGet(w, j, evidence.HdY0()) - reading.RdGet(w, p+1, evidence.HdY0())
+	if (dx > (h * 2)) || (dx < (0 - (h * 2))) {
+		return 0
+	}
+	dx -= reading.RdGet(w, a, evidence.HdY0()) - reading.RdGet(w, p, evidence.HdY0())
+	if (dx > h) || (dx < (0 - h)) {
+		return 0
+	}
+	dx = j
+	for (dx < p) && (reading.RdGet(w, dx, evidence.HdLine()) == reading.RdGet(w, j, evidence.HdLine())) {
+		if (dx - j) >= 3 {
+			return 0
+		}
+		dx += 1
+	}
+	siLabel(w, s, j, dx, 1, raw)
+	port.CellsDrop(q, 0)
+	lexicon.LxClean(raw, 0, port.CellsLen(raw), q, work)
+	if lexicon.LxComponent(keys, idx, q, hits, work) != SiSubtotal() {
+		return 0
+	}
+	return j
+}
+
 func siTrimWraps(w *port.Cells, items *port.Cells) int32 {
 	var i int32 = 0
 	var stop int32 = 0
@@ -16697,6 +16933,9 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		siLonePurchase(w, s, keys, idx, rows, votes, raw, q, work, hits)
 	}
 	siTrimWraps(w, votes)
+	if genre != 2 {
+		SiStackNames(w, s, votes, raw)
+	}
 	if genre == 1 {
 		SiBasketTail(w, s, keys, idx, rows, votes, raw, q, work, hits)
 	}
@@ -16812,11 +17051,12 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		SiDetachedQuantity(w, s, keys, idx, rows, raw, q, work, hits)
 	}
 	SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs)
+	i = SiSingleWrap(w, s, votes, keys, idx, raw, q, work, hits)
 	siChildren(w, s, votes, hits, raw)
 	siCountSupport(w, s, rows, votes)
 	siCompleteNames(w, s, votes)
 	port.CellsDrop(q, 0)
-	siPurchases(w, s, rows, votes, hits, q, raw, mode, parts)
+	siPurchases(w, s, rows, votes, hits, q, raw, mode, parts, i)
 	siLedgers(w, rows, columns, q, mode, parts)
 	if genre != 2 {
 		SiPairedCounts(w, s, rows, columns, repairs, raw, work)
@@ -16830,6 +17070,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 			siBindTax(w, s, nodes, regions, text, rows, repairs, refs, raw)
 			siBindPriceReadings(w, s, nodes, regions, rows, columns, repairs, refs, text, raw)
 			siBindCaptions(w, s, nodes, regions, text, rows, repairs, refs, raw)
+			siBindStackTail(w, s, nodes, regions, text, votes, refs, raw)
 			siBindItemPrefixes(w, s, nodes, regions, text, votes, refs, raw)
 		}
 		port.TextAscii(t, ",\"bindingLimited\":")

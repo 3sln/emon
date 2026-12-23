@@ -1422,7 +1422,10 @@ public final class Recovery {
         int n = rcOwner(refs, emon.Port.cellsAt(tape, cell + 1), emon.Port.cellsAt(tape, cell + 2), 0);
         if (emon.Port.cellsAt(tape, cell + 3) == -2) {
             int tail = rcOwner(refs, emon.Port.cellsAt(tape, cell + 4), emon.Port.cellsAt(tape, cell + 5), 0);
-            // A wrapped name can occupy the first cell of two adjacent physical rows.
+            // Accept adjacent paragraphs, or the first cells of two adjacent physical rows.
+            if ((n > 0) && (tail > 0) && (Model.nodeKind(m.nodes, n) == Model.nkParagraph()) && (Model.nodeKind(m.nodes, tail) == Model.nkParagraph()) && (Model.nodePrev(m.nodes, tail) == n)) {
+                return n;
+            }
             if ((n != tail) && ((n <= 0) || (tail <= 0) || (Model.nodeKind(m.nodes, n) != Model.nkCell()) || (Model.nodeKind(m.nodes, tail) != Model.nkCell()) || (Model.nodePrev(m.nodes, n) >= 0) || (Model.nodePrev(m.nodes, tail) >= 0) || (Model.nodeParent(m.nodes, n) != rcPreviousRow(m, tail)))) {
                 return -1;
             }
