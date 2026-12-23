@@ -1638,6 +1638,91 @@ func rcFieldOwner(refs *port.Cells, rows *port.Cells, i int32, multipart int32) 
 	return n
 }
 
+func RcContinuedLabel(m *enctx.Arenas, w *port.Cells, s *port.Cells, word int32, source int32) int32 {
+	var page int32 = reading.RdGet(w, word, evidence.HdPage())
+	var size int32 = reading.RdGet(w, word, evidence.HdTlen())
+	var off int32 = reading.RdGet(w, word, evidence.HdTstart())
+	var count int32 = model.LedgerCount(m.Ledger)
+	var x int32 = 0
+	var y int32 = 0
+	var r int32 = 0
+	var g int32 = 0
+	var t int32 = 0
+	var c int32 = 0
+	var h int32 = 0
+	var i int32 = 0
+	var hit int32 = -1
+	var start int32 = 0
+	if (page <= 1) || (size <= 0) || (size > 64) || (count <= 0) || (count > 256) || (source <= 0) || (model.NodeKind(m.Nodes, source) != model.NkCell()) || (model.NodeRegionCount(m.Nodes, source) != 1) {
+		return -1
+	}
+	r = model.NodeRegionHead(m.Nodes, source)
+	x = (reading.RdGet(w, word, evidence.HdX0()) / 2) + (reading.RdGet(w, word, evidence.HdX1()) / 2)
+	y = (reading.RdGet(w, word, evidence.HdY0()) / 2) + (reading.RdGet(w, word, evidence.HdY1()) / 2)
+	if (model.RegionPage(m.Regions, r) != page) || (y >= model.RegionY0(m.Regions, r)) || (x <= model.RegionX0(m.Regions, r)) || (x >= model.RegionX1(m.Regions, r)) {
+		return -1
+	}
+	for i < count {
+		if (model.LedgerReason(m.Ledger, i) == model.DrDuplicateHeaderRow()) && (model.LedgerPage(m.Ledger, i) == page) && (x >= model.LedgerX0(m.Ledger, i)) && (x <= model.LedgerX1(m.Ledger, i)) && (y >= model.LedgerY0(m.Ledger, i)) && (y <= model.LedgerY1(m.Ledger, i)) {
+			if hit >= 0 {
+				return -1
+			}
+			hit = i
+		}
+		i += 1
+	}
+	if hit < 0 {
+		return -1
+	}
+	g = model.NodeParent(m.Nodes, source)
+	if (g < 0) || (model.NodeKind(m.Nodes, g) != model.NkRow()) {
+		return -1
+	}
+	g = model.NodeParent(m.Nodes, g)
+	if (g < 0) || (model.NodeKind(m.Nodes, g) != model.NkRowgroup()) || (model.NodeSub(m.Nodes, g) != model.RlBody()) {
+		return -1
+	}
+	t = model.NodeParent(m.Nodes, g)
+	if (t < 0) || (model.NodeKind(m.Nodes, t) != model.NkTable()) {
+		return -1
+	}
+	g = model.NodeFirstChild(m.Nodes, t)
+	if (g < 0) || (model.NodeKind(m.Nodes, g) != model.NkRowgroup()) || (model.NodeSub(m.Nodes, g) != model.RlHead()) || (model.NodeChildCount(m.Nodes, g) != 1) {
+		return -1
+	}
+	g = model.NodeFirstChild(m.Nodes, g)
+	if (g < 0) || (model.NodeKind(m.Nodes, g) != model.NkRow()) || (model.NodeChildCount(m.Nodes, g) > 64) {
+		return -1
+	}
+	c = model.NodeFirstChild(m.Nodes, g)
+	hit = -1
+	for c >= 0 {
+		h = model.NodeRegionHead(m.Nodes, c)
+		if (model.NodeKind(m.Nodes, c) == model.NkCell()) && (h >= 0) && (model.RegionPage(m.Regions, h) < page) && (x > model.RegionX0(m.Regions, h)) && (x < model.RegionX1(m.Regions, h)) && ((model.RegionX0(m.Regions, h) == model.RegionX0(m.Regions, r)) || (model.RegionX1(m.Regions, h) == model.RegionX1(m.Regions, r))) && (rcAbs((model.RegionX1(m.Regions, h)-model.RegionX0(m.Regions, h))-(model.RegionX1(m.Regions, r)-model.RegionX0(m.Regions, r))) <= (reading.RdGet(w, word, evidence.HdY1()) - reading.RdGet(w, word, evidence.HdY0()))) {
+			if hit >= 0 {
+				return -1
+			}
+			hit = c
+		}
+		c = model.NodeNext(m.Nodes, c)
+	}
+	if (hit < 0) || (model.NodeTextLen(m.Nodes, hit) != size) {
+		return -1
+	}
+	start = model.NodeTextStart(m.Nodes, hit)
+	i = 0
+	if start < 0 {
+		return -1
+	}
+	for i < size {
+		if port.CellsAt(s, off+i) != port.CellsAt(m.Text, start+i) {
+			return -1
+		}
+		i += 1
+	}
+	return hit
+}
+
 func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, chosen int32, facet int32, raw *port.Cells, locator *port.Cells) int32 {
 	var id int32 = chosen / 11
 	var n int32 = rcMax(0, rcFieldOwner(refs, rows, chosen, 1))
@@ -1662,6 +1747,9 @@ func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port
 		end = port.CellsAt(rows, i+10)
 		source = rcFieldOwner(refs, rows, i, 0)
 		label = rcOwner(refs, port.CellsAt(rows, i+4), port.CellsAt(rows, i+5), 0)
+		if (label < 0) && (source > 0) && (port.CellsAt(rows, i+4) >= 0) && (port.CellsAt(rows, i+5) == (port.CellsAt(rows, i+4) + 1)) && (port.CellsAt(rows, i+5) <= reading.RdCount(w)) {
+			label = RcContinuedLabel(m, w, s, port.CellsAt(rows, i+4), source)
+		}
 		port.CellsAscii(m.Text, "kind")
 		if i == chosen {
 			port.CellsAscii(m.Text, "field")

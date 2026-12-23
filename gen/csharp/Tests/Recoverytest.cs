@@ -831,6 +831,46 @@ public static class Recoverytest {
         emon.Testport.AssertEq(Semantic.SiGridNext(m.Nodes, 13), -1, "stop at end");
     }
     [Xunit.Fact]
+    public static void TestContinuedLabel() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("Debit"), 0, 5);
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("Debit"), 0, 5);
+        Model.NodeNew(m.Nodes, Model.NkTable(), 0);
+        Model.NodeNew(m.Nodes, Model.NkRowgroup(), 1);
+        Model.NodeSetSub(m.Nodes, 2, Model.RlHead());
+        Model.NodeNew(m.Nodes, Model.NkRow(), 2);
+        RctLeaf(m, Model.NkCell(), 3, 0, 5, 10, 80, 90);
+        Model.NodeNew(m.Nodes, Model.NkRowgroup(), 1);
+        Model.NodeSetSub(m.Nodes, 5, Model.RlBody());
+        Model.NodeNew(m.Nodes, Model.NkRow(), 5);
+        Model.NodeNew(m.Nodes, Model.NkCell(), 6);
+        Model.NodeAddRegion(m.Nodes, m.Regions, 7, 2, 10, 50, 40, 60);
+        RctWord(w, 19, 12, 10, 38, 20, 0, 5);
+        emon.Port.CellsSet(w, 0, 2);
+        emon.Testport.AssertEq(Recovery.RcContinuedLabel(m, w, s, 0, 7), -1, "no duplicate header evidence");
+        Model.LedgerAdd(m.Ledger, Model.DrDuplicateHeaderRow(), 2, 10, 10, 90, 20, 700, 1);
+        emon.Testport.AssertEq(Recovery.RcContinuedLabel(m, w, s, 0, 7), 4, "retained header of this column");
+        Model.NodeNew(m.Nodes, Model.NkCell(), 6);
+        Model.NodeAddRegion(m.Nodes, m.Regions, 8, 2, 5, 50, 40, 60);
+        emon.Testport.AssertEq(Recovery.RcContinuedLabel(m, w, s, 0, 8), 4, "one divider shifted");
+        Model.NodeNew(m.Nodes, Model.NkCell(), 6);
+        Model.NodeAddRegion(m.Nodes, m.Regions, 9, 2, 10, 50, 75, 60);
+        emon.Testport.AssertEq(Recovery.RcContinuedLabel(m, w, s, 0, 9), -1, "wide span");
+        emon.Port.CellsSet(s, 0, 67);
+        emon.Testport.AssertEq(Recovery.RcContinuedLabel(m, w, s, 0, 7), -1, "changed text");
+        emon.Port.CellsSet(s, 0, 68);
+        emon.Port.CellsSet(w, 1, 50);
+        emon.Port.CellsSet(w, 3, 80);
+        emon.Testport.AssertEq(Recovery.RcContinuedLabel(m, w, s, 0, 7), -1, "adjacent column");
+        emon.Port.CellsSet(w, 1, 12);
+        emon.Port.CellsSet(w, 3, 38);
+        Model.LedgerAdd(m.Ledger, Model.DrDuplicateHeaderRow(), 2, 10, 10, 90, 20, 700, 1);
+        emon.Testport.AssertEq(Recovery.RcContinuedLabel(m, w, s, 0, 7), -1, "ambiguous dropped rows");
+    }
+    [Xunit.Fact]
     public static void TestBindNormalizedSourceWords() {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
         emon.Port.Cells refs = emon.Port.NewCells();

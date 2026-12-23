@@ -1555,6 +1555,90 @@ public final class Recovery {
         }
         return n;
     }
+    public static int rcContinuedLabel(emon.Enctx.Arenas m, emon.Port.Cells w, emon.Port.Cells s, int word, int source) {
+        int page = Reading.rdGet(w, word, Evidence.hdPage());
+        int size = Reading.rdGet(w, word, Evidence.hdTlen());
+        int off = Reading.rdGet(w, word, Evidence.hdTstart());
+        int count = Model.ledgerCount(m.ledger);
+        int x = 0;
+        int y = 0;
+        int r = 0;
+        int g = 0;
+        int t = 0;
+        int c = 0;
+        int h = 0;
+        int i = 0;
+        int hit = -1;
+        int start = 0;
+        if ((page <= 1) || (size <= 0) || (size > 64) || (count <= 0) || (count > 256) || (source <= 0) || (Model.nodeKind(m.nodes, source) != Model.nkCell()) || (Model.nodeRegionCount(m.nodes, source) != 1)) {
+            return -1;
+        }
+        r = Model.nodeRegionHead(m.nodes, source);
+        x = (Reading.rdGet(w, word, Evidence.hdX0()) / 2) + (Reading.rdGet(w, word, Evidence.hdX1()) / 2);
+        y = (Reading.rdGet(w, word, Evidence.hdY0()) / 2) + (Reading.rdGet(w, word, Evidence.hdY1()) / 2);
+        if ((Model.regionPage(m.regions, r) != page) || (y >= Model.regionY0(m.regions, r)) || (x <= Model.regionX0(m.regions, r)) || (x >= Model.regionX1(m.regions, r))) {
+            return -1;
+        }
+        while (i < count) {
+            if ((Model.ledgerReason(m.ledger, i) == Model.drDuplicateHeaderRow()) && (Model.ledgerPage(m.ledger, i) == page) && (x >= Model.ledgerX0(m.ledger, i)) && (x <= Model.ledgerX1(m.ledger, i)) && (y >= Model.ledgerY0(m.ledger, i)) && (y <= Model.ledgerY1(m.ledger, i))) {
+                if (hit >= 0) {
+                    return -1;
+                }
+                hit = i;
+            }
+            i += 1;
+        }
+        if (hit < 0) {
+            return -1;
+        }
+        g = Model.nodeParent(m.nodes, source);
+        if ((g < 0) || (Model.nodeKind(m.nodes, g) != Model.nkRow())) {
+            return -1;
+        }
+        g = Model.nodeParent(m.nodes, g);
+        if ((g < 0) || (Model.nodeKind(m.nodes, g) != Model.nkRowgroup()) || (Model.nodeSub(m.nodes, g) != Model.rlBody())) {
+            return -1;
+        }
+        t = Model.nodeParent(m.nodes, g);
+        if ((t < 0) || (Model.nodeKind(m.nodes, t) != Model.nkTable())) {
+            return -1;
+        }
+        g = Model.nodeFirstChild(m.nodes, t);
+        if ((g < 0) || (Model.nodeKind(m.nodes, g) != Model.nkRowgroup()) || (Model.nodeSub(m.nodes, g) != Model.rlHead()) || (Model.nodeChildCount(m.nodes, g) != 1)) {
+            return -1;
+        }
+        g = Model.nodeFirstChild(m.nodes, g);
+        if ((g < 0) || (Model.nodeKind(m.nodes, g) != Model.nkRow()) || (Model.nodeChildCount(m.nodes, g) > 64)) {
+            return -1;
+        }
+        c = Model.nodeFirstChild(m.nodes, g);
+        hit = -1;
+        while (c >= 0) {
+            h = Model.nodeRegionHead(m.nodes, c);
+            if ((Model.nodeKind(m.nodes, c) == Model.nkCell()) && (h >= 0) && (Model.regionPage(m.regions, h) < page) && (x > Model.regionX0(m.regions, h)) && (x < Model.regionX1(m.regions, h)) && ((Model.regionX0(m.regions, h) == Model.regionX0(m.regions, r)) || (Model.regionX1(m.regions, h) == Model.regionX1(m.regions, r))) && (rcAbs((Model.regionX1(m.regions, h) - Model.regionX0(m.regions, h)) - (Model.regionX1(m.regions, r) - Model.regionX0(m.regions, r))) <= (Reading.rdGet(w, word, Evidence.hdY1()) - Reading.rdGet(w, word, Evidence.hdY0())))) {
+                if (hit >= 0) {
+                    return -1;
+                }
+                hit = c;
+            }
+            c = Model.nodeNext(m.nodes, c);
+        }
+        if ((hit < 0) || (Model.nodeTextLen(m.nodes, hit) != size)) {
+            return -1;
+        }
+        start = Model.nodeTextStart(m.nodes, hit);
+        i = 0;
+        if (start < 0) {
+            return -1;
+        }
+        while (i < size) {
+            if (emon.Port.cellsAt(s, off + i) != emon.Port.cellsAt(m.text, start + i)) {
+                return -1;
+            }
+            i += 1;
+        }
+        return hit;
+    }
     public static int rcFieldGroup(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int chosen, int facet, emon.Port.Cells raw, emon.Port.Cells locator) {
         int id = chosen / 11;
         int n = rcMax(0, rcFieldOwner(refs, rows, chosen, 1));
@@ -1579,6 +1663,9 @@ public final class Recovery {
             end = emon.Port.cellsAt(rows, i + 10);
             source = rcFieldOwner(refs, rows, i, 0);
             label = rcOwner(refs, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, i + 5), 0);
+            if ((label < 0) && (source > 0) && (emon.Port.cellsAt(rows, i + 4) >= 0) && (emon.Port.cellsAt(rows, i + 5) == (emon.Port.cellsAt(rows, i + 4) + 1)) && (emon.Port.cellsAt(rows, i + 5) <= Reading.rdCount(w))) {
+                label = rcContinuedLabel(m, w, s, emon.Port.cellsAt(rows, i + 4), source);
+            }
             emon.Port.cellsAscii(m.text, "kind");
             if (i == chosen) {
                 emon.Port.cellsAscii(m.text, "field");

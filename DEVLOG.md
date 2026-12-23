@@ -20070,3 +20070,17 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   110 resolution checks, 180 holdout statements, 332 general layouts,
   88 SDK, 57 engine and 19 audit tests, payment rows and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1162 — Keep column labels on continued tables
+
+- [x] [Resolve dropped header copies to the retained heading](tools/context/STRUCTURE.md).
+  Verify table ownership and source page for all 152 later-page amounts
+  on the synthetic statement. Preserve printed ranges and dropped rows.
+- [x] Missing label links 242 → 90. One affected record out of 935.
+  No change to other properties or to receipt scores. Of the remaining
+  90 labels, 74 have no literal match in a single body node, 11 occur
+  within longer text or multiple nodes and five match an entire node.
+- [x] Passed 1,836 laws per target, drift, 136 issue pins, 110 resolution
+  checks, 180 holdout statements, 332 general layouts, 88 SDK, 57 engine
+  and 19 audit tests, payment rows and scanned ledgers.
+- [ ] **Signed off** (maintainer)

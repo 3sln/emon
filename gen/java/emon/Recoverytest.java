@@ -814,6 +814,45 @@ public final class Recoverytest {
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 3), 14, "next row ownership");
         emon.Testport.assertEq(Semantic.siGridNext(m.nodes, 13), -1, "stop at end");
     }
+    public static void testContinuedLabel() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("Debit"), 0, 5);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("Debit"), 0, 5);
+        Model.nodeNew(m.nodes, Model.nkTable(), 0);
+        Model.nodeNew(m.nodes, Model.nkRowgroup(), 1);
+        Model.nodeSetSub(m.nodes, 2, Model.rlHead());
+        Model.nodeNew(m.nodes, Model.nkRow(), 2);
+        rctLeaf(m, Model.nkCell(), 3, 0, 5, 10, 80, 90);
+        Model.nodeNew(m.nodes, Model.nkRowgroup(), 1);
+        Model.nodeSetSub(m.nodes, 5, Model.rlBody());
+        Model.nodeNew(m.nodes, Model.nkRow(), 5);
+        Model.nodeNew(m.nodes, Model.nkCell(), 6);
+        Model.nodeAddRegion(m.nodes, m.regions, 7, 2, 10, 50, 40, 60);
+        rctWord(w, 19, 12, 10, 38, 20, 0, 5);
+        emon.Port.cellsSet(w, 0, 2);
+        emon.Testport.assertEq(Recovery.rcContinuedLabel(m, w, s, 0, 7), -1, "no duplicate header evidence");
+        Model.ledgerAdd(m.ledger, Model.drDuplicateHeaderRow(), 2, 10, 10, 90, 20, 700, 1);
+        emon.Testport.assertEq(Recovery.rcContinuedLabel(m, w, s, 0, 7), 4, "retained header of this column");
+        Model.nodeNew(m.nodes, Model.nkCell(), 6);
+        Model.nodeAddRegion(m.nodes, m.regions, 8, 2, 5, 50, 40, 60);
+        emon.Testport.assertEq(Recovery.rcContinuedLabel(m, w, s, 0, 8), 4, "one divider shifted");
+        Model.nodeNew(m.nodes, Model.nkCell(), 6);
+        Model.nodeAddRegion(m.nodes, m.regions, 9, 2, 10, 50, 75, 60);
+        emon.Testport.assertEq(Recovery.rcContinuedLabel(m, w, s, 0, 9), -1, "wide span");
+        emon.Port.cellsSet(s, 0, 67);
+        emon.Testport.assertEq(Recovery.rcContinuedLabel(m, w, s, 0, 7), -1, "changed text");
+        emon.Port.cellsSet(s, 0, 68);
+        emon.Port.cellsSet(w, 1, 50);
+        emon.Port.cellsSet(w, 3, 80);
+        emon.Testport.assertEq(Recovery.rcContinuedLabel(m, w, s, 0, 7), -1, "adjacent column");
+        emon.Port.cellsSet(w, 1, 12);
+        emon.Port.cellsSet(w, 3, 38);
+        Model.ledgerAdd(m.ledger, Model.drDuplicateHeaderRow(), 2, 10, 10, 90, 20, 700, 1);
+        emon.Testport.assertEq(Recovery.rcContinuedLabel(m, w, s, 0, 7), -1, "ambiguous dropped rows");
+    }
     public static void testBindNormalizedSourceWords() {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
         emon.Port.Cells refs = emon.Port.newCells();

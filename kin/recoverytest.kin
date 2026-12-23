@@ -2,14 +2,14 @@
   (:require [emon.lang :refer [I32 Text Cells Bitmap BitmapSet fd]]
             [emon.test :refer [deftest new-text assert-text new-ctx assert-eq new-cells new-bitmap-set text-blob]]
             [emon.port :refer [bms-put bitmap-set-u8 cells-grow cells-at cells-push cells-set cells-len cells-drop]]
-            [emon.model :refer [text-append-utf8 model-init node-count node-set-aux node-new node-set-text node-add-region node-set-attr-int node-set-attr-text node-set-sub node-text-start node-kind fk-columns fk-profile rl-body page-new nk-table nk-rowgroup nk-row nk-cell nk-paragraph nk-term nk-definition nk-deflist fk-metadata node-attr attr-find-next attr-value]]
+            [emon.model :refer [text-append-utf8 model-init node-count node-set-aux node-new node-set-text node-add-region node-set-attr-int node-set-attr-text node-set-sub node-text-start node-kind fk-columns fk-profile rl-head ledger-add dr-duplicate-header-row rl-body page-new nk-table nk-rowgroup nk-row nk-cell nk-paragraph nk-term nk-definition nk-deflist fk-metadata node-attr attr-find-next attr-value]]
             [emon.enctx :refer [Arenas]]
             [emon.continuity :refer [ct-amount ct-fraction]]
             [emon.reading :refer [rd-get rd-source-run]]
             [emon.lexicon :refer [lx-build]]
             [emon.evidence :refer [or-new ln-count wd-count]]
             [emon.semantic :refer [si-select si-form-requests si-attach-label si-bind si-grid-next si-feedback si-refine si-grid-ledger si-line-items si-description si-line-total si-quantity si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
-            [emon.recovery :refer [rc-count-plan rc-review-plan rc-review-crop rc-review-text rc-review-stage rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
+            [emon.recovery :refer [rc-count-plan rc-continued-label rc-review-plan rc-review-crop rc-review-text rc-review-stage rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
             [kin.lang :refer [defn return let while do set if + - * rem <]]))
 
 (defn ^I32 rct-word [^:mut ^Cells w ^I32 stride ^I32 x ^I32 y ^I32 r ^I32 b ^I32 at ^I32 size]
@@ -565,6 +565,37 @@
     (assert-eq (si-grid-next (fd m nodes) 9) 13 "continue arithmetic")
     (assert-eq (cells-at refs 3) 14 "next row ownership")
     (assert-eq (si-grid-next (fd m nodes) 13) -1 "stop at end")))
+
+(deftest test-continued-label
+  (let [^Arenas m (new-ctx Arenas) ^Cells w (new-cells) ^Cells s (new-cells)]
+    (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
+    (text-append-utf8 (fd m text) (text-blob "Debit") 0 5)
+    (text-append-utf8 s (text-blob "Debit") 0 5)
+    (node-new (fd m nodes) (nk-table) 0)
+    (node-new (fd m nodes) (nk-rowgroup) 1) (node-set-sub (fd m nodes) 2 (rl-head))
+    (node-new (fd m nodes) (nk-row) 2)
+    (rct-leaf m (nk-cell) 3 0 5 10 80 90)
+    (node-new (fd m nodes) (nk-rowgroup) 1) (node-set-sub (fd m nodes) 5 (rl-body))
+    (node-new (fd m nodes) (nk-row) 5)
+    (node-new (fd m nodes) (nk-cell) 6)
+    (node-add-region (fd m nodes) (fd m regions) 7 2 10 50 40 60)
+    (rct-word w 19 12 10 38 20 0 5) (cells-set w 0 2)
+    (assert-eq (rc-continued-label m w s 0 7) -1 "no duplicate header evidence")
+    (ledger-add (fd m ledger) (dr-duplicate-header-row) 2 10 10 90 20 700 1)
+    (assert-eq (rc-continued-label m w s 0 7) 4 "retained header of this column")
+    (node-new (fd m nodes) (nk-cell) 6)
+    (node-add-region (fd m nodes) (fd m regions) 8 2 5 50 40 60)
+    (assert-eq (rc-continued-label m w s 0 8) 4 "one divider shifted")
+    (node-new (fd m nodes) (nk-cell) 6)
+    (node-add-region (fd m nodes) (fd m regions) 9 2 10 50 75 60)
+    (assert-eq (rc-continued-label m w s 0 9) -1 "wide span")
+    (cells-set s 0 67)
+    (assert-eq (rc-continued-label m w s 0 7) -1 "changed text")
+    (cells-set s 0 68) (cells-set w 1 50) (cells-set w 3 80)
+    (assert-eq (rc-continued-label m w s 0 7) -1 "adjacent column")
+    (cells-set w 1 12) (cells-set w 3 38)
+    (ledger-add (fd m ledger) (dr-duplicate-header-row) 2 10 10 90 20 700 1)
+    (assert-eq (rc-continued-label m w s 0 7) -1 "ambiguous dropped rows")))
 
 (deftest test-bind-normalized-source-words
   (let [^Arenas m (new-ctx Arenas) ^Cells refs (new-cells) ^Cells w (new-cells) ^Cells s (new-cells)]

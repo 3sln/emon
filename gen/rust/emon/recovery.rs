@@ -1565,6 +1565,90 @@ pub(crate) fn rc_field_owner(refs: &mut crate::port::Cells, rows: &mut crate::po
     }
     return n;
 }
+pub fn rc_continued_label(m: &mut crate::emon::enctx::Arenas, w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32, source: i32) -> i32 {
+    let page: i32 = rd_get(w, word, hd_page());
+    let size: i32 = rd_get(w, word, hd_tlen());
+    let off: i32 = rd_get(w, word, hd_tstart());
+    let count: i32 = ledger_count(&mut m.ledger);
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut r: i32 = 0;
+    let mut g: i32 = 0;
+    let mut t: i32 = 0;
+    let mut c: i32 = 0;
+    let mut h: i32 = 0;
+    let mut i: i32 = 0;
+    let mut hit: i32 = -1;
+    let mut start: i32 = 0;
+    if (page <= 1) || (size <= 0) || (size > 64) || (count <= 0) || (count > 256) || (source <= 0) || (node_kind(&mut m.nodes, source) != nk_cell()) || (node_region_count(&mut m.nodes, source) != 1) {
+        return -1;
+    }
+    r = node_region_head(&mut m.nodes, source);
+    x = (rd_get(w, word, hd_x0()) / 2) + (rd_get(w, word, hd_x1()) / 2);
+    y = (rd_get(w, word, hd_y0()) / 2) + (rd_get(w, word, hd_y1()) / 2);
+    if (region_page(&mut m.regions, r) != page) || (y >= region_y0(&mut m.regions, r)) || (x <= region_x0(&mut m.regions, r)) || (x >= region_x1(&mut m.regions, r)) {
+        return -1;
+    }
+    while i < count {
+        if (ledger_reason(&mut m.ledger, i) == dr_duplicate_header_row()) && (ledger_page(&mut m.ledger, i) == page) && (x >= ledger_x0(&mut m.ledger, i)) && (x <= ledger_x1(&mut m.ledger, i)) && (y >= ledger_y0(&mut m.ledger, i)) && (y <= ledger_y1(&mut m.ledger, i)) {
+            if hit >= 0 {
+                return -1;
+            }
+            hit = i;
+        }
+        i += 1;
+    }
+    if hit < 0 {
+        return -1;
+    }
+    g = node_parent(&mut m.nodes, source);
+    if (g < 0) || (node_kind(&mut m.nodes, g) != nk_row()) {
+        return -1;
+    }
+    g = node_parent(&mut m.nodes, g);
+    if (g < 0) || (node_kind(&mut m.nodes, g) != nk_rowgroup()) || (node_sub(&mut m.nodes, g) != rl_body()) {
+        return -1;
+    }
+    t = node_parent(&mut m.nodes, g);
+    if (t < 0) || (node_kind(&mut m.nodes, t) != nk_table()) {
+        return -1;
+    }
+    g = node_first_child(&mut m.nodes, t);
+    if (g < 0) || (node_kind(&mut m.nodes, g) != nk_rowgroup()) || (node_sub(&mut m.nodes, g) != rl_head()) || (node_child_count(&mut m.nodes, g) != 1) {
+        return -1;
+    }
+    g = node_first_child(&mut m.nodes, g);
+    if (g < 0) || (node_kind(&mut m.nodes, g) != nk_row()) || (node_child_count(&mut m.nodes, g) > 64) {
+        return -1;
+    }
+    c = node_first_child(&mut m.nodes, g);
+    hit = -1;
+    while c >= 0 {
+        h = node_region_head(&mut m.nodes, c);
+        if (node_kind(&mut m.nodes, c) == nk_cell()) && (h >= 0) && (region_page(&mut m.regions, h) < page) && (x > region_x0(&mut m.regions, h)) && (x < region_x1(&mut m.regions, h)) && ((region_x0(&mut m.regions, h) == region_x0(&mut m.regions, r)) || (region_x1(&mut m.regions, h) == region_x1(&mut m.regions, r))) && (rc_abs((region_x1(&mut m.regions, h) - region_x0(&mut m.regions, h)) - (region_x1(&mut m.regions, r) - region_x0(&mut m.regions, r))) <= (rd_get(w, word, hd_y1()) - rd_get(w, word, hd_y0()))) {
+            if hit >= 0 {
+                return -1;
+            }
+            hit = c;
+        }
+        c = node_next(&mut m.nodes, c);
+    }
+    if (hit < 0) || (node_text_len(&mut m.nodes, hit) != size) {
+        return -1;
+    }
+    start = node_text_start(&mut m.nodes, hit);
+    i = 0;
+    if start < 0 {
+        return -1;
+    }
+    while i < size {
+        if crate::port::cells_at(s, off + i) != crate::port::cells_at(&mut m.text, start + i) {
+            return -1;
+        }
+        i += 1;
+    }
+    return hit;
+}
 pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, chosen: i32, facet: i32, mut raw: &mut crate::port::Cells, mut locator: &mut crate::port::Cells) -> i32 {
     let id: i32 = chosen / 11;
     let n: i32 = rc_max(0, rc_field_owner(refs, rows, chosen, 1));
@@ -1589,6 +1673,9 @@ pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate
         end = crate::port::cells_at(rows, i + 10);
         source = rc_field_owner(refs, rows, i, 0);
         label = rc_owner(refs, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, i + 5), 0);
+        if (label < 0) && (source > 0) && (crate::port::cells_at(rows, i + 4) >= 0) && (crate::port::cells_at(rows, i + 5) == (crate::port::cells_at(rows, i + 4) + 1)) && (crate::port::cells_at(rows, i + 5) <= rd_count(w)) {
+            label = rc_continued_label(m, w, s, crate::port::cells_at(rows, i + 4), source);
+        }
         crate::port::cells_ascii(&mut m.text, "kind");
         if i == chosen {
             crate::port::cells_ascii(&mut m.text, "field");

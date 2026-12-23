@@ -1,5 +1,29 @@
 # Does interpretation change the reconstructed document?
 
+## Labels on continued tables · D1162
+
+Of 242 missing label links after D1161, 152 came from one synthetic
+three-page statement. The table has one visible header. Its repeated
+copies on pages two and three are recorded as dropped rows. Preserve
+those copies and the local reading ranges for location queries. The
+field's `labelNode` identifies the visible column heading, which can
+be on an earlier page. The amount's `sourceNode` stays on its own page.
+
+Require a single dropped header at the label center, a body cell below
+it on the same page and an exact single-word heading in the same table.
+Matching both column edges restored 115 links. For 37 debits the left
+divider moved 4.52 points. Allow at most the printed label height of
+movement on one side, with the opposite edge fixed and the label center
+inside both column intervals. Reject ambiguous copies and broad spans.
+
+Across 935 records, 934 results were byte-identical. Only the 152
+label references changed in the remaining result. Reran 733 offline
+records and reused 202 live scans after checking that none had both
+a missing label and a dropped repeated header. The increase in
+cross-row field links is entirely within header-to-body links.
+This measures one layout. The first-page account holder is still
+ambiguous because overlapping paragraphs both contain “Account”.
+
 ## Restoring word and caption links · D1161
 
 Match source words using the same NFC, ligature and radical folds as

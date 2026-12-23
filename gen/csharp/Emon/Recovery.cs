@@ -1555,6 +1555,90 @@ public static class Recovery {
         }
         return n;
     }
+    public static int RcContinuedLabel(emon.Enctx.Arenas m, emon.Port.Cells w, emon.Port.Cells s, int word, int source) {
+        int page = Reading.RdGet(w, word, Evidence.HdPage());
+        int size = Reading.RdGet(w, word, Evidence.HdTlen());
+        int off = Reading.RdGet(w, word, Evidence.HdTstart());
+        int count = Model.LedgerCount(m.Ledger);
+        int x = 0;
+        int y = 0;
+        int r = 0;
+        int g = 0;
+        int t = 0;
+        int c = 0;
+        int h = 0;
+        int i = 0;
+        int hit = -1;
+        int start = 0;
+        if ((page <= 1) || (size <= 0) || (size > 64) || (count <= 0) || (count > 256) || (source <= 0) || (Model.NodeKind(m.Nodes, source) != Model.NkCell()) || (Model.NodeRegionCount(m.Nodes, source) != 1)) {
+            return -1;
+        }
+        r = Model.NodeRegionHead(m.Nodes, source);
+        x = (Reading.RdGet(w, word, Evidence.HdX0()) / 2) + (Reading.RdGet(w, word, Evidence.HdX1()) / 2);
+        y = (Reading.RdGet(w, word, Evidence.HdY0()) / 2) + (Reading.RdGet(w, word, Evidence.HdY1()) / 2);
+        if ((Model.RegionPage(m.Regions, r) != page) || (y >= Model.RegionY0(m.Regions, r)) || (x <= Model.RegionX0(m.Regions, r)) || (x >= Model.RegionX1(m.Regions, r))) {
+            return -1;
+        }
+        while (i < count) {
+            if ((Model.LedgerReason(m.Ledger, i) == Model.DrDuplicateHeaderRow()) && (Model.LedgerPage(m.Ledger, i) == page) && (x >= Model.LedgerX0(m.Ledger, i)) && (x <= Model.LedgerX1(m.Ledger, i)) && (y >= Model.LedgerY0(m.Ledger, i)) && (y <= Model.LedgerY1(m.Ledger, i))) {
+                if (hit >= 0) {
+                    return -1;
+                }
+                hit = i;
+            }
+            i += 1;
+        }
+        if (hit < 0) {
+            return -1;
+        }
+        g = Model.NodeParent(m.Nodes, source);
+        if ((g < 0) || (Model.NodeKind(m.Nodes, g) != Model.NkRow())) {
+            return -1;
+        }
+        g = Model.NodeParent(m.Nodes, g);
+        if ((g < 0) || (Model.NodeKind(m.Nodes, g) != Model.NkRowgroup()) || (Model.NodeSub(m.Nodes, g) != Model.RlBody())) {
+            return -1;
+        }
+        t = Model.NodeParent(m.Nodes, g);
+        if ((t < 0) || (Model.NodeKind(m.Nodes, t) != Model.NkTable())) {
+            return -1;
+        }
+        g = Model.NodeFirstChild(m.Nodes, t);
+        if ((g < 0) || (Model.NodeKind(m.Nodes, g) != Model.NkRowgroup()) || (Model.NodeSub(m.Nodes, g) != Model.RlHead()) || (Model.NodeChildCount(m.Nodes, g) != 1)) {
+            return -1;
+        }
+        g = Model.NodeFirstChild(m.Nodes, g);
+        if ((g < 0) || (Model.NodeKind(m.Nodes, g) != Model.NkRow()) || (Model.NodeChildCount(m.Nodes, g) > 64)) {
+            return -1;
+        }
+        c = Model.NodeFirstChild(m.Nodes, g);
+        hit = -1;
+        while (c >= 0) {
+            h = Model.NodeRegionHead(m.Nodes, c);
+            if ((Model.NodeKind(m.Nodes, c) == Model.NkCell()) && (h >= 0) && (Model.RegionPage(m.Regions, h) < page) && (x > Model.RegionX0(m.Regions, h)) && (x < Model.RegionX1(m.Regions, h)) && ((Model.RegionX0(m.Regions, h) == Model.RegionX0(m.Regions, r)) || (Model.RegionX1(m.Regions, h) == Model.RegionX1(m.Regions, r))) && (RcAbs((Model.RegionX1(m.Regions, h) - Model.RegionX0(m.Regions, h)) - (Model.RegionX1(m.Regions, r) - Model.RegionX0(m.Regions, r))) <= (Reading.RdGet(w, word, Evidence.HdY1()) - Reading.RdGet(w, word, Evidence.HdY0())))) {
+                if (hit >= 0) {
+                    return -1;
+                }
+                hit = c;
+            }
+            c = Model.NodeNext(m.Nodes, c);
+        }
+        if ((hit < 0) || (Model.NodeTextLen(m.Nodes, hit) != size)) {
+            return -1;
+        }
+        start = Model.NodeTextStart(m.Nodes, hit);
+        i = 0;
+        if (start < 0) {
+            return -1;
+        }
+        while (i < size) {
+            if (emon.Port.CellsAt(s, off + i) != emon.Port.CellsAt(m.Text, start + i)) {
+                return -1;
+            }
+            i += 1;
+        }
+        return hit;
+    }
     public static int RcFieldGroup(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int chosen, int facet, emon.Port.Cells raw, emon.Port.Cells locator) {
         int id = chosen / 11;
         int n = RcMax(0, RcFieldOwner(refs, rows, chosen, 1));
@@ -1579,6 +1663,9 @@ public static class Recovery {
             end = emon.Port.CellsAt(rows, i + 10);
             source = RcFieldOwner(refs, rows, i, 0);
             label = RcOwner(refs, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, i + 5), 0);
+            if ((label < 0) && (source > 0) && (emon.Port.CellsAt(rows, i + 4) >= 0) && (emon.Port.CellsAt(rows, i + 5) == (emon.Port.CellsAt(rows, i + 4) + 1)) && (emon.Port.CellsAt(rows, i + 5) <= Reading.RdCount(w))) {
+                label = RcContinuedLabel(m, w, s, emon.Port.CellsAt(rows, i + 4), source);
+            }
             emon.Port.CellsAscii(m.Text, "kind");
             if (i == chosen) {
                 emon.Port.CellsAscii(m.Text, "field");

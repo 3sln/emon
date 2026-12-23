@@ -835,6 +835,46 @@ fn test_grouped_rows_preserve_arithmetic_neighbors() {
     crate::testport::assert_eq(si_grid_next(&mut m.nodes, 13), -1, "stop at end");
 }
 #[test]
+fn test_continued_label() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+    text_append_utf8(&mut m.text, &crate::testport::text_blob("Debit")[..], 0, 5);
+    text_append_utf8(s, &crate::testport::text_blob("Debit")[..], 0, 5);
+    node_new(&mut m.nodes, nk_table(), 0);
+    node_new(&mut m.nodes, nk_rowgroup(), 1);
+    node_set_sub(&mut m.nodes, 2, rl_head());
+    node_new(&mut m.nodes, nk_row(), 2);
+    rct_leaf(m, nk_cell(), 3, 0, 5, 10, 80, 90);
+    node_new(&mut m.nodes, nk_rowgroup(), 1);
+    node_set_sub(&mut m.nodes, 5, rl_body());
+    node_new(&mut m.nodes, nk_row(), 5);
+    node_new(&mut m.nodes, nk_cell(), 6);
+    node_add_region(&mut m.nodes, &mut m.regions, 7, 2, 10, 50, 40, 60);
+    rct_word(w, 19, 12, 10, 38, 20, 0, 5);
+    crate::port::cells_set(w, 0, 2);
+    crate::testport::assert_eq(rc_continued_label(m, w, s, 0, 7), -1, "no duplicate header evidence");
+    ledger_add(&mut m.ledger, dr_duplicate_header_row(), 2, 10, 10, 90, 20, 700, 1);
+    crate::testport::assert_eq(rc_continued_label(m, w, s, 0, 7), 4, "retained header of this column");
+    node_new(&mut m.nodes, nk_cell(), 6);
+    node_add_region(&mut m.nodes, &mut m.regions, 8, 2, 5, 50, 40, 60);
+    crate::testport::assert_eq(rc_continued_label(m, w, s, 0, 8), 4, "one divider shifted");
+    node_new(&mut m.nodes, nk_cell(), 6);
+    node_add_region(&mut m.nodes, &mut m.regions, 9, 2, 10, 50, 75, 60);
+    crate::testport::assert_eq(rc_continued_label(m, w, s, 0, 9), -1, "wide span");
+    crate::port::cells_set(s, 0, 67);
+    crate::testport::assert_eq(rc_continued_label(m, w, s, 0, 7), -1, "changed text");
+    crate::port::cells_set(s, 0, 68);
+    crate::port::cells_set(w, 1, 50);
+    crate::port::cells_set(w, 3, 80);
+    crate::testport::assert_eq(rc_continued_label(m, w, s, 0, 7), -1, "adjacent column");
+    crate::port::cells_set(w, 1, 12);
+    crate::port::cells_set(w, 3, 38);
+    ledger_add(&mut m.ledger, dr_duplicate_header_row(), 2, 10, 10, 90, 20, 700, 1);
+    crate::testport::assert_eq(rc_continued_label(m, w, s, 0, 7), -1, "ambiguous dropped rows");
+}
+#[test]
 fn test_bind_normalized_source_words() {
     let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
     let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();

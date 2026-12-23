@@ -1182,6 +1182,41 @@ function purchaseRows(index) {
     .filter(t => t.annotations.role === 'line_items').flatMap(t => t.rows))
 }
 
+// The printed copy is in the dropped-row ledger. Only the logical
+// header cell survives in the body of the continued statement table.
+{
+  const id = 'pdf_b64cf04f41a8ea2a'
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const copies = document.dropped.filter(d => d.reason === 'duplicate-header-row')
+  assert.deepEqual(copies.map(d => d.page), [2, 3])
+  const byWord = new Map(index.context.rows.map(r => [r.valueWord, r]))
+  const groupOf = row => nodes.get(row.id).parent
+  const tableOf = row => nodes.get(groupOf(row).id).parent
+  const bounds = node => [node.at[0][1], node.at[0][3]]
+  let continued = 0
+  for (const { node, parent } of nodes.values()) {
+    for (const m of node.metadata ?? []) {
+      if (m.kind !== 'field' || !['credit', 'debit', 'balance'].includes(m.key)) continue
+      const row = byWord.get(m.valueWord)
+      if (row.page === 1) continue
+      const header = nodes.get(m.labelNode)
+      assert.equal(header.node.text, row.label)
+      assert.equal(header.node.at[0][0], 1)
+      assert.equal(groupOf(header.parent).role, 'head')
+      assert.equal(tableOf(header.parent).id, tableOf(parent).id)
+      assert.equal(m.sourceNode, node.id)
+      assert.equal(node.at[0][0], row.page)
+      const [left, right] = bounds(header.node)
+      const [start, end] = bounds(node)
+      assert(left === start || right === end)
+      assert(Math.abs((right - left) - (end - start)) <= 9)
+      continued++
+    }
+  }
+  assert.equal(continued, 152)
+}
+
 // Label and value can occupy separate cells or share one printed line.
 for (const [id, key, label, value, printedLabel, printedValue] of [
   ['financial_095c96753df890b4', 'issue_date', '账单⽇期', '2026-09-01', '账单日期', '2026-09-01'],

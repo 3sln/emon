@@ -3,7 +3,7 @@
 (ns emon.recovery
   (:require [emon.lang :refer [I32 Cells Bitmap BitmapSet Text fd new-cells emit-ascii put-ascii]]
             [emon.port :refer [text-i32 bms-has bms-get bms-put bitmap-set-u8 bitmap-hash cells-swap cells-grow cells-at cells-push cells-set cells-len cells-drop cells-copy-into bitmap-w bitmap-h bitmap-channels bitmap-u8]]
-            [emon.evidence :refer [orf-engine hd-line or-count or-get orf-view hd-page hd-feat op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
+            [emon.evidence :refer [orf-engine hd-line or-count or-get orf-view hd-x0 hd-y0 hd-x1 hd-y1 hd-page hd-feat op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
             [emon.reading :refer [rd-count-pass rd-index-pdf rd-copy rd-get rd-count rd-crop-pass rd-purchase-pass]]
             [emon.json :refer [js-str]]
             [emon.physical :refer [rd-project-prices rd-mask-pdf rd-scope rd-layout]]
@@ -15,7 +15,9 @@
             [emon.ocrengine :refer [oe-select]]
             [emon.oil :refer [oil-record-check-bitmap oil-get oh-engine oil-first-word oil-nwords oil-word-next oil-wcp oil-wlen]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
-            [emon.model :refer [page-w page-h model-init node-prev node-attr-int-or fk-colspan nk-cell nk-paragraph node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
+            [emon.model :refer [page-w page-h ledger-count ledger-reason ledger-page ledger-x0 ledger-x1 ledger-y0 ledger-y1 dr-duplicate-header-row
+                                node-first-child node-child-count node-next node-sub node-region-head node-region-count node-text-start node-text-len
+                                region-page region-x0 region-x1 region-y0 rl-head rl-body nk-rowgroup nk-row model-init node-prev node-attr-int-or fk-colspan nk-cell nk-paragraph node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
             [emon.semantic :refer [si-basket-tag si-value-tail si-product-count si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
@@ -935,6 +937,64 @@
     (if (and (>= tail 0) (or (>= tail (cells-len refs)) (!= (cells-at refs tail) n))) (return -1))
     (return n)))
 
+;; A continued table keeps one visible header. The local printed word
+;; still belongs to the dropped row on this page. Resolve the semantic
+;; label only, leaving its physical word range and the ledger untouched.
+(defn ^:pub ^I32 rc-continued-label [^Arenas m ^Cells w ^Cells s ^I32 word ^I32 source]
+  (let [^I32 page (rd-get w word (hd-page)) ^I32 size (rd-get w word (hd-tlen))
+        ^I32 off (rd-get w word (hd-tstart)) ^I32 count (ledger-count (fd m ledger))
+        ^:mut ^I32 x 0 ^:mut ^I32 y 0 ^:mut ^I32 r 0 ^:mut ^I32 g 0 ^:mut ^I32 t 0
+        ^:mut ^I32 c 0 ^:mut ^I32 h 0 ^:mut ^I32 i 0 ^:mut ^I32 hit -1 ^:mut ^I32 start 0]
+    (if (or (<= page 1) (<= size 0) (> size 64) (<= count 0) (> count 256)
+            (<= source 0) (!= (node-kind (fd m nodes) source) (nk-cell))
+            (!= (node-region-count (fd m nodes) source) 1)) (return -1))
+    (set r (node-region-head (fd m nodes) source))
+    (set x (+ (quot (rd-get w word (hd-x0)) 2) (quot (rd-get w word (hd-x1)) 2)))
+    (set y (+ (quot (rd-get w word (hd-y0)) 2) (quot (rd-get w word (hd-y1)) 2)))
+    (if (or (!= (region-page (fd m regions) r) page) (>= y (region-y0 (fd m regions) r))
+            (<= x (region-x0 (fd m regions) r)) (>= x (region-x1 (fd m regions) r))) (return -1))
+    (while (< i count)
+      (do (if (and (== (ledger-reason (fd m ledger) i) (dr-duplicate-header-row))
+                   (== (ledger-page (fd m ledger) i) page)
+                   (>= x (ledger-x0 (fd m ledger) i)) (<= x (ledger-x1 (fd m ledger) i))
+                   (>= y (ledger-y0 (fd m ledger) i)) (<= y (ledger-y1 (fd m ledger) i)))
+            (do (if (>= hit 0) (return -1)) (set hit i)))
+          (set i (+ i 1))))
+    (if (< hit 0) (return -1))
+    (set g (node-parent (fd m nodes) source))
+    (if (or (< g 0) (!= (node-kind (fd m nodes) g) (nk-row))) (return -1))
+    (set g (node-parent (fd m nodes) g))
+    (if (or (< g 0) (!= (node-kind (fd m nodes) g) (nk-rowgroup)) (!= (node-sub (fd m nodes) g) (rl-body))) (return -1))
+    (set t (node-parent (fd m nodes) g))
+    (if (or (< t 0) (!= (node-kind (fd m nodes) t) (nk-table))) (return -1))
+    (set g (node-first-child (fd m nodes) t))
+    (if (or (< g 0) (!= (node-kind (fd m nodes) g) (nk-rowgroup)) (!= (node-sub (fd m nodes) g) (rl-head))
+            (!= (node-child-count (fd m nodes) g) 1)) (return -1))
+    (set g (node-first-child (fd m nodes) g))
+    (if (or (< g 0) (!= (node-kind (fd m nodes) g) (nk-row)) (> (node-child-count (fd m nodes) g) 64)) (return -1))
+    (set c (node-first-child (fd m nodes) g)) (set hit -1)
+    (while (>= c 0)
+      (do (set h (node-region-head (fd m nodes) c))
+          (if (and (== (node-kind (fd m nodes) c) (nk-cell)) (>= h 0)
+                   (< (region-page (fd m regions) h) page)
+                   (> x (region-x0 (fd m regions) h)) (< x (region-x1 (fd m regions) h))
+                   ;; Column dividers inferred from whitespace can move a little.
+                   ;; Keep one edge fixed and bound the other by the label height.
+                   (or (== (region-x0 (fd m regions) h) (region-x0 (fd m regions) r))
+                       (== (region-x1 (fd m regions) h) (region-x1 (fd m regions) r)))
+                   (<= (rc-abs (- (- (region-x1 (fd m regions) h) (region-x0 (fd m regions) h))
+                                  (- (region-x1 (fd m regions) r) (region-x0 (fd m regions) r))))
+                       (- (rd-get w word (hd-y1)) (rd-get w word (hd-y0)))))
+            (do (if (>= hit 0) (return -1)) (set hit c)))
+          (set c (node-next (fd m nodes) c))))
+    (if (or (< hit 0) (!= (node-text-len (fd m nodes) hit) size)) (return -1))
+    (set start (node-text-start (fd m nodes) hit)) (set i 0)
+    (if (< start 0) (return -1))
+    (while (< i size)
+      (do (if (!= (cells-at s (+ off i)) (cells-at (fd m text) (+ start i))) (return -1))
+          (set i (+ i 1))))
+    (return hit)))
+
 ;; Bind one selected row and its alternatives to the same anchor. Missing
 ;; ownership stays explicit on the root. The returned node's metadata
 ;; offset is recorded before any continuation or alternative records.
@@ -951,6 +1011,10 @@
           (set first (cells-at rows (+ i 6))) (set end (cells-at rows (+ i 10)))
           (set source (rc-field-owner refs rows i 0))
           (set label (rc-owner refs (cells-at rows (+ i 4)) (cells-at rows (+ i 5)) 0))
+          (if (and (< label 0) (> source 0) (>= (cells-at rows (+ i 4)) 0)
+                   (== (cells-at rows (+ i 5)) (+ (cells-at rows (+ i 4)) 1))
+                   (<= (cells-at rows (+ i 5)) (rd-count w)))
+            (set label (rc-continued-label m w s (cells-at rows (+ i 4)) source)))
           (put-ascii (fd m text) "kind")
           (if (== i chosen) (put-ascii (fd m text) "field") (put-ascii (fd m text) "alternative"))
           (if (and (>= facet 0) (== i chosen))
