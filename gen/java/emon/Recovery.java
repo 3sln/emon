@@ -1843,7 +1843,7 @@ public final class Recovery {
         rcAttach(m, counts, node, start);
         return 0;
     }
-    public static int rcBindCell(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells tape, int j, int id, int row, int child, emon.Port.Cells raw) {
+    public static int rcBindCell(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells tape, int j, int id, int row, int child, int tag, emon.Port.Cells raw) {
         int start = emon.Port.cellsLen(m.text);
         int field = emon.Port.cellsAt(tape, j + 3);
         int node = rcMax(0, rcCellNode(m, refs, tape, j));
@@ -1852,6 +1852,20 @@ public final class Recovery {
         rcTableKey(m.text, emon.Port.cellsAt(tape, j), id, node);
         emon.Port.cellsAscii(m.text, "row");
         rcInt(m.text, row);
+        if ((tag < 0) && (emon.Port.cellsAt(tape, j) == Semantic.siDescription())) {
+            emon.Port.cellsAscii(m.text, "inferredQuantity");
+            if (tag == Semantic.siBasketTag()) {
+                rcInt(m.text, 1);
+            } else {
+                rcInt(m.text, 0 - tag);
+            }
+            emon.Port.cellsAscii(m.text, "quantityInference");
+            if (tag == Semantic.siBasketTag()) {
+                emon.Port.cellsAscii(m.text, "balanced-item-count");
+            } else {
+                emon.Port.cellsAscii(m.text, "line-total-divided-by-unit-price");
+            }
+        }
         if (child >= 0) {
             emon.Port.cellsAscii(m.text, "child");
             rcInt(m.text, child);
@@ -1935,7 +1949,7 @@ public final class Recovery {
                     }
                 }
                 if (capture == 0) {
-                    rcBindCell(m, counts, refs, w, s, tape, j, id, number, child, raw);
+                    rcBindCell(m, counts, refs, w, s, tape, j, id, number, child, emon.Port.cellsAt(tape, row + 1), raw);
                 }
                 j = rcNextCell(tape, j);
             }

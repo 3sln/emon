@@ -1843,7 +1843,7 @@ public static class Recovery {
         RcAttach(m, counts, node, start);
         return 0;
     }
-    internal static int RcBindCell(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells tape, int j, int id, int row, int child, emon.Port.Cells raw) {
+    internal static int RcBindCell(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells tape, int j, int id, int row, int child, int tag, emon.Port.Cells raw) {
         int start = emon.Port.CellsLen(m.Text);
         int field = emon.Port.CellsAt(tape, j + 3);
         int node = RcMax(0, RcCellNode(m, refs, tape, j));
@@ -1852,6 +1852,20 @@ public static class Recovery {
         RcTableKey(m.Text, emon.Port.CellsAt(tape, j), id, node);
         emon.Port.CellsAscii(m.Text, "row");
         RcInt(m.Text, row);
+        if ((tag < 0) && (emon.Port.CellsAt(tape, j) == Semantic.SiDescription())) {
+            emon.Port.CellsAscii(m.Text, "inferredQuantity");
+            if (tag == Semantic.SiBasketTag()) {
+                RcInt(m.Text, 1);
+            } else {
+                RcInt(m.Text, 0 - tag);
+            }
+            emon.Port.CellsAscii(m.Text, "quantityInference");
+            if (tag == Semantic.SiBasketTag()) {
+                emon.Port.CellsAscii(m.Text, "balanced-item-count");
+            } else {
+                emon.Port.CellsAscii(m.Text, "line-total-divided-by-unit-price");
+            }
+        }
         if (child >= 0) {
             emon.Port.CellsAscii(m.Text, "child");
             RcInt(m.Text, child);
@@ -1935,7 +1949,7 @@ public static class Recovery {
                     }
                 }
                 if (capture == 0) {
-                    RcBindCell(m, counts, refs, w, s, tape, j, id, number, child, raw);
+                    RcBindCell(m, counts, refs, w, s, tape, j, id, number, child, emon.Port.CellsAt(tape, row + 1), raw);
                 }
                 j = RcNextCell(tape, j);
             }

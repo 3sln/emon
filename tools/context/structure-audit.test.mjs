@@ -283,3 +283,19 @@ test('a quantity needs a third cell on the same physical row', () => {
   table.children.push({ id: 6, kind: 'row', children: [cells.pop()] })
   assert.equal(run().separateCounts, 0)
 })
+
+test('inferred quantities must reach the description and never count as printed cells', () => {
+  const { cells, rows, run } = receipt()
+  const tea = { nm: 'Tea', price: '10000', cnt: '1' }
+  rows[0].annotations = { inferredQuantity: 1, quantityInference: 'balanced-item-count' }
+  assert.equal(run([tea]).missingInferenceBindings, 1)
+  Object.assign(cells[0].metadata[0], rows[0].annotations)
+  const result = run([tea])
+  assert.equal(result.missingInferenceBindings, 0)
+  assert.equal(result.correctInferredCounts, 1)
+  assert.equal(result.correctCounts, 0)
+  assert.equal(result.countedPairs, 0)
+  assert.equal(run([{ ...tea, cnt: '2' }]).wrongInferredCounts, 1)
+  rows[0].annotations.inferredQuantity = 0
+  assert.throws(() => run(), /invalid quantity inference/)
+})

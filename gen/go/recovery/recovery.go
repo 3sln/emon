@@ -1937,7 +1937,7 @@ func rcBindColumn(m *enctx.Arenas, counts *port.Cells, tape *port.Cells, j int32
 	return 0
 }
 
-func rcBindCell(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.Cells, s *port.Cells, tape *port.Cells, j int32, id int32, row int32, child int32, raw *port.Cells) int32 {
+func rcBindCell(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.Cells, s *port.Cells, tape *port.Cells, j int32, id int32, row int32, child int32, tag int32, raw *port.Cells) int32 {
 	var start int32 = port.CellsLen(m.Text)
 	var field int32 = port.CellsAt(tape, j+3)
 	var node int32 = rcMax(0, rcCellNode(m, refs, tape, j))
@@ -1946,6 +1946,20 @@ func rcBindCell(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.C
 	rcTableKey(m.Text, port.CellsAt(tape, j), id, node)
 	port.CellsAscii(m.Text, "row")
 	rcInt(m.Text, row)
+	if (tag < 0) && (port.CellsAt(tape, j) == semantic.SiDescription()) {
+		port.CellsAscii(m.Text, "inferredQuantity")
+		if tag == semantic.SiBasketTag() {
+			rcInt(m.Text, 1)
+		} else {
+			rcInt(m.Text, 0-tag)
+		}
+		port.CellsAscii(m.Text, "quantityInference")
+		if tag == semantic.SiBasketTag() {
+			port.CellsAscii(m.Text, "balanced-item-count")
+		} else {
+			port.CellsAscii(m.Text, "line-total-divided-by-unit-price")
+		}
+	}
 	if child >= 0 {
 		port.CellsAscii(m.Text, "child")
 		rcInt(m.Text, child)
@@ -2030,7 +2044,7 @@ func RcTable(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.Cell
 				}
 			}
 			if capture == 0 {
-				rcBindCell(m, counts, refs, w, s, tape, j, id, number, child, raw)
+				rcBindCell(m, counts, refs, w, s, tape, j, id, number, child, port.CellsAt(tape, row+1), raw)
 			}
 			j = rcNextCell(tape, j)
 		}

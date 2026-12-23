@@ -3691,20 +3691,86 @@
     (if (or (<= rate 0) (<= amount 0) (!= (rem amount rate) 0) (> (quot amount rate) 99)) (return 0))
     (return (quot amount rate))))
 
+;; A footer can count products rather than units. Only fill the minimum
+;; positive integer when every missing row is forced to one and the
+;; purchase amounts independently reconcile. Never synthesize a word.
+(defn ^:pub ^I32 si-basket-tag [] (return -100))
+
+;; A footer may win in a different OCR pass. Require the same digits
+;; at the same location in the price pass and reject competing counts.
+(defn ^I32 si-basket-footer [^Cells w ^Cells s ^I32 p ^I32 word ^I32 value]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 found 0 ^:mut ^I32 x 0 ^:mut ^I32 n 0]
+    (while (< i (rd-count w))
+      (do (if (and (== (rd-get w word (hd-page)) (rd-get w i (hd-page)))
+                   (== (si-same w word i) 1))
+            (do (set x (+ (quot (rd-get w i (hd-x0)) 2) (quot (rd-get w i (hd-x1)) 2)))
+                (if (and (>= x (rd-get w word (hd-x0))) (< x (rd-get w word (hd-x1))))
+                  (do (set n (si-digits w s i 3))
+                      (if (and (>= n 0) (!= n value)) (return 0))
+                      (if (and (== n value) (== (si-close-row w p i 40) 1)) (set found 1))))))
+          (set i (+ i 1))))
+    (return found)))
+
+(defn ^:pub ^I32 si-basket [^Cells w ^Cells s ^Cells rows ^Cells groups ^Cells items ^:mut ^Cells raw]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 role 0 ^:mut ^I32 word 0 ^:mut ^I32 units 0
+        ^:mut ^I32 subtotal -1 ^:mut ^I32 total -1 ^:mut ^I32 count0 -1 ^:mut ^I32 amount 0
+        ^:mut ^I32 missing 0 ^:mut ^I32 sum 0 ^:mut ^I32 q 0 ^:mut ^I32 p 0 ^:mut ^I32 code 0]
+    (if (or (== (cells-len items) 0) (> (cells-len items) 990)) (return 0))
+    (set p (cells-at items (- (cells-len items) 8)))
+    (while (< i (cells-len rows))
+      (do (set role (cells-at rows i))
+          (if (and (or (== role (si-count)) (== role (si-subtotal)) (== role (si-total)))
+                   (== i (cells-at groups (* 5 (quot i 11)))))
+            (do (set word (cells-at rows (+ i 6))) (set amount (cells-at rows (+ i 8)))
+                (if (or (<= amount 0) (!= (rd-get w word (hd-page)) (rd-get w p (hd-page)))
+                        (<= (rd-get w word (hd-y0)) (rd-get w p (hd-y1)))) (return 0))
+                (if (== role (si-count))
+                  (do (if (or (> count0 0) (!= amount (* 100 (si-digits w s word 2)))
+                              (== (si-basket-footer w s p word (quot amount 100)) 0)) (return 0))
+                      (set count0 (quot amount 100))))
+                (if (== role (si-subtotal))
+                  (do (if (> subtotal 0) (return 0)) (set subtotal amount)))
+                (if (== role (si-total))
+                  (do (if (> total 0) (return 0)) (set total amount)))))
+          (set i (+ i 11))))
+    (if (< count0 (quot (cells-len items) 10)) (return 0))
+    (if (< subtotal 0) (set subtotal total))
+    (if (<= subtotal 0) (return 0))
+    (set code (si-local w s p)) (set i 0)
+    (while (< i (cells-len items))
+      (do (set p (cells-at items (+ i 2))) (set q (cells-at items (+ i 3)))
+          (if (or (== code -4) (!= code (si-local w s p)) (>= (cells-at items (+ i 4)) 0)
+                  (>= (cells-at items (+ i 5)) 0) (>= (cells-at items (+ i 6)) 0)
+                  (!= (cells-at items (+ i 7)) -1)) (return 0))
+          (si-label w s p (cells-at items (+ i 8)) 0 raw)
+          (set amount (si-number raw (si-total)))
+          (if (or (< amount 0) (> amount (- subtotal sum))) (return 0))
+          (set sum (+ sum amount))
+          (if (< q 0)
+            (do (if (== amount 0) (return 0)) (set missing (+ missing 1)))
+            (do (set amount (si-digits w s q 2))
+                (if (<= amount 0) (return 0))
+                (set units (+ units amount))))
+          (set i (+ i 10))))
+    (if (and (== sum subtotal) (== count0 (+ units missing)) (> missing 0)
+             (or (> units 0) (== missing 1))) (return 1))
+    (return 0)))
+
 ;; A row request is [source item offset, descriptor offset]. A modifier
 ;; joins the immediately preceding main item. A ledger reserves its cells
 ;; without authorizing product reconstruction.
 (defn ^I32 si-modifier-request [] (return -1))
 (defn ^I32 si-ledger-request [] (return -2))
 
-(defn ^I32 si-purchases [^Cells w ^Cells s ^Cells rows ^Cells items ^Cells children ^:mut ^Cells tape ^:mut ^Cells raw ^I32 mode ^:mut ^Cells parts ^I32 single ^I32 trailing]
+(defn ^I32 si-purchases [^I32 eligible ^Cells w ^Cells s ^Cells rows ^Cells items ^Cells children ^:mut ^Cells tape ^:mut ^Cells raw ^I32 mode ^:mut ^Cells parts ^I32 single ^I32 trailing]
   (let [^:mut ^I32 i 0 ^:mut ^I32 end 0 ^:mut ^I32 at 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 kind 0
-        ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 money 0 ^:mut ^I32 row 0 ^:mut ^I32 child 0]
+        ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 money 0 ^:mut ^I32 row 0 ^:mut ^I32 child 0 ^:mut ^I32 basket eligible]
     (while (< i (cells-len items))
       (do (set end (+ i 10))
           (while (and (< end (cells-len items))
                       (or (== trailing 1) (== (si-table-break w rows (cells-at items (- end 8)) (cells-at items (+ end 2))) 0)))
             (set end (+ end 10)))
+          (if (or (> i 0) (< end (cells-len items))) (set basket 0))
           (set at (si-table-start tape (rd-get w (cells-at items i) (hd-page)) (si-line-items)))
           (si-add-column tape at (si-description) 0)
           (set j 2)
@@ -3720,7 +3786,9 @@
                 (if (== mode 1) (do (cells-push parts i) (cells-push parts row)))
                 (comment "Row tag 0 ordinary, 1 modifier, negative for an implied quantity.")
                 (if (or (>= child (cells-len children)) (!= (cells-at children child) i))
-                  (cells-set tape (+ row 1) (- 0 (si-implied-count w s items i raw))))
+                  (if (and (== basket 1) (< (cells-at items (+ i 3)) 0))
+                    (cells-set tape (+ row 1) (si-basket-tag))
+                    (cells-set tape (+ row 1) (- 0 (si-implied-count w s items i raw)))))
                 (set b single)
                 (if (and (< (+ i 10) end) (or (>= child (cells-len children)) (!= (cells-at children child) i)))
                   (set b (si-continuation w s items i)))
@@ -3808,10 +3876,12 @@
   (let [^:mut ^I32 j (+ row 2) ^:mut ^I32 a 0 ^:mut ^I32 b 0
         ^:mut ^I32 tail 0 ^:mut ^I32 stop 0]
     (emit-ascii t "{\"annotations\":")
-    (if (< (cells-at tape (+ row 1)) 0)
-      (do (emit-ascii t "{\"inferredQuantity\":") (text-i32 t (- 0 (cells-at tape (+ row 1))))
+    (if (== (cells-at tape (+ row 1)) (si-basket-tag))
+      (emit-ascii t "{\"inferredQuantity\":1,\"quantityInference\":\"balanced-item-count\"}")
+      (if (< (cells-at tape (+ row 1)) 0)
+        (do (emit-ascii t "{\"inferredQuantity\":") (text-i32 t (- 0 (cells-at tape (+ row 1))))
           (emit-ascii t ",\"quantityInference\":\"line-total-divided-by-unit-price\"}"))
-      (if (== (cells-at tape (+ row 1)) 1) (emit-ascii t "{\"role\":\"modifier\"}") (emit-ascii t "{}")))
+      (if (== (cells-at tape (+ row 1)) 1) (emit-ascii t "{\"role\":\"modifier\"}") (emit-ascii t "{}"))))
     (emit-ascii t ",\"cells\":[")
     (while (< j (cells-at tape row))
       (do (if (> j (+ row 2)) (text-cp t 44))
@@ -12101,7 +12171,7 @@
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
                              ^:mut ^Cells regions ^Cells pages ^Cells ledger ^Cells layout ^I32 mode ^:mut ^Cells refs]
   (let [^Cells repairs (new-cells) ^Cells forms (new-cells) ^Cells parts (new-cells)
-        ^Cells links (new-cells) ^:mut ^I32 shifted -1 ^:mut ^I32 shifted-price -1 ^:mut ^I32 trailing 0 ^:mut ^I32 sloped 0 ^:mut ^I32 shifted-net 0 ^:mut ^I32 lang (si-tag locale 0) ^:mut ^I32 region (si-tag locale 3)
+        ^Cells links (new-cells) ^:mut ^I32 shifted -1 ^:mut ^I32 shifted-price -1 ^:mut ^I32 trailing 0 ^:mut ^I32 basket 0 ^:mut ^I32 sloped 0 ^:mut ^I32 shifted-net 0 ^:mut ^I32 lang (si-tag locale 0) ^:mut ^I32 region (si-tag locale 3)
         ^:mut ^I32 genre 0 ^:mut ^I32 flags 0 ^:mut ^I32 family 0 ^:mut ^I32 i 0 ^:mut ^I32 inferred 0 ^:mut ^I32 guessed 0
         ^:mut ^I32 order (tm-order-evidence nodes text) ^I32 doc (si-document-currency w s)]
     (set i lang) (if (== i 0) (set i (si-tag guess 0)))
@@ -12250,7 +12320,8 @@
     (si-count-support w s rows votes)
     (si-complete-names w s votes)
     (cells-drop q 0)
-    (si-purchases w s rows votes hits q raw mode parts i trailing)
+    (if (and (== genre 1) (== (cells-len hits) 0) (== trailing 0)) (set basket (si-basket w s rows columns votes raw)))
+    (si-purchases basket w s rows votes hits q raw mode parts i trailing)
     (si-ledgers w rows columns q mode parts)
     (if (!= genre 2) (si-paired-counts w s rows columns repairs raw work))
     (if (> mode 0)

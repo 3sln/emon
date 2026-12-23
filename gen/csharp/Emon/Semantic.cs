@@ -7213,13 +7213,127 @@ public static class Semantic {
         }
         return amount / rate;
     }
+    public static int SiBasketTag() {
+        return -100;
+    }
+    internal static int SiBasketFooter(emon.Port.Cells w, emon.Port.Cells s, int p, int word, int value) {
+        int i = 0;
+        int found = 0;
+        int x = 0;
+        int n = 0;
+        while (i < Reading.RdCount(w)) {
+            if ((Reading.RdGet(w, word, Evidence.HdPage()) == Reading.RdGet(w, i, Evidence.HdPage())) && (SiSame(w, word, i) == 1)) {
+                x = (Reading.RdGet(w, i, Evidence.HdX0()) / 2) + (Reading.RdGet(w, i, Evidence.HdX1()) / 2);
+                if ((x >= Reading.RdGet(w, word, Evidence.HdX0())) && (x < Reading.RdGet(w, word, Evidence.HdX1()))) {
+                    n = SiDigits(w, s, i, 3);
+                    if ((n >= 0) && (n != value)) {
+                        return 0;
+                    }
+                    if ((n == value) && (SiCloseRow(w, p, i, 40) == 1)) {
+                        found = 1;
+                    }
+                }
+            }
+            i += 1;
+        }
+        return found;
+    }
+    public static int SiBasket(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells items, emon.Port.Cells raw) {
+        int i = 0;
+        int role = 0;
+        int word = 0;
+        int units = 0;
+        int subtotal = -1;
+        int total = -1;
+        int count0 = -1;
+        int amount = 0;
+        int missing = 0;
+        int sum = 0;
+        int q = 0;
+        int p = 0;
+        int code = 0;
+        if ((emon.Port.CellsLen(items) == 0) || (emon.Port.CellsLen(items) > 990)) {
+            return 0;
+        }
+        p = emon.Port.CellsAt(items, emon.Port.CellsLen(items) - 8);
+        while (i < emon.Port.CellsLen(rows)) {
+            role = emon.Port.CellsAt(rows, i);
+            if (((role == SiCount()) || (role == SiSubtotal()) || (role == SiTotal())) && (i == emon.Port.CellsAt(groups, 5 * (i / 11)))) {
+                word = emon.Port.CellsAt(rows, i + 6);
+                amount = emon.Port.CellsAt(rows, i + 8);
+                if ((amount <= 0) || (Reading.RdGet(w, word, Evidence.HdPage()) != Reading.RdGet(w, p, Evidence.HdPage())) || (Reading.RdGet(w, word, Evidence.HdY0()) <= Reading.RdGet(w, p, Evidence.HdY1()))) {
+                    return 0;
+                }
+                if (role == SiCount()) {
+                    if ((count0 > 0) || (amount != (100 * SiDigits(w, s, word, 2))) || (SiBasketFooter(w, s, p, word, amount / 100) == 0)) {
+                        return 0;
+                    }
+                    count0 = amount / 100;
+                }
+                if (role == SiSubtotal()) {
+                    if (subtotal > 0) {
+                        return 0;
+                    }
+                    subtotal = amount;
+                }
+                if (role == SiTotal()) {
+                    if (total > 0) {
+                        return 0;
+                    }
+                    total = amount;
+                }
+            }
+            i += 11;
+        }
+        if (count0 < (emon.Port.CellsLen(items) / 10)) {
+            return 0;
+        }
+        if (subtotal < 0) {
+            subtotal = total;
+        }
+        if (subtotal <= 0) {
+            return 0;
+        }
+        code = SiLocal(w, s, p);
+        i = 0;
+        while (i < emon.Port.CellsLen(items)) {
+            p = emon.Port.CellsAt(items, i + 2);
+            q = emon.Port.CellsAt(items, i + 3);
+            if ((code == -4) || (code != SiLocal(w, s, p)) || (emon.Port.CellsAt(items, i + 4) >= 0) || (emon.Port.CellsAt(items, i + 5) >= 0) || (emon.Port.CellsAt(items, i + 6) >= 0) || (emon.Port.CellsAt(items, i + 7) != -1)) {
+                return 0;
+            }
+            SiLabel(w, s, p, emon.Port.CellsAt(items, i + 8), 0, raw);
+            amount = SiNumber(raw, SiTotal());
+            if ((amount < 0) || (amount > (subtotal - sum))) {
+                return 0;
+            }
+            sum += amount;
+            if (q < 0) {
+                if (amount == 0) {
+                    return 0;
+                }
+                missing += 1;
+            } else {
+                amount = SiDigits(w, s, q, 2);
+                if (amount <= 0) {
+                    return 0;
+                }
+                units += amount;
+            }
+            i += 10;
+        }
+        if ((sum == subtotal) && (count0 == (units + missing)) && (missing > 0) && ((units > 0) || (missing == 1))) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int SiModifierRequest() {
         return -1;
     }
     internal static int SiLedgerRequest() {
         return -2;
     }
-    internal static int SiPurchases(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells children, emon.Port.Cells tape, emon.Port.Cells raw, int mode, emon.Port.Cells parts, int single, int trailing) {
+    internal static int SiPurchases(int eligible, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells children, emon.Port.Cells tape, emon.Port.Cells raw, int mode, emon.Port.Cells parts, int single, int trailing) {
         int i = 0;
         int end = 0;
         int at = 0;
@@ -7231,10 +7345,14 @@ public static class Semantic {
         int money = 0;
         int row = 0;
         int child = 0;
+        int basket = eligible;
         while (i < emon.Port.CellsLen(items)) {
             end = i + 10;
             while ((end < emon.Port.CellsLen(items)) && ((trailing == 1) || (SiTableBreak(w, rows, emon.Port.CellsAt(items, end - 8), emon.Port.CellsAt(items, end + 2)) == 0))) {
                 end += 10;
+            }
+            if ((i > 0) || (end < emon.Port.CellsLen(items))) {
+                basket = 0;
             }
             at = SiTableStart(tape, Reading.RdGet(w, emon.Port.CellsAt(items, i), Evidence.HdPage()), SiLineItems());
             SiAddColumn(tape, at, SiDescription(), 0);
@@ -7266,7 +7384,11 @@ public static class Semantic {
                 }
                 // Row tag 0 ordinary, 1 modifier, negative for an implied quantity.
                 if ((child >= emon.Port.CellsLen(children)) || (emon.Port.CellsAt(children, child) != i)) {
-                    emon.Port.CellsSet(tape, row + 1, 0 - SiImpliedCount(w, s, items, i, raw));
+                    if ((basket == 1) && (emon.Port.CellsAt(items, i + 3) < 0)) {
+                        emon.Port.CellsSet(tape, row + 1, SiBasketTag());
+                    } else {
+                        emon.Port.CellsSet(tape, row + 1, 0 - SiImpliedCount(w, s, items, i, raw));
+                    }
                 }
                 b = single;
                 if (((i + 10) < end) && ((child >= emon.Port.CellsLen(children)) || (emon.Port.CellsAt(children, child) != i))) {
@@ -7422,7 +7544,9 @@ public static class Semantic {
         int tail = 0;
         int stop = 0;
         emon.Port.TextAscii(t, "{\"annotations\":");
-        if (emon.Port.CellsAt(tape, row + 1) < 0) {
+        if (emon.Port.CellsAt(tape, row + 1) == SiBasketTag()) {
+            emon.Port.TextAscii(t, "{\"inferredQuantity\":1,\"quantityInference\":\"balanced-item-count\"}");
+        } else if (emon.Port.CellsAt(tape, row + 1) < 0) {
             emon.Port.TextAscii(t, "{\"inferredQuantity\":");
             emon.Port.TextI32(t, 0 - emon.Port.CellsAt(tape, row + 1));
             emon.Port.TextAscii(t, ",\"quantityInference\":\"line-total-divided-by-unit-price\"}");
@@ -20817,6 +20941,7 @@ public static class Semantic {
         int shifted = -1;
         int shiftedPrice = -1;
         int trailing = 0;
+        int basket = 0;
         int sloped = 0;
         int shiftedNet = 0;
         int lang = SiTag(locale, 0);
@@ -21114,7 +21239,10 @@ public static class Semantic {
         SiCountSupport(w, s, rows, votes);
         SiCompleteNames(w, s, votes);
         emon.Port.CellsDrop(q, 0);
-        SiPurchases(w, s, rows, votes, hits, q, raw, mode, parts, i, trailing);
+        if ((genre == 1) && (emon.Port.CellsLen(hits) == 0) && (trailing == 0)) {
+            basket = SiBasket(w, s, rows, columns, votes, raw);
+        }
+        SiPurchases(basket, w, s, rows, votes, hits, q, raw, mode, parts, i, trailing);
         SiLedgers(w, rows, columns, q, mode, parts);
         if (genre != 2) {
             SiPairedCounts(w, s, rows, columns, repairs, raw, work);

@@ -1558,6 +1558,45 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(items, 1), 2, "include digits in description");
         emon.Testport.assertEq(emon.Port.cellsLen(items), 30, "three real purchases");
     }
+    public static void testBalancedItemCount() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("10.002.00212.0034"));
+        sitBasketWord(w, 900, 100, 0, 0, 5);
+        sitBasketWord(w, 900, 300, 1, 5, 4);
+        sitBasketWord(w, 100, 100, 0, 9, 1);
+        sitBasketWord(w, 900, 500, 2, 10, 5);
+        sitPriceWord(w, 700, 800, 1, 15, 1);
+        sitSimplePrice(items, 0);
+        sitSimplePrice(items, 1);
+        emon.Port.cellsSet(items, 3, 2);
+        sitLabelledMoney(rows, 2, 3, 3, 1200);
+        sitLabelledMoney(rows, 8, 4, 4, 300);
+        emon.Port.cellsGrow(groups, 10, 0);
+        emon.Port.cellsSet(groups, 5, 11);
+        emon.Testport.assertEq(Semantic.siBasket(w, s, rows, groups, items, raw), 0, "unconfirmed other pass");
+        sitBasketWord(w, 800, 700, 3, 15, 1);
+        emon.Testport.assertEq(Semantic.siBasket(w, s, rows, groups, items, raw), 0, "same digit elsewhere");
+        sitPriceWord(w, 700, 800, 0, 15, 1);
+        emon.Testport.assertEq(Semantic.siBasket(w, s, rows, groups, items, raw), 1, "two printed plus one missing");
+        emon.Port.cellsSet(rows, 8, 1201);
+        emon.Testport.assertEq(Semantic.siBasket(w, s, rows, groups, items, raw), 0, "subtotal off by one cent");
+        emon.Port.cellsSet(rows, 8, 1200);
+        emon.Port.cellsSet(items, 13, 2);
+        emon.Testport.assertEq(Semantic.siBasket(w, s, rows, groups, items, raw), 0, "never replace a quantity");
+        emon.Port.cellsSet(items, 13, -1);
+        emon.Port.cellsSet(s, 15, 52);
+        emon.Port.cellsSet(rows, 19, 400);
+        emon.Testport.assertEq(Semantic.siBasket(w, s, rows, groups, items, raw), 0, "do not allocate extra units");
+        emon.Port.cellsSet(s, 15, 51);
+        emon.Port.cellsSet(rows, 19, 300);
+        sitPriceWord(w, 700, 800, 2, 16, 1);
+        emon.Testport.assertEq(Semantic.siBasket(w, s, rows, groups, items, raw), 0, "conflicting digit at the same location");
+    }
     public static void testCountAliases() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

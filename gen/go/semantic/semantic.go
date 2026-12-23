@@ -7390,6 +7390,123 @@ func siImpliedCount(w *port.Cells, s *port.Cells, items *port.Cells, i int32, ra
 	return amount / rate
 }
 
+func SiBasketTag() int32 {
+	return -100
+}
+
+func siBasketFooter(w *port.Cells, s *port.Cells, p int32, word int32, value int32) int32 {
+	var i int32 = 0
+	var found int32 = 0
+	var x int32 = 0
+	var n int32 = 0
+	for i < reading.RdCount(w) {
+		if (reading.RdGet(w, word, evidence.HdPage()) == reading.RdGet(w, i, evidence.HdPage())) && (siSame(w, word, i) == 1) {
+			x = (reading.RdGet(w, i, evidence.HdX0()) / 2) + (reading.RdGet(w, i, evidence.HdX1()) / 2)
+			if (x >= reading.RdGet(w, word, evidence.HdX0())) && (x < reading.RdGet(w, word, evidence.HdX1())) {
+				n = siDigits(w, s, i, 3)
+				if (n >= 0) && (n != value) {
+					return 0
+				}
+				if (n == value) && (siCloseRow(w, p, i, 40) == 1) {
+					found = 1
+				}
+			}
+		}
+		i += 1
+	}
+	return found
+}
+
+func SiBasket(w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, items *port.Cells, raw *port.Cells) int32 {
+	var i int32 = 0
+	var role int32 = 0
+	var word int32 = 0
+	var units int32 = 0
+	var subtotal int32 = -1
+	var total int32 = -1
+	var count0 int32 = -1
+	var amount int32 = 0
+	var missing int32 = 0
+	var sum int32 = 0
+	var q int32 = 0
+	var p int32 = 0
+	var code int32 = 0
+	if (port.CellsLen(items) == 0) || (port.CellsLen(items) > 990) {
+		return 0
+	}
+	p = port.CellsAt(items, port.CellsLen(items)-8)
+	for i < port.CellsLen(rows) {
+		role = port.CellsAt(rows, i)
+		if ((role == SiCount()) || (role == SiSubtotal()) || (role == SiTotal())) && (i == port.CellsAt(groups, 5*(i/11))) {
+			word = port.CellsAt(rows, i+6)
+			amount = port.CellsAt(rows, i+8)
+			if (amount <= 0) || (reading.RdGet(w, word, evidence.HdPage()) != reading.RdGet(w, p, evidence.HdPage())) || (reading.RdGet(w, word, evidence.HdY0()) <= reading.RdGet(w, p, evidence.HdY1())) {
+				return 0
+			}
+			if role == SiCount() {
+				if (count0 > 0) || (amount != (100 * siDigits(w, s, word, 2))) || (siBasketFooter(w, s, p, word, amount/100) == 0) {
+					return 0
+				}
+				count0 = amount / 100
+			}
+			if role == SiSubtotal() {
+				if subtotal > 0 {
+					return 0
+				}
+				subtotal = amount
+			}
+			if role == SiTotal() {
+				if total > 0 {
+					return 0
+				}
+				total = amount
+			}
+		}
+		i += 11
+	}
+	if count0 < (port.CellsLen(items) / 10) {
+		return 0
+	}
+	if subtotal < 0 {
+		subtotal = total
+	}
+	if subtotal <= 0 {
+		return 0
+	}
+	code = siLocal(w, s, p)
+	i = 0
+	for i < port.CellsLen(items) {
+		p = port.CellsAt(items, i+2)
+		q = port.CellsAt(items, i+3)
+		if (code == -4) || (code != siLocal(w, s, p)) || (port.CellsAt(items, i+4) >= 0) || (port.CellsAt(items, i+5) >= 0) || (port.CellsAt(items, i+6) >= 0) || (port.CellsAt(items, i+7) != -1) {
+			return 0
+		}
+		siLabel(w, s, p, port.CellsAt(items, i+8), 0, raw)
+		amount = SiNumber(raw, SiTotal())
+		if (amount < 0) || (amount > (subtotal - sum)) {
+			return 0
+		}
+		sum += amount
+		if q < 0 {
+			if amount == 0 {
+				return 0
+			}
+			missing += 1
+		} else {
+			amount = siDigits(w, s, q, 2)
+			if amount <= 0 {
+				return 0
+			}
+			units += amount
+		}
+		i += 10
+	}
+	if (sum == subtotal) && (count0 == (units + missing)) && (missing > 0) && ((units > 0) || (missing == 1)) {
+		return 1
+	}
+	return 0
+}
+
 func siModifierRequest() int32 {
 	return -1
 }
@@ -7398,7 +7515,7 @@ func siLedgerRequest() int32 {
 	return -2
 }
 
-func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, children *port.Cells, tape *port.Cells, raw *port.Cells, mode int32, parts *port.Cells, single int32, trailing int32) int32 {
+func siPurchases(eligible int32, w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, children *port.Cells, tape *port.Cells, raw *port.Cells, mode int32, parts *port.Cells, single int32, trailing int32) int32 {
 	var i int32 = 0
 	var end int32 = 0
 	var at int32 = 0
@@ -7410,10 +7527,14 @@ func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cel
 	var money int32 = 0
 	var row int32 = 0
 	var child int32 = 0
+	var basket int32 = eligible
 	for i < port.CellsLen(items) {
 		end = i + 10
 		for (end < port.CellsLen(items)) && ((trailing == 1) || (siTableBreak(w, rows, port.CellsAt(items, end-8), port.CellsAt(items, end+2)) == 0)) {
 			end += 10
+		}
+		if (i > 0) || (end < port.CellsLen(items)) {
+			basket = 0
 		}
 		at = siTableStart(tape, reading.RdGet(w, port.CellsAt(items, i), evidence.HdPage()), SiLineItems())
 		siAddColumn(tape, at, SiDescription(), 0)
@@ -7445,7 +7566,11 @@ func siPurchases(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cel
 			}
 			// Row tag 0 ordinary, 1 modifier, negative for an implied quantity.
 			if (child >= port.CellsLen(children)) || (port.CellsAt(children, child) != i) {
-				port.CellsSet(tape, row+1, 0-siImpliedCount(w, s, items, i, raw))
+				if (basket == 1) && (port.CellsAt(items, i+3) < 0) {
+					port.CellsSet(tape, row+1, SiBasketTag())
+				} else {
+					port.CellsSet(tape, row+1, 0-siImpliedCount(w, s, items, i, raw))
+				}
 			}
 			b = single
 			if ((i + 10) < end) && ((child >= port.CellsLen(children)) || (port.CellsAt(children, child) != i)) {
@@ -7604,7 +7729,9 @@ func siCells(t *strings.Builder, tape *port.Cells, row int32, w *port.Cells, s *
 	var tail int32 = 0
 	var stop int32 = 0
 	port.TextAscii(t, "{\"annotations\":")
-	if port.CellsAt(tape, row+1) < 0 {
+	if port.CellsAt(tape, row+1) == SiBasketTag() {
+		port.TextAscii(t, "{\"inferredQuantity\":1,\"quantityInference\":\"balanced-item-count\"}")
+	} else if port.CellsAt(tape, row+1) < 0 {
 		port.TextAscii(t, "{\"inferredQuantity\":")
 		port.TextI32(t, 0-port.CellsAt(tape, row+1))
 		port.TextAscii(t, ",\"quantityInference\":\"line-total-divided-by-unit-price\"}")
@@ -21284,6 +21411,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	var shifted int32 = -1
 	var shiftedPrice int32 = -1
 	var trailing int32 = 0
+	var basket int32 = 0
 	var sloped int32 = 0
 	var shiftedNet int32 = 0
 	var lang int32 = siTag(locale, 0)
@@ -21581,7 +21709,10 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	siCountSupport(w, s, rows, votes)
 	siCompleteNames(w, s, votes)
 	port.CellsDrop(q, 0)
-	siPurchases(w, s, rows, votes, hits, q, raw, mode, parts, i, trailing)
+	if (genre == 1) && (port.CellsLen(hits) == 0) && (trailing == 0) {
+		basket = SiBasket(w, s, rows, columns, votes, raw)
+	}
+	siPurchases(basket, w, s, rows, votes, hits, q, raw, mode, parts, i, trailing)
 	siLedgers(w, rows, columns, q, mode, parts)
 	if genre != 2 {
 		SiPairedCounts(w, s, rows, columns, repairs, raw, work)

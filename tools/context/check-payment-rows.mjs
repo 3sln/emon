@@ -1267,6 +1267,33 @@ summary('cordvalidation_51', { subtotal: 57200, total: 57200 }, 'table')
 }
 
 // A count can arrive outside the product's OCR run or reading order.
+// Keep both kinds of arithmetic hint available without creating source cells.
+for (const [id, expected] of [
+  ['cordvalidation_48', [1, null, 1]],
+  ['cordvalidation_75', [null, null, 1, null, null]],
+  ['cordvalidation_92', [1, null]],
+  ['cordvalidation_2', [1]],
+  ['cordtest_38', Array(9).fill(null)], // more units than the minimum
+  ['cordtest_96', [null, null]], // fewer units than rows
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const rows = purchaseRows(index)
+  assert.deepEqual(rows.map(r => r.annotations.inferredQuantity ?? null), expected, id)
+  const metadata = [...collectNodes(document).values()].flatMap(({ node }) => node.metadata ?? [])
+  for (const [i, row] of rows.entries()) {
+    if (expected[i] == null) continue
+    const reason = id === 'cordvalidation_2' ? 'line-total-divided-by-unit-price' : 'balanced-item-count'
+    assert.equal(row.annotations.quantityInference, reason, id)
+    assert(!row.cells.some(c => c.column === 'quantity'), id)
+    const name = row.cells.find(c => c.column === 'description')
+    const descriptions = metadata.filter(m => m.kind === 'cell' && m.key === 'description' &&
+      m.valueWord === name.valueWord && m.valueEnd === name.valueEnd)
+    assert.equal(descriptions.length, 1, id)
+    assert.equal(descriptions[0].inferredQuantity, expected[i], id)
+    assert.equal(descriptions[0].quantityInference, reason, id)
+  }
+}
+
 // Each accepted quantity must still be attached to a physical cell.
 for (const [id, expected] of [
   ['issue_49-blind2-en-00-single-mlkit', [null, '1', null, null, '1']],

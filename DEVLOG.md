@@ -19984,3 +19984,18 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   layouts, 88 SDK, 57 engine and 18 audit tests, payment rows and
   scanned ledger checks.
 - [ ] **Signed off** (maintainer)
+
+### D1156 — Carry quantity estimates into receipt descriptions
+
+- [x] [Separate inferred and observed quantity coverage](tools/context/STRUCTURE.md).
+  Project unit-price and balanced item-count hints onto description
+  metadata. No invented cells, words or bounding boxes.
+- [x] Check footer agreement across OCR passes. Correct inferred
+  counts 3 → 7 on 263 eligible rows, printed counts unchanged at
+  223 correct, no scored errors. Missing metadata 21 → 0. Verified
+  the 935-document diff and all 21 eligible cases after refinement.
+- [x] Passed 1,828 laws per target, drift, 136 unchanged issue pins
+  including a timeout retry, 110 resolution checks, 180 holdout
+  statements, 332 general layouts, 88 SDK, 57 engine and 19 audit
+  tests, payment rows and scanned ledgers.
+- [ ] **Signed off** (maintainer)

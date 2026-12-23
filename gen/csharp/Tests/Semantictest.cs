@@ -1619,6 +1619,46 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsLen(items), 30, "three real purchases");
     }
     [Xunit.Fact]
+    public static void TestBalancedItemCount() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells groups = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("10.002.00212.0034"));
+        SitBasketWord(w, 900, 100, 0, 0, 5);
+        SitBasketWord(w, 900, 300, 1, 5, 4);
+        SitBasketWord(w, 100, 100, 0, 9, 1);
+        SitBasketWord(w, 900, 500, 2, 10, 5);
+        SitPriceWord(w, 700, 800, 1, 15, 1);
+        SitSimplePrice(items, 0);
+        SitSimplePrice(items, 1);
+        emon.Port.CellsSet(items, 3, 2);
+        SitLabelledMoney(rows, 2, 3, 3, 1200);
+        SitLabelledMoney(rows, 8, 4, 4, 300);
+        emon.Port.CellsGrow(groups, 10, 0);
+        emon.Port.CellsSet(groups, 5, 11);
+        emon.Testport.AssertEq(Semantic.SiBasket(w, s, rows, groups, items, raw), 0, "unconfirmed other pass");
+        SitBasketWord(w, 800, 700, 3, 15, 1);
+        emon.Testport.AssertEq(Semantic.SiBasket(w, s, rows, groups, items, raw), 0, "same digit elsewhere");
+        SitPriceWord(w, 700, 800, 0, 15, 1);
+        emon.Testport.AssertEq(Semantic.SiBasket(w, s, rows, groups, items, raw), 1, "two printed plus one missing");
+        emon.Port.CellsSet(rows, 8, 1201);
+        emon.Testport.AssertEq(Semantic.SiBasket(w, s, rows, groups, items, raw), 0, "subtotal off by one cent");
+        emon.Port.CellsSet(rows, 8, 1200);
+        emon.Port.CellsSet(items, 13, 2);
+        emon.Testport.AssertEq(Semantic.SiBasket(w, s, rows, groups, items, raw), 0, "never replace a quantity");
+        emon.Port.CellsSet(items, 13, -1);
+        emon.Port.CellsSet(s, 15, 52);
+        emon.Port.CellsSet(rows, 19, 400);
+        emon.Testport.AssertEq(Semantic.SiBasket(w, s, rows, groups, items, raw), 0, "do not allocate extra units");
+        emon.Port.CellsSet(s, 15, 51);
+        emon.Port.CellsSet(rows, 19, 300);
+        SitPriceWord(w, 700, 800, 2, 16, 1);
+        emon.Testport.AssertEq(Semantic.SiBasket(w, s, rows, groups, items, raw), 0, "conflicting digit at the same location");
+    }
+    [Xunit.Fact]
     public static void TestCountAliases() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

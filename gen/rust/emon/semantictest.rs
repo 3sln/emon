@@ -1623,6 +1623,46 @@ fn test_cropped_numeric_name() {
     crate::testport::assert_eq(crate::port::cells_len(items), 30, "three real purchases");
 }
 #[test]
+fn test_balanced_item_count() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("10.002.00212.0034")[..]);
+    sit_basket_word(w, 900, 100, 0, 0, 5);
+    sit_basket_word(w, 900, 300, 1, 5, 4);
+    sit_basket_word(w, 100, 100, 0, 9, 1);
+    sit_basket_word(w, 900, 500, 2, 10, 5);
+    sit_price_word(w, 700, 800, 1, 15, 1);
+    sit_simple_price(items, 0);
+    sit_simple_price(items, 1);
+    crate::port::cells_set(items, 3, 2);
+    sit_labelled_money(rows, 2, 3, 3, 1200);
+    sit_labelled_money(rows, 8, 4, 4, 300);
+    crate::port::cells_grow(groups, 10, 0);
+    crate::port::cells_set(groups, 5, 11);
+    crate::testport::assert_eq(si_basket(w, s, rows, groups, items, raw), 0, "unconfirmed other pass");
+    sit_basket_word(w, 800, 700, 3, 15, 1);
+    crate::testport::assert_eq(si_basket(w, s, rows, groups, items, raw), 0, "same digit elsewhere");
+    sit_price_word(w, 700, 800, 0, 15, 1);
+    crate::testport::assert_eq(si_basket(w, s, rows, groups, items, raw), 1, "two printed plus one missing");
+    crate::port::cells_set(rows, 8, 1201);
+    crate::testport::assert_eq(si_basket(w, s, rows, groups, items, raw), 0, "subtotal off by one cent");
+    crate::port::cells_set(rows, 8, 1200);
+    crate::port::cells_set(items, 13, 2);
+    crate::testport::assert_eq(si_basket(w, s, rows, groups, items, raw), 0, "never replace a quantity");
+    crate::port::cells_set(items, 13, -1);
+    crate::port::cells_set(s, 15, 52);
+    crate::port::cells_set(rows, 19, 400);
+    crate::testport::assert_eq(si_basket(w, s, rows, groups, items, raw), 0, "do not allocate extra units");
+    crate::port::cells_set(s, 15, 51);
+    crate::port::cells_set(rows, 19, 300);
+    sit_price_word(w, 700, 800, 2, 16, 1);
+    crate::testport::assert_eq(si_basket(w, s, rows, groups, items, raw), 0, "conflicting digit at the same location");
+}
+#[test]
 fn test_count_aliases() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -16,7 +16,7 @@
             [emon.oil :refer [oil-record-check-bitmap oil-get oh-engine oil-first-word oil-nwords oil-word-next oil-wcp oil-wlen]]
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
             [emon.model :refer [page-w page-h model-init node-prev node-attr-int-or fk-colspan nk-cell nk-paragraph node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
-            [emon.semantic :refer [si-value-tail si-product-count si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
+            [emon.semantic :refer [si-basket-tag si-value-tail si-product-count si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
 (defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
@@ -1143,12 +1143,18 @@
   (return 0))
 
 (defn ^I32 rc-bind-cell [^Arenas m ^:mut ^Cells counts ^Cells refs ^Cells w ^Cells s ^Cells tape ^I32 j
-                    ^I32 id ^I32 row ^I32 child ^:mut ^Cells raw]
+                    ^I32 id ^I32 row ^I32 child ^I32 tag ^:mut ^Cells raw]
   (let [^I32 start (cells-len (fd m text)) ^I32 field (cells-at tape (+ j 3))
         ^I32 node (rc-max 0 (rc-cell-node m refs tape j))]
     (put-ascii (fd m text) "kind") (put-ascii (fd m text) "cell")
     (rc-table-key (fd m text) (cells-at tape j) id node)
     (put-ascii (fd m text) "row") (rc-int (fd m text) row)
+    (if (and (< tag 0) (== (cells-at tape j) (si-description)))
+      (do (put-ascii (fd m text) "inferredQuantity")
+          (if (== tag (si-basket-tag)) (rc-int (fd m text) 1) (rc-int (fd m text) (- 0 tag)))
+          (put-ascii (fd m text) "quantityInference")
+          (if (== tag (si-basket-tag)) (put-ascii (fd m text) "balanced-item-count")
+            (put-ascii (fd m text) "line-total-divided-by-unit-price"))))
     (if (>= child 0) (do (put-ascii (fd m text) "child") (rc-int (fd m text) child)))
     (if (>= field 0)
       (do (put-ascii (fd m text) "fieldId") (rc-int (fd m text) field))
@@ -1195,7 +1201,7 @@
                   (do (cells-push locator (cells-at tape (+ j 1))) (cells-push locator (cells-at tape (+ j 2)))
                       (if (== (cells-at tape (+ j 3)) -2)
                         (do (cells-push locator (cells-at tape (+ j 4))) (cells-push locator (cells-at tape (+ j 5)))))))
-                (if (== capture 0) (rc-bind-cell m counts refs w s tape j id number child raw))
+                (if (== capture 0) (rc-bind-cell m counts refs w s tape j id number child (cells-at tape (+ row 1)) raw))
                 (set j (rc-next-cell tape j))))
           (set row (cells-at tape row))))
     (cells-set locator 2 first)

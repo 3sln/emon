@@ -1,5 +1,36 @@
 # Does interpretation change the reconstructed document?
 
+## Grounding inferred quantities in the document · D1156
+
+A row may have no quantity glyph. Preserve the arithmetic hint on
+the description metadata and in the index row annotations. This also
+covers all 21 existing unit-price hints in the 935-document audit.
+Neither method manufactures a cell or an OCR region.
+
+When a receipt's prices balance and the footer leaves exactly one
+unit per missing row, a single simple basket can suggest those ones.
+Exclude modifiers, unit prices, adjustments and ambiguous counts.
+Require a matching footer digit in the price pass. CORD validation 75
+selects the footer in pass 4, but pass 0 saw the same 6 in that box.
+This recovers Mango Float. Validation 48 and 92 supply three more.
+A conflicting digit vetoes the inference. The footer may count
+distinct products, so the annotation remains an estimate.
+
+Across 263 unambiguous CORD count references matched independently on
+description and price, printed counts stay at 223 correct and zero
+wrong. Correct arithmetic hints rise from three to seven with no
+observed errors. The remaining 33 have neither. These are development
+examples. Only seven of 25 inferred counts have a reference here.
+The audit now reports inferred counts separately and checks that
+the description metadata agrees with the row.
+
+Compared 935 outputs with D1155, including fresh OCR on 200 CORD
+receipts. After tightening the cross-pass check, reran all 21
+documents with selected item counts and a missing purchase quantity.
+Seventeen outputs changed. Removing only the new metadata and four
+new hints reproduced every previous parsed JSON object. Payment
+completion stayed at 137/199, 66/98 and 6/9 across the three suites.
+
 ## Bringing observed quantities back into receipt rows · D1155
 
 An interpreted quantity can have an OCR box even when the reconstructed

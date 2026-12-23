@@ -7223,13 +7223,127 @@ pub(crate) fn si_implied_count(w: &mut crate::port::Cells, s: &mut crate::port::
     }
     return amount / rate;
 }
+pub fn si_basket_tag() -> i32 {
+    return -100;
+}
+pub(crate) fn si_basket_footer(w: &mut crate::port::Cells, s: &mut crate::port::Cells, p: i32, word: i32, value: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut found: i32 = 0;
+    let mut x: i32 = 0;
+    let mut n: i32 = 0;
+    while i < rd_count(w) {
+        if (rd_get(w, word, hd_page()) == rd_get(w, i, hd_page())) && (si_same(w, word, i) == 1) {
+            x = (rd_get(w, i, hd_x0()) / 2) + (rd_get(w, i, hd_x1()) / 2);
+            if (x >= rd_get(w, word, hd_x0())) && (x < rd_get(w, word, hd_x1())) {
+                n = si_digits(w, s, i, 3);
+                if (n >= 0) && (n != value) {
+                    return 0;
+                }
+                if (n == value) && (si_close_row(w, p, i, 40) == 1) {
+                    found = 1;
+                }
+            }
+        }
+        i += 1;
+    }
+    return found;
+}
+pub fn si_basket(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut role: i32 = 0;
+    let mut word: i32 = 0;
+    let mut units: i32 = 0;
+    let mut subtotal: i32 = -1;
+    let mut total: i32 = -1;
+    let mut count0: i32 = -1;
+    let mut amount: i32 = 0;
+    let mut missing: i32 = 0;
+    let mut sum: i32 = 0;
+    let mut q: i32 = 0;
+    let mut p: i32 = 0;
+    let mut code: i32 = 0;
+    if (crate::port::cells_len(items) == 0) || (crate::port::cells_len(items) > 990) {
+        return 0;
+    }
+    p = crate::port::cells_at(items, crate::port::cells_len(items) - 8);
+    while i < crate::port::cells_len(rows) {
+        role = crate::port::cells_at(rows, i);
+        if ((role == si_count()) || (role == si_subtotal()) || (role == si_total())) && (i == crate::port::cells_at(groups, 5 * (i / 11))) {
+            word = crate::port::cells_at(rows, i + 6);
+            amount = crate::port::cells_at(rows, i + 8);
+            if (amount <= 0) || (rd_get(w, word, hd_page()) != rd_get(w, p, hd_page())) || (rd_get(w, word, hd_y0()) <= rd_get(w, p, hd_y1())) {
+                return 0;
+            }
+            if role == si_count() {
+                if (count0 > 0) || (amount != (100 * si_digits(w, s, word, 2))) || (si_basket_footer(w, s, p, word, amount / 100) == 0) {
+                    return 0;
+                }
+                count0 = amount / 100;
+            }
+            if role == si_subtotal() {
+                if subtotal > 0 {
+                    return 0;
+                }
+                subtotal = amount;
+            }
+            if role == si_total() {
+                if total > 0 {
+                    return 0;
+                }
+                total = amount;
+            }
+        }
+        i += 11;
+    }
+    if count0 < (crate::port::cells_len(items) / 10) {
+        return 0;
+    }
+    if subtotal < 0 {
+        subtotal = total;
+    }
+    if subtotal <= 0 {
+        return 0;
+    }
+    code = si_local(w, s, p);
+    i = 0;
+    while i < crate::port::cells_len(items) {
+        p = crate::port::cells_at(items, i + 2);
+        q = crate::port::cells_at(items, i + 3);
+        if (code == -4) || (code != si_local(w, s, p)) || (crate::port::cells_at(items, i + 4) >= 0) || (crate::port::cells_at(items, i + 5) >= 0) || (crate::port::cells_at(items, i + 6) >= 0) || (crate::port::cells_at(items, i + 7) != -1) {
+            return 0;
+        }
+        si_label(w, s, p, crate::port::cells_at(items, i + 8), 0, raw);
+        amount = si_number(raw, si_total());
+        if (amount < 0) || (amount > (subtotal - sum)) {
+            return 0;
+        }
+        sum += amount;
+        if q < 0 {
+            if amount == 0 {
+                return 0;
+            }
+            missing += 1;
+        } else {
+            amount = si_digits(w, s, q, 2);
+            if amount <= 0 {
+                return 0;
+            }
+            units += amount;
+        }
+        i += 10;
+    }
+    if (sum == subtotal) && (count0 == (units + missing)) && (missing > 0) && ((units > 0) || (missing == 1)) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn si_modifier_request() -> i32 {
     return -1;
 }
 pub(crate) fn si_ledger_request() -> i32 {
     return -2;
 }
-pub(crate) fn si_purchases(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, items: &mut crate::port::Cells, children: &mut crate::port::Cells, mut tape: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mode: i32, mut parts: &mut crate::port::Cells, single: i32, trailing: i32) -> i32 {
+pub(crate) fn si_purchases(eligible: i32, w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, items: &mut crate::port::Cells, children: &mut crate::port::Cells, mut tape: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mode: i32, mut parts: &mut crate::port::Cells, single: i32, trailing: i32) -> i32 {
     let mut i: i32 = 0;
     let mut end: i32 = 0;
     let mut at: i32 = 0;
@@ -7241,10 +7355,14 @@ pub(crate) fn si_purchases(w: &mut crate::port::Cells, s: &mut crate::port::Cell
     let mut money: i32 = 0;
     let mut row: i32 = 0;
     let mut child: i32 = 0;
+    let mut basket: i32 = eligible;
     while i < crate::port::cells_len(items) {
         end = i + 10;
         while (end < crate::port::cells_len(items)) && ((trailing == 1) || (si_table_break(w, rows, crate::port::cells_at(items, end - 8), crate::port::cells_at(items, end + 2)) == 0)) {
             end += 10;
+        }
+        if (i > 0) || (end < crate::port::cells_len(items)) {
+            basket = 0;
         }
         at = si_table_start(tape, rd_get(w, crate::port::cells_at(items, i), hd_page()), si_line_items());
         si_add_column(tape, at, si_description(), 0);
@@ -7276,7 +7394,11 @@ pub(crate) fn si_purchases(w: &mut crate::port::Cells, s: &mut crate::port::Cell
             }
             // Row tag 0 ordinary, 1 modifier, negative for an implied quantity.
             if (child >= crate::port::cells_len(children)) || (crate::port::cells_at(children, child) != i) {
-                crate::port::cells_set(tape, row + 1, 0 - si_implied_count(w, s, items, i, raw));
+                if (basket == 1) && (crate::port::cells_at(items, i + 3) < 0) {
+                    crate::port::cells_set(tape, row + 1, si_basket_tag());
+                } else {
+                    crate::port::cells_set(tape, row + 1, 0 - si_implied_count(w, s, items, i, raw));
+                }
             }
             b = single;
             if ((i + 10) < end) && ((child >= crate::port::cells_len(children)) || (crate::port::cells_at(children, child) != i)) {
@@ -7432,7 +7554,9 @@ pub(crate) fn si_cells(mut t: &mut String, tape: &mut crate::port::Cells, row: i
     let mut tail: i32 = 0;
     let mut stop: i32 = 0;
     crate::port::text_ascii(t, "{\"annotations\":");
-    if crate::port::cells_at(tape, row + 1) < 0 {
+    if crate::port::cells_at(tape, row + 1) == si_basket_tag() {
+        crate::port::text_ascii(t, "{\"inferredQuantity\":1,\"quantityInference\":\"balanced-item-count\"}");
+    } else if crate::port::cells_at(tape, row + 1) < 0 {
         crate::port::text_ascii(t, "{\"inferredQuantity\":");
         crate::port::text_i32(t, 0 - crate::port::cells_at(tape, row + 1));
         crate::port::text_ascii(t, ",\"quantityInference\":\"line-total-divided-by-unit-price\"}");
@@ -20827,6 +20951,7 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     let mut shifted: i32 = -1;
     let mut shifted_price: i32 = -1;
     let mut trailing: i32 = 0;
+    let mut basket: i32 = 0;
     let mut sloped: i32 = 0;
     let mut shifted_net: i32 = 0;
     let mut lang: i32 = si_tag(locale, 0);
@@ -21124,7 +21249,10 @@ pub fn si_process(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate:
     si_count_support(w, s, rows, votes);
     si_complete_names(w, s, votes);
     crate::port::cells_drop(q, 0);
-    si_purchases(w, s, rows, votes, hits, q, raw, mode, parts, i, trailing);
+    if (genre == 1) && (crate::port::cells_len(hits) == 0) && (trailing == 0) {
+        basket = si_basket(w, s, rows, columns, votes, raw);
+    }
+    si_purchases(basket, w, s, rows, votes, hits, q, raw, mode, parts, i, trailing);
     si_ledgers(w, rows, columns, q, mode, parts);
     if genre != 2 {
         si_paired_counts(w, s, rows, columns, repairs, raw, work);

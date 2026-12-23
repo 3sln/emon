@@ -1853,7 +1853,7 @@ pub(crate) fn rc_bind_column(m: &mut crate::emon::enctx::Arenas, mut counts: &mu
     rc_attach(m, counts, node, start);
     return 0;
 }
-pub(crate) fn rc_bind_cell(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, tape: &mut crate::port::Cells, j: i32, id: i32, row: i32, child: i32, mut raw: &mut crate::port::Cells) -> i32 {
+pub(crate) fn rc_bind_cell(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, tape: &mut crate::port::Cells, j: i32, id: i32, row: i32, child: i32, tag: i32, mut raw: &mut crate::port::Cells) -> i32 {
     let start: i32 = crate::port::cells_len(&mut m.text);
     let field: i32 = crate::port::cells_at(tape, j + 3);
     let node: i32 = rc_max(0, rc_cell_node(m, refs, tape, j));
@@ -1862,6 +1862,20 @@ pub(crate) fn rc_bind_cell(m: &mut crate::emon::enctx::Arenas, mut counts: &mut 
     rc_table_key(&mut m.text, crate::port::cells_at(tape, j), id, node);
     crate::port::cells_ascii(&mut m.text, "row");
     rc_int(&mut m.text, row);
+    if (tag < 0) && (crate::port::cells_at(tape, j) == si_description()) {
+        crate::port::cells_ascii(&mut m.text, "inferredQuantity");
+        if tag == si_basket_tag() {
+            rc_int(&mut m.text, 1);
+        } else {
+            rc_int(&mut m.text, 0 - tag);
+        }
+        crate::port::cells_ascii(&mut m.text, "quantityInference");
+        if tag == si_basket_tag() {
+            crate::port::cells_ascii(&mut m.text, "balanced-item-count");
+        } else {
+            crate::port::cells_ascii(&mut m.text, "line-total-divided-by-unit-price");
+        }
+    }
     if child >= 0 {
         crate::port::cells_ascii(&mut m.text, "child");
         rc_int(&mut m.text, child);
@@ -1945,7 +1959,7 @@ pub fn rc_table(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port
                 }
             }
             if capture == 0 {
-                rc_bind_cell(m, counts, refs, w, s, tape, j, id, number, child, raw);
+                rc_bind_cell(m, counts, refs, w, s, tape, j, id, number, child, crate::port::cells_at(tape, row + 1), raw);
             }
             j = rc_next_cell(tape, j);
         }

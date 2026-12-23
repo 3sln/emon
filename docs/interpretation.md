@@ -674,8 +674,19 @@ exactly in minor units. This is a heuristic. The cell keeps the
 original OCR word and its bounding box.
 
 When the quantity cell is absent, check the row's `annotations` for
-`inferredQuantity` and `quantityInference` equal to
-`line-total-divided-by-unit-price`. This hint requires separate aligned
+`inferredQuantity` and `quantityInference`. The document also carries
+both properties on the description's cell metadata. Neither hint adds
+a quantity column or a source box for a number that wasn't read.
+
+`balanced-item-count` suggests one unit per missing quantity when the
+printed item count equals the sum of the observed quantities plus one
+per missing row. The prices must add up to the subtotal (or the total
+if no subtotal was found). The footer must be visible in the price
+reading. A competing digit at the same location blocks the hint.
+Multi-row tables need at least one observed quantity. A merchant can
+count distinct products instead of units, so treat this as an estimate.
+
+`line-total-divided-by-unit-price` requires separate aligned
 prices with consistent currency evidence and an exact positive integer
 ratio from 1 through 99. Rows with a recognized discount, separate net
 amount or modifier are excluded. The two price cells carry the source

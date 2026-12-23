@@ -61,6 +61,7 @@ export function audit(before, { document, index }, menu = []) {
     tables: 0, rooted: 0, transactions: 0, ledgers: 0, furnitureRows: 0, bodyRows: 0, columns: 0, mapped: 0, wrongColumn: 0, complete: 0, fragmented: 0,
     rows: 0, missing: 0, outside: 0, split: 0, together: 0, collapsed: 0, shared: 0, reversed: 0, strict: 0,
     countedPairs: 0, separateCounts: 0, referenceCounts: 0, correctCounts: 0, wrongCounts: 0, separateCorrectCounts: 0,
+    inferredCounts: 0, missingInferenceBindings: 0, correctInferredCounts: 0, wrongInferredCounts: 0,
     modifiers: 0, detached: 0, pairs: 0, codedPairs: 0, goldCodedPairs: 0, intact: 0, reversedPairs: 0, adjacent: 0, priceFirst: 0, goldAdjacent: 0, goldPriceFirst: 0, gold: menu.length, matched: 0, preserved: 0, goldMissing: 0, goldOutside: 0, goldSplit: 0, goldMerged: 0, inText: 0, uniqueGold: 0
   }
   const nodes = new Map(), meta = [], tables = new Map(), owners = new Map(), summaries = new Set()
@@ -231,6 +232,15 @@ export function audit(before, { document, index }, menu = []) {
       const intact = a.cell != null && b.cell != null && a.cell !== b.cell && a.row === b.row
       if (intact) out.intact++
       const count = cells.find(c => c.m.key === 'quantity')
+      const annotation = ref?.rows[i].annotations
+      const inferred = annotation?.inferredQuantity
+      if (inferred != null) {
+        if (count || !Number.isInteger(inferred) || inferred <= 0 || !annotation.quantityInference)
+          throw Error('invalid quantity inference')
+        out.inferredCounts++
+      }
+      if (inferred !== a.m.inferredQuantity || annotation?.quantityInference !== a.m.quantityInference)
+        out.missingInferenceBindings++
       const separate = count && intact && count.row === a.row && count.cell != null &&
         count.cell !== a.cell && count.cell !== b.cell && count.m.binding !== 'unbound'
       if (count) out.countedPairs++
@@ -257,6 +267,10 @@ export function audit(before, { document, index }, menu = []) {
           out.correctCounts++
           if (separate) out.separateCorrectCounts++
         } else if (count) out.wrongCounts++
+        else if (inferred != null) {
+          if (String(inferred) === expectedCount) out.correctInferredCounts++
+          else out.wrongInferredCounts++
+        }
       }
       if (coded) out.goldCodedPairs++
       if (aligned) {
