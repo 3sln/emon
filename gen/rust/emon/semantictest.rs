@@ -1629,6 +1629,39 @@ pub(crate) fn sit_strip_digit(mut w: &mut crate::port::Cells, y: i32, run: i32, 
     return 0;
 }
 #[test]
+fn test_contact_prices() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Tea1234512.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 900, 100, 0, 3, 5);
+    sit_basket_word(w, 900, 200, 1, 8, 5);
+    sit_simple_price(items, 1);
+    crate::port::cells_set(items, 0, 0);
+    crate::port::cells_set(items, 1, 1);
+    sit_simple_price(items, 2);
+    crate::port::cells_set(items, 10, 0);
+    crate::port::cells_set(items, 11, 1);
+    sit_tip(rows, 0, 1, 0);
+    crate::port::cells_set(rows, 0, 17);
+    crate::port::cells_set(rows, 10, 3);
+    crate::port::cells_grow(groups, 5, -1);
+    crate::testport::assert_eq(si_contact_prices(w, s, rows, groups, items), 0, "unselected field");
+    crate::port::cells_set(groups, 0, 0);
+    crate::testport::assert_eq(si_contact_prices(w, s, rows, groups, items), 0, "address must own the description");
+    crate::port::cells_set(rows, 6, 0);
+    crate::testport::assert_eq(si_contact_prices(w, s, rows, groups, items), 1, "postal code belongs to the address");
+    crate::testport::assert_eq(crate::port::cells_at(items, 2), 2, "decimal price remains");
+    sit_simple_price(items, 1);
+    crate::port::cells_set(rows, 6, 1);
+    crate::port::cells_set(rows, 0, 19);
+    crate::testport::assert_eq(si_contact_prices(w, s, rows, groups, items), 1, "phone fragment is not a price");
+    crate::testport::assert_eq(crate::port::cells_len(items), 10, "surviving row is intact");
+}
+#[test]
 fn test_quantity_strip() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

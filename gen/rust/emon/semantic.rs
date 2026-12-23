@@ -21006,6 +21006,57 @@ pub(crate) fn si_strip_cells(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     return 0;
 }
+pub fn si_contact_prices(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, mut items: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut g: i32 = 0;
+    let mut role: i32 = 0;
+    let mut j: i32 = 0;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut p: i32 = 0;
+    let mut n: i32 = 0;
+    let mut keep: i32 = 0;
+    let mut k: i32 = 0;
+    let mut out: i32 = 0;
+    let size: i32 = crate::port::cells_len(items);
+    if (size == 0) || (size > 2560) {
+        return 0;
+    }
+    while i < crate::port::cells_len(rows) {
+        role = crate::port::cells_at(rows, i);
+        if ((role == si_address()) || (role == si_phone()) || (role == si_customer_id())) && (crate::port::cells_at(groups, g) == i) {
+            a = crate::port::cells_at(rows, i + 6);
+            b = crate::port::cells_at(rows, i + 10);
+            j = 0;
+            out = 0;
+            while j < crate::port::cells_len(items) {
+                p = crate::port::cells_at(items, j + 2);
+                keep = 1;
+                if (p >= a) && (p < b) && (crate::port::cells_at(items, j + 8) == (p + 1)) && ((role != si_address()) || ((crate::port::cells_at(items, j) >= a) && (crate::port::cells_at(items, j + 1) <= p))) {
+                    n = rd_get(w, p, hd_tlen());
+                    if (n >= 3) && (si_digits(w, s, p, 9) >= 0) {
+                        keep = 0;
+                    }
+                }
+                if keep == 1 {
+                    if out < j {
+                        k = 0;
+                        while k < 10 {
+                            crate::port::cells_set(items, out + k, crate::port::cells_at(items, j + k));
+                            k += 1;
+                        }
+                    }
+                    out += 10;
+                }
+                j += 10;
+            }
+            crate::port::cells_drop(items, out);
+        }
+        i += 11;
+        g += 5;
+    }
+    return (size - crate::port::cells_len(items)) / 10;
+}
 pub fn si_strip_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, from: i32) -> i32 {
     let plan: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut i: i32 = 0;
@@ -21404,6 +21455,7 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
         }
     }
     si_select(w, s, rows, work, doc, columns, q, hits, mode, repairs);
+    si_contact_prices(w, s, rows, columns, votes);
     si_distinct_counts(w, s, votes);
     if genre == 1 {
         si_numeric_suffix(w, s, rows, votes);

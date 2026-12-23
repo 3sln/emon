@@ -12221,6 +12221,38 @@
           (set i (+ i 10))))
     (return 0)))
 
+;; A phone fragment or postal code can look exactly like a whole-number
+;; price. Require ownership by a selected field. For an address, both the
+;; supposed product name and the number must belong to that address.
+(defn ^:pub ^I32 si-contact-prices [^Cells w ^Cells s ^Cells rows ^Cells groups ^:mut ^Cells items]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 g 0 ^:mut ^I32 role 0 ^:mut ^I32 j 0
+        ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 p 0 ^:mut ^I32 n 0
+        ^:mut ^I32 keep 0 ^:mut ^I32 k 0 ^:mut ^I32 out 0 ^I32 size (cells-len items)]
+    (if (or (== size 0) (> size 2560)) (return 0))
+    (while (< i (cells-len rows))
+      (do (set role (cells-at rows i))
+          (if (and (or (== role (si-address)) (== role (si-phone)) (== role (si-customer-id)))
+                   (== (cells-at groups g) i))
+            (do (set a (cells-at rows (+ i 6))) (set b (cells-at rows (+ i 10)))
+                (set j 0) (set out 0)
+                (while (< j (cells-len items))
+                  (do (set p (cells-at items (+ j 2))) (set keep 1)
+                      (if (and (>= p a) (< p b) (== (cells-at items (+ j 8)) (+ p 1))
+                               (or (!= role (si-address))
+                                   (and (>= (cells-at items j) a) (<= (cells-at items (+ j 1)) p))))
+                        (do (set n (rd-get w p (hd-tlen)))
+                            (if (and (>= n 3) (>= (si-digits w s p 9) 0)) (set keep 0))))
+                      (if (== keep 1)
+                        (do (if (< out j)
+                              (do (set k 0)
+                                  (while (< k 10)
+                                    (do (cells-set items (+ out k) (cells-at items (+ j k))) (set k (+ k 1))))))
+                            (set out (+ out 10))))
+                      (set j (+ j 10))))
+                (cells-drop items out)))
+          (set i (+ i 11)) (set g (+ g 5))))
+    (return (quot (- size (cells-len items)) 10))))
+
 ;; Match a single ordered column to the complete basket. A footer,
 ;; duplicate, quantity conflict or unmatched product cannot shift rows.
 (defn ^:pub ^I32 si-strip-counts [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items ^I32 from]
@@ -12415,6 +12447,7 @@
                   (si-subtotal-pair w s rows i raw keys idx q work hits))
                 (set i (+ i 11))))))
     (si-select w s rows work doc columns q hits mode repairs)
+    (si-contact-prices w s rows columns votes)
     (si-distinct-counts w s votes)
     (if (== genre 1)
       (do (si-numeric-suffix w s rows votes)

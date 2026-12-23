@@ -1641,6 +1641,39 @@ func sitStripDigit(w *port.Cells, y int32, run int32, at int32, right int32) int
 	return 0
 }
 
+func TestContactPrices(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var groups *port.Cells = port.NewCells()
+	var items *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("Tea1234512.00"))
+	sitBasketWord(w, 100, 100, 0, 0, 3)
+	sitBasketWord(w, 900, 100, 0, 3, 5)
+	sitBasketWord(w, 900, 200, 1, 8, 5)
+	sitSimplePrice(items, 1)
+	port.CellsSet(items, 0, 0)
+	port.CellsSet(items, 1, 1)
+	sitSimplePrice(items, 2)
+	port.CellsSet(items, 10, 0)
+	port.CellsSet(items, 11, 1)
+	sitTip(rows, 0, 1, 0)
+	port.CellsSet(rows, 0, 17)
+	port.CellsSet(rows, 10, 3)
+	port.CellsGrow(groups, 5, -1)
+	port.AssertEq(emonT, semantic.SiContactPrices(w, s, rows, groups, items), 0, "unselected field")
+	port.CellsSet(groups, 0, 0)
+	port.AssertEq(emonT, semantic.SiContactPrices(w, s, rows, groups, items), 0, "address must own the description")
+	port.CellsSet(rows, 6, 0)
+	port.AssertEq(emonT, semantic.SiContactPrices(w, s, rows, groups, items), 1, "postal code belongs to the address")
+	port.AssertEq(emonT, port.CellsAt(items, 2), 2, "decimal price remains")
+	sitSimplePrice(items, 1)
+	port.CellsSet(rows, 6, 1)
+	port.CellsSet(rows, 0, 19)
+	port.AssertEq(emonT, semantic.SiContactPrices(w, s, rows, groups, items), 1, "phone fragment is not a price")
+	port.AssertEq(emonT, port.CellsLen(items), 10, "surviving row is intact")
+}
+
 func TestQuantityStrip(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

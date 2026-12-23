@@ -20014,3 +20014,17 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   resolution checks, 180 holdout statements, 332 general layouts,
   88 SDK, 57 engine and 19 audit tests, payment rows and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1158 — Keep contact values out of purchase prices
+
+- [x] [Use selected fields to reject false purchases](tools/context/STRUCTURE.md).
+  Removed eight postal codes, four phone fragments and a customer ID
+  across 11 of 935 documents. Verified 54 remaining purchases and
+  137 surviving cell bindings in those documents by source.
+- [x] Add regressions for all 11 records and a cake receipt with a
+  noisy address. Update six interpretation pins only. All 136
+  issue cases pass including the six reruns.
+- [x] Passed 1,831 laws per target, drift, 110 resolution checks,
+  180 holdout statements, 332 general layouts, 88 SDK, 57 engine
+  and 19 audit tests, payment rows and scanned ledgers.
+- [ ] **Signed off** (maintainer)

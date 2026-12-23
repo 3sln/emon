@@ -21468,6 +21468,58 @@ func siStripCells(w *port.Cells, s *port.Cells, items *port.Cells, refs *port.Ce
 	return 0
 }
 
+func SiContactPrices(w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, items *port.Cells) int32 {
+	var i int32 = 0
+	var g int32 = 0
+	var role int32 = 0
+	var j int32 = 0
+	var a int32 = 0
+	var b int32 = 0
+	var p int32 = 0
+	var n int32 = 0
+	var keep int32 = 0
+	var k int32 = 0
+	var out int32 = 0
+	var size int32 = port.CellsLen(items)
+	if (size == 0) || (size > 2560) {
+		return 0
+	}
+	for i < port.CellsLen(rows) {
+		role = port.CellsAt(rows, i)
+		if ((role == SiAddress()) || (role == SiPhone()) || (role == SiCustomerId())) && (port.CellsAt(groups, g) == i) {
+			a = port.CellsAt(rows, i+6)
+			b = port.CellsAt(rows, i+10)
+			j = 0
+			out = 0
+			for j < port.CellsLen(items) {
+				p = port.CellsAt(items, j+2)
+				keep = 1
+				if (p >= a) && (p < b) && (port.CellsAt(items, j+8) == (p + 1)) && ((role != SiAddress()) || ((port.CellsAt(items, j) >= a) && (port.CellsAt(items, j+1) <= p))) {
+					n = reading.RdGet(w, p, evidence.HdTlen())
+					if (n >= 3) && (siDigits(w, s, p, 9) >= 0) {
+						keep = 0
+					}
+				}
+				if keep == 1 {
+					if out < j {
+						k = 0
+						for k < 10 {
+							port.CellsSet(items, out+k, port.CellsAt(items, j+k))
+							k += 1
+						}
+					}
+					out += 10
+				}
+				j += 10
+			}
+			port.CellsDrop(items, out)
+		}
+		i += 11
+		g += 5
+	}
+	return (size - port.CellsLen(items)) / 10
+}
+
 func SiStripCounts(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, from int32) int32 {
 	var plan *port.Cells = port.NewCells()
 	var i int32 = 0
@@ -21867,6 +21919,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		}
 	}
 	SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs)
+	SiContactPrices(w, s, rows, columns, votes)
 	SiDistinctCounts(w, s, votes)
 	if genre == 1 {
 		SiNumericSuffix(w, s, rows, votes)

@@ -2431,7 +2431,7 @@
         "--detail=lines"
       ],
       "model_sha256": "ab85828ca4ac20158f66f9af5810440aa9f5ccc133acf73975353fb5ea5757e4",
-      "annotations_sha256": "f90878c57280af10d3b6f71f5b12d5ecd6b753bee40c052e1c341c2818659c52",
+      "annotations_sha256": "8b4b737d9e3364482ac05f1060e238ba46f1951edcdd798489da68fa562dbd1c",
       "sha256": {
         "inputs/image_prepped.jpg": "90d59cb0abb021adde48ebdaa32210273f172092da5317b9d8c82926f5f7ee02",
         "transcript/bitmap-0001.png": "de55b45d979db994ca547f079db79f2e8776d0e8a0d9b65da7743054b2ab7de4",
@@ -2461,7 +2461,7 @@
         "--detail=lines"
       ],
       "model_sha256": "f2982ddb16123772595b336c915b0432198a57d57478e884c4a23a62efa25e8a",
-      "annotations_sha256": "d761714461b86d436972741a05f9c494d4b12aa4d1d9e4a38a7c2e0adf5a72ec",
+      "annotations_sha256": "19f981d05bee432546c64550aba99936391873aff123fcc5e439bf077016278b",
       "sha256": {
         "inputs/image_prepped.jpg": "90d59cb0abb021adde48ebdaa32210273f172092da5317b9d8c82926f5f7ee02",
         "transcript/bitmap-0001.png": "de55b45d979db994ca547f079db79f2e8776d0e8a0d9b65da7743054b2ab7de4",
@@ -2637,6 +2637,7 @@
         "--detail=lines"
       ],
       "model_sha256": "1b347f710e1857a0d7bd40275caf6c84c2e677bb7fec9422baa5bd355f5a91a9",
+      "annotations_sha256": "99c5ca52cddb30550f09236b4757de6a021233af9ec26741c666bf181d48ca63",
       "sha256": {
         "inputs/image_prepped.jpg": "411bdc1860f2dfbe332545b6f969cb0dd06e598fa271339beab9e03f17e19411",
         "transcript/bitmap-0001.png": "803c57e7530d91d50f8ebbbd065325b3e12262e014256f62ea7f3ad6d276e7bb",
@@ -2666,6 +2667,7 @@
         "--detail=lines"
       ],
       "model_sha256": "dbbcd9513e81c766526ecfd9372fc7e5249f958f8506100096112e1c82f2b3ae",
+      "annotations_sha256": "0d5376e77da09df42d4a1acc615bb7a43dafbb20e9f966dc1ba143672c121339",
       "sha256": {
         "inputs/image_prepped.jpg": "42a7e9a5d146ee0cb0e4d1f3388b69762b38f402b5cf2babdc3d01782fc85b79",
         "transcript/bitmap-0001.png": "0ad9dfd2c648b4f6e432078136efdf707b0056d2bd439489051ac86174c990c9",
@@ -2695,6 +2697,7 @@
         "--detail=lines"
       ],
       "model_sha256": "04d4cb166d0808ce2570d16fbe7f9f18025d5fdf1719aebd2e018eb381bf2498",
+      "annotations_sha256": "35cf203a78d9825530a97c070b350c9a8f8d019f12e3ca3cf94aa4383ed46671",
       "sha256": {
         "inputs/image_prepped.jpg": "42a7e9a5d146ee0cb0e4d1f3388b69762b38f402b5cf2babdc3d01782fc85b79",
         "transcript/bitmap-0001.png": "0ad9dfd2c648b4f6e432078136efdf707b0056d2bd439489051ac86174c990c9",
@@ -3655,6 +3658,7 @@
         "--detail=lines"
       ],
       "model_sha256": "1376e4efc396cf5bb82d9ded08f21710193884971fff8dcdf77ea94982d5dbd4",
+      "annotations_sha256": "d60c3f516b1a1f29480c4d936a326b0e5b2fd4a752235556cd354e3a559feba4",
       "sha256": {
         "inputs/image_prepped.jpg": "5c59dbbfefc5563450d5535899f0fd9b552b07fff621f97dfc0227d7d81db300",
         "transcript/bitmap-0001.png": "afb850e53ffd1fcc18d04846788e949bf258d87966962aecf324c954f7f6cdbb",

@@ -1625,6 +1625,39 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestContactPrices() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells groups = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Tea1234512.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 3);
+        SitBasketWord(w, 900, 100, 0, 3, 5);
+        SitBasketWord(w, 900, 200, 1, 8, 5);
+        SitSimplePrice(items, 1);
+        emon.Port.CellsSet(items, 0, 0);
+        emon.Port.CellsSet(items, 1, 1);
+        SitSimplePrice(items, 2);
+        emon.Port.CellsSet(items, 10, 0);
+        emon.Port.CellsSet(items, 11, 1);
+        SitTip(rows, 0, 1, 0);
+        emon.Port.CellsSet(rows, 0, 17);
+        emon.Port.CellsSet(rows, 10, 3);
+        emon.Port.CellsGrow(groups, 5, -1);
+        emon.Testport.AssertEq(Semantic.SiContactPrices(w, s, rows, groups, items), 0, "unselected field");
+        emon.Port.CellsSet(groups, 0, 0);
+        emon.Testport.AssertEq(Semantic.SiContactPrices(w, s, rows, groups, items), 0, "address must own the description");
+        emon.Port.CellsSet(rows, 6, 0);
+        emon.Testport.AssertEq(Semantic.SiContactPrices(w, s, rows, groups, items), 1, "postal code belongs to the address");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 2), 2, "decimal price remains");
+        SitSimplePrice(items, 1);
+        emon.Port.CellsSet(rows, 6, 1);
+        emon.Port.CellsSet(rows, 0, 19);
+        emon.Testport.AssertEq(Semantic.SiContactPrices(w, s, rows, groups, items), 1, "phone fragment is not a price");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 10, "surviving row is intact");
+    }
+    [Xunit.Fact]
     public static void TestQuantityStrip() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

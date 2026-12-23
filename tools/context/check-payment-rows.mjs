@@ -1398,6 +1398,46 @@ for (const [id, owner, other, replacement] of [
   }
 }
 
+// The selected field's source must not double as an item price.
+// The cake receipt is the converse: a noisy address touches product
+// names but has no claim on their prices.
+for (const [id, roles, product] of [
+  ['issue_20-mlkit', ['phone'], 'Egg McMuff'],
+  ['issue_33-expressexpense-001-single', ['address']],
+  ['issue_36-expressexpense-001-split-3-overlap', ['address'], 'Diet Coke'],
+  ['issue_40-expressexpense-001-split-2', ['address'], 'Diet Coke'],
+  ['issue_58-rb-3-taxiticket-769-mlkit', ['customer_id']],
+  ['issue_58-sg-044-mlkit', ['address', 'phone'], 'Cereal Prawn'],
+  ['issue_58-sg-044-pp', ['address', 'phone'], 'Cereal Prawn'],
+  ['issue_58-sroie-x51005806720-pp', ['phone']],
+  ['issue_58-sroie-x51006619697-mlkit', ['address'], 'FISH CAKE'],
+  ['issue_58-sroie-x51006619697-pp', ['address'], 'FISH CAKE'],
+  ['issue_7-pp', ['address'], 'Baja Shrimp'],
+]) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const items = purchaseRows(index)
+  if (product) assert(items.some(row => row.cells.some(c =>
+    c.column === 'description' && c.value.includes(product))), id)
+  const prices = items.flatMap(row => row.cells.filter(c => c.column === 'line_total'))
+  const metadata = [...collectNodes(document).values()].flatMap(({ node }) => node.metadata ?? [])
+  for (const role of roles) {
+    const fields = index.context.rows.filter(r => r.selected && r.role === role)
+    assert(fields.length, id)
+    for (const field of fields) {
+      const overlaps = c => c.valueWord < field.valueEnd && c.valueEnd > field.valueWord
+      assert(!prices.some(overlaps), id)
+      assert(!metadata.some(m => m.kind === 'cell' && m.key === 'line_total' && overlaps(m)), id)
+      assert(metadata.some(m => m.kind === 'field' && m.key === role && overlaps(m)), id)
+    }
+  }
+}
+
+{
+  const { index } = JSON.parse(readFileSync(join(root, 'cordtest_99.resolved.json')))
+  assert.deepEqual(purchaseRows(index).map(row => row.cells.find(c => c.column === 'description').value),
+    ['FL-Xmas 30 Off', 'FL Cake - French', 'PAKET SLICES', 'PAKET SLICES', '_FL Cake - Belgium'])
+}
+
 // Every recovered digit must have its own source. A cropped observation
 // is addressed through the projection even if other tokens were skipped.
 for (const [id, expected, fromStrip] of [

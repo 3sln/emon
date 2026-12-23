@@ -1564,6 +1564,38 @@ public final class Semantictest {
         emon.Port.cellsSet(w, start + 3, right);
         return 0;
     }
+    public static void testContactPrices() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells items = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("Tea1234512.00"));
+        sitBasketWord(w, 100, 100, 0, 0, 3);
+        sitBasketWord(w, 900, 100, 0, 3, 5);
+        sitBasketWord(w, 900, 200, 1, 8, 5);
+        sitSimplePrice(items, 1);
+        emon.Port.cellsSet(items, 0, 0);
+        emon.Port.cellsSet(items, 1, 1);
+        sitSimplePrice(items, 2);
+        emon.Port.cellsSet(items, 10, 0);
+        emon.Port.cellsSet(items, 11, 1);
+        sitTip(rows, 0, 1, 0);
+        emon.Port.cellsSet(rows, 0, 17);
+        emon.Port.cellsSet(rows, 10, 3);
+        emon.Port.cellsGrow(groups, 5, -1);
+        emon.Testport.assertEq(Semantic.siContactPrices(w, s, rows, groups, items), 0, "unselected field");
+        emon.Port.cellsSet(groups, 0, 0);
+        emon.Testport.assertEq(Semantic.siContactPrices(w, s, rows, groups, items), 0, "address must own the description");
+        emon.Port.cellsSet(rows, 6, 0);
+        emon.Testport.assertEq(Semantic.siContactPrices(w, s, rows, groups, items), 1, "postal code belongs to the address");
+        emon.Testport.assertEq(emon.Port.cellsAt(items, 2), 2, "decimal price remains");
+        sitSimplePrice(items, 1);
+        emon.Port.cellsSet(rows, 6, 1);
+        emon.Port.cellsSet(rows, 0, 19);
+        emon.Testport.assertEq(Semantic.siContactPrices(w, s, rows, groups, items), 1, "phone fragment is not a price");
+        emon.Testport.assertEq(emon.Port.cellsLen(items), 10, "surviving row is intact");
+    }
     public static void testQuantityStrip() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

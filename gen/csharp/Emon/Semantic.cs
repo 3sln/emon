@@ -20996,6 +20996,57 @@ public static class Semantic {
         }
         return 0;
     }
+    public static int SiContactPrices(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells items) {
+        int i = 0;
+        int g = 0;
+        int role = 0;
+        int j = 0;
+        int a = 0;
+        int b = 0;
+        int p = 0;
+        int n = 0;
+        int keep = 0;
+        int k = 0;
+        int @out = 0;
+        int size = emon.Port.CellsLen(items);
+        if ((size == 0) || (size > 2560)) {
+            return 0;
+        }
+        while (i < emon.Port.CellsLen(rows)) {
+            role = emon.Port.CellsAt(rows, i);
+            if (((role == SiAddress()) || (role == SiPhone()) || (role == SiCustomerId())) && (emon.Port.CellsAt(groups, g) == i)) {
+                a = emon.Port.CellsAt(rows, i + 6);
+                b = emon.Port.CellsAt(rows, i + 10);
+                j = 0;
+                @out = 0;
+                while (j < emon.Port.CellsLen(items)) {
+                    p = emon.Port.CellsAt(items, j + 2);
+                    keep = 1;
+                    if ((p >= a) && (p < b) && (emon.Port.CellsAt(items, j + 8) == (p + 1)) && ((role != SiAddress()) || ((emon.Port.CellsAt(items, j) >= a) && (emon.Port.CellsAt(items, j + 1) <= p)))) {
+                        n = Reading.RdGet(w, p, Evidence.HdTlen());
+                        if ((n >= 3) && (SiDigits(w, s, p, 9) >= 0)) {
+                            keep = 0;
+                        }
+                    }
+                    if (keep == 1) {
+                        if (@out < j) {
+                            k = 0;
+                            while (k < 10) {
+                                emon.Port.CellsSet(items, @out + k, emon.Port.CellsAt(items, j + k));
+                                k += 1;
+                            }
+                        }
+                        @out += 10;
+                    }
+                    j += 10;
+                }
+                emon.Port.CellsDrop(items, @out);
+            }
+            i += 11;
+            g += 5;
+        }
+        return (size - emon.Port.CellsLen(items)) / 10;
+    }
     public static int SiStripCounts(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, int from) {
         emon.Port.Cells plan = emon.Port.NewCells();
         int i = 0;
@@ -21394,6 +21445,7 @@ public static class Semantic {
             }
         }
         SiSelect(w, s, rows, work, doc, columns, q, hits, mode, repairs);
+        SiContactPrices(w, s, rows, columns, votes);
         SiDistinctCounts(w, s, votes);
         if (genre == 1) {
             SiNumericSuffix(w, s, rows, votes);

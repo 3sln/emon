@@ -1,5 +1,31 @@
 # Does interpretation change the reconstructed document?
 
+## Keeping contact fields out of receipt tables · D1158
+
+A postal code, phone fragment or customer ID can look like a price.
+After field selection, discard a candidate purchase when a selected
+phone or customer ID owns its entire single-word price of three to
+nine digits. For an address, require the description to be inside
+that same field too. Skip lists over 256 items. Run this before
+quantity assignment and table reconstruction. Address overlap alone
+would remove real products from CORD test 99.
+
+Of 935 records, 11 changed. The 13 removed purchases comprised
+eight postal codes, four phone fragments and one customer ID.
+The affected documents retained 54 other purchase rows with
+identical cell values and sources. All 137 surviving cell bindings
+retain their node kind, text, row text and binding status. Compare
+by source ranges because table and row IDs can change. Outside-grid
+rows dropped from 281 to 268. The 817 intact pairs, 308 complete
+tables, 4,708 fields and all scored CORD quantities held steady.
+The comparison reran PDFs, issue transcripts and the two live scans
+with both a qualifying field and a semantic table.
+
+Open cases include merchant and driver IDs without selected fields,
+a restaurant table number used as a quantity and decimal quantity
+prefixes read as rates. Check repeated column geometry and subtotal
+agreement before reclassifying a price or adding the missing item.
+
 ## Recovering partial quantity columns · D1157
 
 A narrow crop can remove the context OCR needs for isolated digits.
