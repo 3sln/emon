@@ -1,5 +1,23 @@
 # Does interpretation change the reconstructed document?
 
+## Wrapped purchase descriptions · D1145
+
+A single contiguous item name sometimes spans two physical rows. On
+CORD test 17, “Cheese” had the quantity and price and “Croquette” was
+alone on the next row. On validation 40, “Fries” was a paragraph under
+the table. The index had the full strings but no single owner for them.
+
+After grid refinement, require two exact OCR fragments in the same
+column, a separately bound price on the first row and no other text
+on the second. A trailing paragraph must immediately follow the table.
+Keep both regions on the surviving cell. Reject a rebuild if model
+validation or rebinding fails. The original words remain available.
+
+Test 17 contributes two joins, validation 40 three and validation 41
+one. Keep the independent prices on issue 32 even though a predicted
+name crosses those rows. Likewise, keep a following heading separate
+when the supposed price has no owner on the first row.
+
 ## Sloped columns and price fragments · D1144
 
 CORD test 85 has an extra name before the first price, then an extra

@@ -19665,8 +19665,10 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   531 and complete from 130 to 131 of 199 receipts. Service charges
   improved from 16 to 17 of 25. The 332 layout reports and 180-statement
   holdout were unchanged. Retried one timed-out scan individually.
-- [ ] Item readings remain incomplete. No OCR pass supplied the missing
-  19,000 price. Do not manufacture it from the subtotal.
+- [ ] The initial OCR missed 19,000 on validation 70. Crop recovery read
+  `19.000` in run 7 (source word 89), and the index picked it. The
+  document still lacks its price cell. The next item also has competing
+  13,000 and 15,000 readings.
 - [ ] **Signed off** (maintainer)
 
 ### D1143 — Reconcile duplicate purchases across OCR passes
@@ -19722,4 +19724,22 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   holdout. Test 85 informed development and is a regression case.
 - [ ] Seven quantities remain unresolved. Avoid distributing a printed
   quantity total among products without individual evidence.
+- [ ] **Signed off** (maintainer)
+
+### D1145 — Rejoin wrapped descriptions on priced rows
+
+- [x] [Restore six item names](tools/context/STRUCTURE.md) across CORD
+  test 17 and validation 40 and 41. Preserve both source regions,
+  including the final paragraph on validation 40. Reject interrupted
+  spans and separately priced continuations. Corrected D1142 after
+  tracing the later crop reading on validation 70.
+- [x] Only these three of 935 documents changed. Same-row reference
+  pairs rose from 196 to 202 of 340 matches. Strict rows rose from
+  33,274 to 33,277 and missing bindings fell from 260 to 255. No
+  word loss, broken links or payment changes. These are development
+  receipts. Quantities on validation 40 still occupy separate rows.
+- [x] Passed 1,805 laws on each of four targets, generated drift,
+  136 pinned replays, 110 resolution checks, 88 SDK, 57 engine and
+  17 audit tests, payment rows and scanned ledgers. Unchanged 332
+  layout reports and 180-statement holdout.
 - [ ] **Signed off** (maintainer)

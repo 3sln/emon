@@ -836,3 +836,36 @@ for (const id of ['cordtest_47', 'cordtest_97', 'cordtest_41', 'cordvalidation_4
   assert.equal(rows.size, expected.length)
   assert(index.context.rows.some(r => r.selected && r.role === 'subtotal' && Number(r.amount) === sum))
 }
+
+// Wrapped purchase descriptions retain both physical regions on the priced row.
+for (const [file, expected] of [
+  ['cordtest_17', [['Cheese Croquette', 14000], ['Plastik Putih Take Away', 0]]],
+  ['cordvalidation_40', [['Gojek Chicken Chilli Sauce H', 95000],
+    ['Gojek Chicken Soy Sauce F', 180000], ['Gojek French Fries', 70000]]],
+  ['cordvalidation_41', [['CHULPAN CHEESE DAK GALBI', 230000]]]
+]) {
+  const { document } = JSON.parse(readFileSync(join(root, file + '.resolved.json')))
+  const nodes = [...collectNodes(document).values()]
+  for (const [description, amount] of expected) {
+    const owners = nodes.filter(({ node }) => node.metadata?.some(m =>
+      m.kind === 'cell' && m.key === 'description' && m.value === description))
+    assert.equal(owners.length, 1, description)
+    const { node, parent } = owners[0]
+    assert.equal(node.kind, 'cell')
+    assert.equal(node.text, description)
+    assert.equal(node.at.length, 2)
+    assert.equal(node.at[0][0], node.at[1][0])
+    assert(node.at[1][2] > node.at[0][2])
+    assert(parent.children.some(c => c.id !== node.id && c.metadata?.some(m =>
+      m.kind === 'cell' && m.key === 'line_total' && Number(rupiah(m.value)) === amount)))
+  }
+}
+
+// A semantic span can cross separately priced rows. Preserve both purchases.
+{
+  const { document } = JSON.parse(readFileSync(join(root, 'issue_32-single.resolved.json')))
+  const nodes = [...collectNodes(document).values()]
+  const rows = ['Mike & Berry', 'Roti Keju Manis.'].map(text =>
+    nodes.find(({ node }) => node.text === text).row)
+  assert.notEqual(rows[0], rows[1])
+}

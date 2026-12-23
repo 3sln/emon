@@ -543,6 +543,13 @@ value joins both spans with a space. JSON `sources` lists the actual
 words in order. Use their individual boxes for precise highlighting
 because the enclosing `box` can cover unrelated content.
 
+When a single uninterrupted description wraps into an otherwise
+empty row, or into a paragraph immediately below the table, Emon
+can join the printed fragments in the priced row. The description
+cell then has two regions in `at`, one for each line. Use both
+regions to locate the text. This repair requires a matching OCR
+span for each fragment and a separate price cell on the first row.
+
 Some OCR engines read the price column separately. A continuation
 can then follow the quantity in word order. Emon checks consecutive
 prices against both purchase rows before joining the description.

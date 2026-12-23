@@ -310,6 +310,21 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(items, 12), 6, "retain the extension");
     }
     [Xunit.Fact]
+    public static void TestWrappedItemSources() {
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.CellsGrow(refs, 2, 4);
+        emon.Port.CellsGrow(refs, 3, 7);
+        emon.Testport.AssertEq(Semantic.SiNameBreak(refs, 0, 5, 4, 7), 2, "exact two fragments");
+        emon.Testport.AssertEq(Semantic.SiNameBreak(refs, 0, 2, 4, 7), -1, "no continuation");
+        emon.Testport.AssertEq(Semantic.SiNameBreak(refs, 0, 5, 7, 4), -1, "reversed");
+        emon.Port.CellsSet(refs, 3, -1);
+        emon.Testport.AssertEq(Semantic.SiNameBreak(refs, 0, 5, 4, 7), -1, "missing source");
+        emon.Port.CellsSet(refs, 3, 8);
+        emon.Testport.AssertEq(Semantic.SiNameBreak(refs, 0, 5, 4, 7), -1, "foreign owner");
+        emon.Port.CellsSet(refs, 3, 4);
+        emon.Testport.AssertEq(Semantic.SiNameBreak(refs, 0, 5, 4, 7), -1, "interleaved");
+    }
+    [Xunit.Fact]
     public static void TestSlopedCountWitnesses() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

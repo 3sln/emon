@@ -321,6 +321,21 @@ func TestOverlayRateBeforeNextPurchase(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(items, 12), 6, "retain the extension")
 }
 
+func TestWrappedItemSources(emonT *testing.T) {
+	var refs *port.Cells = port.NewCells()
+	port.CellsGrow(refs, 2, 4)
+	port.CellsGrow(refs, 3, 7)
+	port.AssertEq(emonT, semantic.SiNameBreak(refs, 0, 5, 4, 7), 2, "exact two fragments")
+	port.AssertEq(emonT, semantic.SiNameBreak(refs, 0, 2, 4, 7), -1, "no continuation")
+	port.AssertEq(emonT, semantic.SiNameBreak(refs, 0, 5, 7, 4), -1, "reversed")
+	port.CellsSet(refs, 3, -1)
+	port.AssertEq(emonT, semantic.SiNameBreak(refs, 0, 5, 4, 7), -1, "missing source")
+	port.CellsSet(refs, 3, 8)
+	port.AssertEq(emonT, semantic.SiNameBreak(refs, 0, 5, 4, 7), -1, "foreign owner")
+	port.CellsSet(refs, 3, 4)
+	port.AssertEq(emonT, semantic.SiNameBreak(refs, 0, 5, 4, 7), -1, "interleaved")
+}
+
 func TestSlopedCountWitnesses(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

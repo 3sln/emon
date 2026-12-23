@@ -313,6 +313,21 @@ fn test_overlay_rate_before_next_purchase() {
     crate::testport::assert_eq(crate::port::cells_at(items, 12), 6, "retain the extension");
 }
 #[test]
+fn test_wrapped_item_sources() {
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_grow(refs, 2, 4);
+    crate::port::cells_grow(refs, 3, 7);
+    crate::testport::assert_eq(si_name_break(refs, 0, 5, 4, 7), 2, "exact two fragments");
+    crate::testport::assert_eq(si_name_break(refs, 0, 2, 4, 7), -1, "no continuation");
+    crate::testport::assert_eq(si_name_break(refs, 0, 5, 7, 4), -1, "reversed");
+    crate::port::cells_set(refs, 3, -1);
+    crate::testport::assert_eq(si_name_break(refs, 0, 5, 4, 7), -1, "missing source");
+    crate::port::cells_set(refs, 3, 8);
+    crate::testport::assert_eq(si_name_break(refs, 0, 5, 4, 7), -1, "foreign owner");
+    crate::port::cells_set(refs, 3, 4);
+    crate::testport::assert_eq(si_name_break(refs, 0, 5, 4, 7), -1, "interleaved");
+}
+#[test]
 fn test_sloped_count_witnesses() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -297,6 +297,20 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(items, 14), 4, "next row has the rate");
         emon.Testport.assertEq(emon.Port.cellsAt(items, 12), 6, "retain the extension");
     }
+    public static void testWrappedItemSources() {
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.cellsGrow(refs, 2, 4);
+        emon.Port.cellsGrow(refs, 3, 7);
+        emon.Testport.assertEq(Semantic.siNameBreak(refs, 0, 5, 4, 7), 2, "exact two fragments");
+        emon.Testport.assertEq(Semantic.siNameBreak(refs, 0, 2, 4, 7), -1, "no continuation");
+        emon.Testport.assertEq(Semantic.siNameBreak(refs, 0, 5, 7, 4), -1, "reversed");
+        emon.Port.cellsSet(refs, 3, -1);
+        emon.Testport.assertEq(Semantic.siNameBreak(refs, 0, 5, 4, 7), -1, "missing source");
+        emon.Port.cellsSet(refs, 3, 8);
+        emon.Testport.assertEq(Semantic.siNameBreak(refs, 0, 5, 4, 7), -1, "foreign owner");
+        emon.Port.cellsSet(refs, 3, 4);
+        emon.Testport.assertEq(Semantic.siNameBreak(refs, 0, 5, 4, 7), -1, "interleaved");
+    }
     public static void testSlopedCountWitnesses() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();
