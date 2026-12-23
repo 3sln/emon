@@ -1,5 +1,32 @@
 # Does interpretation change the reconstructed document?
 
+## Duplicate purchases across OCR passes · D1143
+
+On CORD test 47 the name, quantity and unit price occupy one physical
+row. The code and line total occupy the next. One OCR pass paired the
+name with the unit price while another paired it with the extension.
+Keep the complete name even when one pass reads the numeral inside
+the name as a quantity. Require matching word positions and values,
+an aligned code below the name, a separate amount column and exact
+multiplication. Retain the zero-price bag. Exclude the short header
+number only when the coded rows account for the printed total and count.
+
+The document retains both physical rows. The cell metadata on them
+shares a semantic row ID. The audit still counts these as splits in
+`split` and `goldSplit`. It reports `codedPairs` separately when the two
+rows are consecutive siblings, uniquely owned, and have a matching
+name, quantity, unit price, code and extension in the printed cells.
+`goldCodedPairs` also requires a reference name and price match.
+
+On test 97 a second reading of the same name took the quantity and
+rate above the next purchase. Match the next extension arithmetically
+and check the column positions. Recover the same pattern earlier in
+the receipt. On validation 41 the same name was reused with overlapping
+price fragments. Remove that interpretation and retain the document
+text. The printed 390,000 is legible but OCR did not supply a reliable
+product name on that line. Test 41 is a separate control with two
+identical drinks at different vertical positions.
+
 ## Separated digits on a total line · D1142
 
 Validation 70 has one reading down the caption column and another

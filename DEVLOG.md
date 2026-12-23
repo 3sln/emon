@@ -19668,3 +19668,32 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
 - [ ] Item readings remain incomplete. No OCR pass supplied the missing
   19,000 price. Do not manufacture it from the subtotal.
 - [ ] **Signed off** (maintainer)
+
+### D1143 — Reconcile duplicate purchases across OCR passes
+
+- [x] [Keep one purchase across two printed lines](tools/context/STRUCTURE.md).
+  Test 47 now has three purchases instead of seven candidates. Retain
+  the free bag, both occurrences of the repeated product, their codes,
+  counts, unit prices and extensions. The printed count and total agree.
+  Test 41 retains both separately printed identical drinks.
+- [x] Test 97 now attaches 2 × 20,000 and 3 × 3,000 to the corresponding
+  extensions, removing a false second purchase. On validation 41
+  remove the false 1,000 purchase with an overlapping 390 unit price.
+  Preserve the printed 390,000. Its product name is still unresolved.
+- [x] Three of 935 outputs changed. All three documents were identical
+  after excluding metadata. No payment changes or broken links.
+  Predicted pairs fell from 1,343 to 1,337, with 329 name and price
+  matches unchanged. Rows with missing bindings fell from 271 to 268.
+- [x] Report the tradeoff on test 47. Same-row pairs fell from 785 to
+  782, same-row reference matches from 187 to 185 and strict rows
+  from 33,268 to 33,267. The earlier pairs used the unit price or
+  header. The three correct extensions are below the product names.
+  All three pass a separate source check for adjacent coded rows.
+  Keep those out of the strict and same-row counts.
+- [x] Passed 1,801 laws per native target, generated drift, 136 pinned
+  replays, 110 resolution checks, 88 SDK tests, 57 engine tests,
+  17 audit tests, payment rows and scanned ledger checks. Unchanged
+  332 general layout reports and 180-statement holdout.
+- [ ] Investigate the sloped price columns on test 85. The first and
+  second passes attach different prices to the same item name.
+- [ ] **Signed off** (maintainer)

@@ -236,3 +236,28 @@ test('a continuation in prose must target the following sibling paragraph', () =
   body.children.splice(-1, 0, { id: 7, kind: 'paragraph', text: 'Coffee' })
   assert.equal(run().badLinks, 1)
 })
+
+test('a coded purchase spans exactly two adjacent rows without inflating same-row coverage', () => {
+  const { cells, table, rows, run } = receipt()
+  const lower = { id: 5, kind: 'row', children: [cells.pop()] }
+  table.children.push(lower)
+  function add(id, key, value, target) {
+    const m = { kind: 'cell', key, tableId: 0, row: 0, value, valueWord: id, valueEnd: id + 1 }
+    rows[0].cells.push({ ...m, column: key })
+    target.push({ id, kind: 'cell', metadata: [m], text: value })
+  }
+  add(6, 'quantity', '2', cells)
+  add(7, 'unit_price', '5.000', cells)
+  add(8, 'item_code', '123456', lower.children)
+  const result = run()
+  assert.equal(result.codedPairs, 1)
+  assert.equal(result.goldCodedPairs, 1)
+  assert.equal(result.intact, 0)
+  assert.equal(result.preserved, 0)
+  assert.equal(result.goldSplit, 1)
+  lower.children[1].text = '654321'
+  assert.equal(run().codedPairs, 0)
+  lower.children[1].text = '123456'
+  table.children.splice(1, 0, { id: 9, kind: 'row', children: [] })
+  assert.equal(run().codedPairs, 0)
+})

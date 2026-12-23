@@ -22,6 +22,24 @@ function adjacent(a, b) {
   return p === q && right < left && overlap > 0 && 2 * overlap >= Math.min(end - y, bottom - z)
 }
 
+// Some receipts print a quantity and unit price beside the name, then a
+// code and extended price below. Track this separately from same-row pairs.
+function codedPair(cells, a, b, nodes, owners) {
+  const first = nodes.get(a.row), second = nodes.get(b.row)
+  if (!first || !second || first.parent !== second.parent || second.position !== first.position + 1 ||
+      owners.get(a.row).size !== 1 || owners.get(b.row).size !== 1) return false
+  const code = cells.find(c => c.m.key === 'item_code')
+  const rate = cells.find(c => c.m.key === 'unit_price')
+  const quantity = cells.find(c => c.m.key === 'quantity')
+  if (code?.row !== b.row || rate?.row !== a.row || quantity?.row !== a.row ||
+      code.cell === b.cell || rate.cell === a.cell || rate.cell === quantity.cell) return false
+  return cells.every(c => c.cell != null && c.m.binding !== 'unbound' &&
+    (c.row === a.row || c.row === b.row) && c.table === a.table &&
+    norm(c.m.value) && (c === rate || c === b
+      ? price(c.n.text) === price(c.m.value)
+      : c === code ? norm(c.n.text) === norm(c.m.value) : norm(c.n.text).includes(norm(c.m.value))))
+}
+
 function text(n) {
   return [n.text ?? '', ...(n.children ?? []).map(text)].join(' ').replace(/\s+/gu, ' ').trim()
 }
@@ -41,7 +59,7 @@ export function audit(before, { document, index }, menu = []) {
     fields: 0, unbound: 0, multipart: 0, labelled: 0, missingLabel: 0, splitField: 0, headerField: 0, summaryConflict: 0,
     tables: 0, rooted: 0, transactions: 0, ledgers: 0, furnitureRows: 0, bodyRows: 0, columns: 0, mapped: 0, wrongColumn: 0, complete: 0, fragmented: 0,
     rows: 0, missing: 0, outside: 0, split: 0, together: 0, collapsed: 0, shared: 0, reversed: 0, strict: 0,
-    modifiers: 0, detached: 0, pairs: 0, intact: 0, reversedPairs: 0, adjacent: 0, priceFirst: 0, goldAdjacent: 0, goldPriceFirst: 0, gold: menu.length, matched: 0, preserved: 0, goldMissing: 0, goldOutside: 0, goldSplit: 0, goldMerged: 0, inText: 0, uniqueGold: 0
+    modifiers: 0, detached: 0, pairs: 0, codedPairs: 0, goldCodedPairs: 0, intact: 0, reversedPairs: 0, adjacent: 0, priceFirst: 0, goldAdjacent: 0, goldPriceFirst: 0, gold: menu.length, matched: 0, preserved: 0, goldMissing: 0, goldOutside: 0, goldSplit: 0, goldMerged: 0, inText: 0, uniqueGold: 0
   }
   const nodes = new Map(), meta = [], tables = new Map(), owners = new Map(), summaries = new Set()
   const amountWords = new Map()
@@ -210,6 +228,8 @@ export function audit(before, { document, index }, menu = []) {
       out.pairs++
       const intact = a.cell != null && b.cell != null && a.cell !== b.cell && a.row === b.row
       if (intact) out.intact++
+      const coded = !intact && codedPair(cells, a, b, nodes, owners)
+      if (coded) out.codedPairs++
       if (a.n.id && b.n.id && a.order > b.order) out.reversedPairs++
       const aligned = adjacent(a, b)
       if (aligned) {
@@ -220,6 +240,7 @@ export function audit(before, { document, index }, menu = []) {
       if (k < 0) continue
       used.add(k)
       out.matched++
+      if (coded) out.goldCodedPairs++
       if (aligned) {
         out.goldAdjacent++
         if (a.order > b.order) out.goldPriceFirst++

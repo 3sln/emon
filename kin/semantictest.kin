@@ -5,7 +5,7 @@
             [emon.model :refer [text-append-utf8]]
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
-            [emon.semantic :refer [si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -206,6 +206,60 @@
     (cells-set w (+ at 1) x) (cells-set w (+ at 3) (+ x 400))
     (cells-set w (+ at 13) line))
   (return 0))
+
+(deftest test-overlay-rate-before-next-purchase
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells items (new-cells) ^Cells raw (new-cells) ^Cells rows (new-cells)]
+    (sit-load s (text-blob "Tea5.00Tea32.00Soup6.00"))
+    (sit-basket-word w 100 100 0 0 3)
+    (sit-basket-word w 1200 100 0 3 4)
+    (sit-basket-word w 100 100 1 7 3)
+    (sit-basket-word w 100 230 2 10 1)
+    (sit-basket-word w 600 230 2 11 4)
+    (sit-basket-word w 100 360 3 15 4)
+    (sit-basket-word w 1200 360 3 19 4)
+    (cells-set w 54 1) (cells-set w 73 1) (cells-set w 92 1)
+    (cells-grow items 30 -1)
+    (cells-set items 0 0) (cells-set items 1 1) (cells-set items 2 1) (cells-set items 8 2)
+    (cells-set items 10 2) (cells-set items 11 3) (cells-set items 12 4) (cells-set items 13 3) (cells-set items 18 5)
+    (cells-set items 20 5) (cells-set items 21 6) (cells-set items 22 6) (cells-set items 28 7)
+    (cells-set s 19 55)
+    (si-overlay-items w s items rows raw)
+    (assert-eq (cells-len items) 30 "failed multiplication keeps the original rows")
+    (cells-set s 19 54)
+    (si-overlay-items w s items rows raw)
+    (assert-eq (cells-len items) 20 "one printed name is one purchase")
+    (assert-eq (cells-at items 13) 3 "next row has the quantity")
+    (assert-eq (cells-at items 14) 4 "next row has the rate")
+    (assert-eq (cells-at items 12) 6 "retain the extension")))
+
+(deftest test-overlay-coded-purchases
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells items (new-cells) ^Cells raw (new-cells) ^Cells rows (new-cells)]
+    (sit-load s (text-blob "Tea25.00Tea1234567810.00"))
+    (sit-basket-word w 100 100 0 0 3)
+    (sit-basket-word w 600 100 0 3 1)
+    (sit-basket-word w 1100 100 0 4 4)
+    (sit-basket-word w 100 100 1 8 3)
+    (sit-basket-word w 100 230 2 11 8)
+    (sit-basket-word w 1700 230 2 19 5)
+    (cells-grow items 20 -1)
+    (cells-set items 0 0) (cells-set items 1 1) (cells-set items 2 2)
+    (cells-set items 3 1) (cells-set items 8 3)
+    (cells-set items 10 3) (cells-set items 11 4) (cells-set items 12 5)
+    (cells-set items 15 4) (cells-set items 18 6)
+    (assert-eq (si-overlay-items w s items rows raw) 0 "same pass keeps repeated purchases")
+    (cells-set w 73 1) (cells-set w 92 1) (cells-set w 111 1)
+    (cells-set s 3 51)
+    (assert-eq (si-overlay-items w s items rows raw) 0 "reject an unbalanced extension")
+    (cells-set s 3 50)
+    (cells-set w 59 220) (cells-set w 61 320)
+    (assert-eq (si-overlay-items w s items rows raw) 0 "same product on a later row")
+    (cells-set w 59 100) (cells-set w 61 200)
+    (assert-eq (si-overlay-items w s items rows raw) 1 "two passes one purchase")
+    (assert-eq (cells-len items) 10 "one row")
+    (assert-eq (cells-at items 2) 5 "printed extension")
+    (assert-eq (cells-at items 3) 1 "original quantity")
+    (assert-eq (cells-at items 4) 2 "original rate")
+    (assert-eq (cells-at items 5) 4 "lower code")))
 
 (deftest test-coded-basket-split-label
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells items (new-cells) ^Cells raw (new-cells)]

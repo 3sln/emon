@@ -742,3 +742,54 @@ for (const id of ['cordtest_39', 'cordtest_96']) {
   assert.equal(parent.children.indexOf(tail.node), parent.children.indexOf(node) + 1)
   assert.equal(items[0].cells.find(c => c.column === 'line_total').value, '69.000')
 }
+
+// One printed item may span two physical rows. Resolve each cell back to
+// its own node while sharing the logical row across those two rows.
+for (const id of ['cordtest_47', 'cordtest_97', 'cordtest_41', 'cordvalidation_41']) {
+  const { document, index } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = [...collectNodes(document).values()]
+  const items = index.context.sections.flatMap(s => s.tables ?? [])
+    .filter(t => t.annotations.role === 'line_items').flatMap(t => t.rows)
+    .map(r => Object.fromEntries(r.cells.map(c => [c.column, c])))
+  if (id === 'cordtest_41') {
+    const drinks = items.filter(r => r.description.value === 'Mineral Water')
+    assert.equal(drinks.length, 2, 'two equal drinks on separate lines')
+    assert.notEqual(drinks[0].description.valueWord, drinks[1].description.valueWord)
+    continue
+  }
+  if (id === 'cordvalidation_41') {
+    const pork = items.filter(r => r.description.value === 'U SAM GYEOP')
+    assert.deepEqual(pork.map(r => r.line_total.value), ['290,000'])
+    assert(nodes.some(({ node }) => node.text === '390,000'))
+    continue
+  }
+  assert.equal(items.length, 3, id)
+  const owner = (i, key) => {
+    const c = items[i][key]
+    const hits = nodes.filter(({ node }) => node.metadata?.some(m =>
+      m.kind === 'cell' && m.row === i && m.key === key && m.value === c.value &&
+      m.valueWord === c.valueWord && m.valueEnd === c.valueEnd && m.binding !== 'unbound'))
+    assert.equal(hits.length, 1, id + ' ' + i + ' ' + key)
+    assert.equal(hits[0].node.kind, 'cell')
+    return hits[0]
+  }
+  for (const [i, item] of items.entries()) {
+    for (const key of Object.keys(item)) owner(i, key)
+    if (item.unit_price) assert.equal(Number(item.quantity.value) * Number(rupiah(item.unit_price.value)),
+      Number(rupiah(item.line_total.value)))
+  }
+  if (id === 'cordtest_47') {
+    assert.deepEqual(items.map(r => r.item_code.value), ['2100252000358', '9100544260074', '2100252000358'])
+    assert.deepEqual(items.map(r => r.line_total.value), ['45,000.00', '0.00', '18,000.00'])
+    assert.equal(owner(2, 'unit_price').node.text, '18, 000.00')
+    for (const i of items.keys()) {
+      assert.equal(owner(i, 'description').row, owner(i, 'unit_price').row)
+      assert.equal(owner(i, 'item_code').row, owner(i, 'line_total').row)
+      assert.notEqual(owner(i, 'description').row, owner(i, 'line_total').row)
+    }
+  } else {
+    assert.deepEqual(items.map(r => r.line_total.value), ['40.000', '6.000', '9.000'])
+    assert.deepEqual(items.map(r => r.quantity?.value), ['2', undefined, '3'])
+    assert.deepEqual(items.map(r => r.unit_price?.value), ['20.000', undefined, '3.000'])
+  }
+}

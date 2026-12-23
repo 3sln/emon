@@ -271,6 +271,92 @@ pub(crate) fn sit_basket_word(mut w: &mut crate::port::Cells, x: i32, y: i32, li
     return 0;
 }
 #[test]
+fn test_overlay_rate_before_next_purchase() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Tea5.00Tea32.00Soup6.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 1200, 100, 0, 3, 4);
+    sit_basket_word(w, 100, 100, 1, 7, 3);
+    sit_basket_word(w, 100, 230, 2, 10, 1);
+    sit_basket_word(w, 600, 230, 2, 11, 4);
+    sit_basket_word(w, 100, 360, 3, 15, 4);
+    sit_basket_word(w, 1200, 360, 3, 19, 4);
+    crate::port::cells_set(w, 54, 1);
+    crate::port::cells_set(w, 73, 1);
+    crate::port::cells_set(w, 92, 1);
+    crate::port::cells_grow(items, 30, -1);
+    crate::port::cells_set(items, 0, 0);
+    crate::port::cells_set(items, 1, 1);
+    crate::port::cells_set(items, 2, 1);
+    crate::port::cells_set(items, 8, 2);
+    crate::port::cells_set(items, 10, 2);
+    crate::port::cells_set(items, 11, 3);
+    crate::port::cells_set(items, 12, 4);
+    crate::port::cells_set(items, 13, 3);
+    crate::port::cells_set(items, 18, 5);
+    crate::port::cells_set(items, 20, 5);
+    crate::port::cells_set(items, 21, 6);
+    crate::port::cells_set(items, 22, 6);
+    crate::port::cells_set(items, 28, 7);
+    crate::port::cells_set(s, 19, 55);
+    si_overlay_items(w, s, items, rows, raw);
+    crate::testport::assert_eq(crate::port::cells_len(items), 30, "failed multiplication keeps the original rows");
+    crate::port::cells_set(s, 19, 54);
+    si_overlay_items(w, s, items, rows, raw);
+    crate::testport::assert_eq(crate::port::cells_len(items), 20, "one printed name is one purchase");
+    crate::testport::assert_eq(crate::port::cells_at(items, 13), 3, "next row has the quantity");
+    crate::testport::assert_eq(crate::port::cells_at(items, 14), 4, "next row has the rate");
+    crate::testport::assert_eq(crate::port::cells_at(items, 12), 6, "retain the extension");
+}
+#[test]
+fn test_overlay_coded_purchases() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Tea25.00Tea1234567810.00")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 600, 100, 0, 3, 1);
+    sit_basket_word(w, 1100, 100, 0, 4, 4);
+    sit_basket_word(w, 100, 100, 1, 8, 3);
+    sit_basket_word(w, 100, 230, 2, 11, 8);
+    sit_basket_word(w, 1700, 230, 2, 19, 5);
+    crate::port::cells_grow(items, 20, -1);
+    crate::port::cells_set(items, 0, 0);
+    crate::port::cells_set(items, 1, 1);
+    crate::port::cells_set(items, 2, 2);
+    crate::port::cells_set(items, 3, 1);
+    crate::port::cells_set(items, 8, 3);
+    crate::port::cells_set(items, 10, 3);
+    crate::port::cells_set(items, 11, 4);
+    crate::port::cells_set(items, 12, 5);
+    crate::port::cells_set(items, 15, 4);
+    crate::port::cells_set(items, 18, 6);
+    crate::testport::assert_eq(si_overlay_items(w, s, items, rows, raw), 0, "same pass keeps repeated purchases");
+    crate::port::cells_set(w, 73, 1);
+    crate::port::cells_set(w, 92, 1);
+    crate::port::cells_set(w, 111, 1);
+    crate::port::cells_set(s, 3, 51);
+    crate::testport::assert_eq(si_overlay_items(w, s, items, rows, raw), 0, "reject an unbalanced extension");
+    crate::port::cells_set(s, 3, 50);
+    crate::port::cells_set(w, 59, 220);
+    crate::port::cells_set(w, 61, 320);
+    crate::testport::assert_eq(si_overlay_items(w, s, items, rows, raw), 0, "same product on a later row");
+    crate::port::cells_set(w, 59, 100);
+    crate::port::cells_set(w, 61, 200);
+    crate::testport::assert_eq(si_overlay_items(w, s, items, rows, raw), 1, "two passes one purchase");
+    crate::testport::assert_eq(crate::port::cells_len(items), 10, "one row");
+    crate::testport::assert_eq(crate::port::cells_at(items, 2), 5, "printed extension");
+    crate::testport::assert_eq(crate::port::cells_at(items, 3), 1, "original quantity");
+    crate::testport::assert_eq(crate::port::cells_at(items, 4), 2, "original rate");
+    crate::testport::assert_eq(crate::port::cells_at(items, 5), 4, "lower code");
+}
+#[test]
 fn test_coded_basket_split_label() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

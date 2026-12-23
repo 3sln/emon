@@ -268,6 +268,92 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestOverlayRateBeforeNextPurchase() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Tea5.00Tea32.00Soup6.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 3);
+        SitBasketWord(w, 1200, 100, 0, 3, 4);
+        SitBasketWord(w, 100, 100, 1, 7, 3);
+        SitBasketWord(w, 100, 230, 2, 10, 1);
+        SitBasketWord(w, 600, 230, 2, 11, 4);
+        SitBasketWord(w, 100, 360, 3, 15, 4);
+        SitBasketWord(w, 1200, 360, 3, 19, 4);
+        emon.Port.CellsSet(w, 54, 1);
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Port.CellsSet(w, 92, 1);
+        emon.Port.CellsGrow(items, 30, -1);
+        emon.Port.CellsSet(items, 0, 0);
+        emon.Port.CellsSet(items, 1, 1);
+        emon.Port.CellsSet(items, 2, 1);
+        emon.Port.CellsSet(items, 8, 2);
+        emon.Port.CellsSet(items, 10, 2);
+        emon.Port.CellsSet(items, 11, 3);
+        emon.Port.CellsSet(items, 12, 4);
+        emon.Port.CellsSet(items, 13, 3);
+        emon.Port.CellsSet(items, 18, 5);
+        emon.Port.CellsSet(items, 20, 5);
+        emon.Port.CellsSet(items, 21, 6);
+        emon.Port.CellsSet(items, 22, 6);
+        emon.Port.CellsSet(items, 28, 7);
+        emon.Port.CellsSet(s, 19, 55);
+        Semantic.SiOverlayItems(w, s, items, rows, raw);
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 30, "failed multiplication keeps the original rows");
+        emon.Port.CellsSet(s, 19, 54);
+        Semantic.SiOverlayItems(w, s, items, rows, raw);
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 20, "one printed name is one purchase");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 13), 3, "next row has the quantity");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 14), 4, "next row has the rate");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 12), 6, "retain the extension");
+    }
+    [Xunit.Fact]
+    public static void TestOverlayCodedPurchases() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Tea25.00Tea1234567810.00"));
+        SitBasketWord(w, 100, 100, 0, 0, 3);
+        SitBasketWord(w, 600, 100, 0, 3, 1);
+        SitBasketWord(w, 1100, 100, 0, 4, 4);
+        SitBasketWord(w, 100, 100, 1, 8, 3);
+        SitBasketWord(w, 100, 230, 2, 11, 8);
+        SitBasketWord(w, 1700, 230, 2, 19, 5);
+        emon.Port.CellsGrow(items, 20, -1);
+        emon.Port.CellsSet(items, 0, 0);
+        emon.Port.CellsSet(items, 1, 1);
+        emon.Port.CellsSet(items, 2, 2);
+        emon.Port.CellsSet(items, 3, 1);
+        emon.Port.CellsSet(items, 8, 3);
+        emon.Port.CellsSet(items, 10, 3);
+        emon.Port.CellsSet(items, 11, 4);
+        emon.Port.CellsSet(items, 12, 5);
+        emon.Port.CellsSet(items, 15, 4);
+        emon.Port.CellsSet(items, 18, 6);
+        emon.Testport.AssertEq(Semantic.SiOverlayItems(w, s, items, rows, raw), 0, "same pass keeps repeated purchases");
+        emon.Port.CellsSet(w, 73, 1);
+        emon.Port.CellsSet(w, 92, 1);
+        emon.Port.CellsSet(w, 111, 1);
+        emon.Port.CellsSet(s, 3, 51);
+        emon.Testport.AssertEq(Semantic.SiOverlayItems(w, s, items, rows, raw), 0, "reject an unbalanced extension");
+        emon.Port.CellsSet(s, 3, 50);
+        emon.Port.CellsSet(w, 59, 220);
+        emon.Port.CellsSet(w, 61, 320);
+        emon.Testport.AssertEq(Semantic.SiOverlayItems(w, s, items, rows, raw), 0, "same product on a later row");
+        emon.Port.CellsSet(w, 59, 100);
+        emon.Port.CellsSet(w, 61, 200);
+        emon.Testport.AssertEq(Semantic.SiOverlayItems(w, s, items, rows, raw), 1, "two passes one purchase");
+        emon.Testport.AssertEq(emon.Port.CellsLen(items), 10, "one row");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 2), 5, "printed extension");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 3), 1, "original quantity");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 4), 2, "original rate");
+        emon.Testport.AssertEq(emon.Port.CellsAt(items, 5), 4, "lower code");
+    }
+    [Xunit.Fact]
     public static void TestCodedBasketSplitLabel() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();
