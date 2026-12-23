@@ -13205,6 +13205,7 @@ public static class Semantic {
         return changes;
     }
     internal static int SiCountWitness(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i, int q) {
+        // Two physical rows establish a count column. A single row does when either count is detached from its name.
         int a = emon.Port.CellsAt(items, i);
         int h = Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0());
         int gap = Reading.RdGet(w, a, Evidence.HdX0()) - Reading.RdGet(w, q, Evidence.HdX0());
@@ -13213,6 +13214,8 @@ public static class Semantic {
         int digit = 0;
         int dx = 0;
         int dy = 0;
+        int first = -1;
+        int detached = 0;
         while (j < emon.Port.CellsLen(items)) {
             digit = emon.Port.CellsAt(items, j + 3);
             b = emon.Port.CellsAt(items, j);
@@ -13220,10 +13223,23 @@ public static class Semantic {
                 dx = (Reading.RdGet(w, b, Evidence.HdX0()) - Reading.RdGet(w, digit, Evidence.HdX0())) - gap;
                 dy = SiRowDistance(w, a, b);
                 if (((2 * dx) <= h) && ((2 * dx) >= (0 - h)) && (dy > h) && (dy < (20 * h)) && (SiUnder(w, emon.Port.CellsAt(items, j + 2), emon.Port.CellsAt(items, i + 2)) == 1)) {
-                    return 1;
+                    if (Reading.RdGet(w, digit, Evidence.HdLine()) != Reading.RdGet(w, b, Evidence.HdLine())) {
+                        detached = 1;
+                    }
+                    if (first < 0) {
+                        first = b;
+                    } else if (SiRowDistance(w, first, b) >= h) {
+                        return 1;
+                    }
                 }
             }
             j += 10;
+        }
+        if (Reading.RdGet(w, q, Evidence.HdLine()) != Reading.RdGet(w, a, Evidence.HdLine())) {
+            detached = 1;
+        }
+        if ((first >= 0) && (detached == 1)) {
+            return 1;
         }
         return 0;
     }
@@ -13273,7 +13289,7 @@ public static class Semantic {
                 j = 0;
                 while ((j < n) && (found != -2)) {
                     dx = Reading.RdGet(w, a, Evidence.HdX0()) - Reading.RdGet(w, j, Evidence.HdX1());
-                    if ((dx > 0) && (dx <= (2 * h)) && (Reading.RdGet(w, a, Evidence.HdPage()) == Reading.RdGet(w, j, Evidence.HdPage())) && (SiRowDistance(w, a, j) < h) && (Physical.RdAlign(w, a, j) == 1) && (Reading.RdGet(w, j, Evidence.HdTlen()) <= 2)) {
+                    if ((dx > 0) && (dx <= (2 * h)) && (Reading.RdGet(w, a, Evidence.HdPage()) == Reading.RdGet(w, j, Evidence.HdPage())) && (SiRowDistance(w, a, j) < h) && (Physical.RdAlign(w, a, j) == 1) && (Reading.RdGet(w, j, Evidence.HdTlen()) <= 2) && ((2 * (Reading.RdGet(w, j, Evidence.HdY1()) - Reading.RdGet(w, j, Evidence.HdY0()))) >= h)) {
                         value = SiDigits(w, s, j, 2);
                         if ((value > 0) && (emon.Port.CellsAt(s, Reading.RdGet(w, j, Evidence.HdTstart())) != 48) && (((single == 1) && (value == 1) && (Reading.RdGet(w, j, 16) == Reading.RdGet(w, a, 16))) || ((single == 0) && (SiCountWitness(w, s, items, i, j) == 1)))) {
                             if (found < 0) {

@@ -20156,3 +20156,20 @@ resolved to byte-identical results with both modules. Conversion took
   and 19 audit tests, payment rows and scanned ledgers. One SDK test was
   already failing since 4871408 and is fixed in D1168.
 - [ ] **Signed off** (maintainer)
+
+### D1168 — One in-line count is not a count column
+
+`test_competing_ocr_readings` had failed since 4871408, which D1165 and
+D1167 missed because their SDK runs used the wrong driver path. The
+detached-count rule accepted a single row whose count sits on the name's
+own line as proof of a column, so a repeated OCR pass, or a short digit
+overlapping a tall row, could attach a count again.
+
+- [x] A count column now needs two other physical rows, or one when
+  either count is detached from its name's line (as on the blind2 bill).
+  A detached count must be at least half its name's height.
+- [x] No corpus record changes. Restores the SDK assertions from 77d3ec6b.
+- [x] Passed 1,841 laws per target, drift, 136 issue pins, unchanged
+  resolution and holdout checks, 332 unchanged general layouts, 88 SDK,
+  57 engine and 19 audit tests, payment rows and scanned ledgers.
+- [ ] **Signed off** (maintainer)

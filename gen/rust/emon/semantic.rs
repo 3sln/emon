@@ -13216,6 +13216,7 @@ pub fn si_distinct_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells
     return changes;
 }
 pub(crate) fn si_count_witness(w: &mut crate::port::Cells, s: &mut crate::port::Cells, items: &mut crate::port::Cells, i: i32, q: i32) -> i32 {
+    // Two physical rows establish a count column. A single row does when either count is detached from its name.
     let a: i32 = crate::port::cells_at(items, i);
     let h: i32 = rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0());
     let gap: i32 = rd_get(w, a, hd_x0()) - rd_get(w, q, hd_x0());
@@ -13224,6 +13225,8 @@ pub(crate) fn si_count_witness(w: &mut crate::port::Cells, s: &mut crate::port::
     let mut digit: i32 = 0;
     let mut dx: i32 = 0;
     let mut dy: i32 = 0;
+    let mut first: i32 = -1;
+    let mut detached: i32 = 0;
     while j < crate::port::cells_len(items) {
         digit = crate::port::cells_at(items, j + 3);
         b = crate::port::cells_at(items, j);
@@ -13231,10 +13234,23 @@ pub(crate) fn si_count_witness(w: &mut crate::port::Cells, s: &mut crate::port::
             dx = (rd_get(w, b, hd_x0()) - rd_get(w, digit, hd_x0())) - gap;
             dy = si_row_distance(w, a, b);
             if ((2 * dx) <= h) && ((2 * dx) >= (0 - h)) && (dy > h) && (dy < (20 * h)) && (si_under(w, crate::port::cells_at(items, j + 2), crate::port::cells_at(items, i + 2)) == 1) {
-                return 1;
+                if rd_get(w, digit, hd_line()) != rd_get(w, b, hd_line()) {
+                    detached = 1;
+                }
+                if first < 0 {
+                    first = b;
+                } else if si_row_distance(w, first, b) >= h {
+                    return 1;
+                }
             }
         }
         j += 10;
+    }
+    if rd_get(w, q, hd_line()) != rd_get(w, a, hd_line()) {
+        detached = 1;
+    }
+    if (first >= 0) && (detached == 1) {
+        return 1;
     }
     return 0;
 }
@@ -13284,7 +13300,7 @@ pub fn si_detached_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells
             j = 0;
             while (j < n) && (found != -2) {
                 dx = rd_get(w, a, hd_x0()) - rd_get(w, j, hd_x1());
-                if (dx > 0) && (dx <= (2 * h)) && (rd_get(w, a, hd_page()) == rd_get(w, j, hd_page())) && (si_row_distance(w, a, j) < h) && (rd_align(w, a, j) == 1) && (rd_get(w, j, hd_tlen()) <= 2) {
+                if (dx > 0) && (dx <= (2 * h)) && (rd_get(w, a, hd_page()) == rd_get(w, j, hd_page())) && (si_row_distance(w, a, j) < h) && (rd_align(w, a, j) == 1) && (rd_get(w, j, hd_tlen()) <= 2) && ((2 * (rd_get(w, j, hd_y1()) - rd_get(w, j, hd_y0()))) >= h) {
                     value = si_digits(w, s, j, 2);
                     if (value > 0) && (crate::port::cells_at(s, rd_get(w, j, hd_tstart())) != 48) && (((single == 1) && (value == 1) && (rd_get(w, j, 16) == rd_get(w, a, 16))) || ((single == 0) && (si_count_witness(w, s, items, i, j) == 1))) {
                         if found < 0 {

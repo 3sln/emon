@@ -13205,6 +13205,7 @@ public final class Semantic {
         return changes;
     }
     public static int siCountWitness(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells items, int i, int q) {
+        // Two physical rows establish a count column. A single row does when either count is detached from its name.
         int a = emon.Port.cellsAt(items, i);
         int h = Reading.rdGet(w, a, Evidence.hdY1()) - Reading.rdGet(w, a, Evidence.hdY0());
         int gap = Reading.rdGet(w, a, Evidence.hdX0()) - Reading.rdGet(w, q, Evidence.hdX0());
@@ -13213,6 +13214,8 @@ public final class Semantic {
         int digit = 0;
         int dx = 0;
         int dy = 0;
+        int first = -1;
+        int detached = 0;
         while (j < emon.Port.cellsLen(items)) {
             digit = emon.Port.cellsAt(items, j + 3);
             b = emon.Port.cellsAt(items, j);
@@ -13220,10 +13223,23 @@ public final class Semantic {
                 dx = (Reading.rdGet(w, b, Evidence.hdX0()) - Reading.rdGet(w, digit, Evidence.hdX0())) - gap;
                 dy = siRowDistance(w, a, b);
                 if (((2 * dx) <= h) && ((2 * dx) >= (0 - h)) && (dy > h) && (dy < (20 * h)) && (siUnder(w, emon.Port.cellsAt(items, j + 2), emon.Port.cellsAt(items, i + 2)) == 1)) {
-                    return 1;
+                    if (Reading.rdGet(w, digit, Evidence.hdLine()) != Reading.rdGet(w, b, Evidence.hdLine())) {
+                        detached = 1;
+                    }
+                    if (first < 0) {
+                        first = b;
+                    } else if (siRowDistance(w, first, b) >= h) {
+                        return 1;
+                    }
                 }
             }
             j += 10;
+        }
+        if (Reading.rdGet(w, q, Evidence.hdLine()) != Reading.rdGet(w, a, Evidence.hdLine())) {
+            detached = 1;
+        }
+        if ((first >= 0) && (detached == 1)) {
+            return 1;
         }
         return 0;
     }
@@ -13273,7 +13289,7 @@ public final class Semantic {
                 j = 0;
                 while ((j < n) && (found != -2)) {
                     dx = Reading.rdGet(w, a, Evidence.hdX0()) - Reading.rdGet(w, j, Evidence.hdX1());
-                    if ((dx > 0) && (dx <= (2 * h)) && (Reading.rdGet(w, a, Evidence.hdPage()) == Reading.rdGet(w, j, Evidence.hdPage())) && (siRowDistance(w, a, j) < h) && (Physical.rdAlign(w, a, j) == 1) && (Reading.rdGet(w, j, Evidence.hdTlen()) <= 2)) {
+                    if ((dx > 0) && (dx <= (2 * h)) && (Reading.rdGet(w, a, Evidence.hdPage()) == Reading.rdGet(w, j, Evidence.hdPage())) && (siRowDistance(w, a, j) < h) && (Physical.rdAlign(w, a, j) == 1) && (Reading.rdGet(w, j, Evidence.hdTlen()) <= 2) && ((2 * (Reading.rdGet(w, j, Evidence.hdY1()) - Reading.rdGet(w, j, Evidence.hdY0()))) >= h)) {
                         value = siDigits(w, s, j, 2);
                         if ((value > 0) && (emon.Port.cellsAt(s, Reading.rdGet(w, j, Evidence.hdTstart())) != 48) && (((single == 1) && (value == 1) && (Reading.rdGet(w, j, 16) == Reading.rdGet(w, a, 16))) || ((single == 0) && (siCountWitness(w, s, items, i, j) == 1)))) {
                             if (found < 0) {

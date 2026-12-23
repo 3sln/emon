@@ -13527,6 +13527,7 @@ func SiDistinctCounts(w *port.Cells, s *port.Cells, items *port.Cells) int32 {
 }
 
 func siCountWitness(w *port.Cells, s *port.Cells, items *port.Cells, i int32, q int32) int32 {
+	// Two physical rows establish a count column. A single row does when either count is detached from its name.
 	var a int32 = port.CellsAt(items, i)
 	var h int32 = reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())
 	var gap int32 = reading.RdGet(w, a, evidence.HdX0()) - reading.RdGet(w, q, evidence.HdX0())
@@ -13535,6 +13536,8 @@ func siCountWitness(w *port.Cells, s *port.Cells, items *port.Cells, i int32, q 
 	var digit int32 = 0
 	var dx int32 = 0
 	var dy int32 = 0
+	var first int32 = -1
+	var detached int32 = 0
 	for j < port.CellsLen(items) {
 		digit = port.CellsAt(items, j+3)
 		b = port.CellsAt(items, j)
@@ -13542,10 +13545,23 @@ func siCountWitness(w *port.Cells, s *port.Cells, items *port.Cells, i int32, q 
 			dx = (reading.RdGet(w, b, evidence.HdX0()) - reading.RdGet(w, digit, evidence.HdX0())) - gap
 			dy = siRowDistance(w, a, b)
 			if ((2 * dx) <= h) && ((2 * dx) >= (0 - h)) && (dy > h) && (dy < (20 * h)) && (siUnder(w, port.CellsAt(items, j+2), port.CellsAt(items, i+2)) == 1) {
-				return 1
+				if reading.RdGet(w, digit, evidence.HdLine()) != reading.RdGet(w, b, evidence.HdLine()) {
+					detached = 1
+				}
+				if first < 0 {
+					first = b
+				} else if siRowDistance(w, first, b) >= h {
+					return 1
+				}
 			}
 		}
 		j += 10
+	}
+	if reading.RdGet(w, q, evidence.HdLine()) != reading.RdGet(w, a, evidence.HdLine()) {
+		detached = 1
+	}
+	if (first >= 0) && (detached == 1) {
+		return 1
 	}
 	return 0
 }
@@ -13596,7 +13612,7 @@ func SiDetachedCounts(w *port.Cells, s *port.Cells, rows *port.Cells, items *por
 			j = 0
 			for (j < n) && (found != -2) {
 				dx = reading.RdGet(w, a, evidence.HdX0()) - reading.RdGet(w, j, evidence.HdX1())
-				if (dx > 0) && (dx <= (2 * h)) && (reading.RdGet(w, a, evidence.HdPage()) == reading.RdGet(w, j, evidence.HdPage())) && (siRowDistance(w, a, j) < h) && (physical.RdAlign(w, a, j) == 1) && (reading.RdGet(w, j, evidence.HdTlen()) <= 2) {
+				if (dx > 0) && (dx <= (2 * h)) && (reading.RdGet(w, a, evidence.HdPage()) == reading.RdGet(w, j, evidence.HdPage())) && (siRowDistance(w, a, j) < h) && (physical.RdAlign(w, a, j) == 1) && (reading.RdGet(w, j, evidence.HdTlen()) <= 2) && ((2 * (reading.RdGet(w, j, evidence.HdY1()) - reading.RdGet(w, j, evidence.HdY0()))) >= h) {
 					value = siDigits(w, s, j, 2)
 					if (value > 0) && (port.CellsAt(s, reading.RdGet(w, j, evidence.HdTstart())) != 48) && (((single == 1) && (value == 1) && (reading.RdGet(w, j, 16) == reading.RdGet(w, a, 16))) || ((single == 0) && (siCountWitness(w, s, items, i, j) == 1))) {
 						if found < 0 {

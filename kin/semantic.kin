@@ -7381,9 +7381,11 @@
 ;; a crop. Compare positions relative to the start of each name so a
 ;; tilted receipt does not need a fixed x coordinate.
 (defn ^I32 si-count-witness [^Cells w ^Cells s ^Cells items ^I32 i ^I32 q]
+  (comment "Two physical rows establish a count column. A single row does when either count is detached from its name.")
   (let [^I32 a (cells-at items i) ^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))
         ^I32 gap (- (rd-get w a (hd-x0)) (rd-get w q (hd-x0)))
-        ^:mut ^I32 j 0 ^:mut ^I32 b 0 ^:mut ^I32 digit 0 ^:mut ^I32 dx 0 ^:mut ^I32 dy 0]
+        ^:mut ^I32 j 0 ^:mut ^I32 b 0 ^:mut ^I32 digit 0 ^:mut ^I32 dx 0 ^:mut ^I32 dy 0
+        ^:mut ^I32 first -1 ^:mut ^I32 detached 0]
     (while (< j (cells-len items))
       (do (set digit (cells-at items (+ j 3))) (set b (cells-at items j))
           (if (and (>= digit 0) (!= i j) (!= digit q) (== (rd-get w q 16) (rd-get w digit 16))
@@ -7394,8 +7396,12 @@
                 (set dy (si-row-distance w a b))
                 (if (and (<= (* 2 dx) h) (>= (* 2 dx) (- 0 h)) (> dy h) (< dy (* 20 h))
                          (== (si-under w (cells-at items (+ j 2)) (cells-at items (+ i 2))) 1))
-                  (return 1))))
+                  (do (if (!= (rd-get w digit (hd-line)) (rd-get w b (hd-line))) (set detached 1))
+                      (if (< first 0) (set first b)
+                        (if (>= (si-row-distance w first b) h) (return 1)))))))
           (set j (+ j 10))))
+    (if (!= (rd-get w q (hd-line)) (rd-get w a (hd-line))) (set detached 1))
+    (if (and (>= first 0) (== detached 1)) (return 1))
     (return 0)))
 
 (defn ^:pub ^I32 si-detached-counts [^Cells w ^Cells s ^Cells rows ^:mut ^Cells items]
@@ -7423,7 +7429,8 @@
                   (do (set dx (- (rd-get w a (hd-x0)) (rd-get w j (hd-x1))))
                       (if (and (> dx 0) (<= dx (* 2 h)) (== (rd-get w a (hd-page)) (rd-get w j (hd-page)))
                                (< (si-row-distance w a j) h) (== (rd-align w a j) 1)
-                               (<= (rd-get w j (hd-tlen)) 2))
+                               (<= (rd-get w j (hd-tlen)) 2)
+                               (>= (* 2 (- (rd-get w j (hd-y1)) (rd-get w j (hd-y0)))) h))
                         (do (set value (si-digits w s j 2))
                             (if (and (> value 0) (!= (cells-at s (rd-get w j (hd-tstart))) 48)
                                      (or (and (== single 1) (== value 1) (== (rd-get w j 16) (rd-get w a 16)))
