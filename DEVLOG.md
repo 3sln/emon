@@ -19743,3 +19743,29 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   17 audit tests, payment rows and scanned ledgers. Unchanged 332
   layout reports and 180-statement holdout.
 - [ ] **Signed off** (maintainer)
+
+### D1146 — Recover the payment rows beside a detached zero
+
+- [x] [Reassign two equal crop prices](tools/context/STRUCTURE.md)
+  on CORD validation 46. The first pass read the zero, but its box
+  overlapped exactly half the smaller height and missed the usual
+  strict overlap check. Require three ordered captions, a matching
+  item price and the unclaimed printed zero. No inferred zero.
+- [x] The first semantic fix still left two fields on one paragraph
+  and change unbound. Rebuild the payment table in document feedback,
+  retaining the other note children. Test the three independent cells,
+  captions, OCR word indices and boxes.
+- [x] Reran all seven receipts with projected price observations. Only
+  validation 46 changed. Rescored with the 928 unaffected outputs
+  from D1145 held fixed. Primary payment matches rose from 553 to
+  555 of 660, sourced matches from 531 to 533 and complete receipts
+  from 131 to 132 of 199. Three more fields share rows with their
+  captions. No broken links or lost text. This is a development case.
+- [x] Passed 1,806 laws on each of four targets, generated drift,
+  136 pinned replays, 110 resolution checks,
+  88 SDK tests, 57 engine tests, 17 audit tests, payment and scanned
+  ledger regressions. Unchanged 332 general layout reports and
+  180-statement holdout.
+- [ ] Audit remaining projected prices without separate owners on test
+  69 and validation 60, 62 and 70. Test 69 has no usable cash caption.
+- [ ] **Signed off** (maintainer)

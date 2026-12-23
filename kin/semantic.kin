@@ -17,7 +17,7 @@
                                 node-region-count node-first-child node-child-count node-next node-prev node-parent node-sub
                                 node-attr-int-or node-attr-head node-engine node-conf node-src node-flags node-new node-set-engine
                                 node-set-src node-set-flags node-set-conf node-set-text node-set-align node-add-region
-                                node-set-attr-node node-set-attr-int nk-document nk-section nk-deflist fk-rowspan node-extend-region nk-table nk-rowgroup nk-row nk-cell nk-paragraph nk-heading nk-caption nk-term nk-definition nk-field nk-furniture nk-item
+                                node-set-attr-node node-set-attr-int nk-document nk-section nk-note nk-deflist fk-rowspan node-extend-region nk-table nk-rowgroup nk-row nk-cell nk-paragraph nk-heading nk-caption nk-term nk-definition nk-field nk-furniture nk-item
                                 node-set-sub node-aux node-set-aux rl-body sr-infer
                                 region-page region-next region-x0 region-y0 region-x1 region-y1 attr-value attr-len attr-key attr-vkind attr-next
                                 fk-text-breaks fk-text-break-run fk-target fk-align fk-columns fk-colspan av-node al-start al-end model-check page-count page-h]]
@@ -5564,6 +5564,58 @@
           (set i (+ i 4))))
     (return 0)))
 
+;; A large total and a smaller cash payment can share a crop. The
+;; rightmost overlapping captions may then be Cash and Change. Equal
+;; positive cash and change would pay nothing. Require the preceding
+;; item price, both crop prices and a separate printed zero to agree.
+(defn ^:pub ^I32 si-crop-payment-links [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells links
+                                      ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 l 0 ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 amount 0]
+    (while (<= (+ i 8) (cells-len links))
+      (do (set l (cells-at links i)) (set a (cells-at links (+ i 2))) (set b (+ a 1))
+          (if (and (> l 0) (> a (+ l 2)) (< b (rd-count w))
+                   (== (rd-get w a 17) (rd-crop-pass)) (== (rd-get w b 17) (rd-crop-pass))
+                   (== (cells-at links (+ i 1)) (+ l 1)) (== (cells-at links (+ i 3)) b)
+                   (== (cells-at links (+ i 4)) (+ l 1)) (== (cells-at links (+ i 5)) (+ l 2))
+                   (== (cells-at links (+ i 6)) b) (== (cells-at links (+ i 7)) (+ b 1))
+                   (< (+ b 1) (rd-count w)) (== (rd-get w (+ b 1) (hd-tlen)) 1)
+                   (== (cells-at s (rd-get w (+ b 1) (hd-tstart))) 48)
+                   (== (si-close-row w b (+ b 1) 3) 1) (== (si-under w (+ b 1) b) 1)
+                   (>= (si-centre-delta w (+ b 1) (+ l 1)) 0)
+                   (<= (si-centre-delta w (+ b 1) (+ l 1))
+                       (- (rd-get w (+ l 1) (hd-y1)) (rd-get w (+ l 1) (hd-y0))))
+                   (< (rd-get w (+ l 1) (hd-x1)) (rd-get w (+ b 1) (hd-x0)))
+                   (== (si-close-row w (- l 1) l 3) 1) (== (si-close-row w l (+ l 1) 3) 1)
+                   (== (si-close-row w (- a 1) a 3) 1) (== (si-close-row w a b 3) 1)
+                   (== (si-under w a (- a 1)) 1) (== (si-under w b a) 1)
+                   (== (rd-align w (- l 1) a) 1) (== (rd-get w l (hd-page)) (rd-get w b (hd-page)))
+                   (>= (si-centre-delta w b l) 0)
+                   (<= (si-centre-delta w b l) (- (rd-get w b (hd-y1)) (rd-get w b (hd-y0))))
+                   (< (rd-get w (- l 1) (hd-x1)) (rd-get w a (hd-x0)))
+                   (< (rd-get w l (hd-x1)) (rd-get w b (hd-x0)))
+                   (== (si-part w s (- l 1) keys idx q work hits) (si-total))
+                   (== (si-part w s l keys idx q work hits) (si-cash))
+                   (== (si-part w s (+ l 1) keys idx q work hits) (si-change))
+                   (>= (si-local w s a) 0) (== (si-local w s a) (si-local w s b))
+                   (== (si-local w s a) (si-local w s (- a 1))))
+            (do (let [^:mut ^I32 j 0]
+                  (while (< j (cells-len links))
+                    (do (if (and (<= (cells-at links (+ j 2)) (+ b 1))
+                                 (> (cells-at links (+ j 3)) (+ b 1))) (return 0))
+                        (set j (+ j 4)))))
+                (si-label w s (- a 1) a 0 raw) (set amount (si-number raw (si-total)))
+                (si-label w s a b 0 raw)
+                (if (and (> amount 0) (== (si-number raw (si-total)) amount))
+                  (do (si-label w s b (+ b 1) 0 raw)
+                      (if (== (si-number raw (si-cash)) amount)
+                        (do (cells-set links i (- l 1)) (cells-set links (+ i 1) l)
+                            (cells-set links (+ i 4) l) (cells-set links (+ i 5) (+ l 1))
+                            (cells-push links (+ l 1)) (cells-push links (+ l 2))
+                            (cells-push links (+ b 1)) (cells-push links (+ b 2))
+                            (return 1)))))))
+          (set i (+ i 4))))
+    (return 0)))
+
 (defn ^I32 si-align-fields [^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^I32 lang
                            ^:mut ^Cells links ^:mut ^Cells pairs ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^I32 mode ^:mut ^Cells forms]
   (comment "Two distinct exact labels in the same aligned group distinguish a form from parallel paragraphs.")
@@ -5572,6 +5624,7 @@
         ^:mut ^I32 role 0 ^:mut ^I32 first 0 ^:mut ^I32 corroborated 0]
     (while (< i count) (do (cells-push links (cells-at original i)) (set i (+ i 1))))
     (if (== (cells-len keys) 0) (do (if (== mode 1) (si-form-requests w s links raw forms)) (return 0)))
+    (si-crop-payment-links w s keys idx links raw q work hits)
     (rd-position w s lang pairs)
     (set i 0)
     (while (< i (cells-len pairs))
@@ -9305,7 +9358,49 @@
     (if (== (si-exact-run text (node-text-start nodes (+ n 1)) (node-text-len nodes (+ n 1)) raw) 0) (return -1))
     (return v)))
 
-(defn ^I32 si-write-crop-summary [^Cells w ^Cells on ^Cells orr ^I32 n ^I32 v ^I32 parent ^I32 offset
+;; A detached price column can end in one merged block immediately
+;; before three captions. Keep the other children of the note in place.
+(defn ^I32 si-note-payment [^Cells w ^Cells s ^Cells refs ^Cells nodes ^Cells attrs ^Cells regions ^Cells text
+                            ^Cells rows ^I32 total ^I32 cash ^I32 change ^Cells slots ^:mut ^Cells raw]
+  (let [^I32 v (cells-at rows (+ total 6)) ^I32 a (cells-at rows (+ total 4))
+        ^:mut ^I32 merged 0 ^:mut ^I32 n 0
+        ^:mut ^I32 note 0 ^:mut ^I32 i 0 ^:mut ^I32 k total ^:mut ^I32 r 0]
+    (if (or (< v 0) (< a 0) (>= (+ v 2) (cells-len refs)) (>= (+ a 2) (cells-len refs))) (return -1))
+    (set merged (cells-at refs v)) (set n (cells-at refs a))
+    (if (or (<= merged 0) (!= n (+ merged 1)) (> (+ n 3) (node-count nodes))
+            (>= (+ v 2) (rd-count w)) (>= (+ a 2) (rd-count w))
+            (!= (rd-get w v 17) (rd-crop-pass)) (!= (rd-get w (+ v 1) 17) (rd-crop-pass))
+            (!= (cells-at refs (+ v 1)) merged) (>= (cells-at refs (+ v 2)) 0)
+            (<= (cells-at rows (+ total 8)) 0) (!= (cells-at rows (+ total 8)) (cells-at rows (+ cash 8)))
+            (!= (cells-at rows (+ change 8)) 0) (!= (rd-get w (+ v 2) (hd-tlen)) 1)
+            (!= (cells-at s (rd-get w (+ v 2) (hd-tstart))) 48)
+            (!= (node-kind nodes merged) (nk-paragraph)) (!= (node-region-count nodes merged) 1)
+            (>= (node-attr-head nodes merged) 0) (>= (node-first-child nodes merged) 0)
+            (>= (node-next nodes merged) 0) (!= (cells-at slots merged) 0)
+            (== (bit-and (node-flags nodes merged) (fl-ocr-only)) 0)) (return -1))
+    (set note (node-parent nodes merged))
+    (if (or (< note 0) (!= (node-kind nodes note) (nk-note)) (< (node-child-count nodes note) 2)
+            (!= (node-next nodes note) n) (!= (node-next nodes n) (+ n 1))
+            (!= (node-next nodes (+ n 1)) (+ n 2))) (return -1))
+    (set r (node-region-head nodes merged))
+    (if (or (!= (region-page regions r) (rd-get w v (hd-page)))
+            (< (rd-get w (+ v 2) (hd-y0)) (region-y1 regions r))) (return -1))
+    (while (< i 3)
+      (do (if (== i 1) (set k cash)) (if (== i 2) (set k change))
+          (if (or (!= (cells-at rows (+ k 4)) (+ a i)) (!= (cells-at rows (+ k 5)) (+ (+ a i) 1))
+                  (!= (cells-at rows (+ k 6)) (+ v i)) (!= (cells-at rows (+ k 10)) (+ (+ v i) 1))
+                  (!= (cells-at refs (+ a i)) (+ n i)) (!= (cells-at slots (+ n i)) 0)
+                  (== (si-plain-block nodes attrs (+ n i)) 0)
+                  (== (bit-and (node-flags nodes (+ n i)) (fl-ocr-only)) 0)) (return -1))
+          (si-label w s (+ a i) (+ (+ a i) 1) 0 raw)
+          (if (== (si-exact-run text (node-text-start nodes (+ n i)) (node-text-len nodes (+ n i)) raw) 0) (return -1))
+          (if (< i 2)
+            (do (si-label w s (+ v i) (+ (+ v i) 1) 0 raw)
+                (if (== (si-exact-run text (node-text-start nodes merged) (node-text-len nodes merged) raw) 0) (return -1))))
+          (set i (+ i 1))))
+    (return merged)))
+
+(defn ^I32 si-write-crop-summary [^Cells w ^Cells on ^Cells orr ^I32 n ^I32 v ^I32 parent ^I32 offset ^I32 merged
                                  ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells nm]
   (let [^I32 table (node-new nodes (nk-table) parent) ^:mut ^I32 g 0 ^:mut ^I32 row 0 ^:mut ^I32 c 0
         ^:mut ^I32 i 0 ^:mut ^I32 old 0 ^:mut ^I32 r 0 ^:mut ^I32 word v ^:mut ^I32 start offset
@@ -9315,16 +9410,16 @@
     (node-set-attr-int nodes attrs table (fk-columns) 2)
     (set g (node-new nodes (nk-rowgroup) table)) (if (< g 0) (return 0))
     (node-set-sub nodes g (rl-body)) (node-set-src nodes g (sr-infer)) (node-set-conf nodes g 600)
-    (while (< i 4)
+    (while (or (< i 4) (and (> merged 0) (< i 6)))
       (do (set old (+ n i))
           (if (== (rem i 2) 0)
             (do (set row (node-new nodes (nk-row) g)) (if (< row 0) (return 0))
                 (node-set-src nodes row (sr-infer)) (node-set-conf nodes row 600))
             (set old (+ n 1)))
           (if (>= start 0)
-            (do (set old (+ n (quot i 2))) (if (== (rem i 2) 1) (set old (+ n 2)))))
+            (do (set old (+ n (quot i 2))) (if (== (rem i 2) 1) (do (set old (+ n 2)) (if (> merged 0) (set old merged))))))
           (set c (node-new nodes (nk-cell) row)) (if (< c 0) (return 0))
-          (cells-set nm old c)
+          (if (or (!= old merged) (== i 1)) (cells-set nm old c))
           (node-set-text nodes c (node-text-start on old) (node-text-len on old))
           (node-set-src nodes c (node-src on old)) (node-set-engine nodes c (node-engine on old))
           (node-set-conf nodes c (node-conf on old)) (node-set-flags nodes c (node-flags on old))
@@ -9526,7 +9621,7 @@
                            ^:mut ^Cells text ^Cells pages ^Cells ledger ^Cells layout]
   (let [^I32 nn (node-count on) ^I32 scope (si-grid-scope keys rows)
         ^:mut ^I32 count -1 ^:mut ^I32 total -1 ^:mut ^I32 sub -1 ^:mut ^I32 crop -1 ^:mut ^I32 crop-node -1
-        ^:mut ^I32 cash -1 ^:mut ^I32 price-start -1
+        ^:mut ^I32 cash -1 ^:mut ^I32 price-start -1 ^:mut ^I32 merged -1 ^:mut ^I32 change -1
         ^:mut ^I32 shift -1 ^:mut ^I32 restored -1 ^Cells extra (new-cells)
         ^Cells slots (new-cells) ^Cells plans (new-cells) ^Cells owners (new-cells)
         ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
@@ -9546,6 +9641,7 @@
     (while (< i (cells-len repairs))
       (do (set k (cells-at repairs i))
           (if (== (cells-at rows k) (si-cash)) (if (== cash -1) (set cash k) (set cash -2)))
+          (if (== (cells-at rows k) (si-change)) (if (== change -1) (set change k) (set change -2)))
           (if (== (cells-at rows k) (si-count)) (if (== count -1) (set count k) (set count -2)))
           (if (== (cells-at rows k) (si-total)) (if (== total -1) (set total k) (set total -2)))
           (if (and (== (cells-at rows k) (si-subtotal)) (== (cells-at rows (+ k 4)) (cells-at rows (+ k 5))))
@@ -9563,6 +9659,13 @@
           (if (> crop-node 0)
             (do (set crop (cells-at rows (+ total 6))) (set price-start original)
                 (cells-set slots crop-node -1) (cells-set slots (+ crop-node 1) -1) (cells-set slots (+ crop-node 2) -1)
+                (set changed (+ changed 1))))))
+    (if (and (< crop 0) (< shift 0) (>= total 0) (>= cash 0) (>= change 0))
+      (do (set merged (si-note-payment w s refs on oa orr text rows total cash change slots raw))
+          (if (> merged 0)
+            (do (set crop-node (+ merged 1)) (set crop (cells-at rows (+ total 6))) (set price-start original)
+                (cells-set slots merged -1) (cells-set slots crop-node -1)
+                (cells-set slots (+ crop-node 1) -1) (cells-set slots (+ crop-node 2) -1)
                 (set changed (+ changed 1))))))
     (set i 0)
     (while (< i (cells-len repairs))
@@ -9600,7 +9703,8 @@
     (if (== changed 0) (return 0))
     (cells-grow nm nn -1) (set n 0)
     (while (< n nn)
-      (do (set p (node-parent on n)) (set k (cells-at slots n))
+      (do (if (== n merged) (set n (+ n 1)))
+          (set p (node-parent on n)) (set k (cells-at slots n))
           (if (== k -2)
             (do (set c (node-new nodes (nk-rowgroup) (cells-at nm (node-parent on p))))
                 (if (< c 0) (return 0))
@@ -9609,7 +9713,7 @@
                 (node-set-conf nodes c 600) (set split p) (set body c)))
           (if (>= p 0) (if (== p split) (set p body) (set p (cells-at nm p))))
           (if (== n crop-node)
-            (do (if (== (si-write-crop-summary w on orr n crop p price-start nodes attrs regions nm) 0) (return 0))
+            (do (if (== (si-write-crop-summary w on orr n crop p price-start merged nodes attrs regions nm) 0) (return 0))
                 (set n (+ n 2)))
           (if (== n shift)
             (do (if (== (si-write-shift on oa orr n p nodes attrs regions nm) 0) (return 0))
@@ -9674,6 +9778,7 @@
       (do (set i 0)
           (while (< i (rd-get w required (hd-tlen)))
             (do (cells-push text (cells-at s (+ (rd-get w required (hd-tstart)) i))) (set i (+ i 1))))))
+    (if (> merged 0) (do (set required (+ crop 2)) (cells-push text (cells-at s (rd-get w required (hd-tstart))))))
     (if (> (cells-len extra) 0)
       (do (set i (cells-at extra 1)) (set restored i) (set required (+ i 1))
           (while (<= i required)

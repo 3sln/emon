@@ -869,3 +869,44 @@ for (const [file, expected] of [
     nodes.find(({ node }) => node.text === text).row)
   assert.notEqual(rows[0], rows[1])
 }
+
+// Two equal crops and an independently read zero belong to three
+// different rows, even when the first pass put both prices in a note.
+{
+  const { document, index } = JSON.parse(readFileSync(join(root, 'cordvalidation_46.resolved.json')))
+  const nodes = collectNodes(document)
+  const rows = new Set()
+  const words = new Set()
+  for (const [key, label, value] of [
+    ['total', 'TOTAL', '22,000'], ['cash', 'CASH', '22,000'], ['change', 'CHANGE', '0']
+  ]) {
+    const facets = index.facets.filter(f => f.key === key)
+    assert.equal(facets.length, 1)
+    const { node, row } = nodes.get(facets[0].node)
+    const m = node.metadata[facets[0].metadata]
+    assert.equal(node.kind, 'cell')
+    assert.equal(node.text, value)
+    assert.equal(m.key, key)
+    assert.equal(m.value, value)
+    assert.equal(nodes.get(m.labelNode).node.text, label)
+    assert.equal(nodes.get(m.labelNode).row, row)
+    assert.equal(Number(m.amount), key === 'change' ? 0 : 22000)
+    assert.equal(index.context.rows.find(r => r.selected && r.role === key).valueWord, m.valueWord)
+    const source = index.sources.find(s => s.word === m.valueWord)
+    assert.equal(source.kind, 'ocr')
+    assert.deepEqual(node.at, [[source.page, ...source.box.map(v => v / 100)]])
+    const original = index.priceRows.sourceIds[m.valueWord]
+    if (key === 'change') {
+      assert(original < index.priceRows.originalCount)
+    } else {
+      const reading = index.priceRows.observations.find(o => o.id === original)
+      assert.equal(reading.kind, key === 'total' ? 'upper' : 'lower')
+      assert.deepEqual(reading.box, source.box)
+    }
+    words.add(m.valueWord)
+    rows.add(row)
+  }
+  assert.equal(words.size, 3)
+  assert.equal(rows.size, 3)
+  assert.equal([...nodes.values()].filter(({ node }) => node.text === '22,000').length, 4)
+}

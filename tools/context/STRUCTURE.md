@@ -1,5 +1,26 @@
 # Does interpretation change the reconstructed document?
 
+## A merged payment column and a detached zero · D1146
+
+On CORD validation 46, the first OCR pass combined two payments into
+one block in a sidebar. Recovery separated them, but each price also
+overlapped the next caption. The old links made the entire cash payment
+look like change. The detached zero was present in OCR, outside the
+normal caption overlap threshold.
+
+Before field scoring, reconsider these links only for a consecutive
+total, cash and change sequence with two crop prices in the same
+column. Require equal positive amounts, a matching price immediately
+above and a separate, aligned, unclaimed zero. A missing zero, nonzero
+change or disagreeing price blocks the repair. The zero retains its own
+word index and confidence.
+
+During document feedback, check the selected fields against all three
+printed captions and both crop readings against the merged paragraph.
+Replace the paragraph and three captions with a two-column table while
+keeping the other children in the note. Each amount owns its OCR box.
+A failed structural check leaves the semantic result available.
+
 ## Wrapped purchase descriptions · D1145
 
 A single contiguous item name sometimes spans two physical rows. On

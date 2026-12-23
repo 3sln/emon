@@ -931,6 +931,52 @@ public final class Semantictest {
         sitBasketWord(w, 1000, 100, 0, 6, 8);
         emon.Testport.assertEq(Semantic.siHeaderNumber(w, s, 0, 1, 1), 1, "the following group completes the phone");
     }
+    public static void testCropPaymentCaptions() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("TOTALCASHCHANGE12.0012.0012.000"));
+        sitBasketWord(w, 100, 200, 0, 0, 5);
+        sitBasketWord(w, 100, 300, 1, 5, 4);
+        sitBasketWord(w, 100, 400, 2, 9, 6);
+        sitBasketWord(w, 900, 100, 3, 15, 5);
+        sitBasketWord(w, 900, 230, 4, 20, 5);
+        sitBasketWord(w, 900, 350, 5, 25, 5);
+        emon.Port.cellsPush(links, 1);
+        emon.Port.cellsPush(links, 2);
+        emon.Port.cellsPush(links, 4);
+        emon.Port.cellsPush(links, 5);
+        emon.Port.cellsPush(links, 2);
+        emon.Port.cellsPush(links, 3);
+        emon.Port.cellsPush(links, 5);
+        emon.Port.cellsPush(links, 6);
+        emon.Testport.assertEq(Semantic.siCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 0, "ordinary readings");
+        emon.Port.cellsSet(w, 93, Reading.rdCropPass());
+        emon.Port.cellsSet(w, 112, Reading.rdCropPass());
+        emon.Testport.assertEq(Semantic.siCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 0, "missing change");
+        sitBasketWord(w, 900, 440, 6, 30, 1);
+        emon.Port.cellsSet(s, 30, 49);
+        emon.Testport.assertEq(Semantic.siCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 0, "nonzero change");
+        emon.Port.cellsSet(s, 30, 48);
+        emon.Port.cellsSet(s, 15, 50);
+        emon.Testport.assertEq(Semantic.siCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 0, "prior price disagrees");
+        emon.Port.cellsSet(s, 15, 49);
+        emon.Port.cellsSet(s, 25, 50);
+        emon.Testport.assertEq(Semantic.siCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 0, "distinct prices");
+        emon.Port.cellsSet(s, 25, 49);
+        emon.Testport.assertEq(Semantic.siCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 1, "repeated payment");
+        emon.Testport.assertEq(emon.Port.cellsAt(links, 0), 0, "total first");
+        emon.Testport.assertEq(emon.Port.cellsAt(links, 4), 1, "cash next");
+        emon.Testport.assertEq(emon.Port.cellsAt(links, 10), 6, "original printed zero");
+    }
     public static void testShiftedPaymentColumn() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

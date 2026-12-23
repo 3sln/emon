@@ -9,6 +9,7 @@ import (
 	"emon/money"
 	"emon/physical"
 	"emon/port"
+	"emon/reading"
 	"emon/semantic"
 	"emon/temporal"
 	"testing"
@@ -982,6 +983,53 @@ func TestPhoneFragmentAsPrice(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 1, 1), 0, "no complete phone")
 	sitBasketWord(w, 1000, 100, 0, 6, 8)
 	port.AssertEq(emonT, semantic.SiHeaderNumber(w, s, 0, 1, 1), 1, "the following group completes the phone")
+}
+
+func TestCropPaymentCaptions(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var links *port.Cells = port.NewCells()
+	var keys *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	var work *port.Cells = port.NewCells()
+	var q *port.Cells = port.NewCells()
+	var hits *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n"))
+	lexicon.LxBuild(s, keys, idx, work)
+	sitLoad(s, port.TextBlob("TOTALCASHCHANGE12.0012.0012.000"))
+	sitBasketWord(w, 100, 200, 0, 0, 5)
+	sitBasketWord(w, 100, 300, 1, 5, 4)
+	sitBasketWord(w, 100, 400, 2, 9, 6)
+	sitBasketWord(w, 900, 100, 3, 15, 5)
+	sitBasketWord(w, 900, 230, 4, 20, 5)
+	sitBasketWord(w, 900, 350, 5, 25, 5)
+	port.CellsPush(links, 1)
+	port.CellsPush(links, 2)
+	port.CellsPush(links, 4)
+	port.CellsPush(links, 5)
+	port.CellsPush(links, 2)
+	port.CellsPush(links, 3)
+	port.CellsPush(links, 5)
+	port.CellsPush(links, 6)
+	port.AssertEq(emonT, semantic.SiCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 0, "ordinary readings")
+	port.CellsSet(w, 93, reading.RdCropPass())
+	port.CellsSet(w, 112, reading.RdCropPass())
+	port.AssertEq(emonT, semantic.SiCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 0, "missing change")
+	sitBasketWord(w, 900, 440, 6, 30, 1)
+	port.CellsSet(s, 30, 49)
+	port.AssertEq(emonT, semantic.SiCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 0, "nonzero change")
+	port.CellsSet(s, 30, 48)
+	port.CellsSet(s, 15, 50)
+	port.AssertEq(emonT, semantic.SiCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 0, "prior price disagrees")
+	port.CellsSet(s, 15, 49)
+	port.CellsSet(s, 25, 50)
+	port.AssertEq(emonT, semantic.SiCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 0, "distinct prices")
+	port.CellsSet(s, 25, 49)
+	port.AssertEq(emonT, semantic.SiCropPaymentLinks(w, s, keys, idx, links, raw, q, work, hits), 1, "repeated payment")
+	port.AssertEq(emonT, port.CellsAt(links, 0), 0, "total first")
+	port.AssertEq(emonT, port.CellsAt(links, 4), 1, "cash next")
+	port.AssertEq(emonT, port.CellsAt(links, 10), 6, "original printed zero")
 }
 
 func TestShiftedPaymentColumn(emonT *testing.T) {

@@ -5,6 +5,7 @@ use crate::emon::lexicon::*;
 use crate::emon::model::*;
 use crate::emon::money::*;
 use crate::emon::physical::*;
+use crate::emon::reading::*;
 use crate::emon::semantic::*;
 use crate::emon::temporal::*;
 
@@ -972,6 +973,53 @@ fn test_phone_fragment_as_price() {
     crate::testport::assert_eq(si_header_number(w, s, 0, 1, 1), 0, "no complete phone");
     sit_basket_word(w, 1000, 100, 0, 6, 8);
     crate::testport::assert_eq(si_header_number(w, s, 0, 1, 1), 1, "the following group completes the phone");
+}
+#[test]
+fn test_crop_payment_captions() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n041en--\tcash\n051en--\tchange\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("TOTALCASHCHANGE12.0012.0012.000")[..]);
+    sit_basket_word(w, 100, 200, 0, 0, 5);
+    sit_basket_word(w, 100, 300, 1, 5, 4);
+    sit_basket_word(w, 100, 400, 2, 9, 6);
+    sit_basket_word(w, 900, 100, 3, 15, 5);
+    sit_basket_word(w, 900, 230, 4, 20, 5);
+    sit_basket_word(w, 900, 350, 5, 25, 5);
+    crate::port::cells_push(links, 1);
+    crate::port::cells_push(links, 2);
+    crate::port::cells_push(links, 4);
+    crate::port::cells_push(links, 5);
+    crate::port::cells_push(links, 2);
+    crate::port::cells_push(links, 3);
+    crate::port::cells_push(links, 5);
+    crate::port::cells_push(links, 6);
+    crate::testport::assert_eq(si_crop_payment_links(w, s, keys, idx, links, raw, q, work, hits), 0, "ordinary readings");
+    crate::port::cells_set(w, 93, rd_crop_pass());
+    crate::port::cells_set(w, 112, rd_crop_pass());
+    crate::testport::assert_eq(si_crop_payment_links(w, s, keys, idx, links, raw, q, work, hits), 0, "missing change");
+    sit_basket_word(w, 900, 440, 6, 30, 1);
+    crate::port::cells_set(s, 30, 49);
+    crate::testport::assert_eq(si_crop_payment_links(w, s, keys, idx, links, raw, q, work, hits), 0, "nonzero change");
+    crate::port::cells_set(s, 30, 48);
+    crate::port::cells_set(s, 15, 50);
+    crate::testport::assert_eq(si_crop_payment_links(w, s, keys, idx, links, raw, q, work, hits), 0, "prior price disagrees");
+    crate::port::cells_set(s, 15, 49);
+    crate::port::cells_set(s, 25, 50);
+    crate::testport::assert_eq(si_crop_payment_links(w, s, keys, idx, links, raw, q, work, hits), 0, "distinct prices");
+    crate::port::cells_set(s, 25, 49);
+    crate::testport::assert_eq(si_crop_payment_links(w, s, keys, idx, links, raw, q, work, hits), 1, "repeated payment");
+    crate::testport::assert_eq(crate::port::cells_at(links, 0), 0, "total first");
+    crate::testport::assert_eq(crate::port::cells_at(links, 4), 1, "cash next");
+    crate::testport::assert_eq(crate::port::cells_at(links, 10), 6, "original printed zero");
 }
 #[test]
 fn test_shifted_payment_column() {
