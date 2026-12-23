@@ -6,8 +6,8 @@
             [emon.evidence :refer [orf-engine hd-line or-count or-get orf-view hd-x0 hd-y0 hd-x1 hd-y1 hd-page hd-feat op-seal-strip ow-count ow-get owf-run hd-conf hd-tstart hd-tlen wd-new ln-new wd-count ln-count wd-get ln-get]]
             [emon.reading :refer [rd-count-pass rd-index-pdf rd-copy rd-get rd-count rd-crop-pass rd-purchase-pass]]
             [emon.json :refer [js-str]]
-            [emon.physical :refer [rd-project-prices rd-mask-pdf rd-scope rd-layout]]
-            [emon.lexicon :refer [lx-build lx-clean lx-component]]
+            [emon.physical :refer [rd-align rd-project-prices rd-mask-pdf rd-scope rd-layout]]
+            [emon.lexicon :refer [lx-distance lx-build lx-clean lx-component]]
             [emon.trace :refer [tr-sort-keys]]
             [emon.engine :refer [en-kind-pdf en-finish en-page en-fmt-png en-fmt-jpeg]]
             [emon.plan :refer [an-find an-ok pu-id pu-view-id pi-decode]]
@@ -17,7 +17,7 @@
             [emon.enctx :refer [Cfg Doc EvArenas Arenas Scratch]]
             [emon.model :refer [page-w page-h ledger-count ledger-reason ledger-page ledger-x0 ledger-x1 ledger-y0 ledger-y1 dr-duplicate-header-row
                                 node-first-child node-child-count node-next node-sub node-region-head node-region-count node-text-start node-text-len
-                                region-page region-x0 region-x1 region-y0 rl-head rl-body nk-rowgroup nk-row model-init node-prev node-attr-int-or fk-colspan nk-cell nk-paragraph node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
+                                region-page region-x0 region-x1 region-y0 region-y1 rl-head rl-body nk-rowgroup nk-row model-init node-prev node-attr-int-or fk-colspan nk-cell nk-paragraph node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
             [emon.semantic :refer [si-basket-tag si-value-tail si-product-count si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
@@ -937,6 +937,50 @@
     (if (and (>= tail 0) (or (>= tail (cells-len refs)) (!= (cells-at refs tail) n))) (return -1))
     (return n)))
 
+(defn ^I32 rc-editable-label [^Cells text]
+  (let [^:mut ^I32 i 0]
+    (if (< (cells-len text) 5) (return 0))
+    (while (< i (cells-len text))
+      (do (if (or (< (cells-at text i) 97) (> (cells-at text i) 122)) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+;; Resolve a missing field label against the whole adjacent block. A
+;; competing word owner, another line or an extra printed value vetoes
+;; the link. The selected reading and the printed block stay distinct.
+(defn ^:pub ^I32 rc-adjacent-label [^Arenas m ^Cells refs ^Cells w ^Cells s ^I32 a ^I32 b ^I32 value ^I32 source]
+  (let [^:mut ^I32 n 0 ^:mut ^I32 r 0 ^:mut ^I32 i a ^:mut ^I32 x 0 ^:mut ^I32 y 0
+        ^:mut ^I32 size 0 ^:mut ^I32 at 0 ^:mut ^I32 radius 0
+        ^Cells printed (new-cells) ^Cells read (new-cells) ^Cells work (new-cells)]
+    (if (or (< a 0) (<= b a) (> (- b a) 8) (> b (cells-len refs)) (> b (rd-count w))
+            (< value 0) (>= value (rd-count w)) (<= source 0)
+            (and (!= (node-kind (fd m nodes) source) (nk-cell))
+                 (!= (node-kind (fd m nodes) source) (nk-paragraph)))) (return -1))
+    (set n (node-prev (fd m nodes) source))
+    (if (or (<= n 0) (!= (node-kind (fd m nodes) n) (node-kind (fd m nodes) source))
+            (!= (node-region-count (fd m nodes) n) 1)) (return -1))
+    (set r (node-region-head (fd m nodes) n))
+    (set size (node-text-len (fd m nodes) n)) (set at (node-text-start (fd m nodes) n))
+    (if (or (< at 0) (<= size 0) (> size 96)
+            (!= (region-page (fd m regions) r) (rd-get w value (hd-page)))) (return -1))
+    (while (< i b)
+      (do (set x (+ (quot (rd-get w i (hd-x0)) 2) (quot (rd-get w i (hd-x1)) 2)))
+          (set y (+ (quot (rd-get w i (hd-y0)) 2) (quot (rd-get w i (hd-y1)) 2)))
+          (if (or (and (>= (cells-at refs i) 0) (!= (cells-at refs i) n))
+                  (== (rd-align w i value) 0) (>= x (rd-get w value (hd-x0)))
+                  (< x (region-x0 (fd m regions) r)) (>= x (region-x1 (fd m regions) r))
+                  (< y (region-y0 (fd m regions) r)) (>= y (region-y1 (fd m regions) r))
+                  (<= (rd-get w i (hd-tlen)) 0) (> (rd-get w i (hd-tlen)) 64)) (return -1))
+          (lx-clean s (rd-get w i (hd-tstart)) (rd-get w i (hd-tlen)) read work)
+          (set i (+ i 1))))
+    (lx-clean (fd m text) at size printed work)
+    (if (or (< (cells-len read) 4) (< (cells-len printed) 4) (> (cells-len read) 96)
+            (> (cells-len printed) 96)) (return -1))
+    ;; Short acronyms and codes must match exactly. Never edit a digit.
+    (if (and (== (rc-editable-label read) 1) (== (rc-editable-label printed) 1)) (set radius 1))
+    (if (> (lx-distance read printed 0 (cells-len printed) radius work) radius) (return -1))
+    (return n)))
+
 ;; A continued table keeps one visible header. The local printed word
 ;; still belongs to the dropped row on this page. Resolve the semantic
 ;; label only, leaving its physical word range and the ledger untouched.
@@ -1015,6 +1059,8 @@
                    (== (cells-at rows (+ i 5)) (+ (cells-at rows (+ i 4)) 1))
                    (<= (cells-at rows (+ i 5)) (rd-count w)))
             (set label (rc-continued-label m w s (cells-at rows (+ i 4)) source)))
+          (if (and (== i chosen) (< label 0) (> source 0))
+            (set label (rc-adjacent-label m refs w s (cells-at rows (+ i 4)) (cells-at rows (+ i 5)) first source)))
           (put-ascii (fd m text) "kind")
           (if (== i chosen) (put-ascii (fd m text) "field") (put-ascii (fd m text) "alternative"))
           (if (and (>= facet 0) (== i chosen))

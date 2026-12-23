@@ -1,5 +1,37 @@
 # Does interpretation change the reconstructed document?
 
+## Recovering the adjacent field label · D1163
+
+When the value already belongs to a cell or paragraph, check its
+immediately preceding sibling of the same kind. Require every label
+word center inside the single printed region and aligned with the
+value to its right. Reject competing word owners. Compare the entire
+block with the label after normalizing case, spacing and punctuation.
+Require four normalized characters. Allow one edit only when both
+forms have at least five letters and consist solely of a–z.
+
+In the synthetic statement the first-page label “Account holder” and
+the following paragraph both contain “Account”. The full label removes
+the ambiguity. Receipt examples include “CASHIDR” beside “CASH IDR”
+and “SUBTOTAL” beside “SUETOTAL”. The field keeps its chosen reading.
+The link names the block that contains the printed evidence.
+
+Reran the 34 live scans with missing labels and all 733 offline
+records. Reused 168 live results without missing labels. Exactly 15
+label links changed across 935 records, with no other JSON changes.
+Nine are same-row fields. Pin all 15, including six issue recordings.
+
+### Remaining payment sources
+
+The CORD scorer now lists correct amounts without verified document
+sources under `unlinkedMatches`. Six totals, three cash payments and
+three change values still lack links. On test 9, both printed labels
+survive but no separate amount block overlaps either selected source.
+On test 21 and validation 73 the right amount is visible with a
+damaged currency prefix or a bullet. These need different repairs.
+Avoid binding by numeric similarity alone. On validation 64 the exact
+amount appears elsewhere and the selected location says “20,0.00”.
+
 ## Labels on continued tables · D1162
 
 Of 242 missing label links after D1161, 152 came from one synthetic
@@ -21,8 +53,8 @@ label references changed in the remaining result. Reran 733 offline
 records and reused 202 live scans after checking that none had both
 a missing label and a dropped repeated header. The increase in
 cross-row field links is entirely within header-to-body links.
-This measures one layout. The first-page account holder is still
-ambiguous because overlapping paragraphs both contain “Account”.
+This measures one layout. At D1162 the first-page account holder was
+ambiguous because overlapping paragraphs both contain “Account”. D1163 resolves it.
 
 ## Restoring word and caption links · D1161
 

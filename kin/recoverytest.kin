@@ -9,7 +9,7 @@
             [emon.lexicon :refer [lx-build]]
             [emon.evidence :refer [or-new ln-count wd-count]]
             [emon.semantic :refer [si-select si-form-requests si-attach-label si-bind si-grid-next si-feedback si-refine si-grid-ledger si-line-items si-description si-line-total si-quantity si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
-            [emon.recovery :refer [rc-count-plan rc-continued-label rc-review-plan rc-review-crop rc-review-text rc-review-stage rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
+            [emon.recovery :refer [rc-count-plan rc-adjacent-label rc-continued-label rc-review-plan rc-review-crop rc-review-text rc-review-stage rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
             [kin.lang :refer [defn return let while do set if + - * rem <]]))
 
 (defn ^I32 rct-word [^:mut ^Cells w ^I32 stride ^I32 x ^I32 y ^I32 r ^I32 b ^I32 at ^I32 size]
@@ -565,6 +565,29 @@
     (assert-eq (si-grid-next (fd m nodes) 9) 13 "continue arithmetic")
     (assert-eq (cells-at refs 3) 14 "next row ownership")
     (assert-eq (si-grid-next (fd m nodes) 13) -1 "stop at end")))
+
+(deftest test-adjacent-label
+  (let [^Arenas m (new-ctx Arenas) ^Cells w (new-cells) ^Cells refs (new-cells) ^Cells s (new-cells)]
+    (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
+    (text-append-utf8 (fd m text) (text-blob "SUETOTAL50") 0 10)
+    (text-append-utf8 s (text-blob "Sub total50") 0 11)
+    (rct-leaf m (nk-paragraph) 0 0 8 10 10 20)
+    (rct-leaf m (nk-paragraph) 0 8 2 60 10 20)
+    (rct-word w 19 11 10 20 20 0 3)
+    (rct-word w 19 21 10 40 20 4 5)
+    (rct-word w 19 60 10 90 20 9 2)
+    (cells-push refs -1) (cells-push refs -1) (cells-push refs 2)
+    (assert-eq (rc-adjacent-label m refs w s 0 2 2 2) 1 "one damaged letter across tokenizations")
+    (cells-set s 2 101)
+    (assert-eq (rc-adjacent-label m refs w s 0 2 2 2) 1 "exact normalized label")
+    (cells-set s 2 51)
+    (assert-eq (rc-adjacent-label m refs w s 0 2 2 2) -1 "digit is significant")
+    (cells-set s 2 98) (cells-set refs 0 2)
+    (assert-eq (rc-adjacent-label m refs w s 0 2 2 2) -1 "another owner")
+    (cells-set refs 0 -1) (cells-set w 20 50)
+    (assert-eq (rc-adjacent-label m refs w s 0 2 2 2) -1 "word outside label")
+    (cells-set w 20 21) (cells-set w 38 2)
+    (assert-eq (rc-adjacent-label m refs w s 0 2 2 2) -1 "value on another page")))
 
 (deftest test-continued-label
   (let [^Arenas m (new-ctx Arenas) ^Cells w (new-cells) ^Cells s (new-cells)]

@@ -835,6 +835,38 @@ fn test_grouped_rows_preserve_arithmetic_neighbors() {
     crate::testport::assert_eq(si_grid_next(&mut m.nodes, 13), -1, "stop at end");
 }
 #[test]
+fn test_adjacent_label() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+    text_append_utf8(&mut m.text, &crate::testport::text_blob("SUETOTAL50")[..], 0, 10);
+    text_append_utf8(s, &crate::testport::text_blob("Sub total50")[..], 0, 11);
+    rct_leaf(m, nk_paragraph(), 0, 0, 8, 10, 10, 20);
+    rct_leaf(m, nk_paragraph(), 0, 8, 2, 60, 10, 20);
+    rct_word(w, 19, 11, 10, 20, 20, 0, 3);
+    rct_word(w, 19, 21, 10, 40, 20, 4, 5);
+    rct_word(w, 19, 60, 10, 90, 20, 9, 2);
+    crate::port::cells_push(refs, -1);
+    crate::port::cells_push(refs, -1);
+    crate::port::cells_push(refs, 2);
+    crate::testport::assert_eq(rc_adjacent_label(m, refs, w, s, 0, 2, 2, 2), 1, "one damaged letter across tokenizations");
+    crate::port::cells_set(s, 2, 101);
+    crate::testport::assert_eq(rc_adjacent_label(m, refs, w, s, 0, 2, 2, 2), 1, "exact normalized label");
+    crate::port::cells_set(s, 2, 51);
+    crate::testport::assert_eq(rc_adjacent_label(m, refs, w, s, 0, 2, 2, 2), -1, "digit is significant");
+    crate::port::cells_set(s, 2, 98);
+    crate::port::cells_set(refs, 0, 2);
+    crate::testport::assert_eq(rc_adjacent_label(m, refs, w, s, 0, 2, 2, 2), -1, "another owner");
+    crate::port::cells_set(refs, 0, -1);
+    crate::port::cells_set(w, 20, 50);
+    crate::testport::assert_eq(rc_adjacent_label(m, refs, w, s, 0, 2, 2, 2), -1, "word outside label");
+    crate::port::cells_set(w, 20, 21);
+    crate::port::cells_set(w, 38, 2);
+    crate::testport::assert_eq(rc_adjacent_label(m, refs, w, s, 0, 2, 2, 2), -1, "value on another page");
+}
+#[test]
 fn test_continued_label() {
     let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();

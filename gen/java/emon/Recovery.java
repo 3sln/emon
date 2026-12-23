@@ -1555,6 +1555,65 @@ public final class Recovery {
         }
         return n;
     }
+    public static int rcEditableLabel(emon.Port.Cells text) {
+        int i = 0;
+        if (emon.Port.cellsLen(text) < 5) {
+            return 0;
+        }
+        while (i < emon.Port.cellsLen(text)) {
+            if ((emon.Port.cellsAt(text, i) < 97) || (emon.Port.cellsAt(text, i) > 122)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int rcAdjacentLabel(emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, int a, int b, int value, int source) {
+        int n = 0;
+        int r = 0;
+        int i = a;
+        int x = 0;
+        int y = 0;
+        int size = 0;
+        int at = 0;
+        int radius = 0;
+        emon.Port.Cells printed = emon.Port.newCells();
+        emon.Port.Cells read = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        if ((a < 0) || (b <= a) || ((b - a) > 8) || (b > emon.Port.cellsLen(refs)) || (b > Reading.rdCount(w)) || (value < 0) || (value >= Reading.rdCount(w)) || (source <= 0) || ((Model.nodeKind(m.nodes, source) != Model.nkCell()) && (Model.nodeKind(m.nodes, source) != Model.nkParagraph()))) {
+            return -1;
+        }
+        n = Model.nodePrev(m.nodes, source);
+        if ((n <= 0) || (Model.nodeKind(m.nodes, n) != Model.nodeKind(m.nodes, source)) || (Model.nodeRegionCount(m.nodes, n) != 1)) {
+            return -1;
+        }
+        r = Model.nodeRegionHead(m.nodes, n);
+        size = Model.nodeTextLen(m.nodes, n);
+        at = Model.nodeTextStart(m.nodes, n);
+        if ((at < 0) || (size <= 0) || (size > 96) || (Model.regionPage(m.regions, r) != Reading.rdGet(w, value, Evidence.hdPage()))) {
+            return -1;
+        }
+        while (i < b) {
+            x = (Reading.rdGet(w, i, Evidence.hdX0()) / 2) + (Reading.rdGet(w, i, Evidence.hdX1()) / 2);
+            y = (Reading.rdGet(w, i, Evidence.hdY0()) / 2) + (Reading.rdGet(w, i, Evidence.hdY1()) / 2);
+            if (((emon.Port.cellsAt(refs, i) >= 0) && (emon.Port.cellsAt(refs, i) != n)) || (Physical.rdAlign(w, i, value) == 0) || (x >= Reading.rdGet(w, value, Evidence.hdX0())) || (x < Model.regionX0(m.regions, r)) || (x >= Model.regionX1(m.regions, r)) || (y < Model.regionY0(m.regions, r)) || (y >= Model.regionY1(m.regions, r)) || (Reading.rdGet(w, i, Evidence.hdTlen()) <= 0) || (Reading.rdGet(w, i, Evidence.hdTlen()) > 64)) {
+                return -1;
+            }
+            Lexicon.lxClean(s, Reading.rdGet(w, i, Evidence.hdTstart()), Reading.rdGet(w, i, Evidence.hdTlen()), read, work);
+            i += 1;
+        }
+        Lexicon.lxClean(m.text, at, size, printed, work);
+        if ((emon.Port.cellsLen(read) < 4) || (emon.Port.cellsLen(printed) < 4) || (emon.Port.cellsLen(read) > 96) || (emon.Port.cellsLen(printed) > 96)) {
+            return -1;
+        }
+        if ((rcEditableLabel(read) == 1) && (rcEditableLabel(printed) == 1)) {
+            radius = 1;
+        }
+        if (Lexicon.lxDistance(read, printed, 0, emon.Port.cellsLen(printed), radius, work) > radius) {
+            return -1;
+        }
+        return n;
+    }
     public static int rcContinuedLabel(emon.Enctx.Arenas m, emon.Port.Cells w, emon.Port.Cells s, int word, int source) {
         int page = Reading.rdGet(w, word, Evidence.hdPage());
         int size = Reading.rdGet(w, word, Evidence.hdTlen());
@@ -1665,6 +1724,9 @@ public final class Recovery {
             label = rcOwner(refs, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, i + 5), 0);
             if ((label < 0) && (source > 0) && (emon.Port.cellsAt(rows, i + 4) >= 0) && (emon.Port.cellsAt(rows, i + 5) == (emon.Port.cellsAt(rows, i + 4) + 1)) && (emon.Port.cellsAt(rows, i + 5) <= Reading.rdCount(w))) {
                 label = rcContinuedLabel(m, w, s, emon.Port.cellsAt(rows, i + 4), source);
+            }
+            if ((i == chosen) && (label < 0) && (source > 0)) {
+                label = rcAdjacentLabel(m, refs, w, s, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, i + 5), first, source);
             }
             emon.Port.cellsAscii(m.text, "kind");
             if (i == chosen) {

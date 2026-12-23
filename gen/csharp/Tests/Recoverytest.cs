@@ -831,6 +831,38 @@ public static class Recoverytest {
         emon.Testport.AssertEq(Semantic.SiGridNext(m.Nodes, 13), -1, "stop at end");
     }
     [Xunit.Fact]
+    public static void TestAdjacentLabel() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells refs = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("SUETOTAL50"), 0, 10);
+        Model.TextAppendUtf8(s, emon.Testport.TextBlob("Sub total50"), 0, 11);
+        RctLeaf(m, Model.NkParagraph(), 0, 0, 8, 10, 10, 20);
+        RctLeaf(m, Model.NkParagraph(), 0, 8, 2, 60, 10, 20);
+        RctWord(w, 19, 11, 10, 20, 20, 0, 3);
+        RctWord(w, 19, 21, 10, 40, 20, 4, 5);
+        RctWord(w, 19, 60, 10, 90, 20, 9, 2);
+        emon.Port.CellsPush(refs, -1);
+        emon.Port.CellsPush(refs, -1);
+        emon.Port.CellsPush(refs, 2);
+        emon.Testport.AssertEq(Recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), 1, "one damaged letter across tokenizations");
+        emon.Port.CellsSet(s, 2, 101);
+        emon.Testport.AssertEq(Recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), 1, "exact normalized label");
+        emon.Port.CellsSet(s, 2, 51);
+        emon.Testport.AssertEq(Recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "digit is significant");
+        emon.Port.CellsSet(s, 2, 98);
+        emon.Port.CellsSet(refs, 0, 2);
+        emon.Testport.AssertEq(Recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "another owner");
+        emon.Port.CellsSet(refs, 0, -1);
+        emon.Port.CellsSet(w, 20, 50);
+        emon.Testport.AssertEq(Recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "word outside label");
+        emon.Port.CellsSet(w, 20, 21);
+        emon.Port.CellsSet(w, 38, 2);
+        emon.Testport.AssertEq(Recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "value on another page");
+    }
+    [Xunit.Fact]
     public static void TestContinuedLabel() {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
         emon.Port.Cells w = emon.Port.NewCells();

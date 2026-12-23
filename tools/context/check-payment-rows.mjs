@@ -1182,6 +1182,43 @@ function purchaseRows(index) {
     .filter(t => t.annotations.role === 'line_items').flatMap(t => t.rows))
 }
 
+// A different OCR spelling can still name the adjacent printed block.
+// Verify the selected reading, printed text and physical ownership together.
+for (const [id, key, label, printed, value] of [
+  ['cordtest_10', 'cash', 'CASHIDR', 'CASH IDR', '20,000'],
+  ['cordtest_2', 'subtotal', 'SUB TOTA', 'SUB TUTA', '28,000'],
+  ['cordtest_24', 'total', 'Total,', 'Total.', 'Rp.118.000'],
+  ['cordtest_46', 'change', 'CHANGE /', 'CHANGE', '0'],
+  ['cordtest_65', 'total', 'Total', 'iotal', '13.000'],
+  ['cordvalidation_48', 'change', 'Kemball', 'Kembal', '8,500'],
+  ['cordvalidation_69', 'tax', 'FaJaK RESTO 10%', 'Fajak. RESTO 10/', '15.908'],
+  ['cordvalidation_92', 'change', 'Kembal I', 'Kemball', '2,000'],
+  ['issue_13-mlkit', 'change', 'CHANGE', 'CHANC E', '4,000'],
+  ['issue_31-pp', 'total', 'TOTAL', 'TOTAN', '174,600'],
+  ['issue_33-split', 'subtotal', 'SUBTOTAL', 'SUETOTAL', '238,000'],
+  ['issue_47-cord059-mlkit', 'total', 'Total', 'Totai', '680,500'],
+  ['issue_58-rb-1-purchaseticket-1063-pp', 'total', 'Net Totals', 'Net Total:', '173.64€'],
+  ['issue_58-sg-014-pp', 'card_payment', 'Master Card', 'MASTER CARD', '$96.47'],
+  ['pdf_b64cf04f41a8ea2a', 'person_name', 'Account holder', 'Account holder', 'J. Rivera'],
+]) {
+  const { document } = JSON.parse(readFileSync(join(root, id + '.resolved.json')))
+  const nodes = collectNodes(document)
+  const matches = []
+  for (const { node, parent } of nodes.values()) {
+    for (const field of node.metadata ?? []) {
+      if (field.kind !== 'field' || field.key !== key || field.label !== label) continue
+      const heading = nodes.get(field.labelNode)?.node
+      if (heading?.text !== printed) continue
+      matches.push(field)
+      assert.equal(field.sourceNode, node.id, id)
+      assert.equal(parent.children[parent.children.indexOf(node) - 1], heading, id)
+      assert.equal(heading.at[0][0], node.at[0][0], id)
+      assert(node.text.startsWith(value), id)
+    }
+  }
+  assert.equal(matches.length, 1, id)
+}
+
 // The printed copy is in the dropped-row ledger. Only the logical
 // header cell survives in the body of the continued statement table.
 {

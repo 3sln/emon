@@ -1565,6 +1565,65 @@ pub(crate) fn rc_field_owner(refs: &mut crate::port::Cells, rows: &mut crate::po
     }
     return n;
 }
+pub(crate) fn rc_editable_label(text: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    if crate::port::cells_len(text) < 5 {
+        return 0;
+    }
+    while i < crate::port::cells_len(text) {
+        if (crate::port::cells_at(text, i) < 97) || (crate::port::cells_at(text, i) > 122) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub fn rc_adjacent_label(m: &mut crate::emon::enctx::Arenas, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, b: i32, value: i32, source: i32) -> i32 {
+    let mut n: i32 = 0;
+    let mut r: i32 = 0;
+    let mut i: i32 = a;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let mut size: i32 = 0;
+    let mut at: i32 = 0;
+    let mut radius: i32 = 0;
+    let printed: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let read: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    if (a < 0) || (b <= a) || ((b - a) > 8) || (b > crate::port::cells_len(refs)) || (b > rd_count(w)) || (value < 0) || (value >= rd_count(w)) || (source <= 0) || ((node_kind(&mut m.nodes, source) != nk_cell()) && (node_kind(&mut m.nodes, source) != nk_paragraph())) {
+        return -1;
+    }
+    n = node_prev(&mut m.nodes, source);
+    if (n <= 0) || (node_kind(&mut m.nodes, n) != node_kind(&mut m.nodes, source)) || (node_region_count(&mut m.nodes, n) != 1) {
+        return -1;
+    }
+    r = node_region_head(&mut m.nodes, n);
+    size = node_text_len(&mut m.nodes, n);
+    at = node_text_start(&mut m.nodes, n);
+    if (at < 0) || (size <= 0) || (size > 96) || (region_page(&mut m.regions, r) != rd_get(w, value, hd_page())) {
+        return -1;
+    }
+    while i < b {
+        x = (rd_get(w, i, hd_x0()) / 2) + (rd_get(w, i, hd_x1()) / 2);
+        y = (rd_get(w, i, hd_y0()) / 2) + (rd_get(w, i, hd_y1()) / 2);
+        if ((crate::port::cells_at(refs, i) >= 0) && (crate::port::cells_at(refs, i) != n)) || (rd_align(w, i, value) == 0) || (x >= rd_get(w, value, hd_x0())) || (x < region_x0(&mut m.regions, r)) || (x >= region_x1(&mut m.regions, r)) || (y < region_y0(&mut m.regions, r)) || (y >= region_y1(&mut m.regions, r)) || (rd_get(w, i, hd_tlen()) <= 0) || (rd_get(w, i, hd_tlen()) > 64) {
+            return -1;
+        }
+        lx_clean(s, rd_get(w, i, hd_tstart()), rd_get(w, i, hd_tlen()), read, work);
+        i += 1;
+    }
+    lx_clean(&mut m.text, at, size, printed, work);
+    if (crate::port::cells_len(read) < 4) || (crate::port::cells_len(printed) < 4) || (crate::port::cells_len(read) > 96) || (crate::port::cells_len(printed) > 96) {
+        return -1;
+    }
+    if (rc_editable_label(read) == 1) && (rc_editable_label(printed) == 1) {
+        radius = 1;
+    }
+    if lx_distance(read, printed, 0, crate::port::cells_len(printed), radius, work) > radius {
+        return -1;
+    }
+    return n;
+}
 pub fn rc_continued_label(m: &mut crate::emon::enctx::Arenas, w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32, source: i32) -> i32 {
     let page: i32 = rd_get(w, word, hd_page());
     let size: i32 = rd_get(w, word, hd_tlen());
@@ -1675,6 +1734,9 @@ pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate
         label = rc_owner(refs, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, i + 5), 0);
         if (label < 0) && (source > 0) && (crate::port::cells_at(rows, i + 4) >= 0) && (crate::port::cells_at(rows, i + 5) == (crate::port::cells_at(rows, i + 4) + 1)) && (crate::port::cells_at(rows, i + 5) <= rd_count(w)) {
             label = rc_continued_label(m, w, s, crate::port::cells_at(rows, i + 4), source);
+        }
+        if (i == chosen) && (label < 0) && (source > 0) {
+            label = rc_adjacent_label(m, refs, w, s, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, i + 5), first, source);
         }
         crate::port::cells_ascii(&mut m.text, "kind");
         if i == chosen {

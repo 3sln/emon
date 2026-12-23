@@ -814,6 +814,37 @@ public final class Recoverytest {
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 3), 14, "next row ownership");
         emon.Testport.assertEq(Semantic.siGridNext(m.nodes, 13), -1, "stop at end");
     }
+    public static void testAdjacentLabel() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("SUETOTAL50"), 0, 10);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("Sub total50"), 0, 11);
+        rctLeaf(m, Model.nkParagraph(), 0, 0, 8, 10, 10, 20);
+        rctLeaf(m, Model.nkParagraph(), 0, 8, 2, 60, 10, 20);
+        rctWord(w, 19, 11, 10, 20, 20, 0, 3);
+        rctWord(w, 19, 21, 10, 40, 20, 4, 5);
+        rctWord(w, 19, 60, 10, 90, 20, 9, 2);
+        emon.Port.cellsPush(refs, -1);
+        emon.Port.cellsPush(refs, -1);
+        emon.Port.cellsPush(refs, 2);
+        emon.Testport.assertEq(Recovery.rcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), 1, "one damaged letter across tokenizations");
+        emon.Port.cellsSet(s, 2, 101);
+        emon.Testport.assertEq(Recovery.rcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), 1, "exact normalized label");
+        emon.Port.cellsSet(s, 2, 51);
+        emon.Testport.assertEq(Recovery.rcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "digit is significant");
+        emon.Port.cellsSet(s, 2, 98);
+        emon.Port.cellsSet(refs, 0, 2);
+        emon.Testport.assertEq(Recovery.rcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "another owner");
+        emon.Port.cellsSet(refs, 0, -1);
+        emon.Port.cellsSet(w, 20, 50);
+        emon.Testport.assertEq(Recovery.rcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "word outside label");
+        emon.Port.cellsSet(w, 20, 21);
+        emon.Port.cellsSet(w, 38, 2);
+        emon.Testport.assertEq(Recovery.rcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "value on another page");
+    }
     public static void testContinuedLabel() {
         emon.Enctx.Arenas m = new emon.Enctx.Arenas();
         emon.Port.Cells w = emon.Port.newCells();

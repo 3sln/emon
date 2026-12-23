@@ -846,6 +846,38 @@ func TestGroupedRowsPreserveArithmeticNeighbors(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiGridNext(m.Nodes, 13), -1, "stop at end")
 }
 
+func TestAdjacentLabel(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var w *port.Cells = port.NewCells()
+	var refs *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.TextAppendUtf8(m.Text, port.TextBlob("SUETOTAL50"), 0, 10)
+	model.TextAppendUtf8(s, port.TextBlob("Sub total50"), 0, 11)
+	rctLeaf(m, model.NkParagraph(), 0, 0, 8, 10, 10, 20)
+	rctLeaf(m, model.NkParagraph(), 0, 8, 2, 60, 10, 20)
+	rctWord(w, 19, 11, 10, 20, 20, 0, 3)
+	rctWord(w, 19, 21, 10, 40, 20, 4, 5)
+	rctWord(w, 19, 60, 10, 90, 20, 9, 2)
+	port.CellsPush(refs, -1)
+	port.CellsPush(refs, -1)
+	port.CellsPush(refs, 2)
+	port.AssertEq(emonT, recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), 1, "one damaged letter across tokenizations")
+	port.CellsSet(s, 2, 101)
+	port.AssertEq(emonT, recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), 1, "exact normalized label")
+	port.CellsSet(s, 2, 51)
+	port.AssertEq(emonT, recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "digit is significant")
+	port.CellsSet(s, 2, 98)
+	port.CellsSet(refs, 0, 2)
+	port.AssertEq(emonT, recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "another owner")
+	port.CellsSet(refs, 0, -1)
+	port.CellsSet(w, 20, 50)
+	port.AssertEq(emonT, recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "word outside label")
+	port.CellsSet(w, 20, 21)
+	port.CellsSet(w, 38, 2)
+	port.AssertEq(emonT, recovery.RcAdjacentLabel(m, refs, w, s, 0, 2, 2, 2), -1, "value on another page")
+}
+
 func TestContinuedLabel(emonT *testing.T) {
 	var m *enctx.Arenas = enctx.NewArenas()
 	var w *port.Cells = port.NewCells()

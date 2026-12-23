@@ -20084,3 +20084,15 @@ as confirmation. Keep the shared limits of eight reads and 1 MiB.
   checks, 180 holdout statements, 332 general layouts, 88 SDK, 57 engine
   and 19 audit tests, payment rows and scanned ledgers.
 - [ ] **Signed off** (maintainer)
+
+### D1163 — Restore field labels beside selected values
+
+- [x] [Match full adjacent labels with source geometry](tools/context/STRUCTURE.md).
+  Pin all 15 repaired links. Missing labels 90 → 75. Only labelNode
+  changed in the 935-record comparison. Payment scores unchanged.
+- [x] Report correct CORD payments without verified sources. Twelve
+  remain across six totals, three cash amounts and three change values.
+- [x] Passed 1,837 laws per target, drift, 136 unchanged issue pins,
+  110 resolution checks, 180 holdout statements, 332 general layouts,
+  88 SDK, 57 engine and 19 audit tests, payment rows and scanned ledgers.
+- [ ] **Signed off** (maintainer)

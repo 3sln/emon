@@ -124,7 +124,7 @@ function sourced({ rows, sources }, role, amount) {
 function compare(labels, current, baseline, fields) {
   const read = path => JSON.parse(readFileSync(path, 'utf8'))
   const stats = {}, misses = {}
-  const gains = [], losses = [], sourceGains = [], sourceLosses = [], visibleMisses = {}
+  const gains = [], losses = [], sourceGains = [], sourceLosses = [], visibleMisses = {}, unlinkedMatches = {}
   const receipts = { scored: 0, complete: 0, ...(baseline && { previous: 0 }) }
   for (const split of ['test', 'validation']) {
     for (let i = 0; i < 100; i++) {
@@ -147,9 +147,11 @@ function compare(labels, current, baseline, fields) {
         stat.numeric++
         scored++
         const hit = matches(rows, role, amount)
+        const linked = hit && sourced(now, role, amount)
         if (hit) {
           stat.correct++
-          if (sourced(now, role, amount)) stat.sourced++
+          if (linked) stat.sourced++
+          else (unlinkedMatches[role] ??= []).push(name)
           correct++
         } else {
           const counts = misses[role] ??= { duplicate: 0, alternative: 0, otherRole: 0, wrong: 0, missing: 0 }
@@ -163,7 +165,6 @@ function compare(labels, current, baseline, fields) {
             if (sourced(old, role, amount)) stat.previousSourced++
             previous++
           }
-          const linked = hit && sourced(now, role, amount)
           const wasLinked = before && sourced(old, role, amount)
           if (linked !== wasLinked) (linked ? sourceGains : sourceLosses).push(name + '/' + role)
           if (hit !== before) (hit ? gains : losses).push(name + '/' + role)
@@ -180,7 +181,7 @@ function compare(labels, current, baseline, fields) {
   console.table(stats)
   console.table(misses)
   if (baseline) console.log({ gains, losses, sourceGains, sourceLosses })
-  console.log({ visibleMisses })
+  console.log({ visibleMisses, unlinkedMatches })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

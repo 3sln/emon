@@ -1638,6 +1638,67 @@ func rcFieldOwner(refs *port.Cells, rows *port.Cells, i int32, multipart int32) 
 	return n
 }
 
+func rcEditableLabel(text *port.Cells) int32 {
+	var i int32 = 0
+	if port.CellsLen(text) < 5 {
+		return 0
+	}
+	for i < port.CellsLen(text) {
+		if (port.CellsAt(text, i) < 97) || (port.CellsAt(text, i) > 122) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func RcAdjacentLabel(m *enctx.Arenas, refs *port.Cells, w *port.Cells, s *port.Cells, a int32, b int32, value int32, source int32) int32 {
+	var n int32 = 0
+	var r int32 = 0
+	var i int32 = a
+	var x int32 = 0
+	var y int32 = 0
+	var size int32 = 0
+	var at int32 = 0
+	var radius int32 = 0
+	var printed *port.Cells = port.NewCells()
+	var read *port.Cells = port.NewCells()
+	var work *port.Cells = port.NewCells()
+	if (a < 0) || (b <= a) || ((b - a) > 8) || (b > port.CellsLen(refs)) || (b > reading.RdCount(w)) || (value < 0) || (value >= reading.RdCount(w)) || (source <= 0) || ((model.NodeKind(m.Nodes, source) != model.NkCell()) && (model.NodeKind(m.Nodes, source) != model.NkParagraph())) {
+		return -1
+	}
+	n = model.NodePrev(m.Nodes, source)
+	if (n <= 0) || (model.NodeKind(m.Nodes, n) != model.NodeKind(m.Nodes, source)) || (model.NodeRegionCount(m.Nodes, n) != 1) {
+		return -1
+	}
+	r = model.NodeRegionHead(m.Nodes, n)
+	size = model.NodeTextLen(m.Nodes, n)
+	at = model.NodeTextStart(m.Nodes, n)
+	if (at < 0) || (size <= 0) || (size > 96) || (model.RegionPage(m.Regions, r) != reading.RdGet(w, value, evidence.HdPage())) {
+		return -1
+	}
+	for i < b {
+		x = (reading.RdGet(w, i, evidence.HdX0()) / 2) + (reading.RdGet(w, i, evidence.HdX1()) / 2)
+		y = (reading.RdGet(w, i, evidence.HdY0()) / 2) + (reading.RdGet(w, i, evidence.HdY1()) / 2)
+		if ((port.CellsAt(refs, i) >= 0) && (port.CellsAt(refs, i) != n)) || (physical.RdAlign(w, i, value) == 0) || (x >= reading.RdGet(w, value, evidence.HdX0())) || (x < model.RegionX0(m.Regions, r)) || (x >= model.RegionX1(m.Regions, r)) || (y < model.RegionY0(m.Regions, r)) || (y >= model.RegionY1(m.Regions, r)) || (reading.RdGet(w, i, evidence.HdTlen()) <= 0) || (reading.RdGet(w, i, evidence.HdTlen()) > 64) {
+			return -1
+		}
+		lexicon.LxClean(s, reading.RdGet(w, i, evidence.HdTstart()), reading.RdGet(w, i, evidence.HdTlen()), read, work)
+		i += 1
+	}
+	lexicon.LxClean(m.Text, at, size, printed, work)
+	if (port.CellsLen(read) < 4) || (port.CellsLen(printed) < 4) || (port.CellsLen(read) > 96) || (port.CellsLen(printed) > 96) {
+		return -1
+	}
+	if (rcEditableLabel(read) == 1) && (rcEditableLabel(printed) == 1) {
+		radius = 1
+	}
+	if lexicon.LxDistance(read, printed, 0, port.CellsLen(printed), radius, work) > radius {
+		return -1
+	}
+	return n
+}
+
 func RcContinuedLabel(m *enctx.Arenas, w *port.Cells, s *port.Cells, word int32, source int32) int32 {
 	var page int32 = reading.RdGet(w, word, evidence.HdPage())
 	var size int32 = reading.RdGet(w, word, evidence.HdTlen())
@@ -1749,6 +1810,9 @@ func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port
 		label = rcOwner(refs, port.CellsAt(rows, i+4), port.CellsAt(rows, i+5), 0)
 		if (label < 0) && (source > 0) && (port.CellsAt(rows, i+4) >= 0) && (port.CellsAt(rows, i+5) == (port.CellsAt(rows, i+4) + 1)) && (port.CellsAt(rows, i+5) <= reading.RdCount(w)) {
 			label = RcContinuedLabel(m, w, s, port.CellsAt(rows, i+4), source)
+		}
+		if (i == chosen) && (label < 0) && (source > 0) {
+			label = RcAdjacentLabel(m, refs, w, s, port.CellsAt(rows, i+4), port.CellsAt(rows, i+5), first, source)
 		}
 		port.CellsAscii(m.Text, "kind")
 		if i == chosen {

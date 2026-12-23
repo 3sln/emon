@@ -1555,6 +1555,65 @@ public static class Recovery {
         }
         return n;
     }
+    internal static int RcEditableLabel(emon.Port.Cells text) {
+        int i = 0;
+        if (emon.Port.CellsLen(text) < 5) {
+            return 0;
+        }
+        while (i < emon.Port.CellsLen(text)) {
+            if ((emon.Port.CellsAt(text, i) < 97) || (emon.Port.CellsAt(text, i) > 122)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int RcAdjacentLabel(emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, int a, int b, int value, int source) {
+        int n = 0;
+        int r = 0;
+        int i = a;
+        int x = 0;
+        int y = 0;
+        int size = 0;
+        int at = 0;
+        int radius = 0;
+        emon.Port.Cells printed = emon.Port.NewCells();
+        emon.Port.Cells read = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        if ((a < 0) || (b <= a) || ((b - a) > 8) || (b > emon.Port.CellsLen(refs)) || (b > Reading.RdCount(w)) || (value < 0) || (value >= Reading.RdCount(w)) || (source <= 0) || ((Model.NodeKind(m.Nodes, source) != Model.NkCell()) && (Model.NodeKind(m.Nodes, source) != Model.NkParagraph()))) {
+            return -1;
+        }
+        n = Model.NodePrev(m.Nodes, source);
+        if ((n <= 0) || (Model.NodeKind(m.Nodes, n) != Model.NodeKind(m.Nodes, source)) || (Model.NodeRegionCount(m.Nodes, n) != 1)) {
+            return -1;
+        }
+        r = Model.NodeRegionHead(m.Nodes, n);
+        size = Model.NodeTextLen(m.Nodes, n);
+        at = Model.NodeTextStart(m.Nodes, n);
+        if ((at < 0) || (size <= 0) || (size > 96) || (Model.RegionPage(m.Regions, r) != Reading.RdGet(w, value, Evidence.HdPage()))) {
+            return -1;
+        }
+        while (i < b) {
+            x = (Reading.RdGet(w, i, Evidence.HdX0()) / 2) + (Reading.RdGet(w, i, Evidence.HdX1()) / 2);
+            y = (Reading.RdGet(w, i, Evidence.HdY0()) / 2) + (Reading.RdGet(w, i, Evidence.HdY1()) / 2);
+            if (((emon.Port.CellsAt(refs, i) >= 0) && (emon.Port.CellsAt(refs, i) != n)) || (Physical.RdAlign(w, i, value) == 0) || (x >= Reading.RdGet(w, value, Evidence.HdX0())) || (x < Model.RegionX0(m.Regions, r)) || (x >= Model.RegionX1(m.Regions, r)) || (y < Model.RegionY0(m.Regions, r)) || (y >= Model.RegionY1(m.Regions, r)) || (Reading.RdGet(w, i, Evidence.HdTlen()) <= 0) || (Reading.RdGet(w, i, Evidence.HdTlen()) > 64)) {
+                return -1;
+            }
+            Lexicon.LxClean(s, Reading.RdGet(w, i, Evidence.HdTstart()), Reading.RdGet(w, i, Evidence.HdTlen()), read, work);
+            i += 1;
+        }
+        Lexicon.LxClean(m.Text, at, size, printed, work);
+        if ((emon.Port.CellsLen(read) < 4) || (emon.Port.CellsLen(printed) < 4) || (emon.Port.CellsLen(read) > 96) || (emon.Port.CellsLen(printed) > 96)) {
+            return -1;
+        }
+        if ((RcEditableLabel(read) == 1) && (RcEditableLabel(printed) == 1)) {
+            radius = 1;
+        }
+        if (Lexicon.LxDistance(read, printed, 0, emon.Port.CellsLen(printed), radius, work) > radius) {
+            return -1;
+        }
+        return n;
+    }
     public static int RcContinuedLabel(emon.Enctx.Arenas m, emon.Port.Cells w, emon.Port.Cells s, int word, int source) {
         int page = Reading.RdGet(w, word, Evidence.HdPage());
         int size = Reading.RdGet(w, word, Evidence.HdTlen());
@@ -1665,6 +1724,9 @@ public static class Recovery {
             label = RcOwner(refs, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, i + 5), 0);
             if ((label < 0) && (source > 0) && (emon.Port.CellsAt(rows, i + 4) >= 0) && (emon.Port.CellsAt(rows, i + 5) == (emon.Port.CellsAt(rows, i + 4) + 1)) && (emon.Port.CellsAt(rows, i + 5) <= Reading.RdCount(w))) {
                 label = RcContinuedLabel(m, w, s, emon.Port.CellsAt(rows, i + 4), source);
+            }
+            if ((i == chosen) && (label < 0) && (source > 0)) {
+                label = RcAdjacentLabel(m, refs, w, s, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, i + 5), first, source);
             }
             emon.Port.CellsAscii(m.Text, "kind");
             if (i == chosen) {
