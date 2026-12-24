@@ -1083,6 +1083,10 @@ nl	receipt	card_entry_marker	chip
 nl	receipt	card_entry_marker	contactloos
 id	receipt	card_payment	visa
 id	receipt	card_payment	mastercard
+id	receipt	card_payment	visa master
+id	receipt	card_payment	visa/master
+id	receipt	card_payment	non tunai
+id	receipt	card_payment	bca
 id	receipt	authorization_marker	otorisasi
 id	receipt	card_entry_marker	chip
 id	receipt	card_entry_marker	nirsentuh

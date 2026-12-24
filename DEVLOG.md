@@ -20530,3 +20530,29 @@ and no genre.
   a receipt's quantity and price would otherwise merge.
   cordvalidation_80 (`25 000`) has the same need.
 - [ ] **Signed off** (maintainer)
+
+### D1181 — Indonesian terminal captions for card payments
+
+Of the 28 CORD card payments, 10 were missed, and 9 of those had their
+amount selected only as the total. The captions show why: `- VISA
+MASTER`, `NON TUNAI` (non-cash), `BCA` (sometimes read in Cyrillic as
+`ВСА`, with a Latin reading in another pass), `MASTER 4607`, `Debit`,
+`EDC ...`, `5183230101CREDIT CARD`. `visa` alone was a key, but in
+`si-skew` the following word `MASTER` counts as intervening text.
+
+- [x] `lexicons/financial.tsv`, id receipt card_payment: `visa master`,
+  `visa/master`, `non tunai`, `bca`. The keys are exact phrases in the
+  receipt context. `bca` names the bank whose terminal printed the line.
+  `host/rust/src/lexicons.rs` regenerated (`compose_lexicon.py --rust`).
+- [x] Gains: cordtest_82, cordtest_99, cordvalidation_51 and 79 card
+  payments. The additional CORD set went from 66 to 70 of 98 complete,
+  with no losses. issue_58-sg-066 (mlkit and pp) gains the correct
+  `Visa/Master: 173.45` card payment, equal to its total with change
+  `0.00`. Both `annotations_sha256` pins are re-pinned, and the archived
+  bytes are unchanged. All checks passed: 136 replays after re-pinning,
+  1,852 laws, drift, SDK, engine, `bb rederive`, `bb ci core`.
+- [ ] Left: `Debit` on a receipt (the statement `debit` key wins),
+  cordtest_47's card value 0.76 of a line below its caption (`si-skew`
+  allows 0.75), `MASTER 4607`, a caption fused to card digits, and
+  `EDC CIME NIAGA` (`edc` is a key, but the caption runs on).
+- [ ] **Signed off** (maintainer)

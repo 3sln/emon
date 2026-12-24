@@ -2731,7 +2731,7 @@
         "--detail=lines"
       ],
       "model_sha256": "76eaace40025fff0348724deef5791f359c59543ed5a572b4879a4a24e35e8be",
-      "annotations_sha256": "8513b76d72c611a95d2a4068860c6d60f8eb1a9ca8607b9265b36bcda71e110c",
+      "annotations_sha256": "404ea8eef63aa0e41a7c431ba201167cbcc560ba62fac18ba1907dd40f951f0b",
       "sha256": {
         "inputs/image_prepped.jpg": "e97076af3bd6630e2066f6d420f53cfbc32a3e9fee5c85049e22440308202b73",
         "transcript/bitmap-0001.png": "3c36bbf21cc9183ae379a226b1e9960a4641868af82bb92e13b5a20dd9ecc5be",
@@ -2769,7 +2769,7 @@
         "model.html": "e91061f3b0b36e7321557c57389cca2d94ee3ec2f82081883b6a98fa6a294264",
         "annotations.json": "5aa01c434e07c01c5f726b022d25a7c844aaa283373f2f7a3ed8fe39d0f55f74"
       },
-      "annotations_sha256": "50eaa4e8c4bd035ab95a00d54fbc1ef2e884ea05604430ab41b10eaad6803a28"
+      "annotations_sha256": "7db3e85018867530f0f472341c8ec88e2f38411b0dcd4384ee5b3b4f37ca34d5"
     },
     {
       "id": "58-neyt-1513-mlkit",
