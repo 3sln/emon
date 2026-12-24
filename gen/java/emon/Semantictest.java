@@ -2245,6 +2245,32 @@ public final class Semantictest {
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 37), 2, "source caption");
         emon.Testport.assertEq(emon.Port.cellsAt(rows, 30), 2900000, "old price kept");
     }
+    public static void testWideAmount() {
+        emon.Port.Cells raw = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        sitLoad(raw, emon.Testport.textBlob("2,352,460"));
+        emon.Testport.assertEq(Semantic.siNumber(raw, 3), -1, "beyond the bounded arithmetic");
+        emon.Testport.assertEq(Semantic.siWideAmount(t, raw, 0), 1, "a rupiah total");
+        emon.Port.cellsDrop(raw, 0);
+        sitLoad(raw, emon.Testport.textBlob("31,136,398.44"));
+        emon.Testport.assertEq(Semantic.siWideAmount(t, raw, 0), 1, "a balance with cents");
+        emon.Port.cellsDrop(raw, 0);
+        sitLoad(raw, emon.Testport.textBlob("1.234.567,5"));
+        emon.Testport.assertEq(Semantic.siWideAmount(t, raw, 0), 1, "dot groups and one decimal");
+        emon.Testport.assertText(t, ",\"amount\":\"2352460.00\",\"amount\":\"31136398.44\",\"amount\":\"1234567.50\"", "normalized amounts");
+        emon.Port.cellsDrop(raw, 0);
+        sitLoad(raw, emon.Testport.textBlob("123456789012"));
+        emon.Testport.assertEq(Semantic.siWideAmount(t, raw, 0), 0, "an account number has no groups");
+        emon.Port.cellsDrop(raw, 0);
+        sitLoad(raw, emon.Testport.textBlob("2,352,46"));
+        emon.Testport.assertEq(Semantic.siWideAmount(t, raw, 0), 0, "a short group");
+        emon.Port.cellsDrop(raw, 0);
+        sitLoad(raw, emon.Testport.textBlob("2,352.460,00"));
+        emon.Testport.assertEq(Semantic.siWideAmount(t, raw, 0), 0, "mixed group separators");
+        emon.Port.cellsDrop(raw, 0);
+        sitLoad(raw, emon.Testport.textBlob("-2,352,460"));
+        emon.Testport.assertEq(Semantic.siWideAmount(t, raw, 0), 0, "no sign");
+    }
     public static void testSignedChange() {
         emon.Port.Cells raw = emon.Port.newCells();
         sitLoad(raw, emon.Testport.textBlob("-4,500"));

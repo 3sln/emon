@@ -7905,6 +7905,69 @@ func SiDecimal(t *strings.Builder, role int32, encoded int32) int32 {
 	return 1
 }
 
+func SiWideAmount(t *strings.Builder, s *port.Cells, from int32) int32 {
+	// The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (two million units
+	// or more): strict thousands groups with one separator, then at most two decimals after the other one. Arithmetic
+	// still treats it as unavailable. Requires a group separator, so an account number never becomes an amount.
+	var end int32 = port.CellsLen(s)
+	var j int32 = from
+	var c int32 = 0
+	var whole int32 = 0
+	var digits int32 = 0
+	var groups int32 = 0
+	var sep int32 = 0
+	var cents int32 = 0
+	var decimals int32 = -1
+	for j < end {
+		c = port.CellsAt(s, j)
+		if (c >= 48) && (c <= 57) {
+			if decimals >= 0 {
+				if decimals >= 2 {
+					return 0
+				}
+				cents = (cents * 10) + (c - 48)
+				decimals += 1
+			} else {
+				if whole > 99999999 {
+					return 0
+				}
+				whole = (whole * 10) + (c - 48)
+				digits += 1
+			}
+		} else if ((c == 44) || (c == 46)) && (decimals < 0) {
+			if (digits == 0) || (digits > 3) || ((groups > 0) && (digits != 3)) {
+				return 0
+			}
+			if ((end - j) <= 3) && (groups > 0) && (c != sep) {
+				decimals = 0
+			} else {
+				if (sep > 0) && (c != sep) {
+					return 0
+				}
+				sep = c
+				groups += 1
+				digits = 0
+			}
+		} else {
+			return 0
+		}
+		j += 1
+	}
+	if (groups == 0) || (decimals == 0) || ((decimals < 0) && (digits != 3)) {
+		return 0
+	}
+	if decimals == 1 {
+		cents *= 10
+	}
+	port.TextAscii(t, ",\"amount\":\"")
+	port.TextI32(t, whole)
+	port.TextCp(t, 46)
+	port.TextI32(t, cents/10)
+	port.TextI32(t, cents%10)
+	port.TextCp(t, 34)
+	return 1
+}
+
 func SiPrinted(w *port.Cells, s *port.Cells, rows *port.Cells, i int32, label int32, raw *port.Cells) int32 {
 	var mark int32 = port.CellsAt(rows, i+2)
 	var role int32 = port.CellsAt(rows, i)
@@ -8090,6 +8153,9 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 		}
 		SiDecimal(t, role, value)
 		port.TextCp(t, 34)
+	}
+	if (port.CellsAt(rows, i+8) < 0) && (siMonetary(role) == 1) && (role != SiRounding()) {
+		SiWideAmount(t, raw, offset)
 	}
 	if (role == SiOrganization()) && (first == end) {
 		port.TextAscii(t, ",\"inference\":\"receipt-heading\"")

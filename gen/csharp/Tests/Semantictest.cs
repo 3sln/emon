@@ -2333,6 +2333,33 @@ public static class Semantictest {
         emon.Testport.AssertEq(emon.Port.CellsAt(rows, 30), 2900000, "old price kept");
     }
     [Xunit.Fact]
+    public static void TestWideAmount() {
+        emon.Port.Cells raw = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        SitLoad(raw, emon.Testport.TextBlob("2,352,460"));
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 3), -1, "beyond the bounded arithmetic");
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 1, "a rupiah total");
+        emon.Port.CellsDrop(raw, 0);
+        SitLoad(raw, emon.Testport.TextBlob("31,136,398.44"));
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 1, "a balance with cents");
+        emon.Port.CellsDrop(raw, 0);
+        SitLoad(raw, emon.Testport.TextBlob("1.234.567,5"));
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 1, "dot groups and one decimal");
+        emon.Testport.AssertText(t, ",\"amount\":\"2352460.00\",\"amount\":\"31136398.44\",\"amount\":\"1234567.50\"", "normalized amounts");
+        emon.Port.CellsDrop(raw, 0);
+        SitLoad(raw, emon.Testport.TextBlob("123456789012"));
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 0, "an account number has no groups");
+        emon.Port.CellsDrop(raw, 0);
+        SitLoad(raw, emon.Testport.TextBlob("2,352,46"));
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 0, "a short group");
+        emon.Port.CellsDrop(raw, 0);
+        SitLoad(raw, emon.Testport.TextBlob("2,352.460,00"));
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 0, "mixed group separators");
+        emon.Port.CellsDrop(raw, 0);
+        SitLoad(raw, emon.Testport.TextBlob("-2,352,460"));
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 0, "no sign");
+    }
+    [Xunit.Fact]
     public static void TestSignedChange() {
         emon.Port.Cells raw = emon.Port.NewCells();
         SitLoad(raw, emon.Testport.TextBlob("-4,500"));

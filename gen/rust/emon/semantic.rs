@@ -7726,6 +7726,68 @@ pub fn si_decimal(mut t: &mut String, role: i32, encoded: i32) -> i32 {
     crate::port::text_i32(t, value % 10);
     return 1;
 }
+pub fn si_wide_amount(mut t: &mut String, s: &mut crate::port::Cells, from: i32) -> i32 {
+    // The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (two million units
+    // or more): strict thousands groups with one separator, then at most two decimals after the other one. Arithmetic
+    // still treats it as unavailable. Requires a group separator, so an account number never becomes an amount.
+    let end: i32 = crate::port::cells_len(s);
+    let mut j: i32 = from;
+    let mut c: i32 = 0;
+    let mut whole: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut groups: i32 = 0;
+    let mut sep: i32 = 0;
+    let mut cents: i32 = 0;
+    let mut decimals: i32 = -1;
+    while j < end {
+        c = crate::port::cells_at(s, j);
+        if (c >= 48) && (c <= 57) {
+            if decimals >= 0 {
+                if decimals >= 2 {
+                    return 0;
+                }
+                cents = (cents * 10) + (c - 48);
+                decimals += 1;
+            } else {
+                if whole > 99999999 {
+                    return 0;
+                }
+                whole = (whole * 10) + (c - 48);
+                digits += 1;
+            }
+        } else if ((c == 44) || (c == 46)) && (decimals < 0) {
+            if (digits == 0) || (digits > 3) || ((groups > 0) && (digits != 3)) {
+                return 0;
+            }
+            if ((end - j) <= 3) && (groups > 0) && (c != sep) {
+                decimals = 0;
+            } else {
+                if (sep > 0) && (c != sep) {
+                    return 0;
+                }
+                sep = c;
+                groups += 1;
+                digits = 0;
+            }
+        } else {
+            return 0;
+        }
+        j += 1;
+    }
+    if (groups == 0) || (decimals == 0) || ((decimals < 0) && (digits != 3)) {
+        return 0;
+    }
+    if decimals == 1 {
+        cents *= 10;
+    }
+    crate::port::text_ascii(t, ",\"amount\":\"");
+    crate::port::text_i32(t, whole);
+    crate::port::text_cp(t, 46);
+    crate::port::text_i32(t, cents / 10);
+    crate::port::text_i32(t, cents % 10);
+    crate::port::text_cp(t, 34);
+    return 1;
+}
 pub fn si_printed(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, i: i32, label: i32, mut raw: &mut crate::port::Cells) -> i32 {
     let mark: i32 = crate::port::cells_at(rows, i + 2);
     let role: i32 = crate::port::cells_at(rows, i);
@@ -7910,6 +7972,9 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
         }
         si_decimal(t, role, value);
         crate::port::text_cp(t, 34);
+    }
+    if (crate::port::cells_at(rows, i + 8) < 0) && (si_monetary(role) == 1) && (role != si_rounding()) {
+        si_wide_amount(t, raw, offset);
     }
     if (role == si_organization()) && (first == end) {
         crate::port::text_ascii(t, ",\"inference\":\"receipt-heading\"");

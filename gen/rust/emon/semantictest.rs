@@ -2337,6 +2337,33 @@ fn test_change_caption_projection() {
     crate::testport::assert_eq(crate::port::cells_at(rows, 30), 2900000, "old price kept");
 }
 #[test]
+fn test_wide_amount() {
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    sit_load(raw, &crate::testport::text_blob("2,352,460")[..]);
+    crate::testport::assert_eq(si_number(raw, 3), -1, "beyond the bounded arithmetic");
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 1, "a rupiah total");
+    crate::port::cells_drop(raw, 0);
+    sit_load(raw, &crate::testport::text_blob("31,136,398.44")[..]);
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 1, "a balance with cents");
+    crate::port::cells_drop(raw, 0);
+    sit_load(raw, &crate::testport::text_blob("1.234.567,5")[..]);
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 1, "dot groups and one decimal");
+    crate::testport::assert_text(t, ",\"amount\":\"2352460.00\",\"amount\":\"31136398.44\",\"amount\":\"1234567.50\"", "normalized amounts");
+    crate::port::cells_drop(raw, 0);
+    sit_load(raw, &crate::testport::text_blob("123456789012")[..]);
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 0, "an account number has no groups");
+    crate::port::cells_drop(raw, 0);
+    sit_load(raw, &crate::testport::text_blob("2,352,46")[..]);
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 0, "a short group");
+    crate::port::cells_drop(raw, 0);
+    sit_load(raw, &crate::testport::text_blob("2,352.460,00")[..]);
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 0, "mixed group separators");
+    crate::port::cells_drop(raw, 0);
+    sit_load(raw, &crate::testport::text_blob("-2,352,460")[..]);
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 0, "no sign");
+}
+#[test]
 fn test_signed_change() {
     let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
     sit_load(raw, &crate::testport::text_blob("-4,500")[..]);

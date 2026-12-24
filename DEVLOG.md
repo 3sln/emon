@@ -20322,4 +20322,28 @@ is rewritten here.
 - [x] Added: `emon::interpretation::Row::continuation_word`
   (`Option<i32>`), the word continuing a value split across lines, as
   the context row's JSON already reports.
+### D1173 — Amounts of two million units or more keep a public amount
+
+`si-number` keeps interpretation's arithmetic in I32 cents and refuses
+anything whose padded value passes 199,999,999: every figure of two
+million units or more. That's an ordinary rupiah receipt total and most
+bank balances, so 129 opening and closing balances on the Indian
+statements, and cordvalidation_41's `TOTAL 2,352,460`, were selected
+with no `amount` at all.
+
+- [x] `si-wide-amount` (`kin/semantic.kin`) writes the public amount
+  for a monetary row whose bounded value is unavailable. It accepts
+  strict thousands groups with one separator, then at most two decimals
+  after the other separator, with whole units up to 999,999,999. It
+  requires at least one group separator, so a bare digit string (an
+  account number) never becomes an amount. No signs or currency marks.
+  Arithmetic is unchanged: these figures still take no part in
+  reconciliation, so no I32 sum can overflow.
+- [x] 80 records changed, only by an added `amount` on 132 rows (63
+  opening and 66 closing balances, 3 totals), each equal to its printed
+  value. CORD: cordvalidation_41 subtotal and total gained, no losses.
+  All checks passed; law `test-wide-amount`, 1,845 laws per target.
+- [ ] Not yet in the document-level field metadata (recovery.kin), so
+  those two CORD gains don't yet count as sourced. Widening the
+  arithmetic to I64 would let these figures reconcile too.
 - [ ] **Signed off** (maintainer)

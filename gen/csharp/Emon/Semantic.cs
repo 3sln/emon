@@ -7715,6 +7715,68 @@ public static class Semantic {
         emon.Port.TextI32(t, value % 10);
         return 1;
     }
+    public static int SiWideAmount(System.Text.StringBuilder t, emon.Port.Cells s, int from) {
+        // The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (two million units
+        // or more): strict thousands groups with one separator, then at most two decimals after the other one. Arithmetic
+        // still treats it as unavailable. Requires a group separator, so an account number never becomes an amount.
+        int end = emon.Port.CellsLen(s);
+        int j = from;
+        int c = 0;
+        int whole = 0;
+        int digits = 0;
+        int groups = 0;
+        int sep = 0;
+        int cents = 0;
+        int decimals = -1;
+        while (j < end) {
+            c = emon.Port.CellsAt(s, j);
+            if ((c >= 48) && (c <= 57)) {
+                if (decimals >= 0) {
+                    if (decimals >= 2) {
+                        return 0;
+                    }
+                    cents = (cents * 10) + (c - 48);
+                    decimals += 1;
+                } else {
+                    if (whole > 99999999) {
+                        return 0;
+                    }
+                    whole = (whole * 10) + (c - 48);
+                    digits += 1;
+                }
+            } else if (((c == 44) || (c == 46)) && (decimals < 0)) {
+                if ((digits == 0) || (digits > 3) || ((groups > 0) && (digits != 3))) {
+                    return 0;
+                }
+                if (((end - j) <= 3) && (groups > 0) && (c != sep)) {
+                    decimals = 0;
+                } else {
+                    if ((sep > 0) && (c != sep)) {
+                        return 0;
+                    }
+                    sep = c;
+                    groups += 1;
+                    digits = 0;
+                }
+            } else {
+                return 0;
+            }
+            j += 1;
+        }
+        if ((groups == 0) || (decimals == 0) || ((decimals < 0) && (digits != 3))) {
+            return 0;
+        }
+        if (decimals == 1) {
+            cents *= 10;
+        }
+        emon.Port.TextAscii(t, ",\"amount\":\"");
+        emon.Port.TextI32(t, whole);
+        emon.Port.TextCp(t, 46);
+        emon.Port.TextI32(t, cents / 10);
+        emon.Port.TextI32(t, cents % 10);
+        emon.Port.TextCp(t, 34);
+        return 1;
+    }
     public static int SiPrinted(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, int i, int label, emon.Port.Cells raw) {
         int mark = emon.Port.CellsAt(rows, i + 2);
         int role = emon.Port.CellsAt(rows, i);
@@ -7899,6 +7961,9 @@ public static class Semantic {
             }
             SiDecimal(t, role, value);
             emon.Port.TextCp(t, 34);
+        }
+        if ((emon.Port.CellsAt(rows, i + 8) < 0) && (SiMonetary(role) == 1) && (role != SiRounding())) {
+            SiWideAmount(t, raw, offset);
         }
         if ((role == SiOrganization()) && (first == end)) {
             emon.Port.TextAscii(t, ",\"inference\":\"receipt-heading\"");

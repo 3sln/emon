@@ -12,6 +12,7 @@ import (
 	"emon/reading"
 	"emon/semantic"
 	"emon/temporal"
+	"strings"
 	"testing"
 )
 
@@ -2348,6 +2349,33 @@ func TestChangeCaptionProjection(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(rows, 39), 5, "source price")
 	port.AssertEq(emonT, port.CellsAt(rows, 37), 2, "source caption")
 	port.AssertEq(emonT, port.CellsAt(rows, 30), 2900000, "old price kept")
+}
+
+func TestWideAmount(emonT *testing.T) {
+	var raw *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	sitLoad(raw, port.TextBlob("2,352,460"))
+	port.AssertEq(emonT, semantic.SiNumber(raw, 3), -1, "beyond the bounded arithmetic")
+	port.AssertEq(emonT, semantic.SiWideAmount(t, raw, 0), 1, "a rupiah total")
+	port.CellsDrop(raw, 0)
+	sitLoad(raw, port.TextBlob("31,136,398.44"))
+	port.AssertEq(emonT, semantic.SiWideAmount(t, raw, 0), 1, "a balance with cents")
+	port.CellsDrop(raw, 0)
+	sitLoad(raw, port.TextBlob("1.234.567,5"))
+	port.AssertEq(emonT, semantic.SiWideAmount(t, raw, 0), 1, "dot groups and one decimal")
+	port.AssertText(emonT, t, ",\"amount\":\"2352460.00\",\"amount\":\"31136398.44\",\"amount\":\"1234567.50\"", "normalized amounts")
+	port.CellsDrop(raw, 0)
+	sitLoad(raw, port.TextBlob("123456789012"))
+	port.AssertEq(emonT, semantic.SiWideAmount(t, raw, 0), 0, "an account number has no groups")
+	port.CellsDrop(raw, 0)
+	sitLoad(raw, port.TextBlob("2,352,46"))
+	port.AssertEq(emonT, semantic.SiWideAmount(t, raw, 0), 0, "a short group")
+	port.CellsDrop(raw, 0)
+	sitLoad(raw, port.TextBlob("2,352.460,00"))
+	port.AssertEq(emonT, semantic.SiWideAmount(t, raw, 0), 0, "mixed group separators")
+	port.CellsDrop(raw, 0)
+	sitLoad(raw, port.TextBlob("-2,352,460"))
+	port.AssertEq(emonT, semantic.SiWideAmount(t, raw, 0), 0, "no sign")
 }
 
 func TestSignedChange(emonT *testing.T) {
