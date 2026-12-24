@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-mark-misread si-tall-rival si-fragment si-wide-amount si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-offset-tender si-mark-misread si-tall-rival si-fragment si-wide-amount si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -96,6 +96,40 @@
   (cells-push rows first) (cells-push rows end) (cells-push rows value) (cells-push rows 0)
   (cells-push rows 100) (cells-push rows 0) (cells-push rows (+ value 1))
   (return 0))
+
+(defn ^I32 sit-box [^:mut ^Cells w ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1 ^I32 off ^I32 size]
+  (let [^I32 at (cells-len w)]
+    (sit-price-word w y0 y1 0 off size)
+    (cells-set w (+ at 1) x0) (cells-set w (+ at 3) x1))
+  (return 0))
+
+;; A tilted amount column sets the cash amount beside the change caption: cash - total = change pairs them.
+(deftest test-offset-tender-pairs-cash-and-change-by-their-equation
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells rows (new-cells) ^Cells raw (new-cells) ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells)]
+    (sit-load s (text-blob "010en--\ttotal\n040en--\tcash\n050en--\tchange\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "TOTALCASHCHANGE20.0050.0030.00"))
+    (sit-box w 7152 13344 8640 13968 0 5)
+    (sit-box w 1344 14448 2592 15072 5 4)
+    (sit-box w 1200 15168 3360 15792 9 6)
+    (sit-box w 11088 12960 13008 14160 15 5)
+    (sit-box w 11184 14832 13008 15552 20 5)
+    (sit-box w 11184 15552 13008 16272 25 5)
+    (sit-row rows 1 0 1 3)
+    (cells-set rows 8 2000)
+    (assert-eq (si-offset-tender w s keys idx rows raw q work hits) 1 "one displacement and the equation")
+    (assert-eq (cells-at rows 11) 4 "cash")
+    (assert-eq (cells-at rows 17) 4 "cash from the amount beside the change caption")
+    (assert-eq (cells-at rows 15) 1 "cash keeps its caption")
+    (assert-eq (cells-at rows 22) 5 "change")
+    (assert-eq (cells-at rows 28) 5 "change from the amount below")
+    (cells-drop rows 11)
+    (cells-set s 25 52)
+    (assert-eq (si-offset-tender w s keys idx rows raw q work hits) 0 "no equation")
+    (cells-set s 25 51)
+    (cells-set w 97 17000) (cells-set w 99 17720)
+    (assert-eq (si-offset-tender w s keys idx rows raw q work hits) 0 "the change amount displaced otherwise")))
 
 ;; A pass reads one tall box over the Service and TOTAL lines; the Service caption also has its own value.
 (deftest test-a-tall-box-loses-to-the-caption-own-value

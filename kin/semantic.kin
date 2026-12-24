@@ -9820,6 +9820,40 @@
           (set i (+ i 1))))
     (return 0)))
 
+(defn ^:pub ^I32 si-offset-tender [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
+                                   ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "Below a paired total, the cash and change captions are the next two caption lines and their amounts the next")
+  (comment "two in the amount column, displaced alike. A tilted amount column can set the cash amount beside the change")
+  (comment "caption. Require that one displacement and the exact equation cash - total = change (D1177).")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 n (cells-len rows) ^:mut ^I32 label 0 ^:mut ^I32 p 0 ^:mut ^I32 h 0
+        ^:mut ^I32 offset 0 ^:mut ^I32 total 0 ^:mut ^I32 cash 0 ^:mut ^I32 change 0 ^:mut ^I32 at 0 ^:mut ^I32 found 0]
+    (if (> n 176) (return 0))
+    (while (< i n)
+      (do (set label (cells-at rows (+ i 4))) (set p (cells-at rows (+ i 6))) (set total (cells-at rows (+ i 8)))
+          (if (and (== (cells-at rows i) (si-total)) (> total 0)
+                   (== (cells-at rows (+ i 5)) (+ label 1)) (== (cells-at rows (+ i 10)) (+ p 1))
+                   (< (+ label 2) p) (< (+ p 2) (rd-count w))
+                   (== (si-close-row w label (+ label 1) 2) 1) (== (si-close-row w (+ label 1) (+ label 2) 2) 1)
+                   (== (si-close-row w p (+ p 1) 2) 1) (== (si-close-row w (+ p 1) (+ p 2) 2) 1)
+                   (== (rd-end w s (+ p 1)) (+ p 2)) (== (rd-end w s (+ p 2)) (+ p 3))
+                   (== (si-part w s (+ label 1) keys idx q work hits) (si-cash))
+                   (== (si-part w s (+ label 2) keys idx q work hits) (si-change)))
+            (do (set h (- (rd-get w (+ label 1) (hd-y1)) (rd-get w (+ label 1) (hd-y0))))
+                (set offset (si-centre-delta w (+ p 1) (+ label 1)))
+                (si-label w s (+ p 1) (+ p 2) 0 raw) (set cash (si-number raw (si-cash)))
+                (si-label w s (+ p 2) (+ p 3) 0 raw) (set change (si-number raw (si-change)))
+                (if (and (<= offset (* 4 h)) (>= offset (- 0 (* 4 h))) (> cash total) (>= change 0)
+                         (== (- cash total) change) (== (si-offset-row w (+ label 2) (+ p 2) offset) 1))
+                  (do (set at (cells-len rows))
+                      (si-infer rows (si-cash) (+ p 1) (+ p 2) 1300 (si-local w s (+ p 1)) cash)
+                      (si-attach-label rows at (+ label 1) (+ label 2))
+                      (set at (cells-len rows))
+                      (si-infer rows (si-change) (+ p 2) (+ p 3) 1300 (si-local w s (+ p 2)) change)
+                      (si-attach-label rows at (+ label 2) (+ label 3))
+                      (set found (+ found 1))))))
+          (set i (+ i 11))))
+    (return found)))
+
 (defn ^I32 si-offset-summary [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
                               ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "An amount column shifted down one line can put the tax beside the total. Require the same displacement on three labeled rows plus an exact equation.")
@@ -13032,6 +13066,7 @@
           (set shifted-net (cells-at rows (+ i 8))) (set genre 1) (set family 1)))
     (if (!= genre 2) (si-untangle-tax w s keys idx rows q work hits))
     (if (!= genre 2) (si-skew w s keys idx rows raw q work hits votes))
+    (if (and (>= doc 0) (!= genre 2)) (si-offset-tender w s keys idx rows raw q work hits))
     (if (and (>= doc 0) (!= genre 2)) (si-tender-gaps w s keys idx rows raw q work hits))
     (if (and (>= doc 0) (!= genre 2)) (si-side-payments w s keys idx rows raw q work hits))
     (if (and (>= doc 0) (!= genre 2)) (si-recover w s rows raw))

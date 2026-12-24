@@ -132,6 +132,49 @@ pub(crate) fn sit_row(mut rows: &mut crate::port::Cells, role: i32, first: i32, 
     crate::port::cells_push(rows, value + 1);
     return 0;
 }
+pub(crate) fn sit_box(mut w: &mut crate::port::Cells, x0: i32, y0: i32, x1: i32, y1: i32, off: i32, size: i32) -> i32 {
+    let at: i32 = crate::port::cells_len(w);
+    sit_price_word(w, y0, y1, 0, off, size);
+    crate::port::cells_set(w, at + 1, x0);
+    crate::port::cells_set(w, at + 3, x1);
+    return 0;
+}
+#[test]
+fn test_offset_tender_pairs_cash_and_change_by_their_equation() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n040en--\tcash\n050en--\tchange\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("TOTALCASHCHANGE20.0050.0030.00")[..]);
+    sit_box(w, 7152, 13344, 8640, 13968, 0, 5);
+    sit_box(w, 1344, 14448, 2592, 15072, 5, 4);
+    sit_box(w, 1200, 15168, 3360, 15792, 9, 6);
+    sit_box(w, 11088, 12960, 13008, 14160, 15, 5);
+    sit_box(w, 11184, 14832, 13008, 15552, 20, 5);
+    sit_box(w, 11184, 15552, 13008, 16272, 25, 5);
+    sit_row(rows, 1, 0, 1, 3);
+    crate::port::cells_set(rows, 8, 2000);
+    crate::testport::assert_eq(si_offset_tender(w, s, keys, idx, rows, raw, q, work, hits), 1, "one displacement and the equation");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 11), 4, "cash");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 17), 4, "cash from the amount beside the change caption");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 15), 1, "cash keeps its caption");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 22), 5, "change");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 28), 5, "change from the amount below");
+    crate::port::cells_drop(rows, 11);
+    crate::port::cells_set(s, 25, 52);
+    crate::testport::assert_eq(si_offset_tender(w, s, keys, idx, rows, raw, q, work, hits), 0, "no equation");
+    crate::port::cells_set(s, 25, 51);
+    crate::port::cells_set(w, 97, 17000);
+    crate::port::cells_set(w, 99, 17720);
+    crate::testport::assert_eq(si_offset_tender(w, s, keys, idx, rows, raw, q, work, hits), 0, "the change amount displaced otherwise");
+}
 #[test]
 fn test_a_tall_box_loses_to_the_caption_own_value() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();

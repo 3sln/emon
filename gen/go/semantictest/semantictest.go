@@ -142,6 +142,50 @@ func sitRow(rows *port.Cells, role int32, first int32, end int32, value int32) i
 	return 0
 }
 
+func sitBox(w *port.Cells, x0 int32, y0 int32, x1 int32, y1 int32, off int32, size int32) int32 {
+	var at int32 = port.CellsLen(w)
+	sitPriceWord(w, y0, y1, 0, off, size)
+	port.CellsSet(w, at+1, x0)
+	port.CellsSet(w, at+3, x1)
+	return 0
+}
+
+func TestOffsetTenderPairsCashAndChangeByTheirEquation(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var keys *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var q *port.Cells = port.NewCells()
+	var work *port.Cells = port.NewCells()
+	var hits *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("010en--\ttotal\n040en--\tcash\n050en--\tchange\n"))
+	lexicon.LxBuild(s, keys, idx, work)
+	sitLoad(s, port.TextBlob("TOTALCASHCHANGE20.0050.0030.00"))
+	sitBox(w, 7152, 13344, 8640, 13968, 0, 5)
+	sitBox(w, 1344, 14448, 2592, 15072, 5, 4)
+	sitBox(w, 1200, 15168, 3360, 15792, 9, 6)
+	sitBox(w, 11088, 12960, 13008, 14160, 15, 5)
+	sitBox(w, 11184, 14832, 13008, 15552, 20, 5)
+	sitBox(w, 11184, 15552, 13008, 16272, 25, 5)
+	sitRow(rows, 1, 0, 1, 3)
+	port.CellsSet(rows, 8, 2000)
+	port.AssertEq(emonT, semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 1, "one displacement and the equation")
+	port.AssertEq(emonT, port.CellsAt(rows, 11), 4, "cash")
+	port.AssertEq(emonT, port.CellsAt(rows, 17), 4, "cash from the amount beside the change caption")
+	port.AssertEq(emonT, port.CellsAt(rows, 15), 1, "cash keeps its caption")
+	port.AssertEq(emonT, port.CellsAt(rows, 22), 5, "change")
+	port.AssertEq(emonT, port.CellsAt(rows, 28), 5, "change from the amount below")
+	port.CellsDrop(rows, 11)
+	port.CellsSet(s, 25, 52)
+	port.AssertEq(emonT, semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 0, "no equation")
+	port.CellsSet(s, 25, 51)
+	port.CellsSet(w, 97, 17000)
+	port.CellsSet(w, 99, 17720)
+	port.AssertEq(emonT, semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 0, "the change amount displaced otherwise")
+}
+
 func TestATallBoxLosesToTheCaptionOwnValue(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var rows *port.Cells = port.NewCells()

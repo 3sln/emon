@@ -20417,3 +20417,29 @@ went unread.
   136 replays, 1,848 laws, drift, SDK, engine, payment and scan checks,
   `bb rederive`, `bb ci core`.
 - [ ] **Signed off** (maintainer)
+
+### D1177 — Cash and change below a total pair by their equation
+
+On cordtest_37 the captions (TOTAL, CASH, CHANGED) and amounts are two
+columns, and the amount column is displaced about half a line below the
+captions. `50.000` lines up with both CASH and CHANGED. CHANGED took it,
+so CASH had no amount and the change read 50.000 instead of 30.000.
+
+- [x] `si-offset-tender` (`kin/semantic.kin`), after `si-skew`: below a
+  paired total, the next two caption words are cash and change captions
+  on consecutive lines, and the next two single-word amounts follow the
+  total's value on consecutive lines. Both pairs must be displaced alike
+  (`si-offset-row`, within ±4 caption heights), and
+  cash − total = change exactly. It posts both rows at score 1300.
+- [x] cordtest_37: cash and change are now correct and sourced, and the
+  reconstruction gains their definition pairs. Complete CORD receipts
+  went from 140 to 141 of 199. Ten more receipts already had the same
+  cash and change, and those rows now win their clusters with 1400
+  instead of 1210. Law
+  `test-offset-tender-pairs-cash-and-change-by-their-equation`. All
+  checks passed: 136 replays, 1,849 laws, drift, SDK, engine, payment and
+  scan checks, `bb rederive`, `bb ci core`.
+- [ ] cordtest_45 has the same layout, but its cash amount is two words
+  (`88.` `000`) and its two displacements differ by more than half a
+  caption height. That is next.
+- [ ] **Signed off** (maintainer)

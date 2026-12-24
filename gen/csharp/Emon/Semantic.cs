@@ -17019,6 +17019,49 @@ public static class Semantic {
         }
         return 0;
     }
+    public static int SiOffsetTender(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // Below a paired total, the cash and change captions are the next two caption lines and their amounts the next
+        // two in the amount column, displaced alike. A tilted amount column can set the cash amount beside the change
+        // caption. Require that one displacement and the exact equation cash - total = change (D1177).
+        int i = 0;
+        int n = emon.Port.CellsLen(rows);
+        int label = 0;
+        int p = 0;
+        int h = 0;
+        int offset = 0;
+        int total = 0;
+        int cash = 0;
+        int change = 0;
+        int at = 0;
+        int found = 0;
+        if (n > 176) {
+            return 0;
+        }
+        while (i < n) {
+            label = emon.Port.CellsAt(rows, i + 4);
+            p = emon.Port.CellsAt(rows, i + 6);
+            total = emon.Port.CellsAt(rows, i + 8);
+            if ((emon.Port.CellsAt(rows, i) == SiTotal()) && (total > 0) && (emon.Port.CellsAt(rows, i + 5) == (label + 1)) && (emon.Port.CellsAt(rows, i + 10) == (p + 1)) && ((label + 2) < p) && ((p + 2) < Reading.RdCount(w)) && (SiCloseRow(w, label, label + 1, 2) == 1) && (SiCloseRow(w, label + 1, label + 2, 2) == 1) && (SiCloseRow(w, p, p + 1, 2) == 1) && (SiCloseRow(w, p + 1, p + 2, 2) == 1) && (Physical.RdEnd(w, s, p + 1) == (p + 2)) && (Physical.RdEnd(w, s, p + 2) == (p + 3)) && (SiPart(w, s, label + 1, keys, idx, q, work, hits) == SiCash()) && (SiPart(w, s, label + 2, keys, idx, q, work, hits) == SiChange())) {
+                h = Reading.RdGet(w, label + 1, Evidence.HdY1()) - Reading.RdGet(w, label + 1, Evidence.HdY0());
+                offset = SiCentreDelta(w, p + 1, label + 1);
+                SiLabel(w, s, p + 1, p + 2, 0, raw);
+                cash = SiNumber(raw, SiCash());
+                SiLabel(w, s, p + 2, p + 3, 0, raw);
+                change = SiNumber(raw, SiChange());
+                if ((offset <= (4 * h)) && (offset >= (0 - (4 * h))) && (cash > total) && (change >= 0) && ((cash - total) == change) && (SiOffsetRow(w, label + 2, p + 2, offset) == 1)) {
+                    at = emon.Port.CellsLen(rows);
+                    SiInfer(rows, SiCash(), p + 1, p + 2, 1300, SiLocal(w, s, p + 1), cash);
+                    SiAttachLabel(rows, at, label + 1, label + 2);
+                    at = emon.Port.CellsLen(rows);
+                    SiInfer(rows, SiChange(), p + 2, p + 3, 1300, SiLocal(w, s, p + 2), change);
+                    SiAttachLabel(rows, at, label + 2, label + 3);
+                    found += 1;
+                }
+            }
+            i += 11;
+        }
+        return found;
+    }
     internal static int SiOffsetSummary(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // An amount column shifted down one line can put the tax beside the total. Require the same displacement on three labeled rows plus an exact equation.
         int i = 0;
@@ -22383,6 +22426,9 @@ public static class Semantic {
         }
         if (genre != 2) {
             SiSkew(w, s, keys, idx, rows, raw, q, work, hits, votes);
+        }
+        if ((doc >= 0) && (genre != 2)) {
+            SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits);
         }
         if ((doc >= 0) && (genre != 2)) {
             SiTenderGaps(w, s, keys, idx, rows, raw, q, work, hits);

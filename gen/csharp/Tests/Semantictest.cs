@@ -128,6 +128,49 @@ public static class Semantictest {
         emon.Port.CellsPush(rows, value + 1);
         return 0;
     }
+    internal static int SitBox(emon.Port.Cells w, int x0, int y0, int x1, int y1, int off, int size) {
+        int at = emon.Port.CellsLen(w);
+        SitPriceWord(w, y0, y1, 0, off, size);
+        emon.Port.CellsSet(w, at + 1, x0);
+        emon.Port.CellsSet(w, at + 3, x1);
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestOffsetTenderPairsCashAndChangeByTheirEquation() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("010en--\ttotal\n040en--\tcash\n050en--\tchange\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("TOTALCASHCHANGE20.0050.0030.00"));
+        SitBox(w, 7152, 13344, 8640, 13968, 0, 5);
+        SitBox(w, 1344, 14448, 2592, 15072, 5, 4);
+        SitBox(w, 1200, 15168, 3360, 15792, 9, 6);
+        SitBox(w, 11088, 12960, 13008, 14160, 15, 5);
+        SitBox(w, 11184, 14832, 13008, 15552, 20, 5);
+        SitBox(w, 11184, 15552, 13008, 16272, 25, 5);
+        SitRow(rows, 1, 0, 1, 3);
+        emon.Port.CellsSet(rows, 8, 2000);
+        emon.Testport.AssertEq(Semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 1, "one displacement and the equation");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 11), 4, "cash");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 17), 4, "cash from the amount beside the change caption");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 15), 1, "cash keeps its caption");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 22), 5, "change");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 28), 5, "change from the amount below");
+        emon.Port.CellsDrop(rows, 11);
+        emon.Port.CellsSet(s, 25, 52);
+        emon.Testport.AssertEq(Semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 0, "no equation");
+        emon.Port.CellsSet(s, 25, 51);
+        emon.Port.CellsSet(w, 97, 17000);
+        emon.Port.CellsSet(w, 99, 17720);
+        emon.Testport.AssertEq(Semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 0, "the change amount displaced otherwise");
+    }
     [Xunit.Fact]
     public static void TestATallBoxLosesToTheCaptionOwnValue() {
         emon.Port.Cells w = emon.Port.NewCells();
