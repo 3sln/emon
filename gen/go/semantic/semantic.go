@@ -17427,8 +17427,8 @@ func siOffsetCash(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cell
 
 func SiOffsetTender(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// Below a paired total, the cash and change captions are the next two caption lines and their amounts the next
-	// two in the amount column, displaced alike. A tilted amount column can set the cash amount beside the change
-	// caption. Require that one displacement and the exact equation cash - total = change (D1177).
+	// two in the amount column, displaced alike (within a caption height, doubled centres). A tilted amount column
+	// can set the cash amount beside the change caption. Require that and cash - total = change exactly (D1177).
 	var i int32 = 0
 	var n int32 = port.CellsLen(rows)
 	var label int32 = 0
@@ -17440,6 +17440,9 @@ func SiOffsetTender(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Ce
 	var change int32 = 0
 	var at int32 = 0
 	var found int32 = 0
+	var c int32 = 0
+	var e int32 = 0
+	var delta int32 = 0
 	if n > 176 {
 		return 0
 	}
@@ -17447,19 +17450,28 @@ func SiOffsetTender(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Ce
 		label = port.CellsAt(rows, i+4)
 		p = port.CellsAt(rows, i+6)
 		total = port.CellsAt(rows, i+8)
-		if (port.CellsAt(rows, i) == SiTotal()) && (total > 0) && (port.CellsAt(rows, i+5) == (label + 1)) && (port.CellsAt(rows, i+10) == (p + 1)) && ((label + 2) < p) && ((p + 2) < reading.RdCount(w)) && (siCloseRow(w, label, label+1, 2) == 1) && (siCloseRow(w, label+1, label+2, 2) == 1) && (siCloseRow(w, p, p+1, 2) == 1) && (siCloseRow(w, p+1, p+2, 2) == 1) && (physical.RdEnd(w, s, p+1) == (p + 2)) && (physical.RdEnd(w, s, p+2) == (p + 3)) && (siPart(w, s, label+1, keys, idx, q, work, hits) == SiCash()) && (siPart(w, s, label+2, keys, idx, q, work, hits) == SiChange()) {
+		c = 0
+		e = 0
+		if (p > 0) && ((p + 1) < reading.RdCount(w)) {
+			c = physical.RdEnd(w, s, p+1)
+			if c < reading.RdCount(w) {
+				e = physical.RdEnd(w, s, c)
+			}
+		}
+		if (port.CellsAt(rows, i) == SiTotal()) && (total > 0) && (e > c) && (e <= reading.RdCount(w)) && (port.CellsAt(rows, i+5) == (label + 1)) && (port.CellsAt(rows, i+10) == (p + 1)) && ((label + 2) < p) && (siCloseRow(w, label, label+1, 3) == 1) && (siCloseRow(w, label+1, label+2, 2) == 1) && (siCloseRow(w, p, p+1, 3) == 1) && (siCloseRow(w, p+1, c, 2) == 1) && (siPart(w, s, label+1, keys, idx, q, work, hits) == SiCash()) && (siPart(w, s, label+2, keys, idx, q, work, hits) == SiChange()) {
 			h = reading.RdGet(w, label+1, evidence.HdY1()) - reading.RdGet(w, label+1, evidence.HdY0())
 			offset = siCentreDelta(w, p+1, label+1)
-			siLabel(w, s, p+1, p+2, 0, raw)
+			siLabel(w, s, p+1, c, 0, raw)
 			cash = SiNumber(raw, SiCash())
-			siLabel(w, s, p+2, p+3, 0, raw)
+			siLabel(w, s, c, e, 0, raw)
 			change = SiNumber(raw, SiChange())
-			if (offset <= (4 * h)) && (offset >= (0 - (4 * h))) && (cash > total) && (change >= 0) && ((cash - total) == change) && (SiOffsetRow(w, label+2, p+2, offset) == 1) {
+			delta = siCentreDelta(w, c, label+2) - offset
+			if (offset <= (4 * h)) && (offset >= (0 - (4 * h))) && (cash >= total) && (change >= 0) && ((cash - total) == change) && (reading.RdGet(w, c, evidence.HdX0()) > reading.RdGet(w, label+2, evidence.HdX1())) && (delta <= (reading.RdGet(w, label+2, evidence.HdY1()) - reading.RdGet(w, label+2, evidence.HdY0()))) && (delta >= (reading.RdGet(w, label+2, evidence.HdY0()) - reading.RdGet(w, label+2, evidence.HdY1()))) {
 				at = port.CellsLen(rows)
-				siInfer(rows, SiCash(), p+1, p+2, 1300, siLocal(w, s, p+1), cash)
+				siInfer(rows, SiCash(), p+1, c, 1300, siLocal(w, s, p+1), cash)
 				SiAttachLabel(rows, at, label+1, label+2)
 				at = port.CellsLen(rows)
-				siInfer(rows, SiChange(), p+2, p+3, 1300, siLocal(w, s, p+2), change)
+				siInfer(rows, SiChange(), c, e, 1300, siLocal(w, s, c), change)
 				SiAttachLabel(rows, at, label+2, label+3)
 				found += 1
 			}

@@ -172,6 +172,34 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 0, "the change amount displaced otherwise");
     }
     [Xunit.Fact]
+    public static void TestOffsetTenderReadsATwoWordCashAmount() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("010en--\ttotal\n040en--\tcash\n050en--\tchange\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("TOTALCASHCHANGE88.00088.0000"));
+        SitBox(w, 10608, 21648, 12384, 22416, 0, 5);
+        SitBox(w, 3504, 23712, 5088, 24480, 5, 4);
+        SitBox(w, 3552, 24528, 6144, 25296, 9, 6);
+        SitBox(w, 15264, 20928, 17424, 22368, 15, 6);
+        SitBox(w, 15312, 23040, 16080, 23904, 21, 3);
+        SitBox(w, 16176, 23040, 17088, 23904, 24, 3);
+        SitBox(w, 16608, 23760, 16944, 24384, 27, 1);
+        SitRow(rows, 1, 0, 1, 3);
+        SitLoad(raw, emon.Testport.TextBlob("88.000"));
+        emon.Port.CellsSet(rows, 8, Semantic.SiNumber(raw, 1));
+        emon.Testport.AssertEq(Semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 1, "a two-word cash amount");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 21), 6, "cash ends after its second word");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 28), 6, "change starts where cash ends");
+    }
+    [Xunit.Fact]
     public static void TestATallBoxLosesToTheCaptionOwnValue() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells rows = emon.Port.NewCells();

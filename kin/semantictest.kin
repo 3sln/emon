@@ -131,6 +131,27 @@
     (cells-set w 97 17000) (cells-set w 99 17720)
     (assert-eq (si-offset-tender w s keys idx rows raw q work hits) 0 "the change amount displaced otherwise")))
 
+;; cordtest_45: a blank line under TOTAL, the cash amount in two words, displacements half a line apart.
+(deftest test-offset-tender-reads-a-two-word-cash-amount
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells rows (new-cells) ^Cells raw (new-cells) ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells)]
+    (sit-load s (text-blob "010en--\ttotal\n040en--\tcash\n050en--\tchange\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "TOTALCASHCHANGE88.00088.0000"))
+    (sit-box w 10608 21648 12384 22416 0 5)
+    (sit-box w 3504 23712 5088 24480 5 4)
+    (sit-box w 3552 24528 6144 25296 9 6)
+    (sit-box w 15264 20928 17424 22368 15 6)
+    (sit-box w 15312 23040 16080 23904 21 3)
+    (sit-box w 16176 23040 17088 23904 24 3)
+    (sit-box w 16608 23760 16944 24384 27 1)
+    (sit-row rows 1 0 1 3)
+    (sit-load raw (text-blob "88.000"))
+    (cells-set rows 8 (si-number raw 1))
+    (assert-eq (si-offset-tender w s keys idx rows raw q work hits) 1 "a two-word cash amount")
+    (assert-eq (cells-at rows 21) 6 "cash ends after its second word")
+    (assert-eq (cells-at rows 28) 6 "change starts where cash ends")))
+
 ;; A pass reads one tall box over the Service and TOTAL lines; the Service caption also has its own value.
 (deftest test-a-tall-box-loses-to-the-caption-own-value
   (let [^Cells w (new-cells) ^Cells rows (new-cells)]

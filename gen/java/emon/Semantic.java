@@ -17021,8 +17021,8 @@ public final class Semantic {
     }
     public static int siOffsetTender(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // Below a paired total, the cash and change captions are the next two caption lines and their amounts the next
-        // two in the amount column, displaced alike. A tilted amount column can set the cash amount beside the change
-        // caption. Require that one displacement and the exact equation cash - total = change (D1177).
+        // two in the amount column, displaced alike (within a caption height, doubled centres). A tilted amount column
+        // can set the cash amount beside the change caption. Require that and cash - total = change exactly (D1177).
         int i = 0;
         int n = emon.Port.cellsLen(rows);
         int label = 0;
@@ -17034,6 +17034,9 @@ public final class Semantic {
         int change = 0;
         int at = 0;
         int found = 0;
+        int c = 0;
+        int e = 0;
+        int delta = 0;
         if (n > 176) {
             return 0;
         }
@@ -17041,19 +17044,28 @@ public final class Semantic {
             label = emon.Port.cellsAt(rows, i + 4);
             p = emon.Port.cellsAt(rows, i + 6);
             total = emon.Port.cellsAt(rows, i + 8);
-            if ((emon.Port.cellsAt(rows, i) == siTotal()) && (total > 0) && (emon.Port.cellsAt(rows, i + 5) == (label + 1)) && (emon.Port.cellsAt(rows, i + 10) == (p + 1)) && ((label + 2) < p) && ((p + 2) < Reading.rdCount(w)) && (siCloseRow(w, label, label + 1, 2) == 1) && (siCloseRow(w, label + 1, label + 2, 2) == 1) && (siCloseRow(w, p, p + 1, 2) == 1) && (siCloseRow(w, p + 1, p + 2, 2) == 1) && (Physical.rdEnd(w, s, p + 1) == (p + 2)) && (Physical.rdEnd(w, s, p + 2) == (p + 3)) && (siPart(w, s, label + 1, keys, idx, q, work, hits) == siCash()) && (siPart(w, s, label + 2, keys, idx, q, work, hits) == siChange())) {
+            c = 0;
+            e = 0;
+            if ((p > 0) && ((p + 1) < Reading.rdCount(w))) {
+                c = Physical.rdEnd(w, s, p + 1);
+                if (c < Reading.rdCount(w)) {
+                    e = Physical.rdEnd(w, s, c);
+                }
+            }
+            if ((emon.Port.cellsAt(rows, i) == siTotal()) && (total > 0) && (e > c) && (e <= Reading.rdCount(w)) && (emon.Port.cellsAt(rows, i + 5) == (label + 1)) && (emon.Port.cellsAt(rows, i + 10) == (p + 1)) && ((label + 2) < p) && (siCloseRow(w, label, label + 1, 3) == 1) && (siCloseRow(w, label + 1, label + 2, 2) == 1) && (siCloseRow(w, p, p + 1, 3) == 1) && (siCloseRow(w, p + 1, c, 2) == 1) && (siPart(w, s, label + 1, keys, idx, q, work, hits) == siCash()) && (siPart(w, s, label + 2, keys, idx, q, work, hits) == siChange())) {
                 h = Reading.rdGet(w, label + 1, Evidence.hdY1()) - Reading.rdGet(w, label + 1, Evidence.hdY0());
                 offset = siCentreDelta(w, p + 1, label + 1);
-                siLabel(w, s, p + 1, p + 2, 0, raw);
+                siLabel(w, s, p + 1, c, 0, raw);
                 cash = siNumber(raw, siCash());
-                siLabel(w, s, p + 2, p + 3, 0, raw);
+                siLabel(w, s, c, e, 0, raw);
                 change = siNumber(raw, siChange());
-                if ((offset <= (4 * h)) && (offset >= (0 - (4 * h))) && (cash > total) && (change >= 0) && ((cash - total) == change) && (siOffsetRow(w, label + 2, p + 2, offset) == 1)) {
+                delta = siCentreDelta(w, c, label + 2) - offset;
+                if ((offset <= (4 * h)) && (offset >= (0 - (4 * h))) && (cash >= total) && (change >= 0) && ((cash - total) == change) && (Reading.rdGet(w, c, Evidence.hdX0()) > Reading.rdGet(w, label + 2, Evidence.hdX1())) && (delta <= (Reading.rdGet(w, label + 2, Evidence.hdY1()) - Reading.rdGet(w, label + 2, Evidence.hdY0()))) && (delta >= (Reading.rdGet(w, label + 2, Evidence.hdY0()) - Reading.rdGet(w, label + 2, Evidence.hdY1())))) {
                     at = emon.Port.cellsLen(rows);
-                    siInfer(rows, siCash(), p + 1, p + 2, 1300, siLocal(w, s, p + 1), cash);
+                    siInfer(rows, siCash(), p + 1, c, 1300, siLocal(w, s, p + 1), cash);
                     siAttachLabel(rows, at, label + 1, label + 2);
                     at = emon.Port.cellsLen(rows);
-                    siInfer(rows, siChange(), p + 2, p + 3, 1300, siLocal(w, s, p + 2), change);
+                    siInfer(rows, siChange(), c, e, 1300, siLocal(w, s, c), change);
                     siAttachLabel(rows, at, label + 2, label + 3);
                     found += 1;
                 }

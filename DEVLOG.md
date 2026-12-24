@@ -20439,7 +20439,37 @@ so CASH had no amount and the change read 50.000 instead of 30.000.
   `test-offset-tender-pairs-cash-and-change-by-their-equation`. All
   checks passed: 136 replays, 1,849 laws, drift, SDK, engine, payment and
   scan checks, `bb rederive`, `bb ci core`.
-- [ ] cordtest_45 has the same layout, but its cash amount is two words
+- [x] cordtest_45 has the same layout, but its cash amount is two words
   (`88.` `000`) and its two displacements differ by more than half a
-  caption height. That is next.
+  caption height. D1178 handles it.
+- [ ] **Signed off** (maintainer)
+
+### D1178 — The equation pairs a two-word cash amount below a blank line
+
+cordtest_45 has the D1177 layout with three differences: a blank line
+between TOTAL and CASH, the cash amount read as `88.` `000`, and the
+cash and change displacements half a line apart. Cash was read as `0`.
+
+- [x] `si-offset-tender` now takes each amount to `rd-end`, so cash runs
+  from the word after the total's value to `rd-end`, and change starts
+  where cash ends. The first caption and amount steps may span three
+  lines. The two displacements may differ by up to the change caption's
+  height (doubled centres, as `si-centre-delta` gives them). Cash may
+  equal the total (change 0). The exact equation is still required.
+- [x] cordtest_45: cash `88.000` and change `0` are correct. The wrong
+  CASH → `0` definition pair has left the DOM, but the new pairs are not
+  written back as definitions. Complete CORD receipts went from 141 to
+  142 of 199. Law `test-offset-tender-reads-a-two-word-cash-amount`. All
+  checks passed: 136 replays, 1,850 laws, drift, SDK, engine, payment and
+  scan checks, `bb rederive`, `bb ci core`.
+- [ ] Statements, from a look at the five bank-statement-benchmark
+  PDFs, which keep their ground truth on a server: (a) bsb-001 takes the
+  column heading `Balance` as the account number under an `Account No.`
+  heading. Dropping it also drops the statement scope that ledger
+  detection uses, so the fix is to pair the heading with
+  `2161-2777-1657` below it. (b) On bsb-004 every caption is bilingual
+  (`Total balance in HKD 港元結餘`), so neither genre nor language is
+  found. (c) bsb-004's one-row last page takes the page heading and its
+  `(Continued)` caption into the table head. It is not linked to the
+  table it continues, and as a single row it cannot be a ledger alone.
 - [ ] **Signed off** (maintainer)

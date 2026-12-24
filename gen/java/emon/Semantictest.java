@@ -165,6 +165,33 @@ public final class Semantictest {
         emon.Port.cellsSet(w, 99, 17720);
         emon.Testport.assertEq(Semantic.siOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 0, "the change amount displaced otherwise");
     }
+    public static void testOffsetTenderReadsATwoWordCashAmount() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("010en--\ttotal\n040en--\tcash\n050en--\tchange\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("TOTALCASHCHANGE88.00088.0000"));
+        sitBox(w, 10608, 21648, 12384, 22416, 0, 5);
+        sitBox(w, 3504, 23712, 5088, 24480, 5, 4);
+        sitBox(w, 3552, 24528, 6144, 25296, 9, 6);
+        sitBox(w, 15264, 20928, 17424, 22368, 15, 6);
+        sitBox(w, 15312, 23040, 16080, 23904, 21, 3);
+        sitBox(w, 16176, 23040, 17088, 23904, 24, 3);
+        sitBox(w, 16608, 23760, 16944, 24384, 27, 1);
+        sitRow(rows, 1, 0, 1, 3);
+        sitLoad(raw, emon.Testport.textBlob("88.000"));
+        emon.Port.cellsSet(rows, 8, Semantic.siNumber(raw, 1));
+        emon.Testport.assertEq(Semantic.siOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 1, "a two-word cash amount");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 21), 6, "cash ends after its second word");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 28), 6, "change starts where cash ends");
+    }
     public static void testATallBoxLosesToTheCaptionOwnValue() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells rows = emon.Port.newCells();

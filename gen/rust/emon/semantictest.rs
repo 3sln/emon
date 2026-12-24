@@ -176,6 +176,34 @@ fn test_offset_tender_pairs_cash_and_change_by_their_equation() {
     crate::testport::assert_eq(si_offset_tender(w, s, keys, idx, rows, raw, q, work, hits), 0, "the change amount displaced otherwise");
 }
 #[test]
+fn test_offset_tender_reads_a_two_word_cash_amount() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("010en--\ttotal\n040en--\tcash\n050en--\tchange\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("TOTALCASHCHANGE88.00088.0000")[..]);
+    sit_box(w, 10608, 21648, 12384, 22416, 0, 5);
+    sit_box(w, 3504, 23712, 5088, 24480, 5, 4);
+    sit_box(w, 3552, 24528, 6144, 25296, 9, 6);
+    sit_box(w, 15264, 20928, 17424, 22368, 15, 6);
+    sit_box(w, 15312, 23040, 16080, 23904, 21, 3);
+    sit_box(w, 16176, 23040, 17088, 23904, 24, 3);
+    sit_box(w, 16608, 23760, 16944, 24384, 27, 1);
+    sit_row(rows, 1, 0, 1, 3);
+    sit_load(raw, &crate::testport::text_blob("88.000")[..]);
+    crate::port::cells_set(rows, 8, si_number(raw, 1));
+    crate::testport::assert_eq(si_offset_tender(w, s, keys, idx, rows, raw, q, work, hits), 1, "a two-word cash amount");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 21), 6, "cash ends after its second word");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 28), 6, "change starts where cash ends");
+}
+#[test]
 fn test_a_tall_box_loses_to_the_caption_own_value() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();

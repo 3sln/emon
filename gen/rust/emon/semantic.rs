@@ -17032,8 +17032,8 @@ pub(crate) fn si_offset_cash(w: &mut crate::port::Cells, s: &mut crate::port::Ce
 }
 pub fn si_offset_tender(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // Below a paired total, the cash and change captions are the next two caption lines and their amounts the next
-    // two in the amount column, displaced alike. A tilted amount column can set the cash amount beside the change
-    // caption. Require that one displacement and the exact equation cash - total = change (D1177).
+    // two in the amount column, displaced alike (within a caption height, doubled centres). A tilted amount column
+    // can set the cash amount beside the change caption. Require that and cash - total = change exactly (D1177).
     let mut i: i32 = 0;
     let mut n: i32 = crate::port::cells_len(rows);
     let mut label: i32 = 0;
@@ -17045,6 +17045,9 @@ pub fn si_offset_tender(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     let mut change: i32 = 0;
     let mut at: i32 = 0;
     let mut found: i32 = 0;
+    let mut c: i32 = 0;
+    let mut e: i32 = 0;
+    let mut delta: i32 = 0;
     if n > 176 {
         return 0;
     }
@@ -17052,19 +17055,28 @@ pub fn si_offset_tender(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
         label = crate::port::cells_at(rows, i + 4);
         p = crate::port::cells_at(rows, i + 6);
         total = crate::port::cells_at(rows, i + 8);
-        if (crate::port::cells_at(rows, i) == si_total()) && (total > 0) && (crate::port::cells_at(rows, i + 5) == (label + 1)) && (crate::port::cells_at(rows, i + 10) == (p + 1)) && ((label + 2) < p) && ((p + 2) < rd_count(w)) && (si_close_row(w, label, label + 1, 2) == 1) && (si_close_row(w, label + 1, label + 2, 2) == 1) && (si_close_row(w, p, p + 1, 2) == 1) && (si_close_row(w, p + 1, p + 2, 2) == 1) && (rd_end(w, s, p + 1) == (p + 2)) && (rd_end(w, s, p + 2) == (p + 3)) && (si_part(w, s, label + 1, keys, idx, q, work, hits) == si_cash()) && (si_part(w, s, label + 2, keys, idx, q, work, hits) == si_change()) {
+        c = 0;
+        e = 0;
+        if (p > 0) && ((p + 1) < rd_count(w)) {
+            c = rd_end(w, s, p + 1);
+            if c < rd_count(w) {
+                e = rd_end(w, s, c);
+            }
+        }
+        if (crate::port::cells_at(rows, i) == si_total()) && (total > 0) && (e > c) && (e <= rd_count(w)) && (crate::port::cells_at(rows, i + 5) == (label + 1)) && (crate::port::cells_at(rows, i + 10) == (p + 1)) && ((label + 2) < p) && (si_close_row(w, label, label + 1, 3) == 1) && (si_close_row(w, label + 1, label + 2, 2) == 1) && (si_close_row(w, p, p + 1, 3) == 1) && (si_close_row(w, p + 1, c, 2) == 1) && (si_part(w, s, label + 1, keys, idx, q, work, hits) == si_cash()) && (si_part(w, s, label + 2, keys, idx, q, work, hits) == si_change()) {
             h = rd_get(w, label + 1, hd_y1()) - rd_get(w, label + 1, hd_y0());
             offset = si_centre_delta(w, p + 1, label + 1);
-            si_label(w, s, p + 1, p + 2, 0, raw);
+            si_label(w, s, p + 1, c, 0, raw);
             cash = si_number(raw, si_cash());
-            si_label(w, s, p + 2, p + 3, 0, raw);
+            si_label(w, s, c, e, 0, raw);
             change = si_number(raw, si_change());
-            if (offset <= (4 * h)) && (offset >= (0 - (4 * h))) && (cash > total) && (change >= 0) && ((cash - total) == change) && (si_offset_row(w, label + 2, p + 2, offset) == 1) {
+            delta = si_centre_delta(w, c, label + 2) - offset;
+            if (offset <= (4 * h)) && (offset >= (0 - (4 * h))) && (cash >= total) && (change >= 0) && ((cash - total) == change) && (rd_get(w, c, hd_x0()) > rd_get(w, label + 2, hd_x1())) && (delta <= (rd_get(w, label + 2, hd_y1()) - rd_get(w, label + 2, hd_y0()))) && (delta >= (rd_get(w, label + 2, hd_y0()) - rd_get(w, label + 2, hd_y1()))) {
                 at = crate::port::cells_len(rows);
-                si_infer(rows, si_cash(), p + 1, p + 2, 1300, si_local(w, s, p + 1), cash);
+                si_infer(rows, si_cash(), p + 1, c, 1300, si_local(w, s, p + 1), cash);
                 si_attach_label(rows, at, label + 1, label + 2);
                 at = crate::port::cells_len(rows);
-                si_infer(rows, si_change(), p + 2, p + 3, 1300, si_local(w, s, p + 2), change);
+                si_infer(rows, si_change(), c, e, 1300, si_local(w, s, c), change);
                 si_attach_label(rows, at, label + 2, label + 3);
                 found += 1;
             }

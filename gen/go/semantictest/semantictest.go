@@ -186,6 +186,34 @@ func TestOffsetTenderPairsCashAndChangeByTheirEquation(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 0, "the change amount displaced otherwise")
 }
 
+func TestOffsetTenderReadsATwoWordCashAmount(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var keys *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var q *port.Cells = port.NewCells()
+	var work *port.Cells = port.NewCells()
+	var hits *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("010en--\ttotal\n040en--\tcash\n050en--\tchange\n"))
+	lexicon.LxBuild(s, keys, idx, work)
+	sitLoad(s, port.TextBlob("TOTALCASHCHANGE88.00088.0000"))
+	sitBox(w, 10608, 21648, 12384, 22416, 0, 5)
+	sitBox(w, 3504, 23712, 5088, 24480, 5, 4)
+	sitBox(w, 3552, 24528, 6144, 25296, 9, 6)
+	sitBox(w, 15264, 20928, 17424, 22368, 15, 6)
+	sitBox(w, 15312, 23040, 16080, 23904, 21, 3)
+	sitBox(w, 16176, 23040, 17088, 23904, 24, 3)
+	sitBox(w, 16608, 23760, 16944, 24384, 27, 1)
+	sitRow(rows, 1, 0, 1, 3)
+	sitLoad(raw, port.TextBlob("88.000"))
+	port.CellsSet(rows, 8, semantic.SiNumber(raw, 1))
+	port.AssertEq(emonT, semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 1, "a two-word cash amount")
+	port.AssertEq(emonT, port.CellsAt(rows, 21), 6, "cash ends after its second word")
+	port.AssertEq(emonT, port.CellsAt(rows, 28), 6, "change starts where cash ends")
+}
+
 func TestATallBoxLosesToTheCaptionOwnValue(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var rows *port.Cells = port.NewCells()
