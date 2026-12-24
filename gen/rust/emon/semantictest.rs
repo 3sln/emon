@@ -102,6 +102,22 @@ pub(crate) fn sit_price_word(mut w: &mut crate::port::Cells, y: i32, b: i32, run
     crate::port::cells_push(w, 0);
     return 0;
 }
+#[test]
+fn test_a_misread_rupiah_mark_is_no_intervening_text() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("kp.50,No.5.p.")[..]);
+    sit_price_word(w, 100, 160, 0, 0, 3);
+    sit_price_word(w, 100, 160, 0, 3, 3);
+    crate::port::cells_set(w, 20, 600);
+    crate::port::cells_set(w, 22, 900);
+    sit_price_word(w, 100, 160, 0, 6, 3);
+    sit_price_word(w, 100, 160, 0, 10, 3);
+    crate::testport::assert_eq(si_mark_misread(w, s, 0, 1), 1, "kp. against the amount");
+    crate::testport::assert_eq(si_mark_misread(w, s, 2, 1), 0, "another word");
+    crate::testport::assert_eq(si_mark_misread(w, s, 3, 1), 0, "a mark not set against the amount");
+    crate::testport::assert_eq(si_mark_misread(w, s, 1, 2), 0, "an amount is no mark");
+}
 pub(crate) fn sit_row(mut rows: &mut crate::port::Cells, role: i32, first: i32, end: i32, value: i32) -> i32 {
     crate::port::cells_push(rows, role);
     crate::port::cells_push(rows, 0);

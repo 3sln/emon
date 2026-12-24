@@ -111,6 +111,22 @@ func sitPriceWord(w *port.Cells, y int32, b int32, run int32, off int32, size in
 	return 0
 }
 
+func TestAMisreadRupiahMarkIsNoInterveningText(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("kp.50,No.5.p."))
+	sitPriceWord(w, 100, 160, 0, 0, 3)
+	sitPriceWord(w, 100, 160, 0, 3, 3)
+	port.CellsSet(w, 20, 600)
+	port.CellsSet(w, 22, 900)
+	sitPriceWord(w, 100, 160, 0, 6, 3)
+	sitPriceWord(w, 100, 160, 0, 10, 3)
+	port.AssertEq(emonT, semantic.SiMarkMisread(w, s, 0, 1), 1, "kp. against the amount")
+	port.AssertEq(emonT, semantic.SiMarkMisread(w, s, 2, 1), 0, "another word")
+	port.AssertEq(emonT, semantic.SiMarkMisread(w, s, 3, 1), 0, "a mark not set against the amount")
+	port.AssertEq(emonT, semantic.SiMarkMisread(w, s, 1, 2), 0, "an amount is no mark")
+}
+
 func sitRow(rows *port.Cells, role int32, first int32, end int32, value int32) int32 {
 	port.CellsPush(rows, role)
 	port.CellsPush(rows, 0)

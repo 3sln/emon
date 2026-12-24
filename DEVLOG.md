@@ -20398,3 +20398,22 @@ two values: its own `46902.68` and the tall box. The tall-box row
   136 replays, 1,847 laws, drift, SDK, engine, payment and scan checks,
   `bb rederive` (environmental table diffs only), `bb ci core`.
 - [ ] **Signed off** (maintainer)
+
+### D1176 — A misread `Rp.` beside an amount does not block a tilted caption
+
+On cordvalidation_91 the Cash caption sits far left and its amount reads
+`kp. 50, 000`, with `Rp.` misread as `kp.` (the change line has `Sp.`).
+`si-skew` pairs a caption with a number on a slightly tilted line only
+when no text lies between them, and `kp.` counted as text. So the cash
+went unread.
+
+- [x] `si-mark-misread` (`kin/semantic.kin`): word j is one letter, then
+  `p` and a period, set directly against the amount (the next word, a
+  reading neighbour). In `si-skew` such a word no longer blocks. It is
+  not currency evidence: the unit is unchanged.
+- [x] Only cordvalidation_91 changed: cash `50,000` is correct and
+  sourced. Complete CORD receipts went from 139 to 140 of 199. Law
+  `test-a-misread-rupiah-mark-is-no-intervening-text`. All checks passed:
+  136 replays, 1,848 laws, drift, SDK, engine, payment and scan checks,
+  `bb rederive`, `bb ci core`.
+- [ ] **Signed off** (maintainer)

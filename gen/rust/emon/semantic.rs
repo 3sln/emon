@@ -3444,6 +3444,20 @@ pub(crate) fn si_unit(w: &mut crate::port::Cells, s: &mut crate::port::Cells, wo
     }
     return mn_code(s, a + 1, n - 2);
 }
+pub fn si_mark_misread(w: &mut crate::port::Cells, s: &mut crate::port::Cells, j: i32, value: i32) -> i32 {
+    // 1 when word j is a letter, `p` and a period set against the amount `value`, as `kp.` or `Sp.` for a
+    // misread `Rp.`. It is no currency evidence, only no intervening text (D1176).
+    let a: i32 = rd_get(w, j, hd_tstart());
+    let mut c: i32 = 0;
+    if (rd_get(w, j, hd_tlen()) != 3) || (crate::port::cells_at(s, a + 2) != 46) || ((crate::port::cells_at(s, a + 1) != 112) && (crate::port::cells_at(s, a + 1) != 80)) || (rd_neighbor(w, j, value) != 1) || ((j + 1) != value) {
+        return 0;
+    }
+    c = crate::port::cells_at(s, a);
+    if ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut claimed: &mut crate::port::Cells) -> i32 {
     // When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
     let mut i: i32 = 0;
@@ -3547,7 +3561,7 @@ pub(crate) fn si_skew(w: &mut crate::port::Cells, s: &mut crate::port::Cells, ke
                                 } else {
                                     blocked = 1;
                                 }
-                            } else if (rd_number(w, s, j) > 0) || (si_letters(w, s, j) > 0) {
+                            } else if ((rd_number(w, s, j) > 0) || (si_letters(w, s, j) > 0)) && (si_mark_misread(w, s, j, candidate) == 0) {
                                 blocked = 1;
                             }
                         }

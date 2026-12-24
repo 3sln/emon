@@ -1300,6 +1300,18 @@
           (set j (+ j 1))))
     (return (mn-code s (+ a 1) (- n 2)))))
 
+(defn ^:pub ^I32 si-mark-misread [^Cells w ^Cells s ^I32 j ^I32 value]
+  (comment "1 when word j is a letter, `p` and a period set against the amount `value`, as `kp.` or `Sp.` for a")
+  (comment "misread `Rp.`. It is no currency evidence, only no intervening text (D1176).")
+  (let [^I32 a (rd-get w j (hd-tstart)) ^:mut ^I32 c 0]
+    (if (or (!= (rd-get w j (hd-tlen)) 3) (!= (cells-at s (+ a 2)) 46)
+            (and (!= (cells-at s (+ a 1)) 112) (!= (cells-at s (+ a 1)) 80))
+            (!= (rd-neighbor w j value) 1) (!= (+ j 1) value))
+      (return 0))
+    (set c (cells-at s a))
+    (if (or (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122))) (return 1))
+    (return 0)))
+
 (defn ^I32 si-skew [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells claimed]
   (comment "When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.")
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 role 0 ^:mut ^I32 candidate -1
@@ -1363,7 +1375,9 @@
                                     (do (set part (si-unit w s j))
                                         (if (!= part 0)
                                           (if (or (== unit 0) (== part unit)) (set unit part) (set blocked 1))
-                                          (if (or (> (rd-number w s j) 0) (> (si-letters w s j) 0)) (set blocked 1)))))
+                                          (if (and (or (> (rd-number w s j) 0) (> (si-letters w s j) 0))
+                                                   (== (si-mark-misread w s j candidate) 0))
+                                            (set blocked 1)))))
                                   (set j (+ j 1))))
                             (if (and (== role (si-card-payment)) (> candidate 0) (== (si-mask w s (- candidate 1)) 1))
                               (set blocked 1))

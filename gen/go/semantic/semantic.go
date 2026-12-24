@@ -3523,6 +3523,21 @@ func siUnit(w *port.Cells, s *port.Cells, word int32) int32 {
 	return money.MnCode(s, a+1, n-2)
 }
 
+func SiMarkMisread(w *port.Cells, s *port.Cells, j int32, value int32) int32 {
+	// 1 when word j is a letter, `p` and a period set against the amount `value`, as `kp.` or `Sp.` for a
+	// misread `Rp.`. It is no currency evidence, only no intervening text (D1176).
+	var a int32 = reading.RdGet(w, j, evidence.HdTstart())
+	var c int32 = 0
+	if (reading.RdGet(w, j, evidence.HdTlen()) != 3) || (port.CellsAt(s, a+2) != 46) || ((port.CellsAt(s, a+1) != 112) && (port.CellsAt(s, a+1) != 80)) || (physical.RdNeighbor(w, j, value) != 1) || ((j + 1) != value) {
+		return 0
+	}
+	c = port.CellsAt(s, a)
+	if ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) {
+		return 1
+	}
+	return 0
+}
+
 func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, claimed *port.Cells) int32 {
 	// When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
 	var i int32 = 0
@@ -3626,7 +3641,7 @@ func siSkew(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, row
 								} else {
 									blocked = 1
 								}
-							} else if (physical.RdNumber(w, s, j) > 0) || (siLetters(w, s, j) > 0) {
+							} else if ((physical.RdNumber(w, s, j) > 0) || (siLetters(w, s, j) > 0)) && (SiMarkMisread(w, s, j, candidate) == 0) {
 								blocked = 1
 							}
 						}

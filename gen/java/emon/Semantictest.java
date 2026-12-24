@@ -94,6 +94,21 @@ public final class Semantictest {
         emon.Port.cellsPush(w, 0);
         return 0;
     }
+    public static void testAMisreadRupiahMarkIsNoInterveningText() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("kp.50,No.5.p."));
+        sitPriceWord(w, 100, 160, 0, 0, 3);
+        sitPriceWord(w, 100, 160, 0, 3, 3);
+        emon.Port.cellsSet(w, 20, 600);
+        emon.Port.cellsSet(w, 22, 900);
+        sitPriceWord(w, 100, 160, 0, 6, 3);
+        sitPriceWord(w, 100, 160, 0, 10, 3);
+        emon.Testport.assertEq(Semantic.siMarkMisread(w, s, 0, 1), 1, "kp. against the amount");
+        emon.Testport.assertEq(Semantic.siMarkMisread(w, s, 2, 1), 0, "another word");
+        emon.Testport.assertEq(Semantic.siMarkMisread(w, s, 3, 1), 0, "a mark not set against the amount");
+        emon.Testport.assertEq(Semantic.siMarkMisread(w, s, 1, 2), 0, "an amount is no mark");
+    }
     public static int sitRow(emon.Port.Cells rows, int role, int first, int end, int value) {
         emon.Port.cellsPush(rows, role);
         emon.Port.cellsPush(rows, 0);

@@ -3433,6 +3433,20 @@ public static class Semantic {
         }
         return Money.MnCode(s, a + 1, n - 2);
     }
+    public static int SiMarkMisread(emon.Port.Cells w, emon.Port.Cells s, int j, int value) {
+        // 1 when word j is a letter, `p` and a period set against the amount `value`, as `kp.` or `Sp.` for a
+        // misread `Rp.`. It is no currency evidence, only no intervening text (D1176).
+        int a = Reading.RdGet(w, j, Evidence.HdTstart());
+        int c = 0;
+        if ((Reading.RdGet(w, j, Evidence.HdTlen()) != 3) || (emon.Port.CellsAt(s, a + 2) != 46) || ((emon.Port.CellsAt(s, a + 1) != 112) && (emon.Port.CellsAt(s, a + 1) != 80)) || (Physical.RdNeighbor(w, j, value) != 1) || ((j + 1) != value)) {
+            return 0;
+        }
+        c = emon.Port.CellsAt(s, a);
+        if (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122))) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int SiSkew(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells claimed) {
         // When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
         int i = 0;
@@ -3536,7 +3550,7 @@ public static class Semantic {
                                     } else {
                                         blocked = 1;
                                     }
-                                } else if ((Physical.RdNumber(w, s, j) > 0) || (SiLetters(w, s, j) > 0)) {
+                                } else if (((Physical.RdNumber(w, s, j) > 0) || (SiLetters(w, s, j) > 0)) && (SiMarkMisread(w, s, j, candidate) == 0)) {
                                     blocked = 1;
                                 }
                             }

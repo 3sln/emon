@@ -3433,6 +3433,20 @@ public final class Semantic {
         }
         return Money.mnCode(s, a + 1, n - 2);
     }
+    public static int siMarkMisread(emon.Port.Cells w, emon.Port.Cells s, int j, int value) {
+        // 1 when word j is a letter, `p` and a period set against the amount `value`, as `kp.` or `Sp.` for a
+        // misread `Rp.`. It is no currency evidence, only no intervening text (D1176).
+        int a = Reading.rdGet(w, j, Evidence.hdTstart());
+        int c = 0;
+        if ((Reading.rdGet(w, j, Evidence.hdTlen()) != 3) || (emon.Port.cellsAt(s, a + 2) != 46) || ((emon.Port.cellsAt(s, a + 1) != 112) && (emon.Port.cellsAt(s, a + 1) != 80)) || (Physical.rdNeighbor(w, j, value) != 1) || ((j + 1) != value)) {
+            return 0;
+        }
+        c = emon.Port.cellsAt(s, a);
+        if (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122))) {
+            return 1;
+        }
+        return 0;
+    }
     public static int siSkew(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells claimed) {
         // When geometry missed a label, look right on a slightly tilted line. Require an exact label and no intervening text.
         int i = 0;
@@ -3536,7 +3550,7 @@ public final class Semantic {
                                     } else {
                                         blocked = 1;
                                     }
-                                } else if ((Physical.rdNumber(w, s, j) > 0) || (siLetters(w, s, j) > 0)) {
+                                } else if (((Physical.rdNumber(w, s, j) > 0) || (siLetters(w, s, j) > 0)) && (siMarkMisread(w, s, j, candidate) == 0)) {
                                     blocked = 1;
                                 }
                             }
