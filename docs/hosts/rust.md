@@ -193,7 +193,7 @@ packs.set_mirrors(vec!["https://packs.example.com".to_string()], false); // http
 ```
 
 <!-- bb docs:begin api-index -->
-<details><summary>The public API of the rust host: 769 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
+<details><summary>The public API of the rust host: 770 entries, and 41 provisional (generated from <code>api/surface.edn</code>)</summary>
 
 Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per name; members are `Owner.member` or `Owner#member` or `Owner::member`.
 
@@ -572,6 +572,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::interpretation::Row` | `struct derive(Clone,Debug,Eq,PartialEq)` |
 | `emon::interpretation::Row::alternatives` | `field Vec<Row>` |
 | `emon::interpretation::Row::conflict` | `field bool` |
+| `emon::interpretation::Row::continuation_word` | `field Option<i32>` |
 | `emon::interpretation::Row::decimal` | `field Option<String>` |
 | `emon::interpretation::Row::edits` | `field i32` |
 | `emon::interpretation::Row::field_id` | `field i32` |
@@ -958,7 +959,7 @@ Frozen: `bb api-diff` fails on a removal or a change (DEVLOG D527). One row per 
 | `emon::reading::Reading::reconstruct` | `fn (mut self) -> Result<Layout, Error>` |
 | `emon::reading::Reading::resolve` | `fn (self, &mut Dictionary) -> Result<Resolution, Error>` |
 | `emon::reading::Reading::resolve_with_captures` | `fn (self, &mut Dictionary, Self, &[[i32; 4]], u8) -> Result<Resolution, Error>` |
-| `emon::reading::Reading::resolve_with_price_rows` | `fn (mut self, &mut Dictionary, i32, &[processing::PriceReread<'_>]) -> Result<Resolution, Error>` |
+| `emon::reading::Reading::resolve_with_price_rows` | `fn (self, &mut Dictionary, i32, &[processing::PriceReread<'_>]) -> Result<Resolution, Error>` |
 | `emon::reading::Reading::resolve_with_purchase_rows` | `fn (mut self, &mut Dictionary, &processing::PurchaseReread<'_>) -> Result<Resolution, Error>` |
 | `emon::reading::Reading::stats` | `field RunStats` |
 | `emon::reading::Reading::to_json` | `fn (&mut self) -> String` |
