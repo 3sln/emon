@@ -4471,6 +4471,37 @@ public final class Tabletest {
         emon.Testport.assertEq(ttOwnBuild(wd, ln, et, tb, tc, tw, tbo), 1, "one table owns all total and industry values once");
         emon.Testport.assertEq(emon.Port.cellsAt(tb, 8), 3, "the indented Industry and spanning Total share one stub column");
     }
+    public static void testFormattedNumbersInOneChunkSplitAtTheirColumns() {
+        // A total row prints wider figures than the body, so its values nearly touch and read as one chunk across the
+        // column cuts. Formatted numbers are values of one column each: the chunk ends where the next column begins.
+        // Digits grouped by spaces (a patent number, `2 286 018`) are not formatted numbers, and text never splits.
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells wl = emon.Port.newCells();
+        emon.Port.Cells ch = emon.Port.newCells();
+        int i = 0;
+        ttW(wd, et, emon.Testport.textBlob("986,801"), 100, 0, 1000, 800, 0);
+        ttW(wd, et, emon.Testport.textBlob("1,031,773"), 1050, 0, 2000, 800, 0);
+        ttW(wd, et, emon.Testport.textBlob("1,068,270"), 2050, 0, 3000, 800, 0);
+        ttW(wd, et, emon.Testport.textBlob("2"), 100, 1000, 300, 1800, 0);
+        ttW(wd, et, emon.Testport.textBlob("286"), 1050, 1000, 1500, 1800, 0);
+        ttW(wd, et, emon.Testport.textBlob("018"), 2050, 1000, 2500, 1800, 0);
+        ttW(wd, et, emon.Testport.textBlob("Total"), 100, 2000, 1000, 2800, 0);
+        ttW(wd, et, emon.Testport.textBlob("1,234"), 1050, 2000, 2000, 2800, 0);
+        while (i < 8) {
+            emon.Port.cellsPush(wl, i);
+            i += 1;
+        }
+        emon.Port.cellsPush(ch, 1000);
+        emon.Port.cellsPush(ch, 1050);
+        emon.Port.cellsPush(ch, 2000);
+        emon.Port.cellsPush(ch, 2050);
+        emon.Testport.assertEq(Table.tbNumberSplit(wd, et, wl, ch, 0, 3, 0), 1, "the first figure ends the chunk of column 0");
+        emon.Testport.assertEq(Table.tbNumberSplit(wd, et, wl, ch, 1, 3, 1), 2, "the second ends the chunk of column 1");
+        emon.Testport.assertEq(Table.tbNumberSplit(wd, et, wl, ch, 2, 3, 2), 3, "the last is alone");
+        emon.Testport.assertEq(Table.tbNumberSplit(wd, et, wl, ch, 3, 6, 0), 6, "space-grouped digits stay one value");
+        emon.Testport.assertEq(Table.tbNumberSplit(wd, et, wl, ch, 6, 8, 0), 8, "a label and its figure are not split here");
+    }
     public static void testStaggeredGroupLabelsInARuledHeaderSpanTheirColumns() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

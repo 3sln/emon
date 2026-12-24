@@ -4140,6 +4140,25 @@ pub(crate) fn tb_receipt_total_cut(wd: &mut crate::port::Cells, et: &mut crate::
     crate::port::cells_push(ch, hi);
     return 1;
 }
+pub fn tb_number_split(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, ch: &mut crate::port::Cells, ks: i32, kx: i32, a: i32) -> i32 {
+    // Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)
+    // is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).
+    let mut i: i32 = ks;
+    while i < kx {
+        if tb_number_word(wd, et, crate::port::cells_at(wl, i)) == 0 {
+            return kx;
+        }
+        i += 1;
+    }
+    i = ks + 1;
+    while i < kx {
+        if tb_col_of(ch, tb_word_cx(wd, crate::port::cells_at(wl, i))) > a {
+            return i;
+        }
+        i += 1;
+    }
+    return kx;
+}
 pub(crate) fn tb_chunk_digits(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, ks: i32, kx: i32) -> i32 {
     // 1 when a word of wl[ks..kx) has a digit.
     let mut i: i32 = ks;
@@ -4466,6 +4485,7 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
                     kx = tb_sub_end(wd, et, wl, st, ks, ke, (crate::port::cells_at(rw, (r * RWS) + 6) + crate::port::cells_at(rw, (r * RWS) + 7)) / 2, sty);
                     a = tb_col_of(ch, tb_first_cx(wd, et, wl, ks, kx));
                     a = tb_numeric_col(wd, et, wl, ks, kx, kc, ch, a);
+                    kx = tb_number_split(wd, et, wl, ch, ks, kx, a);
                     b = tb_col_of(ch, tb_word_cx(wd, crate::port::cells_at(wl, kx - 1)));
                     b = tb_numeric_col(wd, et, wl, ks, kx, kc, ch, b);
                     // Issue 60: a label of a sparse header row whose ink covers a whole gutter spans the columns either side of it.
@@ -4555,6 +4575,7 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
                     kx = tb_sub_end(wd, et, wl, st, ks, ke, (crate::port::cells_at(rw, (r * RWS) + 6) + crate::port::cells_at(rw, (r * RWS) + 7)) / 2, sty);
                     a = tb_col_of(ch, tb_first_cx(wd, et, wl, ks, kx));
                     a = tb_numeric_col(wd, et, wl, ks, kx, kc, ch, a);
+                    kx = tb_number_split(wd, et, wl, ch, ks, kx, a);
                     let cell: i32 = crate::port::cells_at(en, (tr * ncols) + a);
                     let mut kw: i32 = ks;
                     while kw < kx {

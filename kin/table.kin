@@ -3350,6 +3350,19 @@
     (cells-drop ch 0) (cells-push ch lo) (cells-push ch hi)
     (return 1)))
 
+(defn ^:pub ^I32 tb-number-split [^Cells wd ^Cells et ^Cells wl ^Cells ch ^I32 ks ^I32 kx ^I32 a]
+  (comment "Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)")
+  (comment "is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).")
+  (let [^:mut ^I32 i ks]
+    (while (< i kx)
+      (do (if (== (tb-number-word wd et (cells-at wl i)) 0) (return kx))
+          (set i (+ i 1))))
+    (set i (+ ks 1))
+    (while (< i kx)
+      (do (if (> (tb-col-of ch (tb-word-cx wd (cells-at wl i))) a) (return i))
+          (set i (+ i 1))))
+    (return kx)))
+
 (defn ^I32 tb-chunk-digits [^Cells wd ^Cells et ^Cells wl ^I32 ks ^I32 kx]
   (comment "1 when a word of wl[ks..kx) has a digit.")
   (let [^:mut ^I32 i ks]
@@ -3582,6 +3595,7 @@
                         (do (set kx (tb-sub-end wd et wl st ks ke (quot (+ (cells-at rw (+ (* r RWS) 6)) (cells-at rw (+ (* r RWS) 7))) 2) sty))
                             (set a (tb-col-of ch (tb-first-cx wd et wl ks kx)))
                             (set a (tb-numeric-col wd et wl ks kx kc ch a))
+                            (set kx (tb-number-split wd et wl ch ks kx a))
                             (set b (tb-col-of ch (tb-word-cx wd (cells-at wl (- kx 1)))))
                             (set b (tb-numeric-col wd et wl ks kx kc ch b))
                             (comment "Issue 60: a label of a sparse header row whose ink covers a whole gutter spans the columns either side of it.")
@@ -3653,6 +3667,7 @@
                           (do (set kx (tb-sub-end wd et wl st ks ke (quot (+ (cells-at rw (+ (* r RWS) 6)) (cells-at rw (+ (* r RWS) 7))) 2) sty))
                               (set a (tb-col-of ch (tb-first-cx wd et wl ks kx)))
                             (set a (tb-numeric-col wd et wl ks kx kc ch a))
+                              (set kx (tb-number-split wd et wl ch ks kx a))
                               (let [^I32 cell (cells-at en (+ (* tr ncols) a))
                                     ^:mut ^I32 kw ks]
                                 (while (< kw kx)

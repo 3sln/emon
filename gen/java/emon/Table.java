@@ -4132,6 +4132,25 @@ public final class Table {
         emon.Port.cellsPush(ch, hi);
         return 1;
     }
+    public static int tbNumberSplit(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells ch, int ks, int kx, int a) {
+        // Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)
+        // is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).
+        int i = ks;
+        while (i < kx) {
+            if (tbNumberWord(wd, et, emon.Port.cellsAt(wl, i)) == 0) {
+                return kx;
+            }
+            i += 1;
+        }
+        i = ks + 1;
+        while (i < kx) {
+            if (tbColOf(ch, tbWordCx(wd, emon.Port.cellsAt(wl, i))) > a) {
+                return i;
+            }
+            i += 1;
+        }
+        return kx;
+    }
     public static int tbChunkDigits(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, int ks, int kx) {
         // 1 when a word of wl[ks..kx) has a digit.
         int i = ks;
@@ -4458,6 +4477,7 @@ public final class Table {
                         kx = tbSubEnd(wd, et, wl, st, ks, ke, (emon.Port.cellsAt(rw, (r * RWS) + 6) + emon.Port.cellsAt(rw, (r * RWS) + 7)) / 2, sty);
                         a = tbColOf(ch, tbFirstCx(wd, et, wl, ks, kx));
                         a = tbNumericCol(wd, et, wl, ks, kx, kc, ch, a);
+                        kx = tbNumberSplit(wd, et, wl, ch, ks, kx, a);
                         b = tbColOf(ch, tbWordCx(wd, emon.Port.cellsAt(wl, kx - 1)));
                         b = tbNumericCol(wd, et, wl, ks, kx, kc, ch, b);
                         // Issue 60: a label of a sparse header row whose ink covers a whole gutter spans the columns either side of it.
@@ -4547,6 +4567,7 @@ public final class Table {
                         kx = tbSubEnd(wd, et, wl, st, ks, ke, (emon.Port.cellsAt(rw, (r * RWS) + 6) + emon.Port.cellsAt(rw, (r * RWS) + 7)) / 2, sty);
                         a = tbColOf(ch, tbFirstCx(wd, et, wl, ks, kx));
                         a = tbNumericCol(wd, et, wl, ks, kx, kc, ch, a);
+                        kx = tbNumberSplit(wd, et, wl, ch, ks, kx, a);
                         int cell = emon.Port.cellsAt(en, (tr * ncols) + a);
                         int kw = ks;
                         while (kw < kx) {

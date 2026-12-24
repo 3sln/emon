@@ -4569,6 +4569,38 @@ public static class Tabletest {
         emon.Testport.AssertEq(emon.Port.CellsAt(tb, 8), 3, "the indented Industry and spanning Total share one stub column");
     }
     [Xunit.Fact]
+    public static void TestFormattedNumbersInOneChunkSplitAtTheirColumns() {
+        // A total row prints wider figures than the body, so its values nearly touch and read as one chunk across the
+        // column cuts. Formatted numbers are values of one column each: the chunk ends where the next column begins.
+        // Digits grouped by spaces (a patent number, `2 286 018`) are not formatted numbers, and text never splits.
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells wl = emon.Port.NewCells();
+        emon.Port.Cells ch = emon.Port.NewCells();
+        int i = 0;
+        TtW(wd, et, emon.Testport.TextBlob("986,801"), 100, 0, 1000, 800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("1,031,773"), 1050, 0, 2000, 800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("1,068,270"), 2050, 0, 3000, 800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("2"), 100, 1000, 300, 1800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("286"), 1050, 1000, 1500, 1800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("018"), 2050, 1000, 2500, 1800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Total"), 100, 2000, 1000, 2800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("1,234"), 1050, 2000, 2000, 2800, 0);
+        while (i < 8) {
+            emon.Port.CellsPush(wl, i);
+            i += 1;
+        }
+        emon.Port.CellsPush(ch, 1000);
+        emon.Port.CellsPush(ch, 1050);
+        emon.Port.CellsPush(ch, 2000);
+        emon.Port.CellsPush(ch, 2050);
+        emon.Testport.AssertEq(Table.TbNumberSplit(wd, et, wl, ch, 0, 3, 0), 1, "the first figure ends the chunk of column 0");
+        emon.Testport.AssertEq(Table.TbNumberSplit(wd, et, wl, ch, 1, 3, 1), 2, "the second ends the chunk of column 1");
+        emon.Testport.AssertEq(Table.TbNumberSplit(wd, et, wl, ch, 2, 3, 2), 3, "the last is alone");
+        emon.Testport.AssertEq(Table.TbNumberSplit(wd, et, wl, ch, 3, 6, 0), 6, "space-grouped digits stay one value");
+        emon.Testport.AssertEq(Table.TbNumberSplit(wd, et, wl, ch, 6, 8, 0), 8, "a label and its figure are not split here");
+    }
+    [Xunit.Fact]
     public static void TestStaggeredGroupLabelsInARuledHeaderSpanTheirColumns() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

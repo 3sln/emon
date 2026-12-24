@@ -4645,6 +4645,38 @@ func TestASpanningTotalDoesNotCreateAnExtraLeadingColumn(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(tb, 8), 3, "the indented Industry and spanning Total share one stub column")
 }
 
+func TestFormattedNumbersInOneChunkSplitAtTheirColumns(emonT *testing.T) {
+	// A total row prints wider figures than the body, so its values nearly touch and read as one chunk across the
+	// column cuts. Formatted numbers are values of one column each: the chunk ends where the next column begins.
+	// Digits grouped by spaces (a patent number, `2 286 018`) are not formatted numbers, and text never splits.
+	var wd *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var wl *port.Cells = port.NewCells()
+	var ch *port.Cells = port.NewCells()
+	var i int32 = 0
+	ttW(wd, et, port.TextBlob("986,801"), 100, 0, 1000, 800, 0)
+	ttW(wd, et, port.TextBlob("1,031,773"), 1050, 0, 2000, 800, 0)
+	ttW(wd, et, port.TextBlob("1,068,270"), 2050, 0, 3000, 800, 0)
+	ttW(wd, et, port.TextBlob("2"), 100, 1000, 300, 1800, 0)
+	ttW(wd, et, port.TextBlob("286"), 1050, 1000, 1500, 1800, 0)
+	ttW(wd, et, port.TextBlob("018"), 2050, 1000, 2500, 1800, 0)
+	ttW(wd, et, port.TextBlob("Total"), 100, 2000, 1000, 2800, 0)
+	ttW(wd, et, port.TextBlob("1,234"), 1050, 2000, 2000, 2800, 0)
+	for i < 8 {
+		port.CellsPush(wl, i)
+		i += 1
+	}
+	port.CellsPush(ch, 1000)
+	port.CellsPush(ch, 1050)
+	port.CellsPush(ch, 2000)
+	port.CellsPush(ch, 2050)
+	port.AssertEq(emonT, table.TbNumberSplit(wd, et, wl, ch, 0, 3, 0), 1, "the first figure ends the chunk of column 0")
+	port.AssertEq(emonT, table.TbNumberSplit(wd, et, wl, ch, 1, 3, 1), 2, "the second ends the chunk of column 1")
+	port.AssertEq(emonT, table.TbNumberSplit(wd, et, wl, ch, 2, 3, 2), 3, "the last is alone")
+	port.AssertEq(emonT, table.TbNumberSplit(wd, et, wl, ch, 3, 6, 0), 6, "space-grouped digits stay one value")
+	port.AssertEq(emonT, table.TbNumberSplit(wd, et, wl, ch, 6, 8, 0), 8, "a label and its figure are not split here")
+}
+
 func TestStaggeredGroupLabelsInARuledHeaderSpanTheirColumns(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

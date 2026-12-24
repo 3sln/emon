@@ -4584,6 +4584,38 @@ fn test_a_spanning_total_does_not_create_an_extra_leading_column() {
     crate::testport::assert_eq(crate::port::cells_at(tb, 8), 3, "the indented Industry and spanning Total share one stub column");
 }
 #[test]
+fn test_formatted_numbers_in_one_chunk_split_at_their_columns() {
+    // A total row prints wider figures than the body, so its values nearly touch and read as one chunk across the
+    // column cuts. Formatted numbers are values of one column each: the chunk ends where the next column begins.
+    // Digits grouped by spaces (a patent number, `2 286 018`) are not formatted numbers, and text never splits.
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let wl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ch: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    tt_w(wd, et, &crate::testport::text_blob("986,801")[..], 100, 0, 1000, 800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("1,031,773")[..], 1050, 0, 2000, 800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("1,068,270")[..], 2050, 0, 3000, 800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("2")[..], 100, 1000, 300, 1800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("286")[..], 1050, 1000, 1500, 1800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("018")[..], 2050, 1000, 2500, 1800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Total")[..], 100, 2000, 1000, 2800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("1,234")[..], 1050, 2000, 2000, 2800, 0);
+    while i < 8 {
+        crate::port::cells_push(wl, i);
+        i += 1;
+    }
+    crate::port::cells_push(ch, 1000);
+    crate::port::cells_push(ch, 1050);
+    crate::port::cells_push(ch, 2000);
+    crate::port::cells_push(ch, 2050);
+    crate::testport::assert_eq(tb_number_split(wd, et, wl, ch, 0, 3, 0), 1, "the first figure ends the chunk of column 0");
+    crate::testport::assert_eq(tb_number_split(wd, et, wl, ch, 1, 3, 1), 2, "the second ends the chunk of column 1");
+    crate::testport::assert_eq(tb_number_split(wd, et, wl, ch, 2, 3, 2), 3, "the last is alone");
+    crate::testport::assert_eq(tb_number_split(wd, et, wl, ch, 3, 6, 0), 6, "space-grouped digits stay one value");
+    crate::testport::assert_eq(tb_number_split(wd, et, wl, ch, 6, 8, 0), 8, "a label and its figure are not split here");
+}
+#[test]
 fn test_staggered_group_labels_in_a_ruled_header_span_their_columns() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

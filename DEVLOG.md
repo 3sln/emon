@@ -20258,3 +20258,29 @@ in the box. They came out as four loose paragraphs before the table, with
   gutters their own ink covers ("Actual" over six year columns spans two).
   A symmetric widening that keeps the label's centre is the next step.
 - [ ] **Signed off** (maintainer)
+
+### D1170 — Figures crammed into one chunk keep their own columns
+
+A total row often prints wider figures than the body, so its values
+nearly touch (4.6pt apart at 9pt type in ICDAR us-018) and the chunker
+reads them as one phrase. That chunk then took a span from its first
+word's column to its last word's, so `South` in us-018 came out as one
+cell `986,801 1,031,773 1,068,270` over three year columns, and
+Kentucky's `6,530 148.6` in us-025 merged a count with its rate.
+
+- [x] `tb-number-split` (`kin/table.kin`): when every word of a sub-chunk
+  is a formatted number (`tb-number-word`: digits with `.`, `,` or `%`)
+  and they fall in more than one column, the sub-chunk ends where the
+  next column begins. Both the cover pass and the word pass call it, so
+  spans and cell words agree. Space-grouped digits (`2 286 018`) are not
+  formatted numbers and never split; text never splits.
+- [x] Corpus: merged numeric span cells over the 431 table PDFs went from 19
+  to 7. us-018's total rows, us-025's count/rate pairs, us-034 and the
+  GPT-3 table in arXiv 2005.14165 (`165.0` back in its own column) improved.
+  No other table changed, and no words were lost or gained. All checks
+  passed (1,843 laws per target, 136 pins, SDK, engine, audit tests).
+- [ ] The remaining 7: us-034 axis values with a plain integer (`960`)
+  first, and EIA rows with more figures than detected columns. The
+  GPT-3 table's real fault is that columns were never detected: several
+  values share one non-spanning cell.
+- [ ] **Signed off** (maintainer)

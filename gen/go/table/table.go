@@ -4347,6 +4347,26 @@ func tbReceiptTotalCut(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.
 	return 1
 }
 
+func TbNumberSplit(wd *port.Cells, et *port.Cells, wl *port.Cells, ch *port.Cells, ks int32, kx int32, a int32) int32 {
+	// Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)
+	// is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).
+	var i int32 = ks
+	for i < kx {
+		if tbNumberWord(wd, et, port.CellsAt(wl, i)) == 0 {
+			return kx
+		}
+		i += 1
+	}
+	i = ks + 1
+	for i < kx {
+		if tbColOf(ch, tbWordCx(wd, port.CellsAt(wl, i))) > a {
+			return i
+		}
+		i += 1
+	}
+	return kx
+}
+
 func tbChunkDigits(wd *port.Cells, et *port.Cells, wl *port.Cells, ks int32, kx int32) int32 {
 	// 1 when a word of wl[ks..kx) has a digit.
 	var i int32 = ks
@@ -4676,6 +4696,7 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 					kx = tbSubEnd(wd, et, wl, st, ks, ke, (port.CellsAt(rw, (r*rws)+6)+port.CellsAt(rw, (r*rws)+7))/2, sty)
 					a = tbColOf(ch, tbFirstCx(wd, et, wl, ks, kx))
 					a = tbNumericCol(wd, et, wl, ks, kx, kc, ch, a)
+					kx = TbNumberSplit(wd, et, wl, ch, ks, kx, a)
 					b = tbColOf(ch, tbWordCx(wd, port.CellsAt(wl, kx-1)))
 					b = tbNumericCol(wd, et, wl, ks, kx, kc, ch, b)
 					// Issue 60: a label of a sparse header row whose ink covers a whole gutter spans the columns either side of it.
@@ -4765,6 +4786,7 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 					kx = tbSubEnd(wd, et, wl, st, ks, ke, (port.CellsAt(rw, (r*rws)+6)+port.CellsAt(rw, (r*rws)+7))/2, sty)
 					a = tbColOf(ch, tbFirstCx(wd, et, wl, ks, kx))
 					a = tbNumericCol(wd, et, wl, ks, kx, kc, ch, a)
+					kx = TbNumberSplit(wd, et, wl, ch, ks, kx, a)
 					var cell int32 = port.CellsAt(en, (tr*ncols)+a)
 					var kw int32 = ks
 					for kw < kx {
