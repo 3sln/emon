@@ -102,6 +102,40 @@ pub(crate) fn sit_price_word(mut w: &mut crate::port::Cells, y: i32, b: i32, run
     crate::port::cells_push(w, 0);
     return 0;
 }
+pub(crate) fn sit_row(mut rows: &mut crate::port::Cells, role: i32, first: i32, end: i32, value: i32) -> i32 {
+    crate::port::cells_push(rows, role);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, 1000);
+    crate::port::cells_push(rows, first);
+    crate::port::cells_push(rows, end);
+    crate::port::cells_push(rows, value);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, 100);
+    crate::port::cells_push(rows, 0);
+    crate::port::cells_push(rows, value + 1);
+    return 0;
+}
+#[test]
+fn test_a_tall_box_loses_to_the_caption_own_value() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_price_word(w, 100, 160, 0, 0, 1);
+    sit_price_word(w, 95, 155, 0, 0, 1);
+    sit_price_word(w, 120, 260, 0, 0, 1);
+    sit_price_word(w, 200, 260, 0, 0, 1);
+    sit_row(rows, 56, 0, 1, 1);
+    sit_row(rows, 56, 0, 1, 2);
+    sit_row(rows, 1, 3, 4, 2);
+    sit_row(rows, 3, 0, 1, 1);
+    sit_row(rows, 3, 0, 1, 2);
+    crate::testport::assert_eq(si_tall_rival(w, rows, 11, 0), 1, "the tall box loses to the caption's own value");
+    crate::testport::assert_eq(si_tall_rival(w, rows, 0, 11), 0, "the caption's own value keeps its score");
+    crate::testport::assert_eq(si_tall_rival(w, rows, 22, 11), 0, "another role");
+    crate::testport::assert_eq(si_tall_rival(w, rows, 44, 33), 0, "a tax caption can price two lines");
+    crate::port::cells_set(w, 40, 140);
+    crate::testport::assert_eq(si_tall_rival(w, rows, 11, 0), 0, "a box under twice the caption's height");
+}
 #[test]
 fn test_value_fragment() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();

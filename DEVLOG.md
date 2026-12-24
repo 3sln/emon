@@ -20369,3 +20369,32 @@ selected.
   (`110` beside `100,000`), cordvalidation_96 (`124` beside `12,750`),
   and cordtest_13 and 50, where neither reading is right.
 - [ ] **Signed off** (maintainer)
+
+### D1175 — A tall misread box loses to its caption's own value
+
+On cordtest_41 the receipt is tilted: each caption prints 2–5pt below its
+value, and the larger TOTAL caption has a line of its own. `si-skew`
+paired TOTAL with `365000.00` in three OCR passes, but the total was
+still not selected. The fourth pass read `365000.00` as `3500.00` in one
+box 2.2 times a caption's height, spanning the Service Charge and TOTAL
+lines. `rd-layout` links a number to the rightmost aligned caption on its
+left, which is the Service Charge caption's `+`. That caption then had
+two values: its own `46902.68` and the tall box. The tall-box row
+(score 1029) outranked the tilted totals (970) in their shared cluster.
+
+- [x] `si-tall-rival` (`kin/semantic.kin`): row i's value box is over
+  twice its caption's height, and row j gives the same caption, in the
+  same summary role (total, subtotal, service, cash, change), a value of
+  the caption's own height on its line. Selection takes 250 from row i,
+  so the cluster's tilted total wins.
+- [x] Tried first and dropped: clustering every pair of rows that share a
+  caption. A caption column beside a value column links each caption to
+  several values on purpose, and clustering them broke six fields
+  (cordtest_72, 80; cordvalidation_20, 23, 75) and six replays.
+- [x] Only cordtest_41 changed: its total is now correct and sourced,
+  and the reconstruction gains the TOTAL / `365000.00` definition pair.
+  Complete CORD receipts went from 138 to 139 of 199. Law
+  `test-a-tall-box-loses-to-the-caption-own-value`. All checks passed:
+  136 replays, 1,847 laws, drift, SDK, engine, payment and scan checks,
+  `bb rederive` (environmental table diffs only), `bb ci core`.
+- [ ] **Signed off** (maintainer)

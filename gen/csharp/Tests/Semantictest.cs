@@ -98,6 +98,40 @@ public static class Semantictest {
         emon.Port.CellsPush(w, 0);
         return 0;
     }
+    internal static int SitRow(emon.Port.Cells rows, int role, int first, int end, int value) {
+        emon.Port.CellsPush(rows, role);
+        emon.Port.CellsPush(rows, 0);
+        emon.Port.CellsPush(rows, 0);
+        emon.Port.CellsPush(rows, 1000);
+        emon.Port.CellsPush(rows, first);
+        emon.Port.CellsPush(rows, end);
+        emon.Port.CellsPush(rows, value);
+        emon.Port.CellsPush(rows, 0);
+        emon.Port.CellsPush(rows, 100);
+        emon.Port.CellsPush(rows, 0);
+        emon.Port.CellsPush(rows, value + 1);
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestATallBoxLosesToTheCaptionOwnValue() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitPriceWord(w, 100, 160, 0, 0, 1);
+        SitPriceWord(w, 95, 155, 0, 0, 1);
+        SitPriceWord(w, 120, 260, 0, 0, 1);
+        SitPriceWord(w, 200, 260, 0, 0, 1);
+        SitRow(rows, 56, 0, 1, 1);
+        SitRow(rows, 56, 0, 1, 2);
+        SitRow(rows, 1, 3, 4, 2);
+        SitRow(rows, 3, 0, 1, 1);
+        SitRow(rows, 3, 0, 1, 2);
+        emon.Testport.AssertEq(Semantic.SiTallRival(w, rows, 11, 0), 1, "the tall box loses to the caption's own value");
+        emon.Testport.AssertEq(Semantic.SiTallRival(w, rows, 0, 11), 0, "the caption's own value keeps its score");
+        emon.Testport.AssertEq(Semantic.SiTallRival(w, rows, 22, 11), 0, "another role");
+        emon.Testport.AssertEq(Semantic.SiTallRival(w, rows, 44, 33), 0, "a tax caption can price two lines");
+        emon.Port.CellsSet(w, 40, 140);
+        emon.Testport.AssertEq(Semantic.SiTallRival(w, rows, 11, 0), 0, "a box under twice the caption's height");
+    }
     [Xunit.Fact]
     public static void TestValueFragment() {
         emon.Port.Cells w = emon.Port.NewCells();

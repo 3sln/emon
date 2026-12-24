@@ -2609,6 +2609,27 @@ pub(crate) fn si_same(w: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
     }
     return 0;
 }
+pub fn si_tall_rival(w: &mut crate::port::Cells, rows: &mut crate::port::Cells, i: i32, j: i32) -> i32 {
+    // 1 when row i's value box is over twice its caption's height, so it can span two caption lines, and row j
+    // gives the same printed caption, in the same role, a value of the caption's own height on its line. The
+    // rightmost aligned caption takes a tall misread box; the caption below may own it (D1175).
+    let role: i32 = crate::port::cells_at(rows, i);
+    let label: i32 = crate::port::cells_at(rows, i + 4);
+    let a: i32 = crate::port::cells_at(rows, i + 6);
+    let b: i32 = crate::port::cells_at(rows, j + 6);
+    let mut h: i32 = 0;
+    if (i == j) || (role != crate::port::cells_at(rows, j)) || (a == b) || (label >= crate::port::cells_at(rows, i + 5)) || (label != crate::port::cells_at(rows, j + 4)) || (crate::port::cells_at(rows, i + 5) != crate::port::cells_at(rows, j + 5)) {
+        return 0;
+    }
+    if (role != si_total()) && (role != si_subtotal()) && (role != si_service()) && (role != si_cash()) && (role != si_change()) {
+        return 0;
+    }
+    h = rd_get(w, label, hd_y1()) - rd_get(w, label, hd_y0());
+    if (h <= 0) || ((rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0())) <= (2 * h)) || ((rd_get(w, b, hd_y1()) - rd_get(w, b, hd_y0())) > (2 * h)) || (rd_align(w, label, b) == 0) {
+        return 0;
+    }
+    return 1;
+}
 pub fn si_fragment(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
     // 1 when value word a is a cut-short reading of word b, from another pass: it starts where b starts, ends inside b
     // on the same line, and its digits are a strict prefix of b's (separators aside), as `212` of `212,460`.
@@ -6960,6 +6981,17 @@ pub fn si_select(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut row
                 }
                 j += 11;
             }
+        }
+        j = i - 704;
+        if j < 0 {
+            j = 0;
+        }
+        while (j < crate::port::cells_len(rows)) && (j <= (i + 704)) {
+            if si_tall_rival(w, rows, i, j) == 1 {
+                score -= 250;
+                j = crate::port::cells_len(rows);
+            }
+            j += 11;
         }
         // Prefer the explicit payable over intermediate totals. An equation outranks this preference.
         if crate::port::cells_at(rows, i) == 11 {

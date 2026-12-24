@@ -2598,6 +2598,27 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siTallRival(emon.Port.Cells w, emon.Port.Cells rows, int i, int j) {
+        // 1 when row i's value box is over twice its caption's height, so it can span two caption lines, and row j
+        // gives the same printed caption, in the same role, a value of the caption's own height on its line. The
+        // rightmost aligned caption takes a tall misread box; the caption below may own it (D1175).
+        int role = emon.Port.cellsAt(rows, i);
+        int label = emon.Port.cellsAt(rows, i + 4);
+        int a = emon.Port.cellsAt(rows, i + 6);
+        int b = emon.Port.cellsAt(rows, j + 6);
+        int h = 0;
+        if ((i == j) || (role != emon.Port.cellsAt(rows, j)) || (a == b) || (label >= emon.Port.cellsAt(rows, i + 5)) || (label != emon.Port.cellsAt(rows, j + 4)) || (emon.Port.cellsAt(rows, i + 5) != emon.Port.cellsAt(rows, j + 5))) {
+            return 0;
+        }
+        if ((role != siTotal()) && (role != siSubtotal()) && (role != siService()) && (role != siCash()) && (role != siChange())) {
+            return 0;
+        }
+        h = Reading.rdGet(w, label, Evidence.hdY1()) - Reading.rdGet(w, label, Evidence.hdY0());
+        if ((h <= 0) || ((Reading.rdGet(w, a, Evidence.hdY1()) - Reading.rdGet(w, a, Evidence.hdY0())) <= (2 * h)) || ((Reading.rdGet(w, b, Evidence.hdY1()) - Reading.rdGet(w, b, Evidence.hdY0())) > (2 * h)) || (Physical.rdAlign(w, label, b) == 0)) {
+            return 0;
+        }
+        return 1;
+    }
     public static int siFragment(emon.Port.Cells w, emon.Port.Cells s, int a, int b) {
         // 1 when value word a is a cut-short reading of word b, from another pass: it starts where b starts, ends inside b
         // on the same line, and its digits are a strict prefix of b's (separators aside), as `212` of `212,460`.
@@ -6949,6 +6970,17 @@ public final class Semantic {
                     }
                     j += 11;
                 }
+            }
+            j = i - 704;
+            if (j < 0) {
+                j = 0;
+            }
+            while ((j < emon.Port.cellsLen(rows)) && (j <= (i + 704))) {
+                if (siTallRival(w, rows, i, j) == 1) {
+                    score -= 250;
+                    j = emon.Port.cellsLen(rows);
+                }
+                j += 11;
             }
             // Prefer the explicit payable over intermediate totals. An equation outranks this preference.
             if (emon.Port.cellsAt(rows, i) == 11) {

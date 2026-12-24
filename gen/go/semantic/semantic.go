@@ -2669,6 +2669,28 @@ func siSame(w *port.Cells, a int32, b int32) int32 {
 	return 0
 }
 
+func SiTallRival(w *port.Cells, rows *port.Cells, i int32, j int32) int32 {
+	// 1 when row i's value box is over twice its caption's height, so it can span two caption lines, and row j
+	// gives the same printed caption, in the same role, a value of the caption's own height on its line. The
+	// rightmost aligned caption takes a tall misread box; the caption below may own it (D1175).
+	var role int32 = port.CellsAt(rows, i)
+	var label int32 = port.CellsAt(rows, i+4)
+	var a int32 = port.CellsAt(rows, i+6)
+	var b int32 = port.CellsAt(rows, j+6)
+	var h int32 = 0
+	if (i == j) || (role != port.CellsAt(rows, j)) || (a == b) || (label >= port.CellsAt(rows, i+5)) || (label != port.CellsAt(rows, j+4)) || (port.CellsAt(rows, i+5) != port.CellsAt(rows, j+5)) {
+		return 0
+	}
+	if (role != SiTotal()) && (role != SiSubtotal()) && (role != SiService()) && (role != SiCash()) && (role != SiChange()) {
+		return 0
+	}
+	h = reading.RdGet(w, label, evidence.HdY1()) - reading.RdGet(w, label, evidence.HdY0())
+	if (h <= 0) || ((reading.RdGet(w, a, evidence.HdY1()) - reading.RdGet(w, a, evidence.HdY0())) <= (2 * h)) || ((reading.RdGet(w, b, evidence.HdY1()) - reading.RdGet(w, b, evidence.HdY0())) > (2 * h)) || (physical.RdAlign(w, label, b) == 0) {
+		return 0
+	}
+	return 1
+}
+
 func SiFragment(w *port.Cells, s *port.Cells, a int32, b int32) int32 {
 	// 1 when value word a is a cut-short reading of word b, from another pass: it starts where b starts, ends inside b
 	// on the same line, and its digits are a strict prefix of b's (separators aside), as `212` of `212,460`.
@@ -7119,6 +7141,17 @@ func SiSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 				}
 				j += 11
 			}
+		}
+		j = i - 704
+		if j < 0 {
+			j = 0
+		}
+		for (j < port.CellsLen(rows)) && (j <= (i + 704)) {
+			if SiTallRival(w, rows, i, j) == 1 {
+				score -= 250
+				j = port.CellsLen(rows)
+			}
+			j += 11
 		}
 		// Prefer the explicit payable over intermediate totals. An equation outranks this preference.
 		if port.CellsAt(rows, i) == 11 {

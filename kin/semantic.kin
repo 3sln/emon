@@ -820,6 +820,24 @@
     (if (and (<= gap h) (>= gap (- 0 h)) (== (rd-align w a b) 1)) (return 1))
     (return 0)))
 
+(defn ^:pub ^I32 si-tall-rival [^Cells w ^Cells rows ^I32 i ^I32 j]
+  (comment "1 when row i's value box is over twice its caption's height, so it can span two caption lines, and row j")
+  (comment "gives the same printed caption, in the same role, a value of the caption's own height on its line. The")
+  (comment "rightmost aligned caption takes a tall misread box; the caption below may own it (D1175).")
+  (let [^I32 role (cells-at rows i) ^I32 label (cells-at rows (+ i 4))
+        ^I32 a (cells-at rows (+ i 6)) ^I32 b (cells-at rows (+ j 6)) ^:mut ^I32 h 0]
+    (if (or (== i j) (!= role (cells-at rows j)) (== a b) (>= label (cells-at rows (+ i 5)))
+            (!= label (cells-at rows (+ j 4))) (!= (cells-at rows (+ i 5)) (cells-at rows (+ j 5))))
+      (return 0))
+    (if (and (!= role (si-total)) (!= role (si-subtotal)) (!= role (si-service))
+             (!= role (si-cash)) (!= role (si-change)))
+      (return 0))
+    (set h (- (rd-get w label (hd-y1)) (rd-get w label (hd-y0))))
+    (if (or (<= h 0) (<= (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0))) (* 2 h))
+            (> (- (rd-get w b (hd-y1)) (rd-get w b (hd-y0))) (* 2 h)) (== (rd-align w label b) 0))
+      (return 0))
+    (return 1)))
+
 (defn ^:pub ^I32 si-fragment [^Cells w ^Cells s ^I32 a ^I32 b]
   (comment "1 when value word a is a cut-short reading of word b, from another pass: it starts where b starts, ends inside b")
   (comment "on the same line, and its digits are a strict prefix of b's (separators aside), as `212` of `212,460`.")
@@ -3510,6 +3528,10 @@
                   (do (if (== (si-caption-rival w s rows i j) 1)
                         (do (cells-set anchors (quot i 11) (cells-at rows (+ j 6))) (set score (- score 180)) (set j (cells-len rows))))
                       (set j (+ j 11))))))
+          (set j (- i 704)) (if (< j 0) (set j 0))
+          (while (and (< j (cells-len rows)) (<= j (+ i 704)))
+            (do (if (== (si-tall-rival w rows i j) 1) (do (set score (- score 250)) (set j (cells-len rows))))
+                (set j (+ j 11))))
           (comment "Prefer the explicit payable over intermediate totals. An equation outranks this preference.")
           (if (== (cells-at rows i) 11) (set score (+ score 120)))
           (if (or (== (cells-at rows i) (si-total)) (== (cells-at rows i) (si-due)))

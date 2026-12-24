@@ -111,6 +111,41 @@ func sitPriceWord(w *port.Cells, y int32, b int32, run int32, off int32, size in
 	return 0
 }
 
+func sitRow(rows *port.Cells, role int32, first int32, end int32, value int32) int32 {
+	port.CellsPush(rows, role)
+	port.CellsPush(rows, 0)
+	port.CellsPush(rows, 0)
+	port.CellsPush(rows, 1000)
+	port.CellsPush(rows, first)
+	port.CellsPush(rows, end)
+	port.CellsPush(rows, value)
+	port.CellsPush(rows, 0)
+	port.CellsPush(rows, 100)
+	port.CellsPush(rows, 0)
+	port.CellsPush(rows, value+1)
+	return 0
+}
+
+func TestATallBoxLosesToTheCaptionOwnValue(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	sitPriceWord(w, 100, 160, 0, 0, 1)
+	sitPriceWord(w, 95, 155, 0, 0, 1)
+	sitPriceWord(w, 120, 260, 0, 0, 1)
+	sitPriceWord(w, 200, 260, 0, 0, 1)
+	sitRow(rows, 56, 0, 1, 1)
+	sitRow(rows, 56, 0, 1, 2)
+	sitRow(rows, 1, 3, 4, 2)
+	sitRow(rows, 3, 0, 1, 1)
+	sitRow(rows, 3, 0, 1, 2)
+	port.AssertEq(emonT, semantic.SiTallRival(w, rows, 11, 0), 1, "the tall box loses to the caption's own value")
+	port.AssertEq(emonT, semantic.SiTallRival(w, rows, 0, 11), 0, "the caption's own value keeps its score")
+	port.AssertEq(emonT, semantic.SiTallRival(w, rows, 22, 11), 0, "another role")
+	port.AssertEq(emonT, semantic.SiTallRival(w, rows, 44, 33), 0, "a tax caption can price two lines")
+	port.CellsSet(w, 40, 140)
+	port.AssertEq(emonT, semantic.SiTallRival(w, rows, 11, 0), 0, "a box under twice the caption's height")
+}
+
 func TestValueFragment(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()
