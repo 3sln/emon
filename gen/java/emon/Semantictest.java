@@ -149,6 +149,52 @@ public final class Semantictest {
         emon.Port.cellsSet(w, at + 3, x1);
         return 0;
     }
+    public static int sitLine(emon.Port.Cells w, int x, int y, int off, int size) {
+        sitBox(w, x, y, x + (100 * size), y + 60, off, size);
+        return 0;
+    }
+    public static void testDatedBalancesAreOpeningAndClosing() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("120en--\tbalance\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("Balanceasof31.05.2025:90.00Balanceasof01.05.2025:100.00"));
+        sitLine(w, 100, 100, 0, 7);
+        sitLine(w, 820, 100, 7, 2);
+        sitLine(w, 1030, 100, 9, 2);
+        sitLine(w, 1240, 100, 11, 11);
+        sitLine(w, 3000, 100, 22, 5);
+        sitLine(w, 100, 200, 27, 7);
+        sitLine(w, 820, 200, 34, 2);
+        sitLine(w, 1030, 200, 36, 2);
+        sitLine(w, 1240, 200, 38, 11);
+        sitLine(w, 3000, 200, 49, 6);
+        emon.Port.cellsPush(links, 0);
+        emon.Port.cellsPush(links, 4);
+        emon.Port.cellsPush(links, 4);
+        emon.Port.cellsPush(links, 5);
+        emon.Port.cellsPush(links, 5);
+        emon.Port.cellsPush(links, 9);
+        emon.Port.cellsPush(links, 9);
+        emon.Port.cellsPush(links, 10);
+        emon.Testport.assertEq(Semantic.siDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 2, "two dated balances");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 0), 67, "the earlier date opens");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 6), 9, "from the second caption's amount");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 11), 68, "the later date closes");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 17), 4, "from the first caption's amount");
+        emon.Testport.assertEq(Semantic.siDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "once there is an opening balance");
+        emon.Port.cellsDrop(rows, 0);
+        emon.Port.cellsDrop(links, 4);
+        emon.Testport.assertEq(Semantic.siDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "one dated balance alone");
+    }
     public static void testOffsetTenderPairsCashAndChangeByTheirEquation() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

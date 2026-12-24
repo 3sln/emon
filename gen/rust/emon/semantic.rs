@@ -22370,6 +22370,118 @@ pub fn si_strip_counts(w: &mut crate::port::Cells, s: &mut crate::port::Cells, r
     }
     return crate::port::cells_len(plan) / 2;
 }
+pub(crate) fn si_label_date(w: &mut crate::port::Cells, s: &mut crate::port::Cells, word: i32, order: i32) -> i32 {
+    // The date a caption word states, as YYYYMMDD, a trailing colon aside; with no document date order, only
+    // a date both orders read alike. 0 for none.
+    let a: i32 = rd_get(w, word, hd_tstart());
+    let mut e: i32 = rd_get(w, word, hd_tstart()) + rd_get(w, word, hd_tlen());
+    let mut d: i32 = 0;
+    let mut x: i32 = 0;
+    if (e > a) && ((crate::port::cells_at(s, e - 1) == 58) || (crate::port::cells_at(s, e - 1) == 65306)) {
+        e -= 1;
+    }
+    if e <= a {
+        return 0;
+    }
+    if (order == 1) || (order == 2) {
+        d = tm_value(s, a, e, order);
+    } else {
+        d = tm_value(s, a, e, 1);
+        x = tm_value(s, a, e, 2);
+        if (d > 0) && (x > 0) && (d != x) {
+            d = -1;
+        }
+        if (d <= 0) && (x > 0) && (tm_value(s, a, e, 1) == 0) {
+            d = x;
+        }
+    }
+    if d <= 0 {
+        return 0;
+    }
+    return d;
+}
+pub fn si_dated_balances(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, order: i32, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // `Balance as of 01.05.2025` and `Balance as of 31.05.2025`: a balance caption that states its date. With
+    // exactly two, on two dates, and no opening or closing balance yet, the earlier is the opening balance and
+    // the later the closing one. Up to two short words (`as of`, `per`) may stand between key and date (D1180).
+    let mut at: i32 = 0;
+    let mut first: i32 = 0;
+    let mut end: i32 = 0;
+    let mut value: i32 = 0;
+    let mut stop: i32 = 0;
+    let mut d: i32 = 0;
+    let mut j: i32 = 0;
+    let mut ok: i32 = 0;
+    let mut amount: i32 = 0;
+    let mut i: i32 = 0;
+    let mut n: i32 = 0;
+    let found: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    while i < crate::port::cells_len(rows) {
+        if (crate::port::cells_at(rows, i) == si_opening_balance()) || (crate::port::cells_at(rows, i) == si_closing_balance()) {
+            return 0;
+        }
+        i += 11;
+    }
+    while at < crate::port::cells_len(links) {
+        first = crate::port::cells_at(links, at);
+        end = crate::port::cells_at(links, at + 1);
+        value = crate::port::cells_at(links, at + 2);
+        stop = crate::port::cells_at(links, at + 3);
+        d = 0;
+        if ((end - first) >= 2) && (stop > value) {
+            d = si_label_date(w, s, end - 1, order);
+        }
+        if d > 0 {
+            ok = 0;
+            j = end - 1;
+            while (ok == 0) && (j > first) && (j >= (end - 3)) {
+                si_label(w, s, first, j, 1, raw);
+                crate::port::cells_drop(q, 0);
+                lx_clean(raw, 0, crate::port::cells_len(raw), q, work);
+                if lx_component(keys, idx, q, hits, work) == si_balance() {
+                    ok = 1;
+                    n = j;
+                    while n < (end - 1) {
+                        if (rd_get(w, n, hd_tlen()) > 4) || (si_letters(w, s, n) > 4) || (si_letters(w, s, n) < rd_get(w, n, hd_tlen())) {
+                            ok = 0;
+                        }
+                        n += 1;
+                    }
+                }
+                j -= 1;
+            }
+            if ok == 1 {
+                si_label(w, s, value, stop, 0, raw);
+                amount = si_number(raw, si_opening_balance());
+                if amount >= 0 {
+                    crate::port::cells_push(found, first);
+                    crate::port::cells_push(found, end);
+                    crate::port::cells_push(found, value);
+                    crate::port::cells_push(found, stop);
+                    crate::port::cells_push(found, d);
+                    crate::port::cells_push(found, amount);
+                }
+            }
+        }
+        at += 4;
+    }
+    if (crate::port::cells_len(found) != 12) || (crate::port::cells_at(found, 4) == crate::port::cells_at(found, 10)) {
+        return 0;
+    }
+    i = 0;
+    j = 6;
+    if crate::port::cells_at(found, 4) > crate::port::cells_at(found, 10) {
+        i = 6;
+        j = 0;
+    }
+    at = crate::port::cells_len(rows);
+    si_infer(rows, si_opening_balance(), crate::port::cells_at(found, i + 2), crate::port::cells_at(found, i + 3), 1100, si_local(w, s, crate::port::cells_at(found, i + 2)), crate::port::cells_at(found, i + 5));
+    si_attach_label(rows, at, crate::port::cells_at(found, i), crate::port::cells_at(found, i + 1));
+    at = crate::port::cells_len(rows);
+    si_infer(rows, si_closing_balance(), crate::port::cells_at(found, j + 2), crate::port::cells_at(found, j + 3), 1100, si_local(w, s, crate::port::cells_at(found, j + 2)), crate::port::cells_at(found, j + 5));
+    si_attach_label(rows, at, crate::port::cells_at(found, j), crate::port::cells_at(found, j + 1));
+    return 2;
+}
 pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut crate::port::Cells, original: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, locale: &mut crate::port::Cells, guess: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut columns: &mut crate::port::Cells, trace: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, mode: i32, mut refs: &mut crate::port::Cells) -> i32 {
     let repairs: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let forms: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -22415,6 +22527,7 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     i = 0;
     // Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.
     flags = si_fill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits);
+    si_dated_balances(w, s, links, keys, idx, order, rows, raw, q, work, hits);
     if node_attr(nodes, attrs, 0, fk_profile()) >= 0 {
         flags |= 1;
     }
@@ -22441,6 +22554,7 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     if (lang > 0) || (genre > 0) {
         flags |= si_fill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits);
     }
+    si_dated_balances(w, s, links, keys, idx, order, rows, raw, q, work, hits);
     if (genre == 2) && (crate::port::cells_len(columns) == 0) && (doc >= 0) && (si_has_role(keys, si_card_payment()) == 1) && (si_rounded_tender(w, s, rows, raw) == 1) {
         genre = 1;
     }

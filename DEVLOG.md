@@ -20500,3 +20500,33 @@ links only numbers, so the line went unlinked. Instead the column heading
   All checks passed: 136 replays, 1,851 laws, drift, SDK, engine,
   payment and scan checks, `bb rederive`, `bb ci core`.
 - [ ] **Signed off** (maintainer)
+
+### D1180 — Two balances that state their dates are the opening and the closing
+
+bsb-003, a Dutch account statement in English, prints `Balance as of
+01.05.2025:` and `Balance as of 31.05.2025:` with no opening or closing
+caption. Neither caption matches a key, so the statement had no balances
+and no genre.
+
+- [x] `si-dated-balances` (`kin/semantic.kin`), run after each `si-fill`
+  pass: a linked caption whose last word is a date (`si-label-date`, read
+  in the document's date order; with none, only a date both orders read
+  alike), whose leading words are the balance key, with at most two
+  short letter-only words between (`as of`, `per`), and whose value is
+  an amount. With exactly two such captions on two dates, and no opening
+  or closing balance yet, the earlier is posted as the opening balance
+  and the later as the closing one. The order is the integrator's
+  inference from the dates. The captions only say "balance".
+- [x] Only bsb-003 changed: genre statement, opening `15.320,00`,
+  closing `14.674,96`. Law `test-dated-balances-are-opening-and-closing`.
+  All checks passed: 136 replays, 1,852 laws, drift, `bb rederive`,
+  `bb ci core`.
+- [ ] bsb-005 (Canadian French) next: `Solde D'ouverture 1 janvier 2025`
+  ... `10 750,00 $`. The French lexicon has no `solde d'ouverture` or
+  `solde de fermeture`, a three-word date follows the caption, and the
+  amount uses space-grouped thousands. `rd-end` never joins `10` and
+  `750,00`, and the gap equals an ordinary word space. Joining safely
+  needs document-level evidence, such as a column of such pairs, because
+  a receipt's quantity and price would otherwise merge.
+  cordvalidation_80 (`25 000`) has the same need.
+- [ ] **Signed off** (maintainer)

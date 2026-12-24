@@ -155,6 +155,53 @@ public static class Semantictest {
         emon.Port.CellsSet(w, at + 3, x1);
         return 0;
     }
+    internal static int SitLine(emon.Port.Cells w, int x, int y, int off, int size) {
+        SitBox(w, x, y, x + (100 * size), y + 60, off, size);
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestDatedBalancesAreOpeningAndClosing() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells links = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("120en--\tbalance\n"));
+        Lexicon.LxBuild(s, keys, idx, work);
+        SitLoad(s, emon.Testport.TextBlob("Balanceasof31.05.2025:90.00Balanceasof01.05.2025:100.00"));
+        SitLine(w, 100, 100, 0, 7);
+        SitLine(w, 820, 100, 7, 2);
+        SitLine(w, 1030, 100, 9, 2);
+        SitLine(w, 1240, 100, 11, 11);
+        SitLine(w, 3000, 100, 22, 5);
+        SitLine(w, 100, 200, 27, 7);
+        SitLine(w, 820, 200, 34, 2);
+        SitLine(w, 1030, 200, 36, 2);
+        SitLine(w, 1240, 200, 38, 11);
+        SitLine(w, 3000, 200, 49, 6);
+        emon.Port.CellsPush(links, 0);
+        emon.Port.CellsPush(links, 4);
+        emon.Port.CellsPush(links, 4);
+        emon.Port.CellsPush(links, 5);
+        emon.Port.CellsPush(links, 5);
+        emon.Port.CellsPush(links, 9);
+        emon.Port.CellsPush(links, 9);
+        emon.Port.CellsPush(links, 10);
+        emon.Testport.AssertEq(Semantic.SiDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 2, "two dated balances");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 0), 67, "the earlier date opens");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 6), 9, "from the second caption's amount");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 11), 68, "the later date closes");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 17), 4, "from the first caption's amount");
+        emon.Testport.AssertEq(Semantic.SiDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "once there is an opening balance");
+        emon.Port.CellsDrop(rows, 0);
+        emon.Port.CellsDrop(links, 4);
+        emon.Testport.AssertEq(Semantic.SiDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "one dated balance alone");
+    }
     [Xunit.Fact]
     public static void TestOffsetTenderPairsCashAndChangeByTheirEquation() {
         emon.Port.Cells w = emon.Port.NewCells();

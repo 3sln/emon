@@ -170,6 +170,54 @@ func sitBox(w *port.Cells, x0 int32, y0 int32, x1 int32, y1 int32, off int32, si
 	return 0
 }
 
+func sitLine(w *port.Cells, x int32, y int32, off int32, size int32) int32 {
+	sitBox(w, x, y, x+(100*size), y+60, off, size)
+	return 0
+}
+
+func TestDatedBalancesAreOpeningAndClosing(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var keys *port.Cells = port.NewCells()
+	var idx *port.Cells = port.NewCells()
+	var links *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var q *port.Cells = port.NewCells()
+	var work *port.Cells = port.NewCells()
+	var hits *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("120en--\tbalance\n"))
+	lexicon.LxBuild(s, keys, idx, work)
+	sitLoad(s, port.TextBlob("Balanceasof31.05.2025:90.00Balanceasof01.05.2025:100.00"))
+	sitLine(w, 100, 100, 0, 7)
+	sitLine(w, 820, 100, 7, 2)
+	sitLine(w, 1030, 100, 9, 2)
+	sitLine(w, 1240, 100, 11, 11)
+	sitLine(w, 3000, 100, 22, 5)
+	sitLine(w, 100, 200, 27, 7)
+	sitLine(w, 820, 200, 34, 2)
+	sitLine(w, 1030, 200, 36, 2)
+	sitLine(w, 1240, 200, 38, 11)
+	sitLine(w, 3000, 200, 49, 6)
+	port.CellsPush(links, 0)
+	port.CellsPush(links, 4)
+	port.CellsPush(links, 4)
+	port.CellsPush(links, 5)
+	port.CellsPush(links, 5)
+	port.CellsPush(links, 9)
+	port.CellsPush(links, 9)
+	port.CellsPush(links, 10)
+	port.AssertEq(emonT, semantic.SiDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 2, "two dated balances")
+	port.AssertEq(emonT, port.CellsAt(rows, 0), 67, "the earlier date opens")
+	port.AssertEq(emonT, port.CellsAt(rows, 6), 9, "from the second caption's amount")
+	port.AssertEq(emonT, port.CellsAt(rows, 11), 68, "the later date closes")
+	port.AssertEq(emonT, port.CellsAt(rows, 17), 4, "from the first caption's amount")
+	port.AssertEq(emonT, semantic.SiDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "once there is an opening balance")
+	port.CellsDrop(rows, 0)
+	port.CellsDrop(links, 4)
+	port.AssertEq(emonT, semantic.SiDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "one dated balance alone")
+}
+
 func TestOffsetTenderPairsCashAndChangeByTheirEquation(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

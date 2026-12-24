@@ -22858,6 +22858,120 @@ func SiStripCounts(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.C
 	return port.CellsLen(plan) / 2
 }
 
+func siLabelDate(w *port.Cells, s *port.Cells, word int32, order int32) int32 {
+	// The date a caption word states, as YYYYMMDD, a trailing colon aside; with no document date order, only
+	// a date both orders read alike. 0 for none.
+	var a int32 = reading.RdGet(w, word, evidence.HdTstart())
+	var e int32 = reading.RdGet(w, word, evidence.HdTstart()) + reading.RdGet(w, word, evidence.HdTlen())
+	var d int32 = 0
+	var x int32 = 0
+	if (e > a) && ((port.CellsAt(s, e-1) == 58) || (port.CellsAt(s, e-1) == 65306)) {
+		e -= 1
+	}
+	if e <= a {
+		return 0
+	}
+	if (order == 1) || (order == 2) {
+		d = temporal.TmValue(s, a, e, order)
+	} else {
+		d = temporal.TmValue(s, a, e, 1)
+		x = temporal.TmValue(s, a, e, 2)
+		if (d > 0) && (x > 0) && (d != x) {
+			d = -1
+		}
+		if (d <= 0) && (x > 0) && (temporal.TmValue(s, a, e, 1) == 0) {
+			d = x
+		}
+	}
+	if d <= 0 {
+		return 0
+	}
+	return d
+}
+
+func SiDatedBalances(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, idx *port.Cells, order int32, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// `Balance as of 01.05.2025` and `Balance as of 31.05.2025`: a balance caption that states its date. With
+	// exactly two, on two dates, and no opening or closing balance yet, the earlier is the opening balance and
+	// the later the closing one. Up to two short words (`as of`, `per`) may stand between key and date (D1180).
+	var at int32 = 0
+	var first int32 = 0
+	var end int32 = 0
+	var value int32 = 0
+	var stop int32 = 0
+	var d int32 = 0
+	var j int32 = 0
+	var ok int32 = 0
+	var amount int32 = 0
+	var i int32 = 0
+	var n int32 = 0
+	var found *port.Cells = port.NewCells()
+	for i < port.CellsLen(rows) {
+		if (port.CellsAt(rows, i) == SiOpeningBalance()) || (port.CellsAt(rows, i) == SiClosingBalance()) {
+			return 0
+		}
+		i += 11
+	}
+	for at < port.CellsLen(links) {
+		first = port.CellsAt(links, at)
+		end = port.CellsAt(links, at+1)
+		value = port.CellsAt(links, at+2)
+		stop = port.CellsAt(links, at+3)
+		d = 0
+		if ((end - first) >= 2) && (stop > value) {
+			d = siLabelDate(w, s, end-1, order)
+		}
+		if d > 0 {
+			ok = 0
+			j = end - 1
+			for (ok == 0) && (j > first) && (j >= (end - 3)) {
+				siLabel(w, s, first, j, 1, raw)
+				port.CellsDrop(q, 0)
+				lexicon.LxClean(raw, 0, port.CellsLen(raw), q, work)
+				if lexicon.LxComponent(keys, idx, q, hits, work) == SiBalance() {
+					ok = 1
+					n = j
+					for n < (end - 1) {
+						if (reading.RdGet(w, n, evidence.HdTlen()) > 4) || (siLetters(w, s, n) > 4) || (siLetters(w, s, n) < reading.RdGet(w, n, evidence.HdTlen())) {
+							ok = 0
+						}
+						n += 1
+					}
+				}
+				j -= 1
+			}
+			if ok == 1 {
+				siLabel(w, s, value, stop, 0, raw)
+				amount = SiNumber(raw, SiOpeningBalance())
+				if amount >= 0 {
+					port.CellsPush(found, first)
+					port.CellsPush(found, end)
+					port.CellsPush(found, value)
+					port.CellsPush(found, stop)
+					port.CellsPush(found, d)
+					port.CellsPush(found, amount)
+				}
+			}
+		}
+		at += 4
+	}
+	if (port.CellsLen(found) != 12) || (port.CellsAt(found, 4) == port.CellsAt(found, 10)) {
+		return 0
+	}
+	i = 0
+	j = 6
+	if port.CellsAt(found, 4) > port.CellsAt(found, 10) {
+		i = 6
+		j = 0
+	}
+	at = port.CellsLen(rows)
+	siInfer(rows, SiOpeningBalance(), port.CellsAt(found, i+2), port.CellsAt(found, i+3), 1100, siLocal(w, s, port.CellsAt(found, i+2)), port.CellsAt(found, i+5))
+	SiAttachLabel(rows, at, port.CellsAt(found, i), port.CellsAt(found, i+1))
+	at = port.CellsLen(rows)
+	siInfer(rows, SiClosingBalance(), port.CellsAt(found, j+2), port.CellsAt(found, j+3), 1100, siLocal(w, s, port.CellsAt(found, j+2)), port.CellsAt(found, j+5))
+	SiAttachLabel(rows, at, port.CellsAt(found, j), port.CellsAt(found, j+1))
+	return 2
+}
+
 func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.Cells, keys *port.Cells, idx *port.Cells, locale *port.Cells, guess *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, columns *port.Cells, trace *port.Cells, regions *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, mode int32, refs *port.Cells) int32 {
 	var repairs *port.Cells = port.NewCells()
 	var forms *port.Cells = port.NewCells()
@@ -22903,6 +23017,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	i = 0
 	// Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.
 	flags = siFill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits)
+	SiDatedBalances(w, s, links, keys, idx, order, rows, raw, q, work, hits)
 	if model.NodeAttr(nodes, attrs, 0, model.FkProfile()) >= 0 {
 		flags |= 1
 	}
@@ -22929,6 +23044,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	if (lang > 0) || (genre > 0) {
 		flags |= siFill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits)
 	}
+	SiDatedBalances(w, s, links, keys, idx, order, rows, raw, q, work, hits)
 	if (genre == 2) && (port.CellsLen(columns) == 0) && (doc >= 0) && (siHasRole(keys, SiCardPayment()) == 1) && (siRoundedTender(w, s, rows, raw) == 1) {
 		genre = 1
 	}

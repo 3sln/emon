@@ -159,6 +159,53 @@ pub(crate) fn sit_box(mut w: &mut crate::port::Cells, x0: i32, y0: i32, x1: i32,
     crate::port::cells_set(w, at + 3, x1);
     return 0;
 }
+pub(crate) fn sit_line(mut w: &mut crate::port::Cells, x: i32, y: i32, off: i32, size: i32) -> i32 {
+    sit_box(w, x, y, x + (100 * size), y + 60, off, size);
+    return 0;
+}
+#[test]
+fn test_dated_balances_are_opening_and_closing() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("120en--\tbalance\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("Balanceasof31.05.2025:90.00Balanceasof01.05.2025:100.00")[..]);
+    sit_line(w, 100, 100, 0, 7);
+    sit_line(w, 820, 100, 7, 2);
+    sit_line(w, 1030, 100, 9, 2);
+    sit_line(w, 1240, 100, 11, 11);
+    sit_line(w, 3000, 100, 22, 5);
+    sit_line(w, 100, 200, 27, 7);
+    sit_line(w, 820, 200, 34, 2);
+    sit_line(w, 1030, 200, 36, 2);
+    sit_line(w, 1240, 200, 38, 11);
+    sit_line(w, 3000, 200, 49, 6);
+    crate::port::cells_push(links, 0);
+    crate::port::cells_push(links, 4);
+    crate::port::cells_push(links, 4);
+    crate::port::cells_push(links, 5);
+    crate::port::cells_push(links, 5);
+    crate::port::cells_push(links, 9);
+    crate::port::cells_push(links, 9);
+    crate::port::cells_push(links, 10);
+    crate::testport::assert_eq(si_dated_balances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 2, "two dated balances");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 0), 67, "the earlier date opens");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 6), 9, "from the second caption's amount");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 11), 68, "the later date closes");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 17), 4, "from the first caption's amount");
+    crate::testport::assert_eq(si_dated_balances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "once there is an opening balance");
+    crate::port::cells_drop(rows, 0);
+    crate::port::cells_drop(links, 4);
+    crate::testport::assert_eq(si_dated_balances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "one dated balance alone");
+}
 #[test]
 fn test_offset_tender_pairs_cash_and_change_by_their_equation() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-has-digit si-offset-tender si-mark-misread si-tall-rival si-fragment si-wide-amount si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-dated-balances si-has-digit si-offset-tender si-mark-misread si-tall-rival si-fragment si-wide-amount si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-hyphen-id rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -120,6 +120,32 @@
     (sit-price-word w y0 y1 0 off size)
     (cells-set w (+ at 1) x0) (cells-set w (+ at 3) x1))
   (return 0))
+
+(defn ^I32 sit-line [^:mut ^Cells w ^I32 x ^I32 y ^I32 off ^I32 size]
+  (sit-box w x y (+ x (* 100 size)) (+ y 60) off size)
+  (return 0))
+
+;; bsb-003: two balance captions that state their dates are the opening and the closing balance.
+(deftest test-dated-balances-are-opening-and-closing
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells) ^Cells links (new-cells)
+        ^Cells rows (new-cells) ^Cells raw (new-cells) ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells)]
+    (sit-load s (text-blob "120en--\tbalance\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "Balanceasof31.05.2025:90.00Balanceasof01.05.2025:100.00"))
+    (sit-line w 100 100 0 7) (sit-line w 820 100 7 2) (sit-line w 1030 100 9 2) (sit-line w 1240 100 11 11)
+    (sit-line w 3000 100 22 5)
+    (sit-line w 100 200 27 7) (sit-line w 820 200 34 2) (sit-line w 1030 200 36 2) (sit-line w 1240 200 38 11)
+    (sit-line w 3000 200 49 6)
+    (cells-push links 0) (cells-push links 4) (cells-push links 4) (cells-push links 5)
+    (cells-push links 5) (cells-push links 9) (cells-push links 9) (cells-push links 10)
+    (assert-eq (si-dated-balances w s links keys idx 1 rows raw q work hits) 2 "two dated balances")
+    (assert-eq (cells-at rows 0) 67 "the earlier date opens")
+    (assert-eq (cells-at rows 6) 9 "from the second caption's amount")
+    (assert-eq (cells-at rows 11) 68 "the later date closes")
+    (assert-eq (cells-at rows 17) 4 "from the first caption's amount")
+    (assert-eq (si-dated-balances w s links keys idx 1 rows raw q work hits) 0 "once there is an opening balance")
+    (cells-drop rows 0) (cells-drop links 4)
+    (assert-eq (si-dated-balances w s links keys idx 1 rows raw q work hits) 0 "one dated balance alone")))
 
 ;; A tilted amount column sets the cash amount beside the change caption: cash - total = change pairs them.
 (deftest test-offset-tender-pairs-cash-and-change-by-their-equation

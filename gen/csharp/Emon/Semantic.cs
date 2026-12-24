@@ -22359,6 +22359,118 @@ public static class Semantic {
         }
         return emon.Port.CellsLen(plan) / 2;
     }
+    internal static int SiLabelDate(emon.Port.Cells w, emon.Port.Cells s, int word, int order) {
+        // The date a caption word states, as YYYYMMDD, a trailing colon aside; with no document date order, only
+        // a date both orders read alike. 0 for none.
+        int a = Reading.RdGet(w, word, Evidence.HdTstart());
+        int e = Reading.RdGet(w, word, Evidence.HdTstart()) + Reading.RdGet(w, word, Evidence.HdTlen());
+        int d = 0;
+        int x = 0;
+        if ((e > a) && ((emon.Port.CellsAt(s, e - 1) == 58) || (emon.Port.CellsAt(s, e - 1) == 65306))) {
+            e -= 1;
+        }
+        if (e <= a) {
+            return 0;
+        }
+        if ((order == 1) || (order == 2)) {
+            d = Temporal.TmValue(s, a, e, order);
+        } else {
+            d = Temporal.TmValue(s, a, e, 1);
+            x = Temporal.TmValue(s, a, e, 2);
+            if ((d > 0) && (x > 0) && (d != x)) {
+                d = -1;
+            }
+            if ((d <= 0) && (x > 0) && (Temporal.TmValue(s, a, e, 1) == 0)) {
+                d = x;
+            }
+        }
+        if (d <= 0) {
+            return 0;
+        }
+        return d;
+    }
+    public static int SiDatedBalances(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells keys, emon.Port.Cells idx, int order, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // `Balance as of 01.05.2025` and `Balance as of 31.05.2025`: a balance caption that states its date. With
+        // exactly two, on two dates, and no opening or closing balance yet, the earlier is the opening balance and
+        // the later the closing one. Up to two short words (`as of`, `per`) may stand between key and date (D1180).
+        int at = 0;
+        int first = 0;
+        int end = 0;
+        int value = 0;
+        int stop = 0;
+        int d = 0;
+        int j = 0;
+        int ok = 0;
+        int amount = 0;
+        int i = 0;
+        int n = 0;
+        emon.Port.Cells found = emon.Port.NewCells();
+        while (i < emon.Port.CellsLen(rows)) {
+            if ((emon.Port.CellsAt(rows, i) == SiOpeningBalance()) || (emon.Port.CellsAt(rows, i) == SiClosingBalance())) {
+                return 0;
+            }
+            i += 11;
+        }
+        while (at < emon.Port.CellsLen(links)) {
+            first = emon.Port.CellsAt(links, at);
+            end = emon.Port.CellsAt(links, at + 1);
+            value = emon.Port.CellsAt(links, at + 2);
+            stop = emon.Port.CellsAt(links, at + 3);
+            d = 0;
+            if (((end - first) >= 2) && (stop > value)) {
+                d = SiLabelDate(w, s, end - 1, order);
+            }
+            if (d > 0) {
+                ok = 0;
+                j = end - 1;
+                while ((ok == 0) && (j > first) && (j >= (end - 3))) {
+                    SiLabel(w, s, first, j, 1, raw);
+                    emon.Port.CellsDrop(q, 0);
+                    Lexicon.LxClean(raw, 0, emon.Port.CellsLen(raw), q, work);
+                    if (Lexicon.LxComponent(keys, idx, q, hits, work) == SiBalance()) {
+                        ok = 1;
+                        n = j;
+                        while (n < (end - 1)) {
+                            if ((Reading.RdGet(w, n, Evidence.HdTlen()) > 4) || (SiLetters(w, s, n) > 4) || (SiLetters(w, s, n) < Reading.RdGet(w, n, Evidence.HdTlen()))) {
+                                ok = 0;
+                            }
+                            n += 1;
+                        }
+                    }
+                    j -= 1;
+                }
+                if (ok == 1) {
+                    SiLabel(w, s, value, stop, 0, raw);
+                    amount = SiNumber(raw, SiOpeningBalance());
+                    if (amount >= 0) {
+                        emon.Port.CellsPush(found, first);
+                        emon.Port.CellsPush(found, end);
+                        emon.Port.CellsPush(found, value);
+                        emon.Port.CellsPush(found, stop);
+                        emon.Port.CellsPush(found, d);
+                        emon.Port.CellsPush(found, amount);
+                    }
+                }
+            }
+            at += 4;
+        }
+        if ((emon.Port.CellsLen(found) != 12) || (emon.Port.CellsAt(found, 4) == emon.Port.CellsAt(found, 10))) {
+            return 0;
+        }
+        i = 0;
+        j = 6;
+        if (emon.Port.CellsAt(found, 4) > emon.Port.CellsAt(found, 10)) {
+            i = 6;
+            j = 0;
+        }
+        at = emon.Port.CellsLen(rows);
+        SiInfer(rows, SiOpeningBalance(), emon.Port.CellsAt(found, i + 2), emon.Port.CellsAt(found, i + 3), 1100, SiLocal(w, s, emon.Port.CellsAt(found, i + 2)), emon.Port.CellsAt(found, i + 5));
+        SiAttachLabel(rows, at, emon.Port.CellsAt(found, i), emon.Port.CellsAt(found, i + 1));
+        at = emon.Port.CellsLen(rows);
+        SiInfer(rows, SiClosingBalance(), emon.Port.CellsAt(found, j + 2), emon.Port.CellsAt(found, j + 3), 1100, SiLocal(w, s, emon.Port.CellsAt(found, j + 2)), emon.Port.CellsAt(found, j + 5));
+        SiAttachLabel(rows, at, emon.Port.CellsAt(found, j), emon.Port.CellsAt(found, j + 1));
+        return 2;
+    }
     public static int SiProcess(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
         emon.Port.Cells repairs = emon.Port.NewCells();
         emon.Port.Cells forms = emon.Port.NewCells();
@@ -22404,6 +22516,7 @@ public static class Semantic {
         i = 0;
         // Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.
         flags = SiFill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits);
+        SiDatedBalances(w, s, links, keys, idx, order, rows, raw, q, work, hits);
         if (Model.NodeAttr(nodes, attrs, 0, Model.FkProfile()) >= 0) {
             flags |= 1;
         }
@@ -22430,6 +22543,7 @@ public static class Semantic {
         if ((lang > 0) || (genre > 0)) {
             flags |= SiFill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits);
         }
+        SiDatedBalances(w, s, links, keys, idx, order, rows, raw, q, work, hits);
         if ((genre == 2) && (emon.Port.CellsLen(columns) == 0) && (doc >= 0) && (SiHasRole(keys, SiCardPayment()) == 1) && (SiRoundedTender(w, s, rows, raw) == 1)) {
             genre = 1;
         }

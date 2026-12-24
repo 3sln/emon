@@ -13034,6 +13034,69 @@
       (do (cells-set items (cells-at plan i) (cells-at plan (+ i 1))) (set i (+ i 2))))
     (return (quot (cells-len plan) 2))))
 
+(defn ^I32 si-label-date [^Cells w ^Cells s ^I32 word ^I32 order]
+  (comment "The date a caption word states, as YYYYMMDD, a trailing colon aside; with no document date order, only")
+  (comment "a date both orders read alike. 0 for none.")
+  (let [^I32 a (rd-get w word (hd-tstart)) ^:mut ^I32 e (+ (rd-get w word (hd-tstart)) (rd-get w word (hd-tlen)))
+        ^:mut ^I32 d 0 ^:mut ^I32 x 0]
+    (if (and (> e a) (or (== (cells-at s (- e 1)) 58) (== (cells-at s (- e 1)) 65306))) (set e (- e 1)))
+    (if (<= e a) (return 0))
+    (if (or (== order 1) (== order 2)) (set d (tm-value s a e order))
+      (do (set d (tm-value s a e 1)) (set x (tm-value s a e 2))
+          (if (and (> d 0) (> x 0) (!= d x)) (set d -1))
+          (if (and (<= d 0) (> x 0) (== (tm-value s a e 1) 0)) (set d x))))
+    (if (<= d 0) (return 0))
+    (return d)))
+
+(defn ^:pub ^I32 si-dated-balances [^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^I32 order
+                                     ^:mut ^Cells rows ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "`Balance as of 01.05.2025` and `Balance as of 31.05.2025`: a balance caption that states its date. With")
+  (comment "exactly two, on two dates, and no opening or closing balance yet, the earlier is the opening balance and")
+  (comment "the later the closing one. Up to two short words (`as of`, `per`) may stand between key and date (D1180).")
+  (let [^:mut ^I32 at 0 ^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 value 0 ^:mut ^I32 stop 0
+        ^:mut ^I32 d 0 ^:mut ^I32 j 0 ^:mut ^I32 ok 0 ^:mut ^I32 amount 0 ^:mut ^I32 i 0 ^:mut ^I32 n 0
+        ^Cells found (new-cells)]
+    (while (< i (cells-len rows))
+      (do (if (or (== (cells-at rows i) (si-opening-balance)) (== (cells-at rows i) (si-closing-balance))) (return 0))
+          (set i (+ i 11))))
+    (while (< at (cells-len links))
+      (do (set first (cells-at links at)) (set end (cells-at links (+ at 1)))
+          (set value (cells-at links (+ at 2))) (set stop (cells-at links (+ at 3)))
+          (set d 0)
+          (if (and (>= (- end first) 2) (> stop value)) (set d (si-label-date w s (- end 1) order)))
+          (if (> d 0)
+            (do (set ok 0) (set j (- end 1))
+                (while (and (== ok 0) (> j first) (>= j (- end 3)))
+                  (do (si-label w s first j 1 raw)
+                      (cells-drop q 0) (lx-clean raw 0 (cells-len raw) q work)
+                      (if (== (lx-component keys idx q hits work) (si-balance))
+                        (do (set ok 1) (set n j)
+                            (while (< n (- end 1))
+                              (do (if (or (> (rd-get w n (hd-tlen)) 4) (> (si-letters w s n) 4)
+                                          (< (si-letters w s n) (rd-get w n (hd-tlen))))
+                                    (set ok 0))
+                                  (set n (+ n 1))))))
+                      (set j (- j 1))))
+                (if (== ok 1)
+                  (do (si-label w s value stop 0 raw)
+                      (set amount (si-number raw (si-opening-balance)))
+                      (if (>= amount 0)
+                        (do (cells-push found first) (cells-push found end) (cells-push found value)
+                            (cells-push found stop) (cells-push found d) (cells-push found amount)))))))
+          (set at (+ at 4))))
+    (if (or (!= (cells-len found) 12) (== (cells-at found 4) (cells-at found 10))) (return 0))
+    (set i 0) (set j 6)
+    (if (> (cells-at found 4) (cells-at found 10)) (do (set i 6) (set j 0)))
+    (set at (cells-len rows))
+    (si-infer rows (si-opening-balance) (cells-at found (+ i 2)) (cells-at found (+ i 3)) 1100
+              (si-local w s (cells-at found (+ i 2))) (cells-at found (+ i 5)))
+    (si-attach-label rows at (cells-at found i) (cells-at found (+ i 1)))
+    (set at (cells-len rows))
+    (si-infer rows (si-closing-balance) (cells-at found (+ j 2)) (cells-at found (+ j 3)) 1100
+              (si-local w s (cells-at found (+ j 2))) (cells-at found (+ j 5)))
+    (si-attach-label rows at (cells-at found j) (cells-at found (+ j 1)))
+    (return 2)))
+
 (defn ^:pub ^I32 si-process [^:mut ^Text t ^:mut ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
@@ -13053,6 +13116,7 @@
     (set i 0)
     (comment "Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.")
     (set flags (si-fill w s links keys idx 0 0 0 rows votes raw q work hits))
+    (si-dated-balances w s links keys idx order rows raw q work hits)
     (if (>= (node-attr nodes attrs 0 (fk-profile)) 0) (set flags (bit-or flags 1)))
     (set inferred (si-language votes))
     (if (== lang 0)
@@ -13068,6 +13132,7 @@
     (cells-drop votes 0)
     (if (or (> lang 0) (> genre 0))
       (set flags (bit-or flags (si-fill w s links keys idx lang region genre rows votes raw q work hits))))
+    (si-dated-balances w s links keys idx order rows raw q work hits)
     (if (and (== genre 2) (== (cells-len columns) 0) (>= doc 0)
              (== (si-has-role keys (si-card-payment)) 1) (== (si-rounded-tender w s rows raw) 1))
       (set genre 1))
