@@ -111,6 +111,22 @@ func sitPriceWord(w *port.Cells, y int32, b int32, run int32, off int32, size in
 	return 0
 }
 
+func TestValueFragment(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("212212,460213"))
+	sitPriceWord(w, 100, 140, 0, 0, 3)
+	port.CellsSet(w, 3, 300)
+	sitPriceWord(w, 100, 140, 4, 3, 7)
+	sitPriceWord(w, 100, 140, 0, 10, 3)
+	port.CellsSet(w, 41, 300)
+	port.AssertEq(emonT, semantic.SiFragment(w, s, 0, 1), 1, "a cut-short reading")
+	port.AssertEq(emonT, semantic.SiFragment(w, s, 1, 0), 0, "the long reading is not a fragment of the short one")
+	port.AssertEq(emonT, semantic.SiFragment(w, s, 2, 1), 0, "other digits are another value")
+	port.CellsSet(w, 1, 400)
+	port.AssertEq(emonT, semantic.SiFragment(w, s, 0, 1), 0, "a part that starts elsewhere")
+}
+
 func TestSeparatedPriceSources(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

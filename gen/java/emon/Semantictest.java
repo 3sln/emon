@@ -94,6 +94,21 @@ public final class Semantictest {
         emon.Port.cellsPush(w, 0);
         return 0;
     }
+    public static void testValueFragment() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("212212,460213"));
+        sitPriceWord(w, 100, 140, 0, 0, 3);
+        emon.Port.cellsSet(w, 3, 300);
+        sitPriceWord(w, 100, 140, 4, 3, 7);
+        sitPriceWord(w, 100, 140, 0, 10, 3);
+        emon.Port.cellsSet(w, 41, 300);
+        emon.Testport.assertEq(Semantic.siFragment(w, s, 0, 1), 1, "a cut-short reading");
+        emon.Testport.assertEq(Semantic.siFragment(w, s, 1, 0), 0, "the long reading is not a fragment of the short one");
+        emon.Testport.assertEq(Semantic.siFragment(w, s, 2, 1), 0, "other digits are another value");
+        emon.Port.cellsSet(w, 1, 400);
+        emon.Testport.assertEq(Semantic.siFragment(w, s, 0, 1), 0, "a part that starts elsewhere");
+    }
     public static void testSeparatedPriceSources() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

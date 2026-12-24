@@ -2669,6 +2669,52 @@ func siSame(w *port.Cells, a int32, b int32) int32 {
 	return 0
 }
 
+func SiFragment(w *port.Cells, s *port.Cells, a int32, b int32) int32 {
+	// 1 when value word a is a cut-short reading of word b, from another pass: it starts where b starts, ends inside b
+	// on the same line, and its digits are a strict prefix of b's (separators aside), as `212` of `212,460`.
+	var h int32 = reading.RdGet(w, b, evidence.HdY1()) - reading.RdGet(w, b, evidence.HdY0())
+	var ta int32 = reading.RdGet(w, a, evidence.HdTstart())
+	var na int32 = reading.RdGet(w, a, evidence.HdTlen())
+	var tb int32 = reading.RdGet(w, b, evidence.HdTstart())
+	var nb int32 = reading.RdGet(w, b, evidence.HdTlen())
+	var i int32 = 0
+	var j int32 = 0
+	var c int32 = 0
+	var da int32 = 0
+	if (a == b) || (h <= 0) || (physical.RdAlign(w, a, b) == 0) || ((reading.RdGet(w, a, evidence.HdX0()) - reading.RdGet(w, b, evidence.HdX0())) > h) || ((reading.RdGet(w, a, evidence.HdX0()) - reading.RdGet(w, b, evidence.HdX0())) < (0 - h)) || (reading.RdGet(w, a, evidence.HdX1()) >= reading.RdGet(w, b, evidence.HdX1())) {
+		return 0
+	}
+	for i < na {
+		c = port.CellsAt(s, ta+i)
+		if (c >= 48) && (c <= 57) {
+			for (j < nb) && ((port.CellsAt(s, tb+j) < 48) || (port.CellsAt(s, tb+j) > 57)) {
+				if (port.CellsAt(s, tb+j) != 44) && (port.CellsAt(s, tb+j) != 46) {
+					return 0
+				}
+				j += 1
+			}
+			if (j >= nb) || (port.CellsAt(s, tb+j) != c) {
+				return 0
+			}
+			j += 1
+			da += 1
+		} else if (c != 44) && (c != 46) {
+			return 0
+		}
+		i += 1
+	}
+	if da == 0 {
+		return 0
+	}
+	for j < nb {
+		if (port.CellsAt(s, tb+j) >= 48) && (port.CellsAt(s, tb+j) <= 57) {
+			return 1
+		}
+		j += 1
+	}
+	return 0
+}
+
 func siInfer(rows *port.Cells, role int32, first int32, end int32, score int32, money int32, amount int32) int32 {
 	// An empty label distinguishes inferred occurrences. Retain the actual printed value and range.
 	port.CellsPush(rows, role)
@@ -7170,7 +7216,7 @@ func SiSelect(w *port.Cells, s *port.Cells, rows *port.Cells, scratch *port.Cell
 			for (j < port.CellsLen(rows)) && (j <= (i + 704)) {
 				h = 5 * (j / 11)
 				// Keep disjoint scalar slices of the same word and a printed subtotal alongside its derived total.
-				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiTotal()) || (port.CellsAt(rows, j) != SiCount()) || (port.CellsAt(rows, j+2) >= -200) || (port.CellsAt(rows, i+6) != port.CellsAt(rows, j+6))) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (((siSame(w, siLastValue(rows, i), siLastValue(rows, j)) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || ((port.CellsAt(rows, i) == port.CellsAt(rows, j)) && ((port.CellsAt(rows, i+9) == 9) || (port.CellsAt(rows, j+9) == 9)) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1) && (siSame(w, port.CellsAt(rows, i+6), port.CellsAt(rows, j+6)) == 1)) || (((port.CellsAt(rows, i) == SiTotal()) || (port.CellsAt(rows, i) == SiSubtotal())) && (port.CellsAt(rows, i) == port.CellsAt(rows, j)) && (siSame(w, port.CellsAt(anchors, i/11), port.CellsAt(anchors, j/11)) == 1)) || (((port.CellsAt(rows, i+9) == siTaxRequest()) || (port.CellsAt(rows, i+9) == (0 - siTaxRequest()))) && ((port.CellsAt(rows, j+9) == siTaxRequest()) || (port.CellsAt(rows, j+9) == (0 - siTaxRequest())))) || ((port.CellsAt(rows, i) == SiTotal()) && (port.CellsAt(rows, j) == SiCount()) && (port.CellsAt(rows, i+9) == siCountRival()) && (port.CellsAt(rows, j+9) == siQuantityRequest()) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || ((port.CellsAt(rows, i) == SiCount()) && (port.CellsAt(rows, j) == SiCount()) && ((port.CellsAt(rows, i+9) == siCountRival()) || (port.CellsAt(rows, j+9) == siCountRival())) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || ((port.CellsAt(rows, i) == SiTax()) && (SiContainedTax(w, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == SiTip()) && (port.CellsAt(rows, j) == SiTip()) && (port.CellsAt(rows, i+8) == port.CellsAt(rows, j+8)) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || (((port.CellsAt(rows, i) == SiCardPayment()) || (port.CellsAt(rows, i) == SiElectronicPayment())) && (siPaymentAlternative(w, s, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == SiSubtotal()) && (port.CellsAt(rows, j) == SiSubtotal()) && (port.CellsAt(rows, j+9) == 8) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || ((port.CellsAt(rows, i) == port.CellsAt(rows, j)) && (siClipRole(port.CellsAt(rows, i)) == 1) && ((SiClippedPrice(w, s, rows, i, j) == 1) || (SiClippedPrice(w, s, rows, j, i) == 1)))) {
+				if (port.CellsAt(groups, h) < 0) && ((port.CellsAt(rows, i) != SiTotal()) || (port.CellsAt(rows, j) != SiCount()) || (port.CellsAt(rows, j+2) >= -200) || (port.CellsAt(rows, i+6) != port.CellsAt(rows, j+6))) && ((port.CellsAt(rows, i) != SiSubtotal()) || (port.CellsAt(rows, j) != SiTotal()) || (port.CellsAt(rows, j+4) != port.CellsAt(rows, j+5))) && (((siSame(w, siLastValue(rows, i), siLastValue(rows, j)) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || ((port.CellsAt(rows, i) == port.CellsAt(rows, j)) && ((port.CellsAt(rows, i+9) == 9) || (port.CellsAt(rows, j+9) == 9)) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1) && (siSame(w, port.CellsAt(rows, i+6), port.CellsAt(rows, j+6)) == 1)) || (((port.CellsAt(rows, i) == SiTotal()) || (port.CellsAt(rows, i) == SiSubtotal())) && (port.CellsAt(rows, i) == port.CellsAt(rows, j)) && (siSame(w, port.CellsAt(anchors, i/11), port.CellsAt(anchors, j/11)) == 1)) || (((port.CellsAt(rows, i+9) == siTaxRequest()) || (port.CellsAt(rows, i+9) == (0 - siTaxRequest()))) && ((port.CellsAt(rows, j+9) == siTaxRequest()) || (port.CellsAt(rows, j+9) == (0 - siTaxRequest())))) || ((port.CellsAt(rows, i) == SiTotal()) && (port.CellsAt(rows, j) == SiCount()) && (port.CellsAt(rows, i+9) == siCountRival()) && (port.CellsAt(rows, j+9) == siQuantityRequest()) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || ((port.CellsAt(rows, i) == SiCount()) && (port.CellsAt(rows, j) == SiCount()) && ((port.CellsAt(rows, i+9) == siCountRival()) || (port.CellsAt(rows, j+9) == siCountRival())) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || ((port.CellsAt(rows, i) == SiTax()) && (SiContainedTax(w, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == port.CellsAt(rows, j)) && ((port.CellsAt(rows, i) == SiTax()) || (port.CellsAt(rows, i) == SiCash()) || (port.CellsAt(rows, i) == SiChange()) || (port.CellsAt(rows, i) == SiTotal()) || (port.CellsAt(rows, i) == SiSubtotal())) && ((SiFragment(w, s, port.CellsAt(rows, i+6), port.CellsAt(rows, j+6)) == 1) || (SiFragment(w, s, port.CellsAt(rows, j+6), port.CellsAt(rows, i+6)) == 1))) || ((port.CellsAt(rows, i) == SiTip()) && (port.CellsAt(rows, j) == SiTip()) && (port.CellsAt(rows, i+8) == port.CellsAt(rows, j+8)) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || (((port.CellsAt(rows, i) == SiCardPayment()) || (port.CellsAt(rows, i) == SiElectronicPayment())) && (siPaymentAlternative(w, s, rows, i, j) == 1)) || ((port.CellsAt(rows, i) == SiSubtotal()) && (port.CellsAt(rows, j) == SiSubtotal()) && (port.CellsAt(rows, j+9) == 8) && (siSame(w, port.CellsAt(rows, i+4), port.CellsAt(rows, j+4)) == 1)) || ((port.CellsAt(rows, i) == port.CellsAt(rows, j)) && (siClipRole(port.CellsAt(rows, i)) == 1) && ((SiClippedPrice(w, s, rows, i, j) == 1) || (SiClippedPrice(w, s, rows, j, i) == 1)))) {
 					port.CellsSet(groups, h, i)
 					hypothesis.HyAdd(graph, i, j, port.CellsAt(rows, j+3), 0)
 				}

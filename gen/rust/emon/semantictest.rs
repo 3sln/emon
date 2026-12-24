@@ -103,6 +103,22 @@ pub(crate) fn sit_price_word(mut w: &mut crate::port::Cells, y: i32, b: i32, run
     return 0;
 }
 #[test]
+fn test_value_fragment() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("212212,460213")[..]);
+    sit_price_word(w, 100, 140, 0, 0, 3);
+    crate::port::cells_set(w, 3, 300);
+    sit_price_word(w, 100, 140, 4, 3, 7);
+    sit_price_word(w, 100, 140, 0, 10, 3);
+    crate::port::cells_set(w, 41, 300);
+    crate::testport::assert_eq(si_fragment(w, s, 0, 1), 1, "a cut-short reading");
+    crate::testport::assert_eq(si_fragment(w, s, 1, 0), 0, "the long reading is not a fragment of the short one");
+    crate::testport::assert_eq(si_fragment(w, s, 2, 1), 0, "other digits are another value");
+    crate::port::cells_set(w, 1, 400);
+    crate::testport::assert_eq(si_fragment(w, s, 0, 1), 0, "a part that starts elsewhere");
+}
+#[test]
 fn test_separated_price_sources() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

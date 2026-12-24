@@ -20347,3 +20347,25 @@ with no `amount` at all.
   those two CORD gains don't yet count as sourced. Widening the
   arithmetic to I64 would let these figures reconcile too.
 - [ ] **Signed off** (maintainer)
+
+### D1174 — A cut-short reading of a figure joins the full reading's cluster
+
+On cordvalidation_41 one OCR pass read the tax as `212,460` and another
+as `212`, from the same figure's left part. Selection clusters rows
+whose value words end at the same place (`si-same`); the short reading
+ends 840 earlier, so it stayed its own field and two taxes were
+selected.
+
+- [x] `si-fragment` (`kin/semantic.kin`): value word a is a fragment of
+  b when a starts where b starts, ends inside it on the same line, and
+  its digits are a strict prefix of b's (separators aside). Two rows of
+  the same payment role (tax, cash, change, total, subtotal) whose
+  values are fragment and whole now cluster, and the cluster's usual
+  scoring picks the reading (`212,460`, score 1150 over 970).
+- [x] Only cordvalidation_41 changed across 935 records: its tax is now
+  correct and sourced, and complete CORD receipts went from 137 to 138
+  of 199. Law `test-value-fragment`. All checks passed; 1,846 laws.
+- [ ] The other duplicate selections are not fragments: cordtest_58
+  (`110` beside `100,000`), cordvalidation_96 (`124` beside `12,750`),
+  and cordtest_13 and 50, where neither reading is right.
+- [ ] **Signed off** (maintainer)

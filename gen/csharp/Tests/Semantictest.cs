@@ -99,6 +99,22 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestValueFragment() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("212212,460213"));
+        SitPriceWord(w, 100, 140, 0, 0, 3);
+        emon.Port.CellsSet(w, 3, 300);
+        SitPriceWord(w, 100, 140, 4, 3, 7);
+        SitPriceWord(w, 100, 140, 0, 10, 3);
+        emon.Port.CellsSet(w, 41, 300);
+        emon.Testport.AssertEq(Semantic.SiFragment(w, s, 0, 1), 1, "a cut-short reading");
+        emon.Testport.AssertEq(Semantic.SiFragment(w, s, 1, 0), 0, "the long reading is not a fragment of the short one");
+        emon.Testport.AssertEq(Semantic.SiFragment(w, s, 2, 1), 0, "other digits are another value");
+        emon.Port.CellsSet(w, 1, 400);
+        emon.Testport.AssertEq(Semantic.SiFragment(w, s, 0, 1), 0, "a part that starts elsewhere");
+    }
+    [Xunit.Fact]
     public static void TestSeparatedPriceSources() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

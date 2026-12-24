@@ -2598,6 +2598,51 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siFragment(emon.Port.Cells w, emon.Port.Cells s, int a, int b) {
+        // 1 when value word a is a cut-short reading of word b, from another pass: it starts where b starts, ends inside b
+        // on the same line, and its digits are a strict prefix of b's (separators aside), as `212` of `212,460`.
+        int h = Reading.rdGet(w, b, Evidence.hdY1()) - Reading.rdGet(w, b, Evidence.hdY0());
+        int ta = Reading.rdGet(w, a, Evidence.hdTstart());
+        int na = Reading.rdGet(w, a, Evidence.hdTlen());
+        int tb = Reading.rdGet(w, b, Evidence.hdTstart());
+        int nb = Reading.rdGet(w, b, Evidence.hdTlen());
+        int i = 0;
+        int j = 0;
+        int c = 0;
+        int da = 0;
+        if ((a == b) || (h <= 0) || (Physical.rdAlign(w, a, b) == 0) || ((Reading.rdGet(w, a, Evidence.hdX0()) - Reading.rdGet(w, b, Evidence.hdX0())) > h) || ((Reading.rdGet(w, a, Evidence.hdX0()) - Reading.rdGet(w, b, Evidence.hdX0())) < (0 - h)) || (Reading.rdGet(w, a, Evidence.hdX1()) >= Reading.rdGet(w, b, Evidence.hdX1()))) {
+            return 0;
+        }
+        while (i < na) {
+            c = emon.Port.cellsAt(s, ta + i);
+            if ((c >= 48) && (c <= 57)) {
+                while ((j < nb) && ((emon.Port.cellsAt(s, tb + j) < 48) || (emon.Port.cellsAt(s, tb + j) > 57))) {
+                    if ((emon.Port.cellsAt(s, tb + j) != 44) && (emon.Port.cellsAt(s, tb + j) != 46)) {
+                        return 0;
+                    }
+                    j += 1;
+                }
+                if ((j >= nb) || (emon.Port.cellsAt(s, tb + j) != c)) {
+                    return 0;
+                }
+                j += 1;
+                da += 1;
+            } else if ((c != 44) && (c != 46)) {
+                return 0;
+            }
+            i += 1;
+        }
+        if (da == 0) {
+            return 0;
+        }
+        while (j < nb) {
+            if ((emon.Port.cellsAt(s, tb + j) >= 48) && (emon.Port.cellsAt(s, tb + j) <= 57)) {
+                return 1;
+            }
+            j += 1;
+        }
+        return 0;
+    }
     public static int siInfer(emon.Port.Cells rows, int role, int first, int end, int score, int money, int amount) {
         // An empty label distinguishes inferred occurrences. Retain the actual printed value and range.
         emon.Port.cellsPush(rows, role);
@@ -7001,7 +7046,7 @@ public final class Semantic {
                 while ((j < emon.Port.cellsLen(rows)) && (j <= (i + 704))) {
                     h = 5 * (j / 11);
                     // Keep disjoint scalar slices of the same word and a printed subtotal alongside its derived total.
-                    if ((emon.Port.cellsAt(groups, h) < 0) && ((emon.Port.cellsAt(rows, i) != siTotal()) || (emon.Port.cellsAt(rows, j) != siCount()) || (emon.Port.cellsAt(rows, j + 2) >= -200) || (emon.Port.cellsAt(rows, i + 6) != emon.Port.cellsAt(rows, j + 6))) && ((emon.Port.cellsAt(rows, i) != siSubtotal()) || (emon.Port.cellsAt(rows, j) != siTotal()) || (emon.Port.cellsAt(rows, j + 4) != emon.Port.cellsAt(rows, j + 5))) && (((siSame(w, siLastValue(rows, i), siLastValue(rows, j)) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || ((emon.Port.cellsAt(rows, i) == emon.Port.cellsAt(rows, j)) && ((emon.Port.cellsAt(rows, i + 9) == 9) || (emon.Port.cellsAt(rows, j + 9) == 9)) && (siSame(w, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, j + 4)) == 1) && (siSame(w, emon.Port.cellsAt(rows, i + 6), emon.Port.cellsAt(rows, j + 6)) == 1)) || (((emon.Port.cellsAt(rows, i) == siTotal()) || (emon.Port.cellsAt(rows, i) == siSubtotal())) && (emon.Port.cellsAt(rows, i) == emon.Port.cellsAt(rows, j)) && (siSame(w, emon.Port.cellsAt(anchors, i / 11), emon.Port.cellsAt(anchors, j / 11)) == 1)) || (((emon.Port.cellsAt(rows, i + 9) == siTaxRequest()) || (emon.Port.cellsAt(rows, i + 9) == (0 - siTaxRequest()))) && ((emon.Port.cellsAt(rows, j + 9) == siTaxRequest()) || (emon.Port.cellsAt(rows, j + 9) == (0 - siTaxRequest())))) || ((emon.Port.cellsAt(rows, i) == siTotal()) && (emon.Port.cellsAt(rows, j) == siCount()) && (emon.Port.cellsAt(rows, i + 9) == siCountRival()) && (emon.Port.cellsAt(rows, j + 9) == siQuantityRequest()) && (siSame(w, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, j + 4)) == 1)) || ((emon.Port.cellsAt(rows, i) == siCount()) && (emon.Port.cellsAt(rows, j) == siCount()) && ((emon.Port.cellsAt(rows, i + 9) == siCountRival()) || (emon.Port.cellsAt(rows, j + 9) == siCountRival())) && (siSame(w, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, j + 4)) == 1)) || ((emon.Port.cellsAt(rows, i) == siTax()) && (siContainedTax(w, rows, i, j) == 1)) || ((emon.Port.cellsAt(rows, i) == siTip()) && (emon.Port.cellsAt(rows, j) == siTip()) && (emon.Port.cellsAt(rows, i + 8) == emon.Port.cellsAt(rows, j + 8)) && (siSame(w, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, j + 4)) == 1)) || (((emon.Port.cellsAt(rows, i) == siCardPayment()) || (emon.Port.cellsAt(rows, i) == siElectronicPayment())) && (siPaymentAlternative(w, s, rows, i, j) == 1)) || ((emon.Port.cellsAt(rows, i) == siSubtotal()) && (emon.Port.cellsAt(rows, j) == siSubtotal()) && (emon.Port.cellsAt(rows, j + 9) == 8) && (siSame(w, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, j + 4)) == 1)) || ((emon.Port.cellsAt(rows, i) == emon.Port.cellsAt(rows, j)) && (siClipRole(emon.Port.cellsAt(rows, i)) == 1) && ((siClippedPrice(w, s, rows, i, j) == 1) || (siClippedPrice(w, s, rows, j, i) == 1))))) {
+                    if ((emon.Port.cellsAt(groups, h) < 0) && ((emon.Port.cellsAt(rows, i) != siTotal()) || (emon.Port.cellsAt(rows, j) != siCount()) || (emon.Port.cellsAt(rows, j + 2) >= -200) || (emon.Port.cellsAt(rows, i + 6) != emon.Port.cellsAt(rows, j + 6))) && ((emon.Port.cellsAt(rows, i) != siSubtotal()) || (emon.Port.cellsAt(rows, j) != siTotal()) || (emon.Port.cellsAt(rows, j + 4) != emon.Port.cellsAt(rows, j + 5))) && (((siSame(w, siLastValue(rows, i), siLastValue(rows, j)) == 1) && (siSeparateTender(w, rows, i, j) == 0)) || ((emon.Port.cellsAt(rows, i) == emon.Port.cellsAt(rows, j)) && ((emon.Port.cellsAt(rows, i + 9) == 9) || (emon.Port.cellsAt(rows, j + 9) == 9)) && (siSame(w, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, j + 4)) == 1) && (siSame(w, emon.Port.cellsAt(rows, i + 6), emon.Port.cellsAt(rows, j + 6)) == 1)) || (((emon.Port.cellsAt(rows, i) == siTotal()) || (emon.Port.cellsAt(rows, i) == siSubtotal())) && (emon.Port.cellsAt(rows, i) == emon.Port.cellsAt(rows, j)) && (siSame(w, emon.Port.cellsAt(anchors, i / 11), emon.Port.cellsAt(anchors, j / 11)) == 1)) || (((emon.Port.cellsAt(rows, i + 9) == siTaxRequest()) || (emon.Port.cellsAt(rows, i + 9) == (0 - siTaxRequest()))) && ((emon.Port.cellsAt(rows, j + 9) == siTaxRequest()) || (emon.Port.cellsAt(rows, j + 9) == (0 - siTaxRequest())))) || ((emon.Port.cellsAt(rows, i) == siTotal()) && (emon.Port.cellsAt(rows, j) == siCount()) && (emon.Port.cellsAt(rows, i + 9) == siCountRival()) && (emon.Port.cellsAt(rows, j + 9) == siQuantityRequest()) && (siSame(w, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, j + 4)) == 1)) || ((emon.Port.cellsAt(rows, i) == siCount()) && (emon.Port.cellsAt(rows, j) == siCount()) && ((emon.Port.cellsAt(rows, i + 9) == siCountRival()) || (emon.Port.cellsAt(rows, j + 9) == siCountRival())) && (siSame(w, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, j + 4)) == 1)) || ((emon.Port.cellsAt(rows, i) == siTax()) && (siContainedTax(w, rows, i, j) == 1)) || ((emon.Port.cellsAt(rows, i) == emon.Port.cellsAt(rows, j)) && ((emon.Port.cellsAt(rows, i) == siTax()) || (emon.Port.cellsAt(rows, i) == siCash()) || (emon.Port.cellsAt(rows, i) == siChange()) || (emon.Port.cellsAt(rows, i) == siTotal()) || (emon.Port.cellsAt(rows, i) == siSubtotal())) && ((siFragment(w, s, emon.Port.cellsAt(rows, i + 6), emon.Port.cellsAt(rows, j + 6)) == 1) || (siFragment(w, s, emon.Port.cellsAt(rows, j + 6), emon.Port.cellsAt(rows, i + 6)) == 1))) || ((emon.Port.cellsAt(rows, i) == siTip()) && (emon.Port.cellsAt(rows, j) == siTip()) && (emon.Port.cellsAt(rows, i + 8) == emon.Port.cellsAt(rows, j + 8)) && (siSame(w, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, j + 4)) == 1)) || (((emon.Port.cellsAt(rows, i) == siCardPayment()) || (emon.Port.cellsAt(rows, i) == siElectronicPayment())) && (siPaymentAlternative(w, s, rows, i, j) == 1)) || ((emon.Port.cellsAt(rows, i) == siSubtotal()) && (emon.Port.cellsAt(rows, j) == siSubtotal()) && (emon.Port.cellsAt(rows, j + 9) == 8) && (siSame(w, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, j + 4)) == 1)) || ((emon.Port.cellsAt(rows, i) == emon.Port.cellsAt(rows, j)) && (siClipRole(emon.Port.cellsAt(rows, i)) == 1) && ((siClippedPrice(w, s, rows, i, j) == 1) || (siClippedPrice(w, s, rows, j, i) == 1))))) {
                         emon.Port.cellsSet(groups, h, i);
                         Hypothesis.hyAdd(graph, i, j, emon.Port.cellsAt(rows, j + 3), 0);
                     }
