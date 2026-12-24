@@ -20307,3 +20307,19 @@ which no single column can own.
 - [ ] Odd groups need other evidence: a rule under the label, or the
   sub-header row's ink.
 - [ ] **Signed off** (maintainer)
+
+### D1172 — Two Rust API entries for 0.3.0-preview.18 (D527)
+
+The release's fast core stopped at `bb api-diff`: two Rust entries moved
+since preview.17 without `api/surface.edn` being rewritten. Under D527 a
+0.x minor (and its previews) may carry them with this note, so the file
+is rewritten here.
+
+- [x] Changed: `emon::reading::Reading::resolve_with_price_rows` takes
+  `self` instead of `mut self`. Only the binding inside the function
+  differs; callers pass the `Reading` by value either way, so no caller
+  changes.
+- [x] Added: `emon::interpretation::Row::continuation_word`
+  (`Option<i32>`), the word continuing a value split across lines, as
+  the context row's JSON already reports.
+- [ ] **Signed off** (maintainer)
