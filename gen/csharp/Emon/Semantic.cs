@@ -2264,6 +2264,25 @@ public static class Semantic {
         }
         return 1;
     }
+    public static int SiHasDigit(emon.Port.Cells w, emon.Port.Cells s, int first, int end) {
+        int i = first;
+        int j = 0;
+        int e = 0;
+        int c = 0;
+        while (i < end) {
+            j = Reading.RdGet(w, i, Evidence.HdTstart());
+            e = j + Reading.RdGet(w, i, Evidence.HdTlen());
+            while (j < e) {
+                c = emon.Port.CellsAt(s, j);
+                if ((c >= 48) && (c <= 57)) {
+                    return 1;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
     internal static int SiFill(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells keys, emon.Port.Cells idx, int lang, int region, int genre, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int at = 0;
         int first = 0;
@@ -2358,6 +2377,11 @@ public static class Semantic {
                 stop = value + 1;
             }
             if ((role == SiPhone()) && ((emon.Port.CellsAt(rows, @base + 1) > 1) || (SiPhoneShape(w, s, value, stop, region, 1) == 0))) {
+                emon.Port.CellsDrop(rows, @base);
+                role = 0;
+            }
+            // An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
+            if ((role == SiAccountNumber()) && (SiHasDigit(w, s, value, stop) == 0)) {
                 emon.Port.CellsDrop(rows, @base);
                 role = 0;
             }

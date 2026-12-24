@@ -164,12 +164,60 @@ public final class Physical {
         }
         return 1;
     }
+    public static int rdHyphenId(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // 1 for an identifier of three or more digit groups joined by hyphens, as `2161-2777-1657`: six or more
+        // digits, nothing else. A year range or a phone number has one hyphen (D1179).
+        int j = Reading.rdGet(w, i, Evidence.hdTstart());
+        int end = j + Reading.rdGet(w, i, Evidence.hdTlen());
+        int c = 0;
+        int digits = 0;
+        int hyphens = 0;
+        int prev = 45;
+        if (((end - j) < 7) || ((end - j) > 32)) {
+            return 0;
+        }
+        while (j < end) {
+            c = emon.Port.cellsAt(s, j);
+            if ((c >= 48) && (c <= 57)) {
+                digits += 1;
+            } else if ((c == 45) && (prev != 45)) {
+                hyphens += 1;
+            } else {
+                return 0;
+            }
+            prev = c;
+            j += 1;
+        }
+        if ((prev == 45) || (digits < 6) || (hyphens < 2)) {
+            return 0;
+        }
+        return 1;
+    }
+    public static int rdLetters(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // 1 when every character of word i is a letter (Latin, or any script above U+00BF).
+        int j = Reading.rdGet(w, i, Evidence.hdTstart());
+        int end = j + Reading.rdGet(w, i, Evidence.hdTlen());
+        int c = 0;
+        while (j < end) {
+            c = emon.Port.cellsAt(s, j);
+            if (((c < 65) || (c > 90)) && ((c < 97) || (c > 122)) && (c <= 191)) {
+                return 0;
+            }
+            j += 1;
+        }
+        return 1;
+    }
     public static int rdTextField(emon.Port.Cells w, emon.Port.Cells s, int i, emon.Port.Cells links) {
-        // A colon or an aligned gap between separate source lines supports a text field.
+        // A colon or an aligned gap between separate source lines supports a text field. So does a hyphenated
+        // identifier just after a caption on its line: the identifier alone is the value (D1179).
         int value = i + 1;
         int first = i;
         int end = i + 2;
-        if ((value >= Reading.rdCount(w)) || ((rdColon(w, s, i) == 0) && ((Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, value, Evidence.hdLine())) || ((Reading.rdGet(w, value, Evidence.hdX0()) - Reading.rdGet(w, i, Evidence.hdX1())) < (Reading.rdGet(w, i, Evidence.hdY1()) - Reading.rdGet(w, i, Evidence.hdY0()))))) || (Reading.rdGet(w, i, 16) != Reading.rdGet(w, value, 16)) || (rdAlign(w, i, value) == 0) || (Reading.rdGet(w, value, Evidence.hdX0()) < Reading.rdGet(w, i, Evidence.hdX0())) || (rdNumber(w, s, value) != 0) || (rdColon(w, s, value) == 1)) {
+        int ident = 0;
+        if ((value < Reading.rdCount(w)) && (rdColon(w, s, i) == 0) && (rdHyphenId(w, s, value) == 1) && (rdNeighbor(w, i, value) == 1) && (Reading.rdGet(w, i, Evidence.hdTlen()) >= 3) && (rdLetters(w, s, i) == 1)) {
+            ident = 1;
+        }
+        if ((value >= Reading.rdCount(w)) || ((rdColon(w, s, i) == 0) && (ident == 0) && ((Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, value, Evidence.hdLine())) || ((Reading.rdGet(w, value, Evidence.hdX0()) - Reading.rdGet(w, i, Evidence.hdX1())) < (Reading.rdGet(w, i, Evidence.hdY1()) - Reading.rdGet(w, i, Evidence.hdY0()))))) || (Reading.rdGet(w, i, 16) != Reading.rdGet(w, value, 16)) || (rdAlign(w, i, value) == 0) || (Reading.rdGet(w, value, Evidence.hdX0()) < Reading.rdGet(w, i, Evidence.hdX0())) || (rdNumber(w, s, value) != 0) || (rdColon(w, s, value) == 1)) {
             return 0;
         }
         while (((i - first) < 7) && (rdNeighbor(w, first - 1, first) == 1) && (rdColon(w, s, first - 1) == 0) && (rdNumber(w, s, first - 1) == 0)) {
@@ -178,7 +226,7 @@ public final class Physical {
         if ((first == i) && (Reading.rdGet(w, i, Evidence.hdTlen()) == 1)) {
             return 0;
         }
-        while (((end - value) < 12) && (rdNeighbor(w, end - 1, end) == 1) && (rdAlign(w, value, end) == 1) && (rdColon(w, s, end) == 0)) {
+        while ((ident == 0) && ((end - value) < 12) && (rdNeighbor(w, end - 1, end) == 1) && (rdAlign(w, value, end) == 1) && (rdColon(w, s, end) == 0)) {
             end += 1;
         }
         emon.Port.cellsPush(links, first);

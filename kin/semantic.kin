@@ -600,6 +600,17 @@
     (if (or (== digits 0) (and (> digits 10) (== digits (cells-len raw)))) (return 0))
     (return 1)))
 
+(defn ^:pub ^I32 si-has-digit [^Cells w ^Cells s ^I32 first ^I32 end]
+  (let [^:mut ^I32 i first ^:mut ^I32 j 0 ^:mut ^I32 e 0 ^:mut ^I32 c 0]
+    (while (< i end)
+      (do (set j (rd-get w i (hd-tstart))) (set e (+ j (rd-get w i (hd-tlen))))
+          (while (< j e)
+            (do (set c (cells-at s j))
+                (if (and (>= c 48) (<= c 57)) (return 1))
+                (set j (+ j 1))))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^I32 si-fill [^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^I32 lang ^I32 region ^I32 genre
                      ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 at 0 ^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 value 0
@@ -667,6 +678,9 @@
             (set stop (+ value 1)))
           (if (and (== role (si-phone)) (or (> (cells-at rows (+ base 1)) 1)
                                              (== (si-phone-shape w s value stop region 1) 0)))
+            (do (cells-drop rows base) (set role 0)))
+          (comment "An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).")
+          (if (and (== role (si-account-number)) (== (si-has-digit w s value stop) 0))
             (do (cells-drop rows base) (set role 0)))
           ;; Test ambiguous labels against the value before they can vote on context.
           ;; APR is also a month and a merchant can be one edit away from an ID label.

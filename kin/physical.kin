@@ -93,11 +93,38 @@
   (if (> (- (rd-get w j (hd-x0)) (rd-get w i (hd-x1))) (* 3 (- (rd-get w i (hd-y1)) (rd-get w i (hd-y0))))) (return 0))
   (return 1))
 
+(defn ^:pub ^I32 rd-hyphen-id [^Cells w ^Cells s ^I32 i]
+  (comment "1 for an identifier of three or more digit groups joined by hyphens, as `2161-2777-1657`: six or more")
+  (comment "digits, nothing else. A year range or a phone number has one hyphen (D1179).")
+  (let [^:mut ^I32 j (rd-get w i (hd-tstart)) ^I32 end (+ j (rd-get w i (hd-tlen)))
+        ^:mut ^I32 c 0 ^:mut ^I32 digits 0 ^:mut ^I32 hyphens 0 ^:mut ^I32 prev 45]
+    (if (or (< (- end j) 7) (> (- end j) 32)) (return 0))
+    (while (< j end)
+      (do (set c (cells-at s j))
+          (if (and (>= c 48) (<= c 57)) (set digits (+ digits 1))
+            (if (and (== c 45) (!= prev 45)) (set hyphens (+ hyphens 1)) (return 0)))
+          (set prev c) (set j (+ j 1))))
+    (if (or (== prev 45) (< digits 6) (< hyphens 2)) (return 0))
+    (return 1)))
+
+(defn ^I32 rd-letters [^Cells w ^Cells s ^I32 i]
+  (comment "1 when every character of word i is a letter (Latin, or any script above U+00BF).")
+  (let [^:mut ^I32 j (rd-get w i (hd-tstart)) ^I32 end (+ j (rd-get w i (hd-tlen))) ^:mut ^I32 c 0]
+    (while (< j end)
+      (do (set c (cells-at s j))
+          (if (and (or (< c 65) (> c 90)) (or (< c 97) (> c 122)) (<= c 191)) (return 0))
+          (set j (+ j 1))))
+    (return 1)))
+
 (defn ^I32 rd-text-field [^Cells w ^Cells s ^I32 i ^:mut ^Cells links]
-  (comment "A colon or an aligned gap between separate source lines supports a text field.")
-  (let [^I32 value (+ i 1) ^:mut ^I32 first i ^:mut ^I32 end (+ i 2)]
+  (comment "A colon or an aligned gap between separate source lines supports a text field. So does a hyphenated")
+  (comment "identifier just after a caption on its line: the identifier alone is the value (D1179).")
+  (let [^I32 value (+ i 1) ^:mut ^I32 first i ^:mut ^I32 end (+ i 2) ^:mut ^I32 ident 0]
+    (if (and (< value (rd-count w)) (== (rd-colon w s i) 0) (== (rd-hyphen-id w s value) 1)
+             (== (rd-neighbor w i value) 1) (>= (rd-get w i (hd-tlen)) 3) (== (rd-letters w s i) 1))
+      (set ident 1))
     (if (or (>= value (rd-count w))
-            (and (== (rd-colon w s i) 0)
+            (and (== (rd-colon w s i) 0) (== ident 0)
                  (or (== (rd-get w i (hd-line)) (rd-get w value (hd-line)))
                      (< (- (rd-get w value (hd-x0)) (rd-get w i (hd-x1)))
                         (- (rd-get w i (hd-y1)) (rd-get w i (hd-y0))))))
@@ -108,7 +135,7 @@
                 (== (rd-colon w s (- first 1)) 0) (== (rd-number w s (- first 1)) 0))
       (set first (- first 1)))
     (if (and (== first i) (== (rd-get w i (hd-tlen)) 1)) (return 0))
-    (while (and (< (- end value) 12) (== (rd-neighbor w (- end 1) end) 1)
+    (while (and (== ident 0) (< (- end value) 12) (== (rd-neighbor w (- end 1) end) 1)
                 (== (rd-align w value end) 1) (== (rd-colon w s end) 0))
       (set end (+ end 1)))
     (cells-push links first) (cells-push links value)

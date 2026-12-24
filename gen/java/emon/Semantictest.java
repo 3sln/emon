@@ -109,6 +109,25 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siMarkMisread(w, s, 3, 1), 0, "a mark not set against the amount");
         emon.Testport.assertEq(Semantic.siMarkMisread(w, s, 1, 2), 0, "an amount is no mark");
     }
+    public static void testAHyphenatedIdentifierAndAnAccountDigit() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("2161-2777-1657Balance12-3401/02/2025-12345672003-2007"));
+        sitPriceWord(w, 100, 160, 0, 0, 14);
+        sitPriceWord(w, 100, 160, 0, 14, 7);
+        sitPriceWord(w, 100, 160, 0, 21, 5);
+        sitPriceWord(w, 100, 160, 0, 26, 10);
+        sitPriceWord(w, 100, 160, 0, 36, 8);
+        sitPriceWord(w, 100, 160, 0, 44, 9);
+        emon.Testport.assertEq(Physical.rdHyphenId(w, s, 0), 1, "digit groups joined by hyphens");
+        emon.Testport.assertEq(Physical.rdHyphenId(w, s, 1), 0, "a word");
+        emon.Testport.assertEq(Physical.rdHyphenId(w, s, 2), 0, "too few digits");
+        emon.Testport.assertEq(Physical.rdHyphenId(w, s, 3), 0, "a date");
+        emon.Testport.assertEq(Physical.rdHyphenId(w, s, 4), 0, "a leading hyphen");
+        emon.Testport.assertEq(Physical.rdHyphenId(w, s, 5), 0, "a year range has one hyphen");
+        emon.Testport.assertEq(Semantic.siHasDigit(w, s, 1, 2), 0, "a column heading has no digit");
+        emon.Testport.assertEq(Semantic.siHasDigit(w, s, 0, 2), 1, "the identifier has");
+    }
     public static int sitRow(emon.Port.Cells rows, int role, int first, int end, int value) {
         emon.Port.cellsPush(rows, role);
         emon.Port.cellsPush(rows, 0);

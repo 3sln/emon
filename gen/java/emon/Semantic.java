@@ -2264,6 +2264,25 @@ public final class Semantic {
         }
         return 1;
     }
+    public static int siHasDigit(emon.Port.Cells w, emon.Port.Cells s, int first, int end) {
+        int i = first;
+        int j = 0;
+        int e = 0;
+        int c = 0;
+        while (i < end) {
+            j = Reading.rdGet(w, i, Evidence.hdTstart());
+            e = j + Reading.rdGet(w, i, Evidence.hdTlen());
+            while (j < e) {
+                c = emon.Port.cellsAt(s, j);
+                if ((c >= 48) && (c <= 57)) {
+                    return 1;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int siFill(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells keys, emon.Port.Cells idx, int lang, int region, int genre, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int at = 0;
         int first = 0;
@@ -2358,6 +2377,11 @@ public final class Semantic {
                 stop = value + 1;
             }
             if ((role == siPhone()) && ((emon.Port.cellsAt(rows, base + 1) > 1) || (siPhoneShape(w, s, value, stop, region, 1) == 0))) {
+                emon.Port.cellsDrop(rows, base);
+                role = 0;
+            }
+            // An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
+            if ((role == siAccountNumber()) && (siHasDigit(w, s, value, stop) == 0)) {
                 emon.Port.cellsDrop(rows, base);
                 role = 0;
             }

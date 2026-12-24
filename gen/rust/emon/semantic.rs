@@ -2275,6 +2275,25 @@ pub fn si_payment_digits(raw: &mut crate::port::Cells) -> i32 {
     }
     return 1;
 }
+pub fn si_has_digit(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32) -> i32 {
+    let mut i: i32 = first;
+    let mut j: i32 = 0;
+    let mut e: i32 = 0;
+    let mut c: i32 = 0;
+    while i < end {
+        j = rd_get(w, i, hd_tstart());
+        e = j + rd_get(w, i, hd_tlen());
+        while j < e {
+            c = crate::port::cells_at(s, j);
+            if (c >= 48) && (c <= 57) {
+                return 1;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut at: i32 = 0;
     let mut first: i32 = 0;
@@ -2369,6 +2388,11 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
             stop = value + 1;
         }
         if (role == si_phone()) && ((crate::port::cells_at(rows, base + 1) > 1) || (si_phone_shape(w, s, value, stop, region, 1) == 0)) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
+        }
+        // An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
+        if (role == si_account_number()) && (si_has_digit(w, s, value, stop) == 0) {
             crate::port::cells_drop(rows, base);
             role = 0;
         }

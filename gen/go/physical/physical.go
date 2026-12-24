@@ -179,12 +179,62 @@ func RdNeighbor(w *port.Cells, i int32, j int32) int32 {
 	return 1
 }
 
+func RdHyphenId(w *port.Cells, s *port.Cells, i int32) int32 {
+	// 1 for an identifier of three or more digit groups joined by hyphens, as `2161-2777-1657`: six or more
+	// digits, nothing else. A year range or a phone number has one hyphen (D1179).
+	var j int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var end int32 = j + reading.RdGet(w, i, evidence.HdTlen())
+	var c int32 = 0
+	var digits int32 = 0
+	var hyphens int32 = 0
+	var prev int32 = 45
+	if ((end - j) < 7) || ((end - j) > 32) {
+		return 0
+	}
+	for j < end {
+		c = port.CellsAt(s, j)
+		if (c >= 48) && (c <= 57) {
+			digits += 1
+		} else if (c == 45) && (prev != 45) {
+			hyphens += 1
+		} else {
+			return 0
+		}
+		prev = c
+		j += 1
+	}
+	if (prev == 45) || (digits < 6) || (hyphens < 2) {
+		return 0
+	}
+	return 1
+}
+
+func rdLetters(w *port.Cells, s *port.Cells, i int32) int32 {
+	// 1 when every character of word i is a letter (Latin, or any script above U+00BF).
+	var j int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var end int32 = j + reading.RdGet(w, i, evidence.HdTlen())
+	var c int32 = 0
+	for j < end {
+		c = port.CellsAt(s, j)
+		if ((c < 65) || (c > 90)) && ((c < 97) || (c > 122)) && (c <= 191) {
+			return 0
+		}
+		j += 1
+	}
+	return 1
+}
+
 func rdTextField(w *port.Cells, s *port.Cells, i int32, links *port.Cells) int32 {
-	// A colon or an aligned gap between separate source lines supports a text field.
+	// A colon or an aligned gap between separate source lines supports a text field. So does a hyphenated
+	// identifier just after a caption on its line: the identifier alone is the value (D1179).
 	var value int32 = i + 1
 	var first int32 = i
 	var end int32 = i + 2
-	if (value >= reading.RdCount(w)) || ((RdColon(w, s, i) == 0) && ((reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, value, evidence.HdLine())) || ((reading.RdGet(w, value, evidence.HdX0()) - reading.RdGet(w, i, evidence.HdX1())) < (reading.RdGet(w, i, evidence.HdY1()) - reading.RdGet(w, i, evidence.HdY0()))))) || (reading.RdGet(w, i, 16) != reading.RdGet(w, value, 16)) || (RdAlign(w, i, value) == 0) || (reading.RdGet(w, value, evidence.HdX0()) < reading.RdGet(w, i, evidence.HdX0())) || (RdNumber(w, s, value) != 0) || (RdColon(w, s, value) == 1) {
+	var ident int32 = 0
+	if (value < reading.RdCount(w)) && (RdColon(w, s, i) == 0) && (RdHyphenId(w, s, value) == 1) && (RdNeighbor(w, i, value) == 1) && (reading.RdGet(w, i, evidence.HdTlen()) >= 3) && (rdLetters(w, s, i) == 1) {
+		ident = 1
+	}
+	if (value >= reading.RdCount(w)) || ((RdColon(w, s, i) == 0) && (ident == 0) && ((reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, value, evidence.HdLine())) || ((reading.RdGet(w, value, evidence.HdX0()) - reading.RdGet(w, i, evidence.HdX1())) < (reading.RdGet(w, i, evidence.HdY1()) - reading.RdGet(w, i, evidence.HdY0()))))) || (reading.RdGet(w, i, 16) != reading.RdGet(w, value, 16)) || (RdAlign(w, i, value) == 0) || (reading.RdGet(w, value, evidence.HdX0()) < reading.RdGet(w, i, evidence.HdX0())) || (RdNumber(w, s, value) != 0) || (RdColon(w, s, value) == 1) {
 		return 0
 	}
 	for ((i - first) < 7) && (RdNeighbor(w, first-1, first) == 1) && (RdColon(w, s, first-1) == 0) && (RdNumber(w, s, first-1) == 0) {
@@ -193,7 +243,7 @@ func rdTextField(w *port.Cells, s *port.Cells, i int32, links *port.Cells) int32
 	if (first == i) && (reading.RdGet(w, i, evidence.HdTlen()) == 1) {
 		return 0
 	}
-	for ((end - value) < 12) && (RdNeighbor(w, end-1, end) == 1) && (RdAlign(w, value, end) == 1) && (RdColon(w, s, end) == 0) {
+	for (ident == 0) && ((end - value) < 12) && (RdNeighbor(w, end-1, end) == 1) && (RdAlign(w, value, end) == 1) && (RdColon(w, s, end) == 0) {
 		end += 1
 	}
 	port.CellsPush(links, first)

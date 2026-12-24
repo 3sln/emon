@@ -118,6 +118,26 @@ fn test_a_misread_rupiah_mark_is_no_intervening_text() {
     crate::testport::assert_eq(si_mark_misread(w, s, 3, 1), 0, "a mark not set against the amount");
     crate::testport::assert_eq(si_mark_misread(w, s, 1, 2), 0, "an amount is no mark");
 }
+#[test]
+fn test_a_hyphenated_identifier_and_an_account_digit() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("2161-2777-1657Balance12-3401/02/2025-12345672003-2007")[..]);
+    sit_price_word(w, 100, 160, 0, 0, 14);
+    sit_price_word(w, 100, 160, 0, 14, 7);
+    sit_price_word(w, 100, 160, 0, 21, 5);
+    sit_price_word(w, 100, 160, 0, 26, 10);
+    sit_price_word(w, 100, 160, 0, 36, 8);
+    sit_price_word(w, 100, 160, 0, 44, 9);
+    crate::testport::assert_eq(rd_hyphen_id(w, s, 0), 1, "digit groups joined by hyphens");
+    crate::testport::assert_eq(rd_hyphen_id(w, s, 1), 0, "a word");
+    crate::testport::assert_eq(rd_hyphen_id(w, s, 2), 0, "too few digits");
+    crate::testport::assert_eq(rd_hyphen_id(w, s, 3), 0, "a date");
+    crate::testport::assert_eq(rd_hyphen_id(w, s, 4), 0, "a leading hyphen");
+    crate::testport::assert_eq(rd_hyphen_id(w, s, 5), 0, "a year range has one hyphen");
+    crate::testport::assert_eq(si_has_digit(w, s, 1, 2), 0, "a column heading has no digit");
+    crate::testport::assert_eq(si_has_digit(w, s, 0, 2), 1, "the identifier has");
+}
 pub(crate) fn sit_row(mut rows: &mut crate::port::Cells, role: i32, first: i32, end: i32, value: i32) -> i32 {
     crate::port::cells_push(rows, role);
     crate::port::cells_push(rows, 0);

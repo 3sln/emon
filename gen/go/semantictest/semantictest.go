@@ -127,6 +127,26 @@ func TestAMisreadRupiahMarkIsNoInterveningText(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiMarkMisread(w, s, 1, 2), 0, "an amount is no mark")
 }
 
+func TestAHyphenatedIdentifierAndAnAccountDigit(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("2161-2777-1657Balance12-3401/02/2025-12345672003-2007"))
+	sitPriceWord(w, 100, 160, 0, 0, 14)
+	sitPriceWord(w, 100, 160, 0, 14, 7)
+	sitPriceWord(w, 100, 160, 0, 21, 5)
+	sitPriceWord(w, 100, 160, 0, 26, 10)
+	sitPriceWord(w, 100, 160, 0, 36, 8)
+	sitPriceWord(w, 100, 160, 0, 44, 9)
+	port.AssertEq(emonT, physical.RdHyphenId(w, s, 0), 1, "digit groups joined by hyphens")
+	port.AssertEq(emonT, physical.RdHyphenId(w, s, 1), 0, "a word")
+	port.AssertEq(emonT, physical.RdHyphenId(w, s, 2), 0, "too few digits")
+	port.AssertEq(emonT, physical.RdHyphenId(w, s, 3), 0, "a date")
+	port.AssertEq(emonT, physical.RdHyphenId(w, s, 4), 0, "a leading hyphen")
+	port.AssertEq(emonT, physical.RdHyphenId(w, s, 5), 0, "a year range has one hyphen")
+	port.AssertEq(emonT, semantic.SiHasDigit(w, s, 1, 2), 0, "a column heading has no digit")
+	port.AssertEq(emonT, semantic.SiHasDigit(w, s, 0, 2), 1, "the identifier has")
+}
+
 func sitRow(rows *port.Cells, role int32, first int32, end int32, value int32) int32 {
 	port.CellsPush(rows, role)
 	port.CellsPush(rows, 0)

@@ -2330,6 +2330,26 @@ func SiPaymentDigits(raw *port.Cells) int32 {
 	return 1
 }
 
+func SiHasDigit(w *port.Cells, s *port.Cells, first int32, end int32) int32 {
+	var i int32 = first
+	var j int32 = 0
+	var e int32 = 0
+	var c int32 = 0
+	for i < end {
+		j = reading.RdGet(w, i, evidence.HdTstart())
+		e = j + reading.RdGet(w, i, evidence.HdTlen())
+		for j < e {
+			c = port.CellsAt(s, j)
+			if (c >= 48) && (c <= 57) {
+				return 1
+			}
+			j += 1
+		}
+		i += 1
+	}
+	return 0
+}
+
 func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, idx *port.Cells, lang int32, region int32, genre int32, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var at int32 = 0
 	var first int32 = 0
@@ -2424,6 +2444,11 @@ func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 			stop = value + 1
 		}
 		if (role == SiPhone()) && ((port.CellsAt(rows, base+1) > 1) || (siPhoneShape(w, s, value, stop, region, 1) == 0)) {
+			port.CellsDrop(rows, base)
+			role = 0
+		}
+		// An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
+		if (role == SiAccountNumber()) && (SiHasDigit(w, s, value, stop) == 0) {
 			port.CellsDrop(rows, base)
 			role = 0
 		}

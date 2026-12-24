@@ -167,12 +167,60 @@ pub fn rd_neighbor(w: &mut crate::port::Cells, i: i32, j: i32) -> i32 {
     }
     return 1;
 }
+pub fn rd_hyphen_id(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    // 1 for an identifier of three or more digit groups joined by hyphens, as `2161-2777-1657`: six or more
+    // digits, nothing else. A year range or a phone number has one hyphen (D1179).
+    let mut j: i32 = rd_get(w, i, hd_tstart());
+    let end: i32 = j + rd_get(w, i, hd_tlen());
+    let mut c: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut hyphens: i32 = 0;
+    let mut prev: i32 = 45;
+    if ((end - j) < 7) || ((end - j) > 32) {
+        return 0;
+    }
+    while j < end {
+        c = crate::port::cells_at(s, j);
+        if (c >= 48) && (c <= 57) {
+            digits += 1;
+        } else if (c == 45) && (prev != 45) {
+            hyphens += 1;
+        } else {
+            return 0;
+        }
+        prev = c;
+        j += 1;
+    }
+    if (prev == 45) || (digits < 6) || (hyphens < 2) {
+        return 0;
+    }
+    return 1;
+}
+pub(crate) fn rd_letters(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    // 1 when every character of word i is a letter (Latin, or any script above U+00BF).
+    let mut j: i32 = rd_get(w, i, hd_tstart());
+    let end: i32 = j + rd_get(w, i, hd_tlen());
+    let mut c: i32 = 0;
+    while j < end {
+        c = crate::port::cells_at(s, j);
+        if ((c < 65) || (c > 90)) && ((c < 97) || (c > 122)) && (c <= 191) {
+            return 0;
+        }
+        j += 1;
+    }
+    return 1;
+}
 pub(crate) fn rd_text_field(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, mut links: &mut crate::port::Cells) -> i32 {
-    // A colon or an aligned gap between separate source lines supports a text field.
+    // A colon or an aligned gap between separate source lines supports a text field. So does a hyphenated
+    // identifier just after a caption on its line: the identifier alone is the value (D1179).
     let value: i32 = i + 1;
     let mut first: i32 = i;
     let mut end: i32 = i + 2;
-    if (value >= rd_count(w)) || ((rd_colon(w, s, i) == 0) && ((rd_get(w, i, hd_line()) == rd_get(w, value, hd_line())) || ((rd_get(w, value, hd_x0()) - rd_get(w, i, hd_x1())) < (rd_get(w, i, hd_y1()) - rd_get(w, i, hd_y0()))))) || (rd_get(w, i, 16) != rd_get(w, value, 16)) || (rd_align(w, i, value) == 0) || (rd_get(w, value, hd_x0()) < rd_get(w, i, hd_x0())) || (rd_number(w, s, value) != 0) || (rd_colon(w, s, value) == 1) {
+    let mut ident: i32 = 0;
+    if (value < rd_count(w)) && (rd_colon(w, s, i) == 0) && (rd_hyphen_id(w, s, value) == 1) && (rd_neighbor(w, i, value) == 1) && (rd_get(w, i, hd_tlen()) >= 3) && (rd_letters(w, s, i) == 1) {
+        ident = 1;
+    }
+    if (value >= rd_count(w)) || ((rd_colon(w, s, i) == 0) && (ident == 0) && ((rd_get(w, i, hd_line()) == rd_get(w, value, hd_line())) || ((rd_get(w, value, hd_x0()) - rd_get(w, i, hd_x1())) < (rd_get(w, i, hd_y1()) - rd_get(w, i, hd_y0()))))) || (rd_get(w, i, 16) != rd_get(w, value, 16)) || (rd_align(w, i, value) == 0) || (rd_get(w, value, hd_x0()) < rd_get(w, i, hd_x0())) || (rd_number(w, s, value) != 0) || (rd_colon(w, s, value) == 1) {
         return 0;
     }
     while ((i - first) < 7) && (rd_neighbor(w, first - 1, first) == 1) && (rd_colon(w, s, first - 1) == 0) && (rd_number(w, s, first - 1) == 0) {
@@ -181,7 +229,7 @@ pub(crate) fn rd_text_field(w: &mut crate::port::Cells, s: &mut crate::port::Cel
     if (first == i) && (rd_get(w, i, hd_tlen()) == 1) {
         return 0;
     }
-    while ((end - value) < 12) && (rd_neighbor(w, end - 1, end) == 1) && (rd_align(w, value, end) == 1) && (rd_colon(w, s, end) == 0) {
+    while (ident == 0) && ((end - value) < 12) && (rd_neighbor(w, end - 1, end) == 1) && (rd_align(w, value, end) == 1) && (rd_colon(w, s, end) == 0) {
         end += 1;
     }
     crate::port::cells_push(links, first);

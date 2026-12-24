@@ -114,6 +114,26 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiMarkMisread(w, s, 3, 1), 0, "a mark not set against the amount");
         emon.Testport.AssertEq(Semantic.SiMarkMisread(w, s, 1, 2), 0, "an amount is no mark");
     }
+    [Xunit.Fact]
+    public static void TestAHyphenatedIdentifierAndAnAccountDigit() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("2161-2777-1657Balance12-3401/02/2025-12345672003-2007"));
+        SitPriceWord(w, 100, 160, 0, 0, 14);
+        SitPriceWord(w, 100, 160, 0, 14, 7);
+        SitPriceWord(w, 100, 160, 0, 21, 5);
+        SitPriceWord(w, 100, 160, 0, 26, 10);
+        SitPriceWord(w, 100, 160, 0, 36, 8);
+        SitPriceWord(w, 100, 160, 0, 44, 9);
+        emon.Testport.AssertEq(Physical.RdHyphenId(w, s, 0), 1, "digit groups joined by hyphens");
+        emon.Testport.AssertEq(Physical.RdHyphenId(w, s, 1), 0, "a word");
+        emon.Testport.AssertEq(Physical.RdHyphenId(w, s, 2), 0, "too few digits");
+        emon.Testport.AssertEq(Physical.RdHyphenId(w, s, 3), 0, "a date");
+        emon.Testport.AssertEq(Physical.RdHyphenId(w, s, 4), 0, "a leading hyphen");
+        emon.Testport.AssertEq(Physical.RdHyphenId(w, s, 5), 0, "a year range has one hyphen");
+        emon.Testport.AssertEq(Semantic.SiHasDigit(w, s, 1, 2), 0, "a column heading has no digit");
+        emon.Testport.AssertEq(Semantic.SiHasDigit(w, s, 0, 2), 1, "the identifier has");
+    }
     internal static int SitRow(emon.Port.Cells rows, int role, int first, int end, int value) {
         emon.Port.CellsPush(rows, role);
         emon.Port.CellsPush(rows, 0);

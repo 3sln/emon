@@ -20473,3 +20473,30 @@ cash and change displacements half a line apart. Cash was read as `0`.
   `(Continued)` caption into the table head. It is not linked to the
   table it continues, and as a single row it cannot be a ledger alone.
 - [ ] **Signed off** (maintainer)
+
+### D1179 — A hyphenated identifier after its caption, and account numbers have digits
+
+bsb-001 (bank-statement-benchmark) prints `Account Number
+2161-2777-1657` on one line with no colon. `rd-text-field` accepts a
+same-line text field only after a colon or a wide gap, and `rd-layout`
+links only numbers, so the line went unlinked. Instead the column heading
+`Balance` became the account number, under an `Account No.` heading.
+
+- [x] `rd-hyphen-id` (`kin/physical.kin`): three or more digit groups
+  joined by hyphens, at least six digits, nothing else. `rd-text-field`
+  links such a word as a one-word value when it is the reading neighbour
+  of a caption word of three or more letters only. A year range
+  (`2003-2007`) or a phone number has one hyphen. The first version
+  accepted one hyphen and added 34 records of unkeyed fields such as
+  `KT. = 450199-3389`, so that was tightened.
+- [x] `si-has-digit` (`kin/semantic.kin`): `si-fill` drops an account
+  number with no digit. Doing this before the line above was linked lost
+  bsb-001's statement scope, because the wrong account number was the
+  only one.
+- [x] Changes: bsb-001's account number is `2161-2777-1657` and becomes
+  a definition pair. On pdfa-eng-wds_30, a blank form, `Account Number`
+  no longer takes the next column heading `Shareowner Name`. Nothing
+  else changed. Law `test-a-hyphenated-identifier-and-an-account-digit`.
+  All checks passed: 136 replays, 1,851 laws, drift, SDK, engine,
+  payment and scan checks, `bb rederive`, `bb ci core`.
+- [ ] **Signed off** (maintainer)
