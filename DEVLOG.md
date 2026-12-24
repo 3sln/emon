@@ -20551,7 +20551,10 @@ MASTER`, `NON TUNAI` (non-cash), `BCA` (sometimes read in Cyrillic as
   `0.00`. Both `annotations_sha256` pins are re-pinned, and the archived
   bytes are unchanged. All checks passed: 136 replays after re-pinning,
   1,852 laws, drift, SDK, engine, `bb rederive`, `bb ci core`.
-- [ ] Left: `Debit` on a receipt (the statement `debit` key wins),
+- [ ] Left: `Debit` on a receipt. A receipt `debit` card-payment key
+  was tried (cc148) and reverted: a phrase carries one role in the
+  composed lexicon, so 104 statements lost their `debit` column labels
+  and an SDK receipt lost its genre. It needs a genre-aware rule,
   cordtest_47's card value 0.76 of a line below its caption (`si-skew`
   allows 0.75), `MASTER 4607`, a caption fused to card digits, and
   `EDC CIME NIAGA` (`edc` is a key, but the caption runs on).
