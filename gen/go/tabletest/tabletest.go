@@ -4645,6 +4645,26 @@ func TestASpanningTotalDoesNotCreateAnExtraLeadingColumn(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(tb, 8), 3, "the indented Industry and spanning Total share one stub column")
 }
 
+func TestALabelCentredOnAGutterIsCentredOnAnEvenGroup(emonT *testing.T) {
+	// Six columns of 1000 with gutters of 200 (us-018's `Actual` over six years): a label whose centre is a gutter
+	// is the centre of the two columns either side of it, and of four and six, but not of three or of one column.
+	var ch *port.Cells = port.NewCells()
+	var c int32 = 0
+	// the stub ends at 1000; column c (1..6) runs 1200c..1200c+1000, the last to 8200
+	for c < 6 {
+		port.CellsPush(ch, 1000+(c*1200))
+		port.CellsPush(ch, 1200+(c*1200))
+		c += 1
+	}
+	port.AssertEq(emonT, table.TbGutterAt(ch, 4700), 1, "4700 lies in the gutter after column 3")
+	port.AssertEq(emonT, table.TbGutterAt(ch, 4000), 0, "4000 lies in column 3")
+	port.AssertEq(emonT, table.TbCentredOn(ch, 3, 4, 8200, 4700), 1, "two columns either side")
+	port.AssertEq(emonT, table.TbCentredOn(ch, 2, 5, 8200, 4700), 1, "four")
+	port.AssertEq(emonT, table.TbCentredOn(ch, 1, 6, 8200, 4700), 1, "six")
+	port.AssertEq(emonT, table.TbCentredOn(ch, 2, 4, 8200, 4700), 0, "not three")
+	port.AssertEq(emonT, table.TbCentredOn(ch, 3, 3, 8200, 4700), 0, "not one")
+}
+
 func TestFormattedNumbersInOneChunkSplitAtTheirColumns(emonT *testing.T) {
 	// A total row prints wider figures than the body, so its values nearly touch and read as one chunk across the
 	// column cuts. Formatted numbers are values of one column each: the chunk ends where the next column begins.

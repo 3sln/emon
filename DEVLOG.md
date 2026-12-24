@@ -20284,3 +20284,26 @@ Kentucky's `6,530 148.6` in us-025 merged a count with its rate.
   GPT-3 table's real fault is that columns were never detected: several
   values share one non-spanning cell.
 - [ ] **Signed off** (maintainer)
+
+### D1171 — A group label centred on a gutter spans its even group
+
+ICDAR us-018 prints `Actual` over six year columns and `Projected` over
+four, with no rules. Each label's ink covered only the gutter it sits
+on, so they spanned two columns. The label's centre is the evidence:
+`Actual` is centred at 256pt, in the gutter between 2005–06 and 2006–07,
+which no single column can own.
+
+- [x] In a sparse, digit-free header label that already spans a gutter
+  (D1169) and whose centre lies in a gutter (`tb-gutter-at`), the span
+  widens one column either side at a time while both neighbours in the
+  row are empty, it stays clear of the stub column and the next label,
+  and its centre stays the centre of the covered columns to within a
+  quarter of their mean width (`tb-centred-on`). us-018 now reads
+  `Actual^c6 | Projected^c4`.
+- [x] Deliberately narrow. A label centred over a column (an odd group)
+  is ambiguous with a one-column label and isn't widened; that is the
+  case rejected in D1169. Across 431 table PDFs, 332 general layouts and
+  935 records, us-018 is the only change. All checks passed; 1,844 laws.
+- [ ] Odd groups need other evidence: a rule under the label, or the
+  sub-header row's ink.
+- [ ] **Signed off** (maintainer)

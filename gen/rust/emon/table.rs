@@ -4140,6 +4140,32 @@ pub(crate) fn tb_receipt_total_cut(wd: &mut crate::port::Cells, et: &mut crate::
     crate::port::cells_push(ch, hi);
     return 1;
 }
+pub fn tb_gutter_at(ch: &mut crate::port::Cells, x: i32) -> i32 {
+    // 1 when x lies in one of the column gutters `ch`.
+    let mut i: i32 = 0;
+    while i < crate::port::cells_len(ch) {
+        if (x >= crate::port::cells_at(ch, i)) && (x <= crate::port::cells_at(ch, i + 1)) {
+            return 1;
+        }
+        i += 2;
+    }
+    return 0;
+}
+pub fn tb_centred_on(ch: &mut crate::port::Cells, a: i32, b: i32, maxx: i32, x: i32) -> i32 {
+    // 1 when x is the centre of columns a..b (a >= 1) to within a quarter of their mean width; the last column ends at maxx.
+    let l: i32 = crate::port::cells_at(ch, ((a - 1) * 2) + 1);
+    let mut rt: i32 = maxx;
+    if (2 * b) < crate::port::cells_len(ch) {
+        rt = crate::port::cells_at(ch, b * 2);
+    }
+    if rt <= l {
+        return 0;
+    }
+    if (4 * (((b - a) + 1) * tb_abs((2 * x) - (l + rt)))) <= (2 * (rt - l)) {
+        return 1;
+    }
+    return 0;
+}
 pub fn tb_number_split(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, ch: &mut crate::port::Cells, ks: i32, kx: i32, a: i32) -> i32 {
     // Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)
     // is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).
@@ -4498,6 +4524,23 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
                         }
                         while ((b + 1) < ncols) && (ix0 < crate::port::cells_at(ch, b * 2)) && (ix1 > crate::port::cells_at(ch, (b * 2) + 1)) {
                             b += 1;
+                        }
+                        // A label centred on a gutter heads an even group: it widens a column either side while its
+                        // neighbours in the row are empty and its centre stays the centre of the columns it covers.
+                        if (a < b) && (kx == ke) && (tb_gutter_at(ch, (ix0 + ix1) / 2) == 1) {
+                            let mut lo: i32 = a - 1;
+                            let mut hi: i32 = ncols - 1;
+                            while (lo >= 1) && (crate::port::cells_at(gm, (tr * ncols) + lo) == -1) {
+                                lo -= 1;
+                            }
+                            lo += 1;
+                            if (s + 1) < crate::port::cells_at(rw, (r * RWS) + 9) {
+                                hi = tb_chunk_a(wd, et, wl, sg, ch, q + 1) - 1;
+                            }
+                            while (a > lo) && (b < hi) && (tb_centred_on(ch, a - 1, b + 1, maxx, (ix0 + ix1) / 2) == 1) {
+                                a -= 1;
+                                b += 1;
+                            }
                         }
                     }
                     if (ext == 2) && (tb_part_number(wd, et, wl, ks, kx - ks) == 0) {

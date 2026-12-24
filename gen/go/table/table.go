@@ -4347,6 +4347,34 @@ func tbReceiptTotalCut(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.
 	return 1
 }
 
+func TbGutterAt(ch *port.Cells, x int32) int32 {
+	// 1 when x lies in one of the column gutters `ch`.
+	var i int32 = 0
+	for i < port.CellsLen(ch) {
+		if (x >= port.CellsAt(ch, i)) && (x <= port.CellsAt(ch, i+1)) {
+			return 1
+		}
+		i += 2
+	}
+	return 0
+}
+
+func TbCentredOn(ch *port.Cells, a int32, b int32, maxx int32, x int32) int32 {
+	// 1 when x is the centre of columns a..b (a >= 1) to within a quarter of their mean width; the last column ends at maxx.
+	var l int32 = port.CellsAt(ch, ((a-1)*2)+1)
+	var rt int32 = maxx
+	if (2 * b) < port.CellsLen(ch) {
+		rt = port.CellsAt(ch, b*2)
+	}
+	if rt <= l {
+		return 0
+	}
+	if (4 * (((b - a) + 1) * tbAbs((2*x)-(l+rt)))) <= (2 * (rt - l)) {
+		return 1
+	}
+	return 0
+}
+
 func TbNumberSplit(wd *port.Cells, et *port.Cells, wl *port.Cells, ch *port.Cells, ks int32, kx int32, a int32) int32 {
 	// Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)
 	// is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).
@@ -4709,6 +4737,23 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 						}
 						for ((b + 1) < ncols) && (ix0 < port.CellsAt(ch, b*2)) && (ix1 > port.CellsAt(ch, (b*2)+1)) {
 							b += 1
+						}
+						// A label centred on a gutter heads an even group: it widens a column either side while its
+						// neighbours in the row are empty and its centre stays the centre of the columns it covers.
+						if (a < b) && (kx == ke) && (TbGutterAt(ch, (ix0+ix1)/2) == 1) {
+							var lo int32 = a - 1
+							var hi int32 = ncols - 1
+							for (lo >= 1) && (port.CellsAt(gm, (tr*ncols)+lo) == -1) {
+								lo -= 1
+							}
+							lo += 1
+							if (s + 1) < port.CellsAt(rw, (r*rws)+9) {
+								hi = tbChunkA(wd, et, wl, sg, ch, q+1) - 1
+							}
+							for (a > lo) && (b < hi) && (TbCentredOn(ch, a-1, b+1, maxx, (ix0+ix1)/2) == 1) {
+								a -= 1
+								b += 1
+							}
 						}
 					}
 					if (ext == 2) && (tbPartNumber(wd, et, wl, ks, kx-ks) == 0) {

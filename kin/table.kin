@@ -3350,6 +3350,23 @@
     (cells-drop ch 0) (cells-push ch lo) (cells-push ch hi)
     (return 1)))
 
+(defn ^:pub ^I32 tb-gutter-at [^Cells ch ^I32 x]
+  (comment "1 when x lies in one of the column gutters `ch`.")
+  (let [^:mut ^I32 i 0]
+    (while (< i (cells-len ch))
+      (do (if (and (>= x (cells-at ch i)) (<= x (cells-at ch (+ i 1)))) (return 1))
+          (set i (+ i 2))))
+    (return 0)))
+
+(defn ^:pub ^I32 tb-centred-on [^Cells ch ^I32 a ^I32 b ^I32 maxx ^I32 x]
+  (comment "1 when x is the centre of columns a..b (a >= 1) to within a quarter of their mean width; the last column ends at maxx.")
+  (let [^I32 l (cells-at ch (+ (* (- a 1) 2) 1))
+        ^:mut ^I32 rt maxx]
+    (if (< (* 2 b) (cells-len ch)) (set rt (cells-at ch (* b 2))))
+    (if (<= rt l) (return 0))
+    (if (<= (* 4 (* (+ (- b a) 1) (tb-abs (- (* 2 x) (+ l rt))))) (* 2 (- rt l))) (return 1))
+    (return 0)))
+
 (defn ^:pub ^I32 tb-number-split [^Cells wd ^Cells et ^Cells wl ^Cells ch ^I32 ks ^I32 kx ^I32 a]
   (comment "Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)")
   (comment "is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).")
@@ -3607,7 +3624,18 @@
                                 (while (and (> a 0) (< ix0 (cells-at ch (* (- a 1) 2))) (> ix1 (cells-at ch (+ (* (- a 1) 2) 1))))
                                   (set a (- a 1)))
                                 (while (and (< (+ b 1) ncols) (< ix0 (cells-at ch (* b 2))) (> ix1 (cells-at ch (+ (* b 2) 1))))
-                                  (set b (+ b 1)))))
+                                  (set b (+ b 1)))
+                                (comment "A label centred on a gutter heads an even group: it widens a column either side while its")
+                                (comment "neighbours in the row are empty and its centre stays the centre of the columns it covers.")
+                                (if (and (< a b) (== kx ke) (== (tb-gutter-at ch (quot (+ ix0 ix1) 2)) 1))
+                                  (let [^:mut ^I32 lo (- a 1) ^:mut ^I32 hi (- ncols 1)]
+                                    (while (and (>= lo 1) (== (cells-at gm (+ (* tr ncols) lo)) -1)) (set lo (- lo 1)))
+                                    (set lo (+ lo 1))
+                                    (if (< (+ s 1) (cells-at rw (+ (* r RWS) 9)))
+                                      (set hi (- (tb-chunk-a wd et wl sg ch (+ q 1)) 1)))
+                                    (while (and (> a lo) (< b hi)
+                                                (== (tb-centred-on ch (- a 1) (+ b 1) maxx (quot (+ ix0 ix1) 2)) 1))
+                                      (do (set a (- a 1)) (set b (+ b 1))))))))
                             ;; A fitted text stub may enter an ignored whitespace gutter,
                             ;; but it cannot span the numeric cell beyond that gutter.
                             (if (and (== ext 2) (== (tb-part-number wd et wl ks (- kx ks)) 0))

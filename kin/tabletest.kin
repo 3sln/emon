@@ -38,7 +38,7 @@
             [emon.para :refer [pa-pages pa-build]]
             [emon.columns :refer [lc-copy]]
             [emon.initial :refer [in-detect]]
-            [emon.table :refer [tb-number-split tb-build tb-build-mode tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright tb-due-for]]
+            [emon.table :refer [tb-number-split tb-gutter-at tb-centred-on tb-build tb-build-mode tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright tb-due-for]]
             [emon.gfuse :refer [gf-doc gfx-mode]]
             [emon.heading :refer [hd-analyze]]
             [emon.profile :refer [ls-receipt-separator ls-receipt-body]]
@@ -3776,6 +3776,22 @@
 ;; Issue 60 (BLS Table A-13): a ruled header box of grouped metrics. The group
 ;; labels are on staggered lines (a two-line label beside one-line ones), each
 ;; centred over its two month columns; the stub label is centred lower in the box.
+(deftest test-a-label-centred-on-a-gutter-is-centred-on-an-even-group
+  (comment "Six columns of 1000 with gutters of 200 (us-018's `Actual` over six years): a label whose centre is a gutter")
+  (comment "is the centre of the two columns either side of it, and of four and six, but not of three or of one column.")
+  (let [^Cells ch (new-cells) ^:mut ^I32 c 0]
+    (comment "the stub ends at 1000; column c (1..6) runs 1200c..1200c+1000, the last to 8200")
+    (while (< c 6)
+      (do (cells-push ch (+ 1000 (* c 1200))) (cells-push ch (+ 1200 (* c 1200)))
+          (set c (+ c 1))))
+    (assert-eq (tb-gutter-at ch 4700) 1 "4700 lies in the gutter after column 3")
+    (assert-eq (tb-gutter-at ch 4000) 0 "4000 lies in column 3")
+    (assert-eq (tb-centred-on ch 3 4 8200 4700) 1 "two columns either side")
+    (assert-eq (tb-centred-on ch 2 5 8200 4700) 1 "four")
+    (assert-eq (tb-centred-on ch 1 6 8200 4700) 1 "six")
+    (assert-eq (tb-centred-on ch 2 4 8200 4700) 0 "not three")
+    (assert-eq (tb-centred-on ch 3 3 8200 4700) 0 "not one")))
+
 (deftest test-formatted-numbers-in-one-chunk-split-at-their-columns
   (comment "A total row prints wider figures than the body, so its values nearly touch and read as one chunk across the")
   (comment "column cuts. Formatted numbers are values of one column each: the chunk ends where the next column begins.")

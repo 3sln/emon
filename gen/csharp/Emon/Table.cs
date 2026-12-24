@@ -4132,6 +4132,32 @@ public static class Table {
         emon.Port.CellsPush(ch, hi);
         return 1;
     }
+    public static int TbGutterAt(emon.Port.Cells ch, int x) {
+        // 1 when x lies in one of the column gutters `ch`.
+        int i = 0;
+        while (i < emon.Port.CellsLen(ch)) {
+            if ((x >= emon.Port.CellsAt(ch, i)) && (x <= emon.Port.CellsAt(ch, i + 1))) {
+                return 1;
+            }
+            i += 2;
+        }
+        return 0;
+    }
+    public static int TbCentredOn(emon.Port.Cells ch, int a, int b, int maxx, int x) {
+        // 1 when x is the centre of columns a..b (a >= 1) to within a quarter of their mean width; the last column ends at maxx.
+        int l = emon.Port.CellsAt(ch, ((a - 1) * 2) + 1);
+        int rt = maxx;
+        if ((2 * b) < emon.Port.CellsLen(ch)) {
+            rt = emon.Port.CellsAt(ch, b * 2);
+        }
+        if (rt <= l) {
+            return 0;
+        }
+        if ((4 * (((b - a) + 1) * TbAbs((2 * x) - (l + rt)))) <= (2 * (rt - l))) {
+            return 1;
+        }
+        return 0;
+    }
     public static int TbNumberSplit(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells ch, int ks, int kx, int a) {
         // Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)
         // is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).
@@ -4490,6 +4516,23 @@ public static class Table {
                             }
                             while (((b + 1) < ncols) && (ix0 < emon.Port.CellsAt(ch, b * 2)) && (ix1 > emon.Port.CellsAt(ch, (b * 2) + 1))) {
                                 b += 1;
+                            }
+                            // A label centred on a gutter heads an even group: it widens a column either side while its
+                            // neighbours in the row are empty and its centre stays the centre of the columns it covers.
+                            if ((a < b) && (kx == ke) && (TbGutterAt(ch, (ix0 + ix1) / 2) == 1)) {
+                                int lo = a - 1;
+                                int hi = ncols - 1;
+                                while ((lo >= 1) && (emon.Port.CellsAt(gm, (tr * ncols) + lo) == -1)) {
+                                    lo -= 1;
+                                }
+                                lo += 1;
+                                if ((s + 1) < emon.Port.CellsAt(rw, (r * Rws) + 9)) {
+                                    hi = TbChunkA(wd, et, wl, sg, ch, q + 1) - 1;
+                                }
+                                while ((a > lo) && (b < hi) && (TbCentredOn(ch, a - 1, b + 1, maxx, (ix0 + ix1) / 2) == 1)) {
+                                    a -= 1;
+                                    b += 1;
+                                }
                             }
                         }
                         if ((ext == 2) && (TbPartNumber(wd, et, wl, ks, kx - ks) == 0)) {
