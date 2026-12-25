@@ -98,6 +98,12 @@ func NkTerm() int32 {
 func NkDefinition() int32 {
 	return 30
 }
+func NkToc() int32 {
+	return 31
+}
+func NkEntry() int32 {
+	return 32
+}
 func NkEmitName(t *strings.Builder, code int32) int32 {
 	if code == 1 {
 		port.TextAscii(t, "document")
@@ -217,6 +223,14 @@ func NkEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 30 {
 		port.TextAscii(t, "definition")
+		return 1
+	}
+	if code == 31 {
+		port.TextAscii(t, "toc")
+		return 1
+	}
+	if code == 32 {
+		port.TextAscii(t, "entry")
 		return 1
 	}
 	return 0
@@ -2389,7 +2403,7 @@ func NodeNew(nodes *port.Cells, kind int32, parent int32) int32 {
 	// (absent), `flags` 0, `sub` 0, `aux` 0.
 	var n int32 = port.CellsLen(nodes) / 17
 	var last int32 = -1
-	if (kind < 1) || (kind > NkDefinition()) {
+	if (kind < 1) || (kind > NkEntry()) {
 		return -1
 	}
 	if parent < -1 {
@@ -3130,7 +3144,7 @@ func mcCheckNode(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text
 	var na int32 = port.CellsLen(attrs) / 5
 	var nr int32 = port.CellsLen(regions) / 6
 	var tl int32 = port.CellsLen(text)
-	if (kind < 1) || (kind > NkDefinition()) {
+	if (kind < 1) || (kind > NkEntry()) {
 		return McBadKind()
 	}
 	if mcLinkOk(nget(nodes, n, 1), nn) == 0 {

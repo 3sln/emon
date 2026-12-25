@@ -70,6 +70,8 @@ pub(crate) const PA_RECEIPT_AMOUNT: i32 = 32768;
 pub(crate) const PA_ADDRESS_FIRST: i32 = 262144;
 pub(crate) const PA_ADDRESS_LAST: i32 = 524288;
 pub(crate) const PA_DEF_LINE: i32 = 1048576;
+pub(crate) const PA_TOC_LINE: i32 = 268435456;
+pub(crate) const PA_TOC_MIN: i32 = 3;
 pub(crate) const PA_BIG: i32 = 100000000;
 pub fn pa_pages(pg: &mut crate::port::Cells, mut pages: &mut crate::port::Cells) -> i32 {
     // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -778,6 +780,21 @@ pub(crate) fn pa_detached_price(wd: &mut crate::port::Cells, ln: &mut crate::por
     let height: i32 = ln_get(ln, a, lh_y1()) - ln_get(ln, a, lh_y0());
     return (height > 0) && (pa_abs(ln_get(ln, a, lh_y0()) - ln_get(ln, b, lh_y0())) <= (height / 4)) && (pa_abs(ln_get(ln, a, lh_y1()) - ln_get(ln, b, lh_y1())) <= (height / 4)) && pa_letter(pa_first_cp(wd, ln, et, a));
 }
+pub(crate) fn pa_lead_digit(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> i32 {
+    // D1197: 1 when line l's first word starts with a digit.
+    if ln_get(ln, l, lh_count()) < 1 {
+        return 0;
+    }
+    let w: i32 = ln_get(ln, l, lh_first());
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    if (ts < 0) || (wd_get(wd, w, hd_tlen()) <= 0) {
+        return 0;
+    }
+    if (crate::port::cells_at(et, ts) >= 48) && (crate::port::cells_at(et, ts) <= 57) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32, b: i32, med: i32, margin: i32, hc: &mut crate::port::Cells) -> bool {
     // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
     // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -801,6 +818,15 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     // block: a contents entry or a form row, never the middle of a sentence (`3 Gross profit . . . .` / `4 Ordinary income`).
     // Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.
     if (hd_leader_end(wd, ln, et, a) == 1) && (hd_leader_start(wd, et, ln, b) == 0) {
+        return 1 == 1;
+    }
+    // D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;
+    // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts with a
+    // number is an entry or a list item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
+    if pa_line_flag(ln, a, PA_TOC_LINE) && pa_line_flag(ln, b, PA_TOC_LINE) && (hd_leader_end(wd, ln, et, a) == 0) && (pa_lead_digit(wd, ln, et, b) == 0) && (ls_start(hc, b) == 0) {
+        return 0 == 1;
+    }
+    if pa_line_flag(ln, b, PA_TOC_LINE) && !pa_line_flag(ln, a, PA_TOC_LINE) {
         return 1 == 1;
     }
     if pa_line_flag(ln, a, PA_ADDRESS_FIRST) && pa_line_flag(ln, b, PA_ADDRESS_LAST) {
@@ -1763,6 +1789,16 @@ pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::C
         crate::port::cells_drop(lr, 0);
         return 0;
     }
+    // D1197: a paragraph that is a contents entry is written as an `entry` of its `toc`
+    // (not yet with styles or links inside: their markers are in the raw text, step 2)
+    if (parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && (sty == 0) && pa_line_flag(ln, crate::port::cells_at(fr, 6), PA_TOC_LINE) && (pa_has_ref(raw, crate::port::cells_at(fr, 5), rawn) == 0) && (pa_toc_entry(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hc, crate::port::cells_at(fr, 6), sect) == 1) {
+        pa_al_drop(al);
+        crate::port::cells_drop(raw, 0);
+        crate::port::cells_drop(fr, 0);
+        crate::port::cells_drop(hints, 0);
+        crate::port::cells_drop(lr, 0);
+        return 0;
+    }
     if lev > 0 {
         kind = nk_heading();
     }
@@ -2681,6 +2717,137 @@ pub(crate) fn pa_hanging_field(wd: &mut crate::port::Cells, ln: &mut crate::port
     let x: i32 = ln_get(ln, next, lh_x0());
     return ((x - ln_get(ln, field, lh_x0())) > size) && (pa_abs(ln_get(ln, title, lh_x0()) - x) <= (size / 6)) && (pa_gap(ln, title, field) <= (size * 2)) && (pa_gap(ln, field, next) <= size) && (pa_def_split(wd, ln, et, field) == 1) && (pa_abs(wd_get(wd, ln_get(ln, field, lh_first()) + 1, hd_x0()) - x) <= (size / 6)) && ((pa_def_split(wd, ln, et, next) > 0) || pa_def_colon(pa_last_cp(wd, ln, et, next, 0)));
 }
+pub(crate) fn pa_toc_digit(c: i32) -> i32 {
+    if (c >= 48) && (c <= 57) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn pa_toc_page(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> i32 {
+    // D1197: the page reference a contents entry ends with: line l ends a leader (`hd-leader-end`) and its last word is, or
+    // ends after a leader dot in, one to four digits; their value, or -1.
+    if hd_leader_end(wd, ln, et, l) == 0 {
+        return -1;
+    }
+    let w: i32 = (ln_get(ln, l, lh_first()) + ln_get(ln, l, lh_count())) - 1;
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    let tl: i32 = wd_get(wd, w, hd_tlen());
+    let mut j: i32 = 0;
+    let mut v: i32 = 0;
+    let mut c: i32 = 0;
+    if (ts < 0) || (tl <= 0) {
+        return -1;
+    }
+    j = tl;
+    while (j > 0) && (pa_toc_digit(crate::port::cells_at(et, ts + (j - 1))) == 1) {
+        j -= 1;
+    }
+    if (j == tl) || ((tl - j) > 4) {
+        return -1;
+    }
+    if j > 0 {
+        c = crate::port::cells_at(et, ts + (j - 1));
+        if !((c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229)) {
+            return -1;
+        }
+    }
+    while j < tl {
+        v = (v * 10) + (crate::port::cells_at(et, ts + j) - 48);
+        j += 1;
+    }
+    return v;
+}
+pub(crate) fn pa_toc_form(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32, page: i32) -> i32 {
+    // D1197: 1 when line l's first word is the number `page` itself: a form row repeats its line label at its end
+    // (`3 Number of voting members . . . 3`), a contents entry points elsewhere.
+    let w: i32 = ln_get(ln, l, lh_first());
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    let tl: i32 = wd_get(wd, w, hd_tlen());
+    let mut j: i32 = 0;
+    let mut v: i32 = 0;
+    if (ts < 0) || (tl <= 0) || (tl > 4) {
+        return 0;
+    }
+    while j < tl {
+        if pa_toc_digit(crate::port::cells_at(et, ts + j)) == 0 {
+            return 0;
+        }
+        v = (v * 10) + (crate::port::cells_at(et, ts + j) - 48);
+        j += 1;
+    }
+    if v == page {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn pa_mark_toclines(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, cf: &mut crate::port::Cells, lo: &mut crate::port::Cells) -> i32 {
+    // D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a
+    // page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at
+    // its x or further left (a title that wraps), after the run's first entry (the caption over a contents is no title). A run of PA_TOC_MIN entries or more, one under the other, whose pages never
+    // go down and of which fewer than half repeat their own line label (`pa-toc-form`), is a table of contents. Answers the
+    // lines marked.
+    let mut f: i32 = 0;
+    let mut marked: i32 = 0;
+    let mut j: i32 = 0;
+    let mut end: i32 = 0;
+    let mut start: i32 = 0;
+    let mut k: i32 = 0;
+    let mut entries: i32 = 0;
+    let mut forms: i32 = 0;
+    let mut last: i32 = 0;
+    let mut ok: i32 = 0;
+    let mut pg: i32 = 0;
+    let mut l: i32 = 0;
+    while f < crate::port::cells_len(cf) {
+        if crate::port::cells_at(cf, f + CF_ROLE) == rl_body() {
+            j = crate::port::cells_at(cf, f + CF_FIRST);
+            end = j + crate::port::cells_at(cf, f + CF_COUNT);
+            while j < end {
+                // a run from j: entries, each with at most one wrapped line before its leader line
+                start = j;
+                k = j;
+                entries = 0;
+                forms = 0;
+                last = -1;
+                ok = 1;
+                while (ok == 1) && (k < end) {
+                    l = crate::port::cells_at(lo, k);
+                    pg = pa_toc_page(wd, ln, et, l);
+                    if pg >= 0 {
+                        if pg >= last {
+                            entries += 1;
+                            forms += pa_toc_form(wd, ln, et, l, pg);
+                            last = pg;
+                            k += 1;
+                        } else {
+                            ok = 0;
+                        }
+                    } else if ((k + 1) < end) && (entries > 0) && (pa_toc_page(wd, ln, et, crate::port::cells_at(lo, k + 1)) >= pa_maxi(last, 0)) && (pa_gap(ln, l, crate::port::cells_at(lo, k + 1)) <= pa_size(wd, ln, l)) && (ln_get(ln, l, lh_x0()) <= (ln_get(ln, crate::port::cells_at(lo, k + 1), lh_x0()) + pa_size(wd, ln, l))) {
+                        k += 1;
+                    } else {
+                        ok = 0;
+                    }
+                }
+                // a wrapped line the run ended on is not an entry
+                while (k > start) && (pa_toc_page(wd, ln, et, crate::port::cells_at(lo, k - 1)) < 0) {
+                    k -= 1;
+                }
+                if (entries >= PA_TOC_MIN) && ((forms * 2) < entries) {
+                    while start < k {
+                        pa_mark_line(ln, crate::port::cells_at(lo, start), PA_TOC_LINE);
+                        marked += 1;
+                        start += 1;
+                    }
+                    j = k;
+                } else {
+                    j += 1;
+                }
+            }
+        }
+        f += CF_STRIDE;
+    }
+    return marked;
+}
 pub(crate) fn pa_mark_deflines(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, cf: &mut crate::port::Cells, lo: &mut crate::port::Cells) -> i32 {
     // D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.
     let mut f: i32 = 0;
@@ -2833,6 +3000,90 @@ pub(crate) fn pa_def_entry(wd: &mut crate::port::Cells, ln: &mut crate::port::Ce
     node_extend_region(nodes, regions, dl, page, pa_mini(tx0, dx0), pa_mini(ty0, dy0), pa_maxi(tx1, dx1), pa_maxi(ty1, dy1));
     pa_def_node(nodes, attrs, regions, text, raw, tmp, nk_term(), dl, from, c + 1, page, tx0, ty0, tx1, ty1, hd_detail(hc));
     pa_def_node(nodes, attrs, regions, text, raw, tmp, nk_definition(), dl, v, e, page, dx0, dy0, dx1, dy1, hd_detail(hc));
+    return 1;
+}
+pub(crate) fn pa_toc_dot(c: i32) -> i32 {
+    if (c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn pa_toc_entry(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, fr: &mut crate::port::Cells, hc: &mut crate::port::Cells, l: i32, sect: i32) -> i32 {
+    // D1197 (P4.12): write the open paragraph, a contents entry whose first line is l, as an `entry`: its `text` the title
+    // (the leader and the page cut away), `label` the printed page, `number` a leading section number (`4.2`) cut from the
+    // title, `level` that number's depth (1 without one). Under the `toc` the last node written is an entry of, in this
+    // section, else under a new one: so a contents that goes on in the next column or on the next page stays one. Answers 1, or
+    // 0 (nothing written) when the text has no title before its leader or no page after it.
+    let from: i32 = crate::port::cells_at(fr, 5);
+    let mut e: i32 = crate::port::cells_len(raw);
+    let mut p: i32 = 0;
+    let mut t: i32 = 0;
+    let mut n: i32 = 0;
+    let mut b: i32 = from;
+    let mut groups: i32 = 0;
+    let page: i32 = crate::port::cells_at(fr, 0);
+    let last: i32 = node_count(nodes) - 1;
+    let mut toc: i32 = -1;
+    let mut en: i32 = 0;
+    while (e > from) && (crate::port::cells_at(raw, e - 1) == 32) {
+        e -= 1;
+    }
+    p = e;
+    while (p > from) && (pa_toc_digit(crate::port::cells_at(raw, p - 1)) == 1) {
+        p -= 1;
+    }
+    if p == e {
+        return 0;
+    }
+    t = p;
+    while (t > from) && ((crate::port::cells_at(raw, t - 1) == 32) || (pa_toc_dot(crate::port::cells_at(raw, t - 1)) == 1)) {
+        t -= 1;
+    }
+    if t <= from {
+        return 0;
+    }
+    // a leading section number: digit groups joined by dots, then a space
+    n = from;
+    while (n < t) && ((pa_toc_digit(crate::port::cells_at(raw, n)) == 1) || (crate::port::cells_at(raw, n) == 46)) {
+        n += 1;
+    }
+    if (n > from) && (n < t) && (crate::port::cells_at(raw, n) == 32) && (pa_toc_digit(crate::port::cells_at(raw, from)) == 1) {
+        b = n + 1;
+        while (b < t) && (crate::port::cells_at(raw, b) == 32) {
+            b += 1;
+        }
+        groups = 1;
+        en = from;
+        while en < n {
+            if (crate::port::cells_at(raw, en) == 46) && ((en + 1) < n) {
+                groups += 1;
+            }
+            en += 1;
+        }
+    } else {
+        n = from;
+    }
+    if b >= t {
+        return 0;
+    }
+    if (last > 0) && (node_kind(nodes, last) == nk_entry()) {
+        let q: i32 = node_parent(nodes, last);
+        if (node_kind(nodes, q) == nk_toc()) && (node_parent(nodes, q) == sect) {
+            toc = q;
+        }
+    }
+    if toc < 0 {
+        toc = node_new(nodes, nk_toc(), sect);
+        node_set_conf(nodes, toc, 500);
+        node_add_src(nodes, toc, sr_infer());
+    }
+    node_extend_region(nodes, regions, toc, page, crate::port::cells_at(fr, 1), crate::port::cells_at(fr, 2), crate::port::cells_at(fr, 3), crate::port::cells_at(fr, 4));
+    en = pa_def_node(nodes, attrs, regions, text, raw, tmp, nk_entry(), toc, b, t, page, crate::port::cells_at(fr, 1), crate::port::cells_at(fr, 2), crate::port::cells_at(fr, 3), crate::port::cells_at(fr, 4), hd_detail(hc));
+    if groups > 0 {
+        pa_put_marker(nodes, attrs, text, raw, en, fk_number(), from, n);
+    }
+    node_set_attr_int(nodes, attrs, en, fk_level(), pa_maxi(groups, 1));
+    pa_put_marker(nodes, attrs, text, raw, en, fk_label(), p, e);
     return 1;
 }
 pub(crate) fn pa_upright_count(ln: &mut crate::port::Cells, ord: &mut crate::port::Cells) -> i32 {
@@ -3116,6 +3367,7 @@ pub fn pa_build(mut wd: &mut crate::port::Cells, et: &mut crate::port::Cells, np
         pa_mark_receipt_address(wd, lt, et, hc, cf, lo, page_h(pages, 0) / 3);
     }
     pa_mark_deflines(wd, lt, et, cf, lo);
+    pa_mark_toclines(wd, lt, et, cf, lo);
     crate::port::cells_drop(gp, 0);
     crate::port::cells_drop(raw, 0);
     crate::port::cells_drop(fr, 0);

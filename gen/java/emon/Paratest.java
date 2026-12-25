@@ -277,7 +277,14 @@ public final class Paratest {
                 emon.Port.textCp(t, 86);
                 emon.Port.textCp(t, 58);
             }
-            if ((kind == Model.nkParagraph()) || (kind == Model.nkText()) || (kind == Model.nkSeparator()) || (kind == Model.nkTerm()) || (kind == Model.nkDefinition())) {
+            if (kind == Model.nkToc()) {
+                emon.Port.textCp(t, 67);
+            }
+            if (kind == Model.nkEntry()) {
+                emon.Port.textCp(t, 69);
+                emon.Port.textCp(t, 58);
+            }
+            if ((kind == Model.nkParagraph()) || (kind == Model.nkText()) || (kind == Model.nkSeparator()) || (kind == Model.nkTerm()) || (kind == Model.nkDefinition()) || (kind == Model.nkEntry())) {
                 s = Model.nodeTextStart(nodes, i);
                 k = 0;
                 while (k < Model.nodeTextLen(nodes, i)) {
@@ -1767,5 +1774,39 @@ public final class Paratest {
         emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "receipt: well formed");
         ptBrief(t3, nodes, regions, text);
         emon.Testport.assertText(t3, "P1:Date: 2025-01-02 Time: 10:30;L;K:Datum:;V:12.03.2025;K:Uhrzeit:;V:14:02;K:Bon-Nr.:;V:1234;", "a receipt's header fields; the line of two pairs is a paragraph");
+    }
+    public static void testLeaderEntriesWithAscendingPagesAreATableOfContents() {
+        // D1197 (P4.12): three or more lines that end a leader in a page, the pages never going down, are a `toc` of entries;
+        // the title is the entry's text, its section number and page cut off. A wrapped title is one entry. Form rows that repeat
+        // their own line number, and rows whose numbers go down (a settings screen), stay paragraphs.
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        StringBuilder t1 = emon.Testport.newText();
+        StringBuilder t2 = emon.Testport.newText();
+        ptCline(wd, ln, et, emon.Testport.textBlob("Contents"), 1, 7200, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("1 Introduction . . . . . . . . . . . . 1"), 1, 7200, 11500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("2 Getting started . . . . . . . . . . 4"), 1, 7200, 13000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("2.1 Installing the tools on a machine that"), 1, 7200, 14500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("has no network . . . . . . . . . . . . 5"), 1, 7200, 15600, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("3 Reference . . . . . . . . . . . . . 12"), 1, 7200, 17100, 600, 1000);
+        emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "contents: well formed");
+        ptBrief(t1, nodes, regions, text);
+        emon.Testport.assertText(t1, "P1:Contents;C;E:Introduction;E:Getting started;E:Installing the tools on a machine that has no network;E:Reference;", "four entries under one toc after the caption, the wrapped title one entry");
+        ptClear(wd, ln, et);
+        ptCline(wd, ln, et, emon.Testport.textBlob("1 Wages, salaries and tips . . . . . . . . 1"), 1, 7200, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("2 Taxable interest . . . . . . . . . . . . 2"), 1, 7200, 11500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("3 Ordinary dividends . . . . . . . . . . . 3"), 1, 7200, 13000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Characters per line . . . . . . . . . . 10"), 1, 7200, 16000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Lines per inch . . . . . . . . . . . . . 6"), 1, 7200, 17500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Page width . . . . . . . . . . . . . . 85"), 1, 7200, 19000, 600, 1000);
+        emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "forms: well formed");
+        ptBrief(t2, nodes, regions, text);
+        emon.Testport.assertEq(ptFind(nodes, Model.nkToc(), 0), -1, "no table of contents");
     }
 }

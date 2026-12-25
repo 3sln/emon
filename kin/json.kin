@@ -73,7 +73,7 @@
                                 av-text av-int av-bool av-node
                                 nk-span nk-text nk-ref nk-linebreak nk-list
                                 nk-heading nk-section nk-paragraph nk-item
-                                nk-table nk-rowgroup nk-row nk-cell nk-caption nk-deflist nk-term nk-definition
+                                nk-table nk-rowgroup nk-row nk-cell nk-caption nk-deflist nk-term nk-definition nk-toc nk-entry
                                 nk-figure nk-seal nk-formula nk-note nk-field
                                 nk-furniture nk-break nk-link
                                 fk-id fk-kind fk-level fk-number fk-numbering
@@ -604,6 +604,11 @@
             (do (set s (js-begin t pr d s (fk-empty)))
                 (emit-ascii t "true")))
           (set s (js-f-align t pr d nodes attrs n s))))
+    (if (== kind (nk-entry))
+      (do (set s (js-fint t pr d nodes attrs n (fk-level) s))
+          (set s (js-ftext t pr d nodes attrs text n (fk-number) s))
+          (set s (js-ftext t pr d nodes attrs text n (fk-label) s))
+          (set s (js-fint t pr d nodes attrs n (fk-target) s))))
     (if (== kind (nk-caption))
       (do (set s (js-ftext t pr d nodes attrs text n (fk-label) s))
           (set s (js-fint t pr d nodes attrs n (fk-target) s))
@@ -693,7 +698,7 @@
 (defn ^I32 js-lines-present [^Cells nodes ^Cells attrs ^I32 n]
   (comment "D995: a heading, paragraph, cell, term or definition (D998) with `lines` that still refer to its text run.")
   (let [^I32 kind (node-kind nodes n)]
-    (if (and (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell)) (== kind (nk-term)) (== kind (nk-definition)))
+    (if (and (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell)) (== kind (nk-term)) (== kind (nk-definition)) (== kind (nk-entry)))
              (== (node-has-text nodes n) 1)
              (== (node-text-start nodes n) (node-attr-int-or nodes attrs n (fk-line-run) -1))
              (>= (node-attr nodes attrs n (fk-line-rows)) 0))
@@ -706,6 +711,14 @@
       (do (if (== (js-lines-present nodes attrs n) 1) (return 1))
           (comment "D998: a definition list is Model 1.5 too")
           (if (== (node-kind nodes n) (nk-deflist)) (return 1))
+          (set n (+ n 1)))))
+  (return 0))
+
+(defn ^I32 js-toc-version [^Cells nodes]
+  (comment "D1197 (P4.12): a table of contents is Model 1.7.")
+  (let [^:mut ^I32 n 1 ^I32 count (node-count nodes)]
+    (while (< n count)
+      (do (if (== (node-kind nodes n) (nk-toc)) (return 1))
           (set n (+ n 1)))))
   (return 0))
 
@@ -1016,7 +1029,7 @@
     (if (> k 0) (js-aend t pr (+ d 1) k))
     (set s (js-tail t pr d nodes regions n s))
     (if (and (== inl 0) (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell))
-                            (== kind (nk-term)) (== kind (nk-definition))))
+                            (== kind (nk-term)) (== kind (nk-definition)) (== kind (nk-entry))))
       (let [^I32 first (mo-first overlay n)]
         (if (>= first 0)
           (do (if (== s 1) (emit-ascii t ","))
@@ -1243,6 +1256,8 @@
         ^I32 nl (ledger-count ledger)]
     (emit-ascii t "{")
     (set s (js-begin t pretty 0 s (fk-emon)))
+    (if (== (js-toc-version nodes) 1)
+      (emit-ascii t "\"1.7\"")
     (if (== (mo-has-term overlay) 1)
       (emit-ascii t "\"1.6\"")
       (if (== (js-lines-version nodes attrs) 1)
@@ -1253,7 +1268,7 @@
         (emit-ascii t "\"1.3\"")
         (if (== (js-has nodes attrs (fk-profile)) 1)
           (emit-ascii t "\"1.2\"")
-          (emit-ascii t "\"1.1\""))))))
+          (emit-ascii t "\"1.1\"")))))))
     (set s (js-ftext t pretty 0 nodes attrs text 0 (fk-generator) s))
     (if (or (== (js-has nodes attrs (fk-format)) 1)
             (== (js-has nodes attrs (fk-version)) 1)

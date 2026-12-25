@@ -289,7 +289,14 @@ pub(crate) fn pt_brief(mut t: &mut String, nodes: &mut crate::port::Cells, regio
             crate::port::text_cp(t, 86);
             crate::port::text_cp(t, 58);
         }
-        if (kind == nk_paragraph()) || (kind == nk_text()) || (kind == nk_separator()) || (kind == nk_term()) || (kind == nk_definition()) {
+        if kind == nk_toc() {
+            crate::port::text_cp(t, 67);
+        }
+        if kind == nk_entry() {
+            crate::port::text_cp(t, 69);
+            crate::port::text_cp(t, 58);
+        }
+        if (kind == nk_paragraph()) || (kind == nk_text()) || (kind == nk_separator()) || (kind == nk_term()) || (kind == nk_definition()) || (kind == nk_entry()) {
             s = node_text_start(nodes, i);
             k = 0;
             while k < node_text_len(nodes, i) {
@@ -1816,4 +1823,39 @@ fn test_label_value_rows_are_a_definition_list() {
     crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "receipt: well formed");
     pt_brief(t3, nodes, regions, text);
     crate::testport::assert_text(t3, "P1:Date: 2025-01-02 Time: 10:30;L;K:Datum:;V:12.03.2025;K:Uhrzeit:;V:14:02;K:Bon-Nr.:;V:1234;", "a receipt's header fields; the line of two pairs is a paragraph");
+}
+#[test]
+fn test_leader_entries_with_ascending_pages_are_a_table_of_contents() {
+    // D1197 (P4.12): three or more lines that end a leader in a page, the pages never going down, are a `toc` of entries;
+    // the title is the entry's text, its section number and page cut off. A wrapped title is one entry. Form rows that repeat
+    // their own line number, and rows whose numbers go down (a settings screen), stay paragraphs.
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t1: &mut String = &mut crate::port::new_text();
+    let t2: &mut String = &mut crate::port::new_text();
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Contents")[..], 1, 7200, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("1 Introduction . . . . . . . . . . . . 1")[..], 1, 7200, 11500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("2 Getting started . . . . . . . . . . 4")[..], 1, 7200, 13000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("2.1 Installing the tools on a machine that")[..], 1, 7200, 14500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("has no network . . . . . . . . . . . . 5")[..], 1, 7200, 15600, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("3 Reference . . . . . . . . . . . . . 12")[..], 1, 7200, 17100, 600, 1000);
+    crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "contents: well formed");
+    pt_brief(t1, nodes, regions, text);
+    crate::testport::assert_text(t1, "P1:Contents;C;E:Introduction;E:Getting started;E:Installing the tools on a machine that has no network;E:Reference;", "four entries under one toc after the caption, the wrapped title one entry");
+    pt_clear(wd, ln, et);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("1 Wages, salaries and tips . . . . . . . . 1")[..], 1, 7200, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("2 Taxable interest . . . . . . . . . . . . 2")[..], 1, 7200, 11500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("3 Ordinary dividends . . . . . . . . . . . 3")[..], 1, 7200, 13000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Characters per line . . . . . . . . . . 10")[..], 1, 7200, 16000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Lines per inch . . . . . . . . . . . . . 6")[..], 1, 7200, 17500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Page width . . . . . . . . . . . . . . 85")[..], 1, 7200, 19000, 600, 1000);
+    crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "forms: well formed");
+    pt_brief(t2, nodes, regions, text);
+    crate::testport::assert_eq(pt_find(nodes, nk_toc(), 0), -1, "no table of contents");
 }

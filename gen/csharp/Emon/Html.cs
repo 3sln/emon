@@ -1282,6 +1282,67 @@ public static class Html {
             emon.Port.TextAscii(t, "</p>");
             return 1;
         }
+        if (kind == Model.NkToc()) {
+            emon.Port.TextAscii(t, "<nav aria-label=\"Contents\"");
+            HCommon(t, o, nodes, regions, pages, layout, n);
+            emon.Port.TextAscii(t, "><ol>");
+            c = Model.NodeFirstChild(nodes, n);
+            lv = 0;
+            pk = 0;
+            while (c >= 0) {
+                a = HIattr(nodes, attrs, c, Model.FkLevel());
+                b = 1;
+                if (a >= 0) {
+                    b = Model.AttrValue(attrs, a);
+                }
+                if (lv == 0) {
+                    lv = b;
+                    pk = b;
+                } else if (b > lv) {
+                    emon.Port.TextAscii(t, "<ol>");
+                    lv += 1;
+                } else {
+                    while ((lv > b) && (lv > pk)) {
+                        emon.Port.TextAscii(t, "</li></ol>");
+                        lv -= 1;
+                    }
+                    emon.Port.TextAscii(t, "</li>");
+                }
+                HBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1, overlay);
+                c = Model.NodeNext(nodes, c);
+            }
+            if (lv > 0) {
+                emon.Port.TextAscii(t, "</li>");
+            }
+            while (lv > pk) {
+                emon.Port.TextAscii(t, "</ol></li>");
+                lv -= 1;
+            }
+            HNl(t, o, d);
+            emon.Port.TextAscii(t, "</ol></nav>");
+            return 1;
+        }
+        if (kind == Model.NkEntry()) {
+            emon.Port.TextAscii(t, "<li");
+            HCommon(t, o, nodes, regions, pages, layout, n);
+            HMarks(t, overlay, n);
+            emon.Port.TextAscii(t, ">");
+            a = HTattr(nodes, attrs, n, Model.FkNumber());
+            if (a >= 0) {
+                emon.Port.TextAscii(t, "<span data-emon-number>");
+                HRun(t, text, Model.AttrValue(attrs, a), Model.AttrLen(attrs, a));
+                emon.Port.TextAscii(t, "</span> ");
+            }
+            HInner(t, o, nodes, attrs, regions, pages, layout, text, n);
+            a = HTattr(nodes, attrs, n, Model.FkLabel());
+            if (a >= 0) {
+                emon.Port.TextAscii(t, " <span data-emon-page>");
+                HRun(t, text, Model.AttrValue(attrs, a), Model.AttrLen(attrs, a));
+                emon.Port.TextAscii(t, "</span>");
+            }
+            // the toc closes the item: an entry's children are the entries under it
+            return 1;
+        }
         if (kind == Model.NkDeflist()) {
             emon.Port.TextAscii(t, "<dl");
             HCommon(t, o, nodes, regions, pages, layout, n);

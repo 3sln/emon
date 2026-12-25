@@ -619,6 +619,12 @@ public static class Json {
             }
             s = JsFAlign(t, pr, d, nodes, attrs, n, s);
         }
+        if (kind == Model.NkEntry()) {
+            s = JsFint(t, pr, d, nodes, attrs, n, Model.FkLevel(), s);
+            s = JsFtext(t, pr, d, nodes, attrs, text, n, Model.FkNumber(), s);
+            s = JsFtext(t, pr, d, nodes, attrs, text, n, Model.FkLabel(), s);
+            s = JsFint(t, pr, d, nodes, attrs, n, Model.FkTarget(), s);
+        }
         if (kind == Model.NkCaption()) {
             s = JsFtext(t, pr, d, nodes, attrs, text, n, Model.FkLabel(), s);
             s = JsFint(t, pr, d, nodes, attrs, n, Model.FkTarget(), s);
@@ -729,7 +735,7 @@ public static class Json {
     internal static int JsLinesPresent(emon.Port.Cells nodes, emon.Port.Cells attrs, int n) {
         // D995: a heading, paragraph, cell, term or definition (D998) with `lines` that still refer to its text run.
         int kind = Model.NodeKind(nodes, n);
-        if (((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition())) && (Model.NodeHasText(nodes, n) == 1) && (Model.NodeTextStart(nodes, n) == Model.NodeAttrIntOr(nodes, attrs, n, Model.FkLineRun(), -1)) && (Model.NodeAttr(nodes, attrs, n, Model.FkLineRows()) >= 0)) {
+        if (((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition()) || (kind == Model.NkEntry())) && (Model.NodeHasText(nodes, n) == 1) && (Model.NodeTextStart(nodes, n) == Model.NodeAttrIntOr(nodes, attrs, n, Model.FkLineRun(), -1)) && (Model.NodeAttr(nodes, attrs, n, Model.FkLineRows()) >= 0)) {
             return 1;
         }
         return 0;
@@ -743,6 +749,18 @@ public static class Json {
             }
             // D998: a definition list is Model 1.5 too
             if (Model.NodeKind(nodes, n) == Model.NkDeflist()) {
+                return 1;
+            }
+            n += 1;
+        }
+        return 0;
+    }
+    internal static int JsTocVersion(emon.Port.Cells nodes) {
+        // D1197 (P4.12): a table of contents is Model 1.7.
+        int n = 1;
+        int count = Model.NodeCount(nodes);
+        while (n < count) {
+            if (Model.NodeKind(nodes, n) == Model.NkToc()) {
                 return 1;
             }
             n += 1;
@@ -1187,7 +1205,7 @@ public static class Json {
             JsAend(t, pr, d + 1, k);
         }
         s = JsTail(t, pr, d, nodes, regions, n, s);
-        if ((inl == 0) && ((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition()))) {
+        if ((inl == 0) && ((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition()) || (kind == Model.NkEntry()))) {
             int first = Marks.MoFirst(overlay, n);
             if (first >= 0) {
                 if (s == 1) {
@@ -1432,7 +1450,9 @@ public static class Json {
         int nl = Model.LedgerCount(ledger);
         emon.Port.TextAscii(t, "{");
         s = JsBegin(t, pretty, 0, s, Model.FkEmon());
-        if (Marks.MoHasTerm(overlay) == 1) {
+        if (JsTocVersion(nodes) == 1) {
+            emon.Port.TextAscii(t, "\"1.7\"");
+        } else if (Marks.MoHasTerm(overlay) == 1) {
             emon.Port.TextAscii(t, "\"1.6\"");
         } else if (JsLinesVersion(nodes, attrs) == 1) {
             emon.Port.TextAscii(t, "\"1.5\"");

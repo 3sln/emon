@@ -21099,3 +21099,80 @@ must be a block of its own before it can be an `entry`.
     repeats the row's own leading number, or they sit in a cell or
     carry an amount.
 - [ ] **Signed off** (maintainer)
+
+### D1197: tables of contents, the `toc` and `entry` kinds (P4.12, step 1; Model 1.7)
+
+Step 1 of roadmap item P4.12 (the maintainer's brief, 2026-12-23).
+Contents pages are now recognized and written as a structure of their
+own.
+
+- [x] Detection (`pa-mark-toclines`, para.kin) runs per body fragment.
+  - An entry line ends a leader in a page reference (`pa-toc-page`):
+    1 to 4 digits after `hd-leader-end` (D1196), as a word of its own or
+    after a solid leader.
+  - An entry may have one wrapped title line above its leader line.
+    That line has no leader, sits close above, starts at the entry's x
+    or further left, and comes after the run's first entry, so a
+    `Contents` caption is never taken for a title.
+  - A run of at least 3 entries (PA_TOC_MIN) whose pages never go down
+    is a contents. It is rejected when half or more of its entries
+    repeat their own leading line number as the reference
+    (`pa-toc-form`): IRS form rows read `3 Number of ... . . . 3`.
+  - The marked lines get PA_TOC_LINE, bit 2^28 of `lf-src`.
+- [x] Paragraph boundaries:
+  - The first entry starts a block of its own.
+  - A wrapped title joins its leader line, except when the next line
+    starts with a digit or starts a list item. cc171 found irs_12's
+    numbered list items `1.` and `2.` merged by that join, and this
+    exception fixes it.
+- [x] Writing (`pa-toc-entry`): a one-fragment, unstyled, unnumbered,
+  non-heading paragraph whose first line is marked becomes an `entry`.
+  - Its `text` is the title; the leader and the page are cut away.
+  - `number` is a leading section number (`73.1`), and `level` is that
+    number's groups (1 without one).
+  - `label` is the printed page.
+  - It goes under the `toc` the last node written belongs to, in the
+    same section, or under a new `toc`.
+- [x] Model 1.7, a minor and additive version:
+  - kinds `toc` (31) and `entry` (32), and `"emon":"1.7"` whenever a
+    `toc` is present;
+  - the schema (kinds, property sets, version enums), `docs/model.md`
+    (regenerated), `api/surface.edn` (`bb api-diff --write`) and SPEC
+    4.4.
+- [x] HTML: one `<nav aria-label="Contents">` per `toc`, with the depths
+  as nested `<ol>`. Each entry is an `<li>` with its number in
+  `<span data-emon-number>`, then the title, then
+  `<span data-emon-page>`. No leader dots remain.
+- [x] The accuracy scorer reads entries as text, including their number
+  and page words, so text recall is kept; `toc` is a container.
+- [x] Law: `test-leader-entries-with-ascending-pages-are-a-table-of-contents`.
+  It covers a caption, four entries (one with a wrapped title), IRS-style
+  form rows and a settings screen whose numbers go down.
+- [x] Results (cc172 against 170):
+  - Contents pages found: doclaynet-v1.2_18 (51 entries in one `toc`),
+    _116, _124, _64 and _14.
+  - No false contents in the IRS forms, gov-reports_0, pdfa-eng-wds_28
+    or the IBM prompt screens.
+  - irs_11 and irs_12: wrapped contents titles now join their leader
+    lines (`Disclosure, Privacy Act, and Paperwork Reduction Act Notice
+    . . . 120`).
+  - No record or field changed. Every other check passed: 136 replays,
+    1,871 laws, drift, SDK and engine.
+  - `bb rederive` re-pins the `irs-pub15-excerpt` sample digests for
+    the same wrapped-title joins.
+- [ ] Next steps:
+  - Entries that are internal links or styled stay paragraphs for now
+    (pdfa-eng-wds_17). Their inline markers are in the raw text, and the
+    link should become the entry's target.
+  - Chapter lines without a leader (`73 perlintern` with its page as a
+    separate line) break one contents into several `toc` nodes
+    (doclaynet-v1.2_124 has 4).
+  - A continuation fragment with fewer than 3 entries is not taken.
+  - Entries are not yet linked to headings (`target`), and there is no
+    heading prior from them.
+  - The synthetic fixtures from the brief (full page, column, partial
+    block, over a column and a page, index and price list) are still to
+    be made.
+  - Marks on entries are not yet supported (markspan, Dart
+    `_textKinds`).
+- [ ] **Signed off** (maintainer)

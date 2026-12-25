@@ -129,6 +129,10 @@ const paAddressLast int32 = 524288
 
 const paDefLine int32 = 1048576
 
+const paTocLine int32 = 268435456
+
+const paTocMin int32 = 3
+
 const paBig int32 = 100000000
 
 func PaPages(pg *port.Cells, pages *port.Cells) int32 {
@@ -880,6 +884,22 @@ func paDetachedPrice(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b 
 	return (height > 0) && (paAbs(evidence.LnGet(ln, a, evidence.LhY0())-evidence.LnGet(ln, b, evidence.LhY0())) <= (height / 4)) && (paAbs(evidence.LnGet(ln, a, evidence.LhY1())-evidence.LnGet(ln, b, evidence.LhY1())) <= (height / 4)) && paLetter(paFirstCp(wd, ln, et, a))
 }
 
+func paLeadDigit(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 {
+	// D1197: 1 when line l's first word starts with a digit.
+	if evidence.LnGet(ln, l, evidence.LhCount()) < 1 {
+		return 0
+	}
+	var w int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	if (ts < 0) || (evidence.WdGet(wd, w, evidence.HdTlen()) <= 0) {
+		return 0
+	}
+	if (port.CellsAt(et, ts) >= 48) && (port.CellsAt(et, ts) <= 57) {
+		return 1
+	}
+	return 0
+}
+
 func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, med int32, margin int32, hc *port.Cells) bool {
 	// Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
 	// (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -903,6 +923,15 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	// block: a contents entry or a form row, never the middle of a sentence (`3 Gross profit . . . .` / `4 Ordinary income`).
 	// Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.
 	if (heading.HdLeaderEnd(wd, ln, et, a) == 1) && (heading.HdLeaderStart(wd, et, ln, b) == 0) {
+		return 1 == 1
+	}
+	// D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;
+	// the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts with a
+	// number is an entry or a list item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
+	if paLineFlag(ln, a, paTocLine) && paLineFlag(ln, b, paTocLine) && (heading.HdLeaderEnd(wd, ln, et, a) == 0) && (paLeadDigit(wd, ln, et, b) == 0) && (lists.LsStart(hc, b) == 0) {
+		return 0 == 1
+	}
+	if paLineFlag(ln, b, paTocLine) && !paLineFlag(ln, a, paTocLine) {
 		return 1 == 1
 	}
 	if paLineFlag(ln, a, paAddressFirst) && paLineFlag(ln, b, paAddressLast) {
@@ -1895,6 +1924,16 @@ func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cel
 		port.CellsDrop(lr, 0)
 		return 0
 	}
+	// D1197: a paragraph that is a contents entry is written as an `entry` of its `toc`
+	// (not yet with styles or links inside: their markers are in the raw text, step 2)
+	if (parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && (sty == 0) && paLineFlag(ln, port.CellsAt(fr, 6), paTocLine) && (paHasRef(raw, port.CellsAt(fr, 5), rawn) == 0) && (paTocEntry(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hc, port.CellsAt(fr, 6), sect) == 1) {
+		paAlDrop(al)
+		port.CellsDrop(raw, 0)
+		port.CellsDrop(fr, 0)
+		port.CellsDrop(hints, 0)
+		port.CellsDrop(lr, 0)
+		return 0
+	}
 	if lev > 0 {
 		kind = model.NkHeading()
 	}
@@ -2852,6 +2891,141 @@ func paHangingField(wd *port.Cells, ln *port.Cells, et *port.Cells, title int32,
 	return ((x - evidence.LnGet(ln, field, evidence.LhX0())) > size) && (paAbs(evidence.LnGet(ln, title, evidence.LhX0())-x) <= (size / 6)) && (paGap(ln, title, field) <= (size * 2)) && (paGap(ln, field, next) <= size) && (paDefSplit(wd, ln, et, field) == 1) && (paAbs(evidence.WdGet(wd, evidence.LnGet(ln, field, evidence.LhFirst())+1, evidence.HdX0())-x) <= (size / 6)) && ((paDefSplit(wd, ln, et, next) > 0) || paDefColon(paLastCp(wd, ln, et, next, 0)))
 }
 
+func paTocDigit(c int32) int32 {
+	if (c >= 48) && (c <= 57) {
+		return 1
+	}
+	return 0
+}
+
+func paTocPage(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 {
+	// D1197: the page reference a contents entry ends with: line l ends a leader (`hd-leader-end`) and its last word is, or
+	// ends after a leader dot in, one to four digits; their value, or -1.
+	if heading.HdLeaderEnd(wd, ln, et, l) == 0 {
+		return -1
+	}
+	var w int32 = (evidence.LnGet(ln, l, evidence.LhFirst()) + evidence.LnGet(ln, l, evidence.LhCount())) - 1
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var tl int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var j int32 = 0
+	var v int32 = 0
+	var c int32 = 0
+	if (ts < 0) || (tl <= 0) {
+		return -1
+	}
+	j = tl
+	for (j > 0) && (paTocDigit(port.CellsAt(et, ts+(j-1))) == 1) {
+		j -= 1
+	}
+	if (j == tl) || ((tl - j) > 4) {
+		return -1
+	}
+	if j > 0 {
+		c = port.CellsAt(et, ts+(j-1))
+		if !((c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229)) {
+			return -1
+		}
+	}
+	for j < tl {
+		v = (v * 10) + (port.CellsAt(et, ts+j) - 48)
+		j += 1
+	}
+	return v
+}
+
+func paTocForm(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, page int32) int32 {
+	// D1197: 1 when line l's first word is the number `page` itself: a form row repeats its line label at its end
+	// (`3 Number of voting members . . . 3`), a contents entry points elsewhere.
+	var w int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var tl int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var j int32 = 0
+	var v int32 = 0
+	if (ts < 0) || (tl <= 0) || (tl > 4) {
+		return 0
+	}
+	for j < tl {
+		if paTocDigit(port.CellsAt(et, ts+j)) == 0 {
+			return 0
+		}
+		v = (v * 10) + (port.CellsAt(et, ts+j) - 48)
+		j += 1
+	}
+	if v == page {
+		return 1
+	}
+	return 0
+}
+
+func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cells, lo *port.Cells) int32 {
+	// D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a
+	// page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at
+	// its x or further left (a title that wraps), after the run's first entry (the caption over a contents is no title). A run of PA_TOC_MIN entries or more, one under the other, whose pages never
+	// go down and of which fewer than half repeat their own line label (`pa-toc-form`), is a table of contents. Answers the
+	// lines marked.
+	var f int32 = 0
+	var marked int32 = 0
+	var j int32 = 0
+	var end int32 = 0
+	var start int32 = 0
+	var k int32 = 0
+	var entries int32 = 0
+	var forms int32 = 0
+	var last int32 = 0
+	var ok int32 = 0
+	var pg int32 = 0
+	var l int32 = 0
+	for f < port.CellsLen(cf) {
+		if port.CellsAt(cf, f+cfRole) == model.RlBody() {
+			j = port.CellsAt(cf, f+cfFirst)
+			end = j + port.CellsAt(cf, f+cfCount)
+			for j < end {
+				// a run from j: entries, each with at most one wrapped line before its leader line
+				start = j
+				k = j
+				entries = 0
+				forms = 0
+				last = -1
+				ok = 1
+				for (ok == 1) && (k < end) {
+					l = port.CellsAt(lo, k)
+					pg = paTocPage(wd, ln, et, l)
+					if pg >= 0 {
+						if pg >= last {
+							entries += 1
+							forms += paTocForm(wd, ln, et, l, pg)
+							last = pg
+							k += 1
+						} else {
+							ok = 0
+						}
+					} else if ((k + 1) < end) && (entries > 0) && (paTocPage(wd, ln, et, port.CellsAt(lo, k+1)) >= paMaxi(last, 0)) && (paGap(ln, l, port.CellsAt(lo, k+1)) <= paSize(wd, ln, l)) && (evidence.LnGet(ln, l, evidence.LhX0()) <= (evidence.LnGet(ln, port.CellsAt(lo, k+1), evidence.LhX0()) + paSize(wd, ln, l))) {
+						k += 1
+					} else {
+						ok = 0
+					}
+				}
+				// a wrapped line the run ended on is not an entry
+				for (k > start) && (paTocPage(wd, ln, et, port.CellsAt(lo, k-1)) < 0) {
+					k -= 1
+				}
+				if (entries >= paTocMin) && ((forms * 2) < entries) {
+					for start < k {
+						paMarkLine(ln, port.CellsAt(lo, start), paTocLine)
+						marked += 1
+						start += 1
+					}
+					j = k
+				} else {
+					j += 1
+				}
+			}
+		}
+		f += cfStride
+	}
+	return marked
+}
+
 func paMarkDeflines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cells, lo *port.Cells) int32 {
 	// D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.
 	var f int32 = 0
@@ -3007,6 +3181,92 @@ func paDefEntry(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cell
 	model.NodeExtendRegion(nodes, regions, dl, page, paMini(tx0, dx0), paMini(ty0, dy0), paMaxi(tx1, dx1), paMaxi(ty1, dy1))
 	paDefNode(nodes, attrs, regions, text, raw, tmp, model.NkTerm(), dl, from, c+1, page, tx0, ty0, tx1, ty1, heading.HdDetail(hc))
 	paDefNode(nodes, attrs, regions, text, raw, tmp, model.NkDefinition(), dl, v, e, page, dx0, dy0, dx1, dy1, heading.HdDetail(hc))
+	return 1
+}
+
+func paTocDot(c int32) int32 {
+	if (c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229) {
+		return 1
+	}
+	return 0
+}
+
+func paTocEntry(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hc *port.Cells, l int32, sect int32) int32 {
+	// D1197 (P4.12): write the open paragraph, a contents entry whose first line is l, as an `entry`: its `text` the title
+	// (the leader and the page cut away), `label` the printed page, `number` a leading section number (`4.2`) cut from the
+	// title, `level` that number's depth (1 without one). Under the `toc` the last node written is an entry of, in this
+	// section, else under a new one: so a contents that goes on in the next column or on the next page stays one. Answers 1, or
+	// 0 (nothing written) when the text has no title before its leader or no page after it.
+	var from int32 = port.CellsAt(fr, 5)
+	var e int32 = port.CellsLen(raw)
+	var p int32 = 0
+	var t int32 = 0
+	var n int32 = 0
+	var b int32 = from
+	var groups int32 = 0
+	var page int32 = port.CellsAt(fr, 0)
+	var last int32 = model.NodeCount(nodes) - 1
+	var toc int32 = -1
+	var en int32 = 0
+	for (e > from) && (port.CellsAt(raw, e-1) == 32) {
+		e -= 1
+	}
+	p = e
+	for (p > from) && (paTocDigit(port.CellsAt(raw, p-1)) == 1) {
+		p -= 1
+	}
+	if p == e {
+		return 0
+	}
+	t = p
+	for (t > from) && ((port.CellsAt(raw, t-1) == 32) || (paTocDot(port.CellsAt(raw, t-1)) == 1)) {
+		t -= 1
+	}
+	if t <= from {
+		return 0
+	}
+	// a leading section number: digit groups joined by dots, then a space
+	n = from
+	for (n < t) && ((paTocDigit(port.CellsAt(raw, n)) == 1) || (port.CellsAt(raw, n) == 46)) {
+		n += 1
+	}
+	if (n > from) && (n < t) && (port.CellsAt(raw, n) == 32) && (paTocDigit(port.CellsAt(raw, from)) == 1) {
+		b = n + 1
+		for (b < t) && (port.CellsAt(raw, b) == 32) {
+			b += 1
+		}
+		groups = 1
+		en = from
+		for en < n {
+			if (port.CellsAt(raw, en) == 46) && ((en + 1) < n) {
+				groups += 1
+			}
+			en += 1
+		}
+	} else {
+		n = from
+	}
+	if b >= t {
+		return 0
+	}
+	if (last > 0) && (model.NodeKind(nodes, last) == model.NkEntry()) {
+		var q int32 = model.NodeParent(nodes, last)
+		if (model.NodeKind(nodes, q) == model.NkToc()) && (model.NodeParent(nodes, q) == sect) {
+			toc = q
+		}
+	}
+	if toc < 0 {
+		toc = model.NodeNew(nodes, model.NkToc(), sect)
+		model.NodeSetConf(nodes, toc, 500)
+		model.NodeAddSrc(nodes, toc, model.SrInfer())
+	}
+	model.NodeExtendRegion(nodes, regions, toc, page, port.CellsAt(fr, 1), port.CellsAt(fr, 2), port.CellsAt(fr, 3), port.CellsAt(fr, 4))
+	en = paDefNode(nodes, attrs, regions, text, raw, tmp, model.NkEntry(), toc, b, t, page, port.CellsAt(fr, 1), port.CellsAt(fr, 2), port.CellsAt(fr, 3), port.CellsAt(fr, 4), heading.HdDetail(hc))
+	if groups > 0 {
+		paPutMarker(nodes, attrs, text, raw, en, model.FkNumber(), from, n)
+	}
+	model.NodeSetAttrInt(nodes, attrs, en, model.FkLevel(), paMaxi(groups, 1))
+	paPutMarker(nodes, attrs, text, raw, en, model.FkLabel(), p, e)
 	return 1
 }
 
@@ -3299,6 +3559,7 @@ func PaBuild(wd *port.Cells, et *port.Cells, npages int32, pages *port.Cells, la
 		paMarkReceiptAddress(wd, lt, et, hc, cf, lo, model.PageH(pages, 0)/3)
 	}
 	paMarkDeflines(wd, lt, et, cf, lo)
+	paMarkToclines(wd, lt, et, cf, lo)
 	port.CellsDrop(gp, 0)
 	port.CellsDrop(raw, 0)
 	port.CellsDrop(fr, 0)

@@ -280,7 +280,14 @@ public static class Paratest {
                 emon.Port.TextCp(t, 86);
                 emon.Port.TextCp(t, 58);
             }
-            if ((kind == Model.NkParagraph()) || (kind == Model.NkText()) || (kind == Model.NkSeparator()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition())) {
+            if (kind == Model.NkToc()) {
+                emon.Port.TextCp(t, 67);
+            }
+            if (kind == Model.NkEntry()) {
+                emon.Port.TextCp(t, 69);
+                emon.Port.TextCp(t, 58);
+            }
+            if ((kind == Model.NkParagraph()) || (kind == Model.NkText()) || (kind == Model.NkSeparator()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition()) || (kind == Model.NkEntry())) {
                 s = Model.NodeTextStart(nodes, i);
                 k = 0;
                 while (k < Model.NodeTextLen(nodes, i)) {
@@ -1807,5 +1814,40 @@ public static class Paratest {
         emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "receipt: well formed");
         PtBrief(t3, nodes, regions, text);
         emon.Testport.AssertText(t3, "P1:Date: 2025-01-02 Time: 10:30;L;K:Datum:;V:12.03.2025;K:Uhrzeit:;V:14:02;K:Bon-Nr.:;V:1234;", "a receipt's header fields; the line of two pairs is a paragraph");
+    }
+    [Xunit.Fact]
+    public static void TestLeaderEntriesWithAscendingPagesAreATableOfContents() {
+        // D1197 (P4.12): three or more lines that end a leader in a page, the pages never going down, are a `toc` of entries;
+        // the title is the entry's text, its section number and page cut off. A wrapped title is one entry. Form rows that repeat
+        // their own line number, and rows whose numbers go down (a settings screen), stay paragraphs.
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells st = emon.Port.NewCells();
+        System.Text.StringBuilder t1 = emon.Testport.NewText();
+        System.Text.StringBuilder t2 = emon.Testport.NewText();
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Contents"), 1, 7200, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("1 Introduction . . . . . . . . . . . . 1"), 1, 7200, 11500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("2 Getting started . . . . . . . . . . 4"), 1, 7200, 13000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("2.1 Installing the tools on a machine that"), 1, 7200, 14500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("has no network . . . . . . . . . . . . 5"), 1, 7200, 15600, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("3 Reference . . . . . . . . . . . . . 12"), 1, 7200, 17100, 600, 1000);
+        emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "contents: well formed");
+        PtBrief(t1, nodes, regions, text);
+        emon.Testport.AssertText(t1, "P1:Contents;C;E:Introduction;E:Getting started;E:Installing the tools on a machine that has no network;E:Reference;", "four entries under one toc after the caption, the wrapped title one entry");
+        PtClear(wd, ln, et);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("1 Wages, salaries and tips . . . . . . . . 1"), 1, 7200, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("2 Taxable interest . . . . . . . . . . . . 2"), 1, 7200, 11500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("3 Ordinary dividends . . . . . . . . . . . 3"), 1, 7200, 13000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Characters per line . . . . . . . . . . 10"), 1, 7200, 16000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Lines per inch . . . . . . . . . . . . . 6"), 1, 7200, 17500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Page width . . . . . . . . . . . . . . 85"), 1, 7200, 19000, 600, 1000);
+        emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "forms: well formed");
+        PtBrief(t2, nodes, regions, text);
+        emon.Testport.AssertEq(PtFind(nodes, Model.NkToc(), 0), -1, "no table of contents");
     }
 }

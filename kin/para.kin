@@ -63,7 +63,7 @@
                                 fk-marker fk-label fk-box node-set-attr-int text-append-cp
                                 nk-span nk-link fk-href sr-annot nk-deflist nk-term nk-definition node-count node-parent
                                 node-region-head region-x0 region-y0 region-x1 region-y1 region-page node-extend-region
-                                fk-line-rows fk-line-run fk-wrap-edge node-add-attr-int node-text-start]]
+                                fk-line-rows fk-line-run fk-wrap-edge node-add-attr-int node-text-start nk-toc nk-entry fk-level]]
             [emon.inline :refer [il-writing-rule il-base il-cur il-set-cur il-wstate il-mark il-mix il-state-at il-has il-base-of
                                  il-styled il-eff il-link il-bits il-mark-end il-mark-value il-s-sty il-link-get]]
             [emon.lists :refer [ls-split ls-hang ls-hang-col ls-start ls-get ls-k-textx ls-s-item ls-s-end ls-s-note ls-s-cap ls-s-ref
@@ -140,6 +140,8 @@
 (defconst ^I32 PA_ADDRESS_FIRST 262144)
 (defconst ^I32 PA_ADDRESS_LAST 524288)
 (defconst ^I32 PA_DEF_LINE 1048576)  ;; D998: a `Term: value` line with another directly above or below it
+(defconst ^I32 PA_TOC_LINE 268435456) ;; D1197: a line of an entry of a table of contents (P4.12)
+(defconst ^I32 PA_TOC_MIN 3)          ;; D1197: the fewest entries a run of contents entries has
 
 ;; the largest a coordinate is held to where the alignment is measured: a hostile file's must not overflow a difference
 (defconst ^I32 PA_BIG 100000000)
@@ -688,6 +690,14 @@
                  (<= (pa-abs (- (ln-get ln a (lh-y1)) (ln-get ln b (lh-y1)))) (quot height 4))
                  (pa-letter (pa-first-cp wd ln et a))))))
 
+(defn ^I32 pa-lead-digit [^Cells wd ^Cells ln ^Cells et ^I32 l]
+  (comment "D1197: 1 when line l's first word starts with a digit.")
+  (if (< (ln-get ln l (lh-count)) 1) (return 0))
+  (let [^I32 w (ln-get ln l (lh-first)) ^I32 ts (wd-get wd w (hd-tstart))]
+    (if (or (< ts 0) (<= (wd-get wd w (hd-tlen)) 0)) (return 0))
+    (if (and (>= (cells-at et ts) 48) (<= (cells-at et ts) 57)) (return 1)))
+  (return 0))
+
 (defn ^Bool pa-new-par [^Cells wd ^Cells ln ^Cells et ^I32 a ^I32 b ^I32 med ^I32 margin ^Cells hc]
   (comment "Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis")
   (comment "(P4.4) decides first where it has an opinion: a heading is a block of its own (D167).")
@@ -701,6 +711,13 @@
   (comment "block: a contents entry or a form row, never the middle of a sentence (`3 Gross profit . . . .` / `4 Ordinary income`).")
   (comment "Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.")
   (if (and (== (hd-leader-end wd ln et a) 1) (== (hd-leader-start wd et ln b) 0)) (return (== 1 1)))
+  (comment "D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;")
+  (comment "the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts with a")
+  (comment "number is an entry or a list item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.")
+  (if (and (pa-line-flag ln a PA_TOC_LINE) (pa-line-flag ln b PA_TOC_LINE) (== (hd-leader-end wd ln et a) 0)
+           (== (pa-lead-digit wd ln et b) 0) (== (ls-start hc b) 0))
+    (return (== 0 1)))
+  (if (and (pa-line-flag ln b PA_TOC_LINE) (not (pa-line-flag ln a PA_TOC_LINE))) (return (== 1 1)))
   (if (and (pa-line-flag ln a PA_ADDRESS_FIRST) (pa-line-flag ln b PA_ADDRESS_LAST))
     (return (== 0 1)))
   (if (or (pa-line-flag ln a PA_ADDRESS_LAST) (pa-line-flag ln b PA_ADDRESS_FIRST))
@@ -1331,6 +1348,7 @@
     (return 0)))
 
 (declarefn pa-def-entry)
+(declarefn pa-toc-entry)
 
 (defn ^I32 pa-al-drop [^:mut ^Cells al]
   (comment "D998: forget the open block's line rows in `al` (a definition list row has no alignment of its own).")
@@ -1434,6 +1452,18 @@
       (if (and (== parent 0) (== blk 0) (== ncp 0) (== nfr 1) (== sty 0) (== lead 0) (>= dline 0)
                (== (pa-has-ref raw (cells-at fr 5) rawn) 0)
                (== (pa-def-entry wd ln et nodes attrs regions text raw tmp fr hc dline sect) 1))
+        (do (pa-al-drop al)
+            (cells-drop raw 0)
+            (cells-drop fr 0)
+            (cells-drop hints 0)
+            (cells-drop lr 0)
+            (return 0)))
+      (comment "D1197: a paragraph that is a contents entry is written as an `entry` of its `toc`")
+      (comment "(not yet with styles or links inside: their markers are in the raw text, step 2)")
+      (if (and (== parent 0) (== blk 0) (== ncp 0) (== nfr 1) (== lead 0) (== lev 0) (== sty 0)
+               (pa-line-flag ln (cells-at fr 6) PA_TOC_LINE)
+               (== (pa-has-ref raw (cells-at fr 5) rawn) 0)
+               (== (pa-toc-entry wd ln et nodes attrs regions text raw tmp fr hc (cells-at fr 6) sect) 1))
         (do (pa-al-drop al)
             (cells-drop raw 0)
             (cells-drop fr 0)
@@ -2161,6 +2191,91 @@
                  (<= (pa-abs (- (wd-get wd (+ (ln-get ln field (lh-first)) 1) (hd-x0)) x)) (quot size 6))
                  (or (> (pa-def-split wd ln et next) 0) (pa-def-colon (pa-last-cp wd ln et next 0)))))))
 
+(defn ^I32 pa-toc-digit [^I32 c]
+  (if (and (>= c 48) (<= c 57)) (return 1))
+  (return 0))
+
+(defn ^I32 pa-toc-page [^Cells wd ^Cells ln ^Cells et ^I32 l]
+  (comment "D1197: the page reference a contents entry ends with: line l ends a leader (`hd-leader-end`) and its last word is, or")
+  (comment "ends after a leader dot in, one to four digits; their value, or -1.")
+  (if (== (hd-leader-end wd ln et l) 0) (return -1))
+  (let [^I32 w (- (+ (ln-get ln l (lh-first)) (ln-get ln l (lh-count))) 1)
+        ^I32 ts (wd-get wd w (hd-tstart))
+        ^I32 tl (wd-get wd w (hd-tlen))
+        ^:mut ^I32 j 0
+        ^:mut ^I32 v 0
+        ^:mut ^I32 c 0]
+    (if (or (< ts 0) (<= tl 0)) (return -1))
+    (set j tl)
+    (while (and (> j 0) (== (pa-toc-digit (cells-at et (+ ts (- j 1)))) 1)) (set j (- j 1)))
+    (if (or (== j tl) (> (- tl j) 4)) (return -1))
+    (if (> j 0)
+      (do (set c (cells-at et (+ ts (- j 1))))
+          (if (not (or (== c 46) (== c 183) (== c 8230) (== c 8228) (== c 8229))) (return -1))))
+    (while (< j tl)
+      (do (set v (+ (* v 10) (- (cells-at et (+ ts j)) 48)))
+          (set j (+ j 1))))
+    (return v)))
+
+(defn ^I32 pa-toc-form [^Cells wd ^Cells ln ^Cells et ^I32 l ^I32 page]
+  (comment "D1197: 1 when line l's first word is the number `page` itself: a form row repeats its line label at its end")
+  (comment "(`3 Number of voting members . . . 3`), a contents entry points elsewhere.")
+  (let [^I32 w (ln-get ln l (lh-first))
+        ^I32 ts (wd-get wd w (hd-tstart))
+        ^I32 tl (wd-get wd w (hd-tlen))
+        ^:mut ^I32 j 0
+        ^:mut ^I32 v 0]
+    (if (or (< ts 0) (<= tl 0) (> tl 4)) (return 0))
+    (while (< j tl)
+      (do (if (== (pa-toc-digit (cells-at et (+ ts j))) 0) (return 0))
+          (set v (+ (* v 10) (- (cells-at et (+ ts j)) 48)))
+          (set j (+ j 1))))
+    (if (== v page) (return 1))
+    (return 0)))
+
+(defn ^I32 pa-mark-toclines [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells cf ^Cells lo]
+  (comment "D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a")
+  (comment "page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at")
+  (comment "its x or further left (a title that wraps), after the run's first entry (the caption over a contents is no title). A run of PA_TOC_MIN entries or more, one under the other, whose pages never")
+  (comment "go down and of which fewer than half repeat their own line label (`pa-toc-form`), is a table of contents. Answers the")
+  (comment "lines marked.")
+  (let [^:mut ^I32 f 0 ^:mut ^I32 marked 0 ^:mut ^I32 j 0 ^:mut ^I32 end 0 ^:mut ^I32 start 0 ^:mut ^I32 k 0
+        ^:mut ^I32 entries 0 ^:mut ^I32 forms 0 ^:mut ^I32 last 0 ^:mut ^I32 ok 0 ^:mut ^I32 pg 0 ^:mut ^I32 l 0]
+    (while (< f (cells-len cf))
+      (do (if (== (cells-at cf (+ f CF_ROLE)) (rl-body))
+            (do (set j (cells-at cf (+ f CF_FIRST)))
+                (set end (+ j (cells-at cf (+ f CF_COUNT))))
+                (while (< j end)
+                  (do (comment "a run from j: entries, each with at most one wrapped line before its leader line")
+                      (set start j) (set k j) (set entries 0) (set forms 0) (set last -1) (set ok 1)
+                      (while (and (== ok 1) (< k end))
+                        (do (set l (cells-at lo k))
+                            (set pg (pa-toc-page wd ln et l))
+                            (if (>= pg 0)
+                              (if (>= pg last)
+                                (do (set entries (+ entries 1))
+                                    (set forms (+ forms (pa-toc-form wd ln et l pg)))
+                                    (set last pg)
+                                    (set k (+ k 1)))
+                                (set ok 0))
+                              (if (and (< (+ k 1) end) (> entries 0)
+                                       (>= (pa-toc-page wd ln et (cells-at lo (+ k 1))) (pa-maxi last 0))
+                                       (<= (pa-gap ln l (cells-at lo (+ k 1))) (pa-size wd ln l))
+                                       (<= (ln-get ln l (lh-x0)) (+ (ln-get ln (cells-at lo (+ k 1)) (lh-x0)) (pa-size wd ln l))))
+                                (set k (+ k 1))
+                                (set ok 0)))))
+                      (comment "a wrapped line the run ended on is not an entry")
+                      (while (and (> k start) (< (pa-toc-page wd ln et (cells-at lo (- k 1))) 0)) (set k (- k 1)))
+                      (if (and (>= entries PA_TOC_MIN) (< (* forms 2) entries))
+                        (do (while (< start k)
+                              (do (pa-mark-line ln (cells-at lo start) PA_TOC_LINE)
+                                  (set marked (+ marked 1))
+                                  (set start (+ start 1))))
+                            (set j k))
+                        (set j (+ j 1)))))))
+          (set f (+ f CF_STRIDE))))
+    (return marked)))
+
 (defn ^I32 pa-mark-deflines [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells cf ^Cells lo]
   (comment "D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.")
   (let [^:mut ^I32 f 0 ^:mut ^I32 marked 0]
@@ -2281,6 +2396,59 @@
     (node-extend-region nodes regions dl page (pa-mini tx0 dx0) (pa-mini ty0 dy0) (pa-maxi tx1 dx1) (pa-maxi ty1 dy1))
     (pa-def-node nodes attrs regions text raw tmp (nk-term) dl from (+ c 1) page tx0 ty0 tx1 ty1 (hd-detail hc))
     (pa-def-node nodes attrs regions text raw tmp (nk-definition) dl v e page dx0 dy0 dx1 dy1 (hd-detail hc))
+    (return 1)))
+
+(defn ^I32 pa-toc-dot [^I32 c]
+  (if (or (== c 46) (== c 183) (== c 8230) (== c 8228) (== c 8229)) (return 1))
+  (return 0))
+
+(defn ^I32 pa-toc-entry [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions
+                         ^:mut ^Cells text ^Cells raw ^:mut ^Cells tmp ^Cells fr ^Cells hc ^I32 l ^I32 sect]
+  (comment "D1197 (P4.12): write the open paragraph, a contents entry whose first line is l, as an `entry`: its `text` the title")
+  (comment "(the leader and the page cut away), `label` the printed page, `number` a leading section number (`4.2`) cut from the")
+  (comment "title, `level` that number's depth (1 without one). Under the `toc` the last node written is an entry of, in this")
+  (comment "section, else under a new one: so a contents that goes on in the next column or on the next page stays one. Answers 1, or")
+  (comment "0 (nothing written) when the text has no title before its leader or no page after it.")
+  (let [^I32 from (cells-at fr 5)
+        ^:mut ^I32 e (cells-len raw)
+        ^:mut ^I32 p 0 ^:mut ^I32 t 0 ^:mut ^I32 n 0 ^:mut ^I32 b from ^:mut ^I32 groups 0
+        ^I32 page (cells-at fr 0)
+        ^I32 last (- (node-count nodes) 1)
+        ^:mut ^I32 toc -1
+        ^:mut ^I32 en 0]
+    (while (and (> e from) (== (cells-at raw (- e 1)) 32)) (set e (- e 1)))
+    (set p e)
+    (while (and (> p from) (== (pa-toc-digit (cells-at raw (- p 1))) 1)) (set p (- p 1)))
+    (if (== p e) (return 0))
+    (set t p)
+    (while (and (> t from) (or (== (cells-at raw (- t 1)) 32) (== (pa-toc-dot (cells-at raw (- t 1))) 1))) (set t (- t 1)))
+    (if (<= t from) (return 0))
+    (comment "a leading section number: digit groups joined by dots, then a space")
+    (set n from)
+    (while (and (< n t) (or (== (pa-toc-digit (cells-at raw n)) 1) (== (cells-at raw n) 46))) (set n (+ n 1)))
+    (if (and (> n from) (< n t) (== (cells-at raw n) 32) (== (pa-toc-digit (cells-at raw from)) 1))
+      (do (set b (+ n 1))
+          (while (and (< b t) (== (cells-at raw b) 32)) (set b (+ b 1)))
+          (set groups 1)
+          (set en from)
+          (while (< en n)
+            (do (if (and (== (cells-at raw en) 46) (< (+ en 1) n)) (set groups (+ groups 1)))
+                (set en (+ en 1)))))
+      (set n from))
+    (if (>= b t) (return 0))
+    (if (and (> last 0) (== (node-kind nodes last) (nk-entry)))
+      (let [^I32 q (node-parent nodes last)]
+        (if (and (== (node-kind nodes q) (nk-toc)) (== (node-parent nodes q) sect)) (set toc q))))
+    (if (< toc 0)
+      (do (set toc (node-new nodes (nk-toc) sect))
+          (node-set-conf nodes toc 500)
+          (node-add-src nodes toc (sr-infer))))
+    (node-extend-region nodes regions toc page (cells-at fr 1) (cells-at fr 2) (cells-at fr 3) (cells-at fr 4))
+    (set en (pa-def-node nodes attrs regions text raw tmp (nk-entry) toc b t page
+                         (cells-at fr 1) (cells-at fr 2) (cells-at fr 3) (cells-at fr 4) (hd-detail hc)))
+    (if (> groups 0) (pa-put-marker nodes attrs text raw en (fk-number) from n))
+    (node-set-attr-int nodes attrs en (fk-level) (pa-maxi groups 1))
+    (pa-put-marker nodes attrs text raw en (fk-label) p e)
     (return 1)))
 
 (defn ^I32 pa-upright-count [^Cells ln ^Cells ord]
@@ -2544,6 +2712,7 @@
     (pf-join-financial-fields wd lt et gp base)
     (if (> npages 0) (pa-mark-receipt-address wd lt et hc cf lo (quot (page-h pages 0) 3)))
     (pa-mark-deflines wd lt et cf lo)
+    (pa-mark-toclines wd lt et cf lo)
     (cells-drop gp 0)
     (cells-drop raw 0)
     (cells-drop fr 0)

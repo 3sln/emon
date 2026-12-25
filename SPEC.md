@@ -551,6 +551,8 @@ The same Model always serializes to the same bytes (§12):
 
 Model 1.6 adds the optional string `term` to a mark. It records the configured wording matched by the recognizer. A writer emits `"1.6"` when it writes a mark with a term and keeps the existing version selection for documents without terms.
 
+Model 1.7 adds a table of contents (D1197, P4.12): the block kind `toc`, whose children are `entry` blocks, one per printed entry. An entry's `text` is its title, without the leader; `level` is its depth (from its section number's groups, 1 without one); `number` is the printed section number and `label` the printed page reference, both strings; `target`, when present, is the id of the heading the entry names. A writer emits `"1.7"` when the Model has a `toc`. HTML writes a `toc` as one `<nav aria-label="Contents">` holding the depths as nested `<ol>`, and an entry as an `<li>` with its number and page in `<span data-emon-number>` and `<span data-emon-page>`.
+
 `"emon": "MAJOR.MINOR"`. **Minor**: additive (a new kind, field, flag or
 reason) — consumers must ignore what they do not know. **Major**: anything
 that changes the meaning of an existing field. A JSON Schema for each version

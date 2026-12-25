@@ -1350,6 +1350,67 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 		port.TextAscii(t, "</p>")
 		return 1
 	}
+	if kind == model.NkToc() {
+		port.TextAscii(t, "<nav aria-label=\"Contents\"")
+		hCommon(t, o, nodes, regions, pages, layout, n)
+		port.TextAscii(t, "><ol>")
+		c = model.NodeFirstChild(nodes, n)
+		lv = 0
+		pk = 0
+		for c >= 0 {
+			a = hIattr(nodes, attrs, c, model.FkLevel())
+			b = 1
+			if a >= 0 {
+				b = model.AttrValue(attrs, a)
+			}
+			if lv == 0 {
+				lv = b
+				pk = b
+			} else if b > lv {
+				port.TextAscii(t, "<ol>")
+				lv += 1
+			} else {
+				for (lv > b) && (lv > pk) {
+					port.TextAscii(t, "</li></ol>")
+					lv -= 1
+				}
+				port.TextAscii(t, "</li>")
+			}
+			hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d+1, overlay)
+			c = model.NodeNext(nodes, c)
+		}
+		if lv > 0 {
+			port.TextAscii(t, "</li>")
+		}
+		for lv > pk {
+			port.TextAscii(t, "</ol></li>")
+			lv -= 1
+		}
+		hNl(t, o, d)
+		port.TextAscii(t, "</ol></nav>")
+		return 1
+	}
+	if kind == model.NkEntry() {
+		port.TextAscii(t, "<li")
+		hCommon(t, o, nodes, regions, pages, layout, n)
+		hMarks(t, overlay, n)
+		port.TextAscii(t, ">")
+		a = hTattr(nodes, attrs, n, model.FkNumber())
+		if a >= 0 {
+			port.TextAscii(t, "<span data-emon-number>")
+			hRun(t, text, model.AttrValue(attrs, a), model.AttrLen(attrs, a))
+			port.TextAscii(t, "</span> ")
+		}
+		hInner(t, o, nodes, attrs, regions, pages, layout, text, n)
+		a = hTattr(nodes, attrs, n, model.FkLabel())
+		if a >= 0 {
+			port.TextAscii(t, " <span data-emon-page>")
+			hRun(t, text, model.AttrValue(attrs, a), model.AttrLen(attrs, a))
+			port.TextAscii(t, "</span>")
+		}
+		// the toc closes the item: an entry's children are the entries under it
+		return 1
+	}
 	if kind == model.NkDeflist() {
 		port.TextAscii(t, "<dl")
 		hCommon(t, o, nodes, regions, pages, layout, n)

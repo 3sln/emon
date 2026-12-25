@@ -88,7 +88,9 @@
    [nk-separator 27 "separator"]
    [nk-deflist 28 "deflist"]
    [nk-term 29 "term"]
-   [nk-definition 30 "definition"]])
+   [nk-definition 30 "definition"]
+   [nk-toc 31 "toc"]       ;; D1197 (P4.12): a table of contents, Model 1.7
+   [nk-entry 32 "entry"]])
 
 ;; The JSON field names. A node's attribute key is one of these.
 (defenum ^:pub fk
@@ -549,7 +551,7 @@
   (comment "(absent), `flags` 0, `sub` 0, `aux` 0.")
   (let [^I32 n (quot (cells-len nodes) 17)
         ^:mut ^I32 last -1]
-    (if (or (< kind 1) (> kind (nk-definition))) (return -1))
+    (if (or (< kind 1) (> kind (nk-entry))) (return -1))
     (if (< parent -1) (return -1))
     (if (>= parent n) (return -1))
     (if (>= parent 0)
@@ -1039,7 +1041,7 @@
         ^I32 na (quot (cells-len attrs) 5)
         ^I32 nr (quot (cells-len regions) 6)
         ^I32 tl (cells-len text)]
-    (if (or (< kind 1) (> kind (nk-definition))) (return (mc-bad-kind)))
+    (if (or (< kind 1) (> kind (nk-entry))) (return (mc-bad-kind)))
     (if (== (mc-link-ok (nget nodes n 1) nn) 0) (return (mc-bad-link)))
     (if (== (mc-link-ok (nget nodes n 2) nn) 0) (return (mc-bad-link)))
     (if (== (mc-link-ok (nget nodes n 3) nn) 0) (return (mc-bad-link)))

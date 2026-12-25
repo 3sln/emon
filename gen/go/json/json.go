@@ -661,6 +661,12 @@ func jsKfields(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *
 		}
 		s = jsFAlign(t, pr, d, nodes, attrs, n, s)
 	}
+	if kind == model.NkEntry() {
+		s = jsFint(t, pr, d, nodes, attrs, n, model.FkLevel(), s)
+		s = jsFtext(t, pr, d, nodes, attrs, text, n, model.FkNumber(), s)
+		s = jsFtext(t, pr, d, nodes, attrs, text, n, model.FkLabel(), s)
+		s = jsFint(t, pr, d, nodes, attrs, n, model.FkTarget(), s)
+	}
 	if kind == model.NkCaption() {
 		s = jsFtext(t, pr, d, nodes, attrs, text, n, model.FkLabel(), s)
 		s = jsFint(t, pr, d, nodes, attrs, n, model.FkTarget(), s)
@@ -775,7 +781,7 @@ func jsTextBreaksPresent(nodes *port.Cells, attrs *port.Cells, n int32) int32 {
 func jsLinesPresent(nodes *port.Cells, attrs *port.Cells, n int32) int32 {
 	// D995: a heading, paragraph, cell, term or definition (D998) with `lines` that still refer to its text run.
 	var kind int32 = model.NodeKind(nodes, n)
-	if ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell()) || (kind == model.NkTerm()) || (kind == model.NkDefinition())) && (model.NodeHasText(nodes, n) == 1) && (model.NodeTextStart(nodes, n) == model.NodeAttrIntOr(nodes, attrs, n, model.FkLineRun(), -1)) && (model.NodeAttr(nodes, attrs, n, model.FkLineRows()) >= 0) {
+	if ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell()) || (kind == model.NkTerm()) || (kind == model.NkDefinition()) || (kind == model.NkEntry())) && (model.NodeHasText(nodes, n) == 1) && (model.NodeTextStart(nodes, n) == model.NodeAttrIntOr(nodes, attrs, n, model.FkLineRun(), -1)) && (model.NodeAttr(nodes, attrs, n, model.FkLineRows()) >= 0) {
 		return 1
 	}
 	return 0
@@ -790,6 +796,19 @@ func jsLinesVersion(nodes *port.Cells, attrs *port.Cells) int32 {
 		}
 		// D998: a definition list is Model 1.5 too
 		if model.NodeKind(nodes, n) == model.NkDeflist() {
+			return 1
+		}
+		n += 1
+	}
+	return 0
+}
+
+func jsTocVersion(nodes *port.Cells) int32 {
+	// D1197 (P4.12): a table of contents is Model 1.7.
+	var n int32 = 1
+	var count int32 = model.NodeCount(nodes)
+	for n < count {
+		if model.NodeKind(nodes, n) == model.NkToc() {
 			return 1
 		}
 		n += 1
@@ -1247,7 +1266,7 @@ func jsNode(t *strings.Builder, pr int32, d int32, nodes *port.Cells, attrs *por
 		JsAend(t, pr, d+1, k)
 	}
 	s = jsTail(t, pr, d, nodes, regions, n, s)
-	if (inl == 0) && ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell()) || (kind == model.NkTerm()) || (kind == model.NkDefinition())) {
+	if (inl == 0) && ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell()) || (kind == model.NkTerm()) || (kind == model.NkDefinition()) || (kind == model.NkEntry())) {
 		var first int32 = marks.MoFirst(overlay, n)
 		if first >= 0 {
 			if s == 1 {
@@ -1501,7 +1520,9 @@ func JsEmitMarked(t *strings.Builder, pretty int32, nodes *port.Cells, attrs *po
 	var nl int32 = model.LedgerCount(ledger)
 	port.TextAscii(t, "{")
 	s = jsBegin(t, pretty, 0, s, model.FkEmon())
-	if marks.MoHasTerm(overlay) == 1 {
+	if jsTocVersion(nodes) == 1 {
+		port.TextAscii(t, "\"1.7\"")
+	} else if marks.MoHasTerm(overlay) == 1 {
 		port.TextAscii(t, "\"1.6\"")
 	} else if jsLinesVersion(nodes, attrs) == 1 {
 		port.TextAscii(t, "\"1.5\"")

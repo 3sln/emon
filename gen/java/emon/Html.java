@@ -1282,6 +1282,67 @@ public final class Html {
             emon.Port.textAscii(t, "</p>");
             return 1;
         }
+        if (kind == Model.nkToc()) {
+            emon.Port.textAscii(t, "<nav aria-label=\"Contents\"");
+            hCommon(t, o, nodes, regions, pages, layout, n);
+            emon.Port.textAscii(t, "><ol>");
+            c = Model.nodeFirstChild(nodes, n);
+            lv = 0;
+            pk = 0;
+            while (c >= 0) {
+                a = hIattr(nodes, attrs, c, Model.fkLevel());
+                b = 1;
+                if (a >= 0) {
+                    b = Model.attrValue(attrs, a);
+                }
+                if (lv == 0) {
+                    lv = b;
+                    pk = b;
+                } else if (b > lv) {
+                    emon.Port.textAscii(t, "<ol>");
+                    lv += 1;
+                } else {
+                    while ((lv > b) && (lv > pk)) {
+                        emon.Port.textAscii(t, "</li></ol>");
+                        lv -= 1;
+                    }
+                    emon.Port.textAscii(t, "</li>");
+                }
+                hBlock(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1, overlay);
+                c = Model.nodeNext(nodes, c);
+            }
+            if (lv > 0) {
+                emon.Port.textAscii(t, "</li>");
+            }
+            while (lv > pk) {
+                emon.Port.textAscii(t, "</ol></li>");
+                lv -= 1;
+            }
+            hNl(t, o, d);
+            emon.Port.textAscii(t, "</ol></nav>");
+            return 1;
+        }
+        if (kind == Model.nkEntry()) {
+            emon.Port.textAscii(t, "<li");
+            hCommon(t, o, nodes, regions, pages, layout, n);
+            hMarks(t, overlay, n);
+            emon.Port.textAscii(t, ">");
+            a = hTattr(nodes, attrs, n, Model.fkNumber());
+            if (a >= 0) {
+                emon.Port.textAscii(t, "<span data-emon-number>");
+                hRun(t, text, Model.attrValue(attrs, a), Model.attrLen(attrs, a));
+                emon.Port.textAscii(t, "</span> ");
+            }
+            hInner(t, o, nodes, attrs, regions, pages, layout, text, n);
+            a = hTattr(nodes, attrs, n, Model.fkLabel());
+            if (a >= 0) {
+                emon.Port.textAscii(t, " <span data-emon-page>");
+                hRun(t, text, Model.attrValue(attrs, a), Model.attrLen(attrs, a));
+                emon.Port.textAscii(t, "</span>");
+            }
+            // the toc closes the item: an entry's children are the entries under it
+            return 1;
+        }
         if (kind == Model.nkDeflist()) {
             emon.Port.textAscii(t, "<dl");
             hCommon(t, o, nodes, regions, pages, layout, n);

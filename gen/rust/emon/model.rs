@@ -91,6 +91,12 @@ pub fn nk_term() -> i32 {
 pub fn nk_definition() -> i32 {
     return 30;
 }
+pub fn nk_toc() -> i32 {
+    return 31;
+}
+pub fn nk_entry() -> i32 {
+    return 32;
+}
 pub fn nk_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 1 {
         crate::port::text_ascii(t, "document");
@@ -210,6 +216,14 @@ pub fn nk_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 30 {
         crate::port::text_ascii(t, "definition");
+        return 1;
+    }
+    if code == 31 {
+        crate::port::text_ascii(t, "toc");
+        return 1;
+    }
+    if code == 32 {
+        crate::port::text_ascii(t, "entry");
         return 1;
     }
     return 0;
@@ -2323,7 +2337,7 @@ pub fn node_new(mut nodes: &mut crate::port::Cells, kind: i32, parent: i32) -> i
     // (absent), `flags` 0, `sub` 0, `aux` 0.
     let n: i32 = crate::port::cells_len(nodes) / 17;
     let mut last: i32 = -1;
-    if (kind < 1) || (kind > nk_definition()) {
+    if (kind < 1) || (kind > nk_entry()) {
         return -1;
     }
     if parent < -1 {
@@ -2971,7 +2985,7 @@ pub(crate) fn mc_check_node(nodes: &mut crate::port::Cells, attrs: &mut crate::p
     let na: i32 = crate::port::cells_len(attrs) / 5;
     let nr: i32 = crate::port::cells_len(regions) / 6;
     let tl: i32 = crate::port::cells_len(text);
-    if (kind < 1) || (kind > nk_definition()) {
+    if (kind < 1) || (kind > nk_entry()) {
         return mc_bad_kind();
     }
     if mc_link_ok(nget(nodes, n, 1), nn) == 0 {

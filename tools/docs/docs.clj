@@ -394,7 +394,9 @@
    "separator" ["" "`text`, `at`" "`<hr>` for a horizontal rule in a receipt"]
    "deflist" ["`term` and `definition`, alternating" "" "`<dl>`"]
    "term" ["" "`text` (its printed colon kept), `lines`" "`<dt>`"]
-   "definition" ["" "`text`, `lines`" "`<dd>`"]})
+   "definition" ["" "`text`, `lines`" "`<dd>`"]
+   "toc" ["`entry`" "" "`<nav aria-label=\"Contents\">` with the entries' depths as nested `<ol>`"]
+   "entry" ["" "`text` (the title), `level`, `number`, `label` (the printed page), `target`, `lines`" "`<li>`: `<span data-emon-number>`, the title, `<span data-emon-page>`"]})
 
 (def inline-kind-docs
   {"text" ["a run of characters" "`text`" "the text, escaped"]

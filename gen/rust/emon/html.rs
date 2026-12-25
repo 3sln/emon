@@ -1285,6 +1285,67 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
         crate::port::text_ascii(t, "</p>");
         return 1;
     }
+    if kind == nk_toc() {
+        crate::port::text_ascii(t, "<nav aria-label=\"Contents\"");
+        h_common(t, o, nodes, regions, pages, layout, n);
+        crate::port::text_ascii(t, "><ol>");
+        c = node_first_child(nodes, n);
+        lv = 0;
+        pk = 0;
+        while c >= 0 {
+            a = h_iattr(nodes, attrs, c, fk_level());
+            b = 1;
+            if a >= 0 {
+                b = attr_value(attrs, a);
+            }
+            if lv == 0 {
+                lv = b;
+                pk = b;
+            } else if b > lv {
+                crate::port::text_ascii(t, "<ol>");
+                lv += 1;
+            } else {
+                while (lv > b) && (lv > pk) {
+                    crate::port::text_ascii(t, "</li></ol>");
+                    lv -= 1;
+                }
+                crate::port::text_ascii(t, "</li>");
+            }
+            h_block(t, o, nodes, attrs, regions, pages, layout, text, assets, uses, abytes, prefix, c, d + 1, overlay);
+            c = node_next(nodes, c);
+        }
+        if lv > 0 {
+            crate::port::text_ascii(t, "</li>");
+        }
+        while lv > pk {
+            crate::port::text_ascii(t, "</ol></li>");
+            lv -= 1;
+        }
+        h_nl(t, o, d);
+        crate::port::text_ascii(t, "</ol></nav>");
+        return 1;
+    }
+    if kind == nk_entry() {
+        crate::port::text_ascii(t, "<li");
+        h_common(t, o, nodes, regions, pages, layout, n);
+        h_marks(t, overlay, n);
+        crate::port::text_ascii(t, ">");
+        a = h_tattr(nodes, attrs, n, fk_number());
+        if a >= 0 {
+            crate::port::text_ascii(t, "<span data-emon-number>");
+            h_run(t, text, attr_value(attrs, a), attr_len(attrs, a));
+            crate::port::text_ascii(t, "</span> ");
+        }
+        h_inner(t, o, nodes, attrs, regions, pages, layout, text, n);
+        a = h_tattr(nodes, attrs, n, fk_label());
+        if a >= 0 {
+            crate::port::text_ascii(t, " <span data-emon-page>");
+            h_run(t, text, attr_value(attrs, a), attr_len(attrs, a));
+            crate::port::text_ascii(t, "</span>");
+        }
+        // the toc closes the item: an entry's children are the entries under it
+        return 1;
+    }
     if kind == nk_deflist() {
         crate::port::text_ascii(t, "<dl");
         h_common(t, o, nodes, regions, pages, layout, n);

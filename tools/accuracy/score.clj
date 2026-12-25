@@ -42,10 +42,10 @@ strings are code-point sequences, the sequence matcher is difflib's algorithm
 
 ;; kinds that are "blocks" for P/R; everything else is structure inside them
 (def BLOCK-KINDS ["heading" "paragraph" "list" "item" "table" "figure"
-                  "caption" "seal" "note" "code" "quote" "deflist"])
+                  "caption" "seal" "note" "code" "quote" "deflist" "toc"])
 ;; a definition list's rows are text (D998): its terms and definitions
-(def TEXT-KINDS #{"heading" "paragraph" "item" "caption" "cell" "code" "quote" "seal" "term" "definition"})
-(def CONTAINERS #{"figure" "table" "list" "note" "deflist"})
+(def TEXT-KINDS #{"heading" "paragraph" "item" "caption" "cell" "code" "quote" "seal" "term" "definition" "entry"})
+(def CONTAINERS #{"figure" "table" "list" "note" "deflist" "toc"})
 (def FIGURE-KINDS ["chart" "diagram" "photo" "logo" "map" "illustration" "screenshot" "qr" "barcode" "unknown"])
 (def IOU 0.5)
 (def SIM 0.5)
@@ -231,7 +231,10 @@ strings are code-point sequences, the sequence matcher is difflib's algorithm
   "Reading-order text units: [kind text] of every text-bearing node."
   [body]
   (for [n (walk body) :when (and (contains? TEXT-KINDS (get n "kind")) (string? (get n "text")))]
-    [(get n "kind") (get n "text")]))
+    ;; a contents entry's printed number and page are text of the page too (D1197); its leader is not
+    [(get n "kind") (if (= "entry" (get n "kind"))
+                      (str/join " " (remove str/blank? [(get n "number") (get n "text") (get n "label")]))
+                      (get n "text"))]))
 
 (defn units-of-children [children]
   (units {"children" children}))
@@ -405,7 +408,7 @@ strings are code-point sequences, the sequence matcher is difflib's algorithm
 (defn para-boundaries [body]
   (reduce (fn [[words cuts] [k t]]
             (cond
-              (contains? #{"paragraph" "item" "quote" "caption" "term"} k)
+              (contains? #{"paragraph" "item" "quote" "caption" "term" "entry"} k)
               (let [w (split-ws (norm t))]
                 (if (empty? w)
                   [words cuts]

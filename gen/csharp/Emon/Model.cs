@@ -94,6 +94,12 @@ public static class Model {
     public static int NkDefinition() {
         return 30;
     }
+    public static int NkToc() {
+        return 31;
+    }
+    public static int NkEntry() {
+        return 32;
+    }
     public static int NkEmitName(System.Text.StringBuilder t, int code) {
         if (code == 1) {
             emon.Port.TextAscii(t, "document");
@@ -213,6 +219,14 @@ public static class Model {
         }
         if (code == 30) {
             emon.Port.TextAscii(t, "definition");
+            return 1;
+        }
+        if (code == 31) {
+            emon.Port.TextAscii(t, "toc");
+            return 1;
+        }
+        if (code == 32) {
+            emon.Port.TextAscii(t, "entry");
             return 1;
         }
         return 0;
@@ -2326,7 +2340,7 @@ public static class Model {
         // (absent), `flags` 0, `sub` 0, `aux` 0.
         int n = emon.Port.CellsLen(nodes) / 17;
         int last = -1;
-        if ((kind < 1) || (kind > NkDefinition())) {
+        if ((kind < 1) || (kind > NkEntry())) {
             return -1;
         }
         if (parent < -1) {
@@ -2974,7 +2988,7 @@ public static class Model {
         int na = emon.Port.CellsLen(attrs) / 5;
         int nr = emon.Port.CellsLen(regions) / 6;
         int tl = emon.Port.CellsLen(text);
-        if ((kind < 1) || (kind > NkDefinition())) {
+        if ((kind < 1) || (kind > NkEntry())) {
             return McBadKind();
         }
         if (McLinkOk(Nget(nodes, n, 1), nn) == 0) {

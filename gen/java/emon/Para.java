@@ -58,6 +58,8 @@ public final class Para {
     public static final int PA_ADDRESS_FIRST = 262144;
     public static final int PA_ADDRESS_LAST = 524288;
     public static final int PA_DEF_LINE = 1048576;
+    public static final int PA_TOC_LINE = 268435456;
+    public static final int PA_TOC_MIN = 3;
     public static final int PA_BIG = 100000000;
     public static int paPages(emon.Port.Cells pg, emon.Port.Cells pages) {
         // One Model page per page of the document layer's table: the crop box's size AS DISPLAYED
@@ -766,6 +768,21 @@ public final class Para {
         int height = Evidence.lnGet(ln, a, Evidence.lhY1()) - Evidence.lnGet(ln, a, Evidence.lhY0());
         return (height > 0) && (paAbs(Evidence.lnGet(ln, a, Evidence.lhY0()) - Evidence.lnGet(ln, b, Evidence.lhY0())) <= (height / 4)) && (paAbs(Evidence.lnGet(ln, a, Evidence.lhY1()) - Evidence.lnGet(ln, b, Evidence.lhY1())) <= (height / 4)) && paLetter(paFirstCp(wd, ln, et, a));
     }
+    public static int paLeadDigit(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        // D1197: 1 when line l's first word starts with a digit.
+        if (Evidence.lnGet(ln, l, Evidence.lhCount()) < 1) {
+            return 0;
+        }
+        int w = Evidence.lnGet(ln, l, Evidence.lhFirst());
+        int ts = Evidence.wdGet(wd, w, Evidence.hdTstart());
+        if ((ts < 0) || (Evidence.wdGet(wd, w, Evidence.hdTlen()) <= 0)) {
+            return 0;
+        }
+        if ((emon.Port.cellsAt(et, ts) >= 48) && (emon.Port.cellsAt(et, ts) <= 57)) {
+            return 1;
+        }
+        return 0;
+    }
     public static boolean paNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -789,6 +806,15 @@ public final class Para {
         // block: a contents entry or a form row, never the middle of a sentence (`3 Gross profit . . . .` / `4 Ordinary income`).
         // Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.
         if ((Heading.hdLeaderEnd(wd, ln, et, a) == 1) && (Heading.hdLeaderStart(wd, et, ln, b) == 0)) {
+            return 1 == 1;
+        }
+        // D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;
+        // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts with a
+        // number is an entry or a list item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
+        if (paLineFlag(ln, a, PA_TOC_LINE) && paLineFlag(ln, b, PA_TOC_LINE) && (Heading.hdLeaderEnd(wd, ln, et, a) == 0) && (paLeadDigit(wd, ln, et, b) == 0) && (Lists.lsStart(hc, b) == 0)) {
+            return 0 == 1;
+        }
+        if (paLineFlag(ln, b, PA_TOC_LINE) && !paLineFlag(ln, a, PA_TOC_LINE)) {
             return 1 == 1;
         }
         if (paLineFlag(ln, a, PA_ADDRESS_FIRST) && paLineFlag(ln, b, PA_ADDRESS_LAST)) {
@@ -1751,6 +1777,16 @@ public final class Para {
             emon.Port.cellsDrop(lr, 0);
             return 0;
         }
+        // D1197: a paragraph that is a contents entry is written as an `entry` of its `toc`
+        // (not yet with styles or links inside: their markers are in the raw text, step 2)
+        if ((parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && (sty == 0) && paLineFlag(ln, emon.Port.cellsAt(fr, 6), PA_TOC_LINE) && (paHasRef(raw, emon.Port.cellsAt(fr, 5), rawn) == 0) && (paTocEntry(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hc, emon.Port.cellsAt(fr, 6), sect) == 1)) {
+            paAlDrop(al);
+            emon.Port.cellsDrop(raw, 0);
+            emon.Port.cellsDrop(fr, 0);
+            emon.Port.cellsDrop(hints, 0);
+            emon.Port.cellsDrop(lr, 0);
+            return 0;
+        }
         if (lev > 0) {
             kind = Model.nkHeading();
         }
@@ -2669,6 +2705,137 @@ public final class Para {
         int x = Evidence.lnGet(ln, next, Evidence.lhX0());
         return ((x - Evidence.lnGet(ln, field, Evidence.lhX0())) > size) && (paAbs(Evidence.lnGet(ln, title, Evidence.lhX0()) - x) <= (size / 6)) && (paGap(ln, title, field) <= (size * 2)) && (paGap(ln, field, next) <= size) && (paDefSplit(wd, ln, et, field) == 1) && (paAbs(Evidence.wdGet(wd, Evidence.lnGet(ln, field, Evidence.lhFirst()) + 1, Evidence.hdX0()) - x) <= (size / 6)) && ((paDefSplit(wd, ln, et, next) > 0) || paDefColon(paLastCp(wd, ln, et, next, 0)));
     }
+    public static int paTocDigit(int c) {
+        if ((c >= 48) && (c <= 57)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int paTocPage(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        // D1197: the page reference a contents entry ends with: line l ends a leader (`hd-leader-end`) and its last word is, or
+        // ends after a leader dot in, one to four digits; their value, or -1.
+        if (Heading.hdLeaderEnd(wd, ln, et, l) == 0) {
+            return -1;
+        }
+        int w = (Evidence.lnGet(ln, l, Evidence.lhFirst()) + Evidence.lnGet(ln, l, Evidence.lhCount())) - 1;
+        int ts = Evidence.wdGet(wd, w, Evidence.hdTstart());
+        int tl = Evidence.wdGet(wd, w, Evidence.hdTlen());
+        int j = 0;
+        int v = 0;
+        int c = 0;
+        if ((ts < 0) || (tl <= 0)) {
+            return -1;
+        }
+        j = tl;
+        while ((j > 0) && (paTocDigit(emon.Port.cellsAt(et, ts + (j - 1))) == 1)) {
+            j -= 1;
+        }
+        if ((j == tl) || ((tl - j) > 4)) {
+            return -1;
+        }
+        if (j > 0) {
+            c = emon.Port.cellsAt(et, ts + (j - 1));
+            if (!((c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229))) {
+                return -1;
+            }
+        }
+        while (j < tl) {
+            v = (v * 10) + (emon.Port.cellsAt(et, ts + j) - 48);
+            j += 1;
+        }
+        return v;
+    }
+    public static int paTocForm(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l, int page) {
+        // D1197: 1 when line l's first word is the number `page` itself: a form row repeats its line label at its end
+        // (`3 Number of voting members . . . 3`), a contents entry points elsewhere.
+        int w = Evidence.lnGet(ln, l, Evidence.lhFirst());
+        int ts = Evidence.wdGet(wd, w, Evidence.hdTstart());
+        int tl = Evidence.wdGet(wd, w, Evidence.hdTlen());
+        int j = 0;
+        int v = 0;
+        if ((ts < 0) || (tl <= 0) || (tl > 4)) {
+            return 0;
+        }
+        while (j < tl) {
+            if (paTocDigit(emon.Port.cellsAt(et, ts + j)) == 0) {
+                return 0;
+            }
+            v = (v * 10) + (emon.Port.cellsAt(et, ts + j) - 48);
+            j += 1;
+        }
+        if (v == page) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int paMarkToclines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells cf, emon.Port.Cells lo) {
+        // D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a
+        // page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at
+        // its x or further left (a title that wraps), after the run's first entry (the caption over a contents is no title). A run of PA_TOC_MIN entries or more, one under the other, whose pages never
+        // go down and of which fewer than half repeat their own line label (`pa-toc-form`), is a table of contents. Answers the
+        // lines marked.
+        int f = 0;
+        int marked = 0;
+        int j = 0;
+        int end = 0;
+        int start = 0;
+        int k = 0;
+        int entries = 0;
+        int forms = 0;
+        int last = 0;
+        int ok = 0;
+        int pg = 0;
+        int l = 0;
+        while (f < emon.Port.cellsLen(cf)) {
+            if (emon.Port.cellsAt(cf, f + CF_ROLE) == Model.rlBody()) {
+                j = emon.Port.cellsAt(cf, f + CF_FIRST);
+                end = j + emon.Port.cellsAt(cf, f + CF_COUNT);
+                while (j < end) {
+                    // a run from j: entries, each with at most one wrapped line before its leader line
+                    start = j;
+                    k = j;
+                    entries = 0;
+                    forms = 0;
+                    last = -1;
+                    ok = 1;
+                    while ((ok == 1) && (k < end)) {
+                        l = emon.Port.cellsAt(lo, k);
+                        pg = paTocPage(wd, ln, et, l);
+                        if (pg >= 0) {
+                            if (pg >= last) {
+                                entries += 1;
+                                forms += paTocForm(wd, ln, et, l, pg);
+                                last = pg;
+                                k += 1;
+                            } else {
+                                ok = 0;
+                            }
+                        } else if (((k + 1) < end) && (entries > 0) && (paTocPage(wd, ln, et, emon.Port.cellsAt(lo, k + 1)) >= paMaxi(last, 0)) && (paGap(ln, l, emon.Port.cellsAt(lo, k + 1)) <= paSize(wd, ln, l)) && (Evidence.lnGet(ln, l, Evidence.lhX0()) <= (Evidence.lnGet(ln, emon.Port.cellsAt(lo, k + 1), Evidence.lhX0()) + paSize(wd, ln, l)))) {
+                            k += 1;
+                        } else {
+                            ok = 0;
+                        }
+                    }
+                    // a wrapped line the run ended on is not an entry
+                    while ((k > start) && (paTocPage(wd, ln, et, emon.Port.cellsAt(lo, k - 1)) < 0)) {
+                        k -= 1;
+                    }
+                    if ((entries >= PA_TOC_MIN) && ((forms * 2) < entries)) {
+                        while (start < k) {
+                            paMarkLine(ln, emon.Port.cellsAt(lo, start), PA_TOC_LINE);
+                            marked += 1;
+                            start += 1;
+                        }
+                        j = k;
+                    } else {
+                        j += 1;
+                    }
+                }
+            }
+            f += CF_STRIDE;
+        }
+        return marked;
+    }
     public static int paMarkDeflines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells cf, emon.Port.Cells lo) {
         // D998: mark the lines that pair with the next or the previous line of their body fragment as definition list rows.
         int f = 0;
@@ -2821,6 +2988,90 @@ public final class Para {
         Model.nodeExtendRegion(nodes, regions, dl, page, paMini(tx0, dx0), paMini(ty0, dy0), paMaxi(tx1, dx1), paMaxi(ty1, dy1));
         paDefNode(nodes, attrs, regions, text, raw, tmp, Model.nkTerm(), dl, from, c + 1, page, tx0, ty0, tx1, ty1, Heading.hdDetail(hc));
         paDefNode(nodes, attrs, regions, text, raw, tmp, Model.nkDefinition(), dl, v, e, page, dx0, dy0, dx1, dy1, Heading.hdDetail(hc));
+        return 1;
+    }
+    public static int paTocDot(int c) {
+        if ((c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int paTocEntry(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hc, int l, int sect) {
+        // D1197 (P4.12): write the open paragraph, a contents entry whose first line is l, as an `entry`: its `text` the title
+        // (the leader and the page cut away), `label` the printed page, `number` a leading section number (`4.2`) cut from the
+        // title, `level` that number's depth (1 without one). Under the `toc` the last node written is an entry of, in this
+        // section, else under a new one: so a contents that goes on in the next column or on the next page stays one. Answers 1, or
+        // 0 (nothing written) when the text has no title before its leader or no page after it.
+        int from = emon.Port.cellsAt(fr, 5);
+        int e = emon.Port.cellsLen(raw);
+        int p = 0;
+        int t = 0;
+        int n = 0;
+        int b = from;
+        int groups = 0;
+        int page = emon.Port.cellsAt(fr, 0);
+        int last = Model.nodeCount(nodes) - 1;
+        int toc = -1;
+        int en = 0;
+        while ((e > from) && (emon.Port.cellsAt(raw, e - 1) == 32)) {
+            e -= 1;
+        }
+        p = e;
+        while ((p > from) && (paTocDigit(emon.Port.cellsAt(raw, p - 1)) == 1)) {
+            p -= 1;
+        }
+        if (p == e) {
+            return 0;
+        }
+        t = p;
+        while ((t > from) && ((emon.Port.cellsAt(raw, t - 1) == 32) || (paTocDot(emon.Port.cellsAt(raw, t - 1)) == 1))) {
+            t -= 1;
+        }
+        if (t <= from) {
+            return 0;
+        }
+        // a leading section number: digit groups joined by dots, then a space
+        n = from;
+        while ((n < t) && ((paTocDigit(emon.Port.cellsAt(raw, n)) == 1) || (emon.Port.cellsAt(raw, n) == 46))) {
+            n += 1;
+        }
+        if ((n > from) && (n < t) && (emon.Port.cellsAt(raw, n) == 32) && (paTocDigit(emon.Port.cellsAt(raw, from)) == 1)) {
+            b = n + 1;
+            while ((b < t) && (emon.Port.cellsAt(raw, b) == 32)) {
+                b += 1;
+            }
+            groups = 1;
+            en = from;
+            while (en < n) {
+                if ((emon.Port.cellsAt(raw, en) == 46) && ((en + 1) < n)) {
+                    groups += 1;
+                }
+                en += 1;
+            }
+        } else {
+            n = from;
+        }
+        if (b >= t) {
+            return 0;
+        }
+        if ((last > 0) && (Model.nodeKind(nodes, last) == Model.nkEntry())) {
+            int q = Model.nodeParent(nodes, last);
+            if ((Model.nodeKind(nodes, q) == Model.nkToc()) && (Model.nodeParent(nodes, q) == sect)) {
+                toc = q;
+            }
+        }
+        if (toc < 0) {
+            toc = Model.nodeNew(nodes, Model.nkToc(), sect);
+            Model.nodeSetConf(nodes, toc, 500);
+            Model.nodeAddSrc(nodes, toc, Model.srInfer());
+        }
+        Model.nodeExtendRegion(nodes, regions, toc, page, emon.Port.cellsAt(fr, 1), emon.Port.cellsAt(fr, 2), emon.Port.cellsAt(fr, 3), emon.Port.cellsAt(fr, 4));
+        en = paDefNode(nodes, attrs, regions, text, raw, tmp, Model.nkEntry(), toc, b, t, page, emon.Port.cellsAt(fr, 1), emon.Port.cellsAt(fr, 2), emon.Port.cellsAt(fr, 3), emon.Port.cellsAt(fr, 4), Heading.hdDetail(hc));
+        if (groups > 0) {
+            paPutMarker(nodes, attrs, text, raw, en, Model.fkNumber(), from, n);
+        }
+        Model.nodeSetAttrInt(nodes, attrs, en, Model.fkLevel(), paMaxi(groups, 1));
+        paPutMarker(nodes, attrs, text, raw, en, Model.fkLabel(), p, e);
         return 1;
     }
     public static int paUprightCount(emon.Port.Cells ln, emon.Port.Cells ord) {
@@ -3104,6 +3355,7 @@ public final class Para {
             paMarkReceiptAddress(wd, lt, et, hc, cf, lo, Model.pageH(pages, 0) / 3);
         }
         paMarkDeflines(wd, lt, et, cf, lo);
+        paMarkToclines(wd, lt, et, cf, lo);
         emon.Port.cellsDrop(gp, 0);
         emon.Port.cellsDrop(raw, 0);
         emon.Port.cellsDrop(fr, 0);

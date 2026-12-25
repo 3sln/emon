@@ -11,7 +11,7 @@ conversion the project tests is validated against it. The tables on this page ar
 are written by hand; a property the schema has and this page has no sentence for is listed as "not described yet".
 
 <!-- bb docs:begin model-version -->
-Versions `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6` (schema id `https://emon.dev/schema/emon-1.json`).
+Versions `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7` (schema id `https://emon.dev/schema/emon-1.json`).
 <!-- bb docs:end model-version -->
 
 A reader must ignore keys it does not know. A minor version only adds (a kind, a field, a flag, a reason); a
@@ -62,7 +62,7 @@ Conventions that hold everywhere:
 | `body` | yes | document |  | The `document` node: the tree of blocks, in reading order. |
 | `conf` | yes | constant `"calibrated"` |  | Always `calibrated`: every `conf` in the document is on the calibrated 0..1000 scale. |
 | `dropped` | yes | array of droppedItem |  | The ledger: what the pipeline saw and left out of the body, and why. |
-| `emon` | yes | one of | `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6` | Schema version of the document. Readers ignore unknown fields added in later minor versions. |
+| `emon` | yes | one of | `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7` | Schema version of the document. Readers ignore unknown fields added in later minor versions. |
 | `furniture` | yes | array of furnitureItem |  | Running headers, footers and margin items kept by the furniture policy, each with the pages it recurs on. |
 | `generator` |  | string |  | What produced the document, when given. |
 | `meta` |  | object |  | The PDF's own metadata (`title`, `author`, `subject`, `keywords`, `creator`, `producer`, `created`, `modified`), whichever it has. |
@@ -184,6 +184,8 @@ kind, what it contains, its key fields, and the HTML the writer makes of it.
 | `deflist` | `term` and `definition`, alternating |  | `<dl>` |
 | `term` |  | `text` (its printed colon kept), `lines` | `<dt>` |
 | `definition` |  | `text`, `lines` | `<dd>` |
+| `toc` | `entry` |  | `<nav aria-label="Contents">` with the entries' depths as nested `<ol>` |
+| `entry` |  | `text` (the title), `level`, `number`, `label` (the printed page), `target`, `lines` | `<li>`: `<span data-emon-number>`, the title, `<span data-emon-page>` |
 <!-- bb docs:end model-kinds -->
 
 All the fields a block can have (one flat definition: the "Meaning" column says which kinds use a field):
@@ -192,7 +194,7 @@ All the fields a block can have (one flat definition: the "Meaning" column says 
 | Field | Required | Type | Values | Meaning |
 |---|---|---|---|---|
 | `id` | yes | integer >= 0 |  | Integer, unique in the Model, assigned in document order. Stable for the same input and settings, so ids can be cited across runs and hosts. |
-| `kind` | yes | one of | `document`, `section`, `heading`, `paragraph`, `list`, `item`, `table`, `rowgroup`, `row`, `cell`, `caption`, `figure`, `seal`, `formula`, `code`, `quote`, `note`, `field`, `furniture`, `break`, `separator`, `deflist`, `term`, `definition` | What the node is: see the table of kinds. |
+| `kind` | yes | one of | `document`, `section`, `heading`, `paragraph`, `list`, `item`, `table`, `rowgroup`, `row`, `cell`, `caption`, `figure`, `seal`, `formula`, `code`, `quote`, `note`, `field`, `furniture`, `break`, `separator`, `deflist`, `term`, `definition`, `toc`, `entry` | What the node is: see the table of kinds. |
 | `align` |  | one of | `start`, `center`, `end`, `justify` | `paragraph`, `heading`, `caption`, `cell`: logical alignment, written only when it was detected with confidence. |
 | `alt` |  | string |  | `figure`: the alternative text the PDF gave it. |
 | `asset` |  | integer >= 0 |  | `figure`, `seal`: the id of the asset holding its pixels (only when `assets` is on). |
