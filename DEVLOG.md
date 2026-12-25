@@ -21005,3 +21005,24 @@ cordvalidation_96, cordtest_0).
     figures (70) are not comparable with it.
 - [x] This is backlog item 9.
 - [ ] **Signed off** (maintainer)
+
+### D1194: `total discount` is a discount caption
+
+cordtest_47 prints `Total discount 0.00`. No key matched it, so the
+discount was never read.
+
+- [x] Added `en generic discount total discount` and `total discounts`.
+  The phrase has no other role in any context.
+- [x] Results (cc169 against 168): one record changed. cordtest_47 now
+  selects `discount 0.00`, and the CORD discount role goes from 7 to 8
+  correct of 10.
+  - The record is still incomplete, because its card payment is on the
+    line under `Card Payment DEBIT CARD`.
+  - Every other check passed.
+- [x] Not added: `Brutto`. On the issue-58 receipts it is a header in
+  the VAT tables, so it would create false totals.
+- [x] Not fixed: cordtest_18's `Kembalian Rp. 0`. The caption and value
+  share a line, but no row is made for them. `si-number` and
+  `si-amount-start` both read `Rp. 0`, so the loss is upstream in
+  pairing. Tracing it needs a live OCR rerun of the record.
+- [ ] **Signed off** (maintainer)
