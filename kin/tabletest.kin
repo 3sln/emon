@@ -38,7 +38,7 @@
             [emon.para :refer [pa-pages pa-build]]
             [emon.columns :refer [lc-copy]]
             [emon.initial :refer [in-detect]]
-            [emon.table :refer [tb-number-split tb-gutter-at tb-centred-on tb-build tb-build-mode tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright tb-due-for]]
+            [emon.table :refer [tb-add tb-prune-phantom tb-number-split tb-gutter-at tb-centred-on tb-build tb-build-mode tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright tb-due-for]]
             [emon.gfuse :refer [gf-doc gfx-mode]]
             [emon.heading :refer [hd-analyze]]
             [emon.profile :refer [ls-receipt-separator ls-receipt-body]]
@@ -3772,6 +3772,114 @@
           (set r (+ r 1))))
     (assert-eq (tt-own-build wd ln et tb tc tw tbo) 1 "one table owns all total and industry values once")
     (assert-eq (cells-at tb 8) 3 "the indented Industry and spanning Total share one stub column")))
+
+;; D1192: phantom columns, on a cell model written by hand (columns 1000 wide,
+;; one row 1000 high). A cell is row col colspan x0 x1 and its word count.
+(defn ^I32 tt-pcell [^:mut ^Cells tc ^I32 row ^I32 col ^I32 span ^I32 x0 ^I32 x1 ^I32 words]
+  (cells-push tc row) (cells-push tc col) (cells-push tc 1) (cells-push tc span)
+  (cells-push tc x0) (cells-push tc (* row 1000)) (cells-push tc x1) (cells-push tc (+ (* row 1000) 900))
+  (cells-push tc 0) (cells-push tc words) (cells-push tc 0) (cells-push tc 0) (cells-push tc 0)
+  (cells-push tc x0) (cells-push tc x1) (cells-push tc 0)
+  (return 0))
+
+(defn ^I32 tt-ptable [^:mut ^Cells tb ^:mut ^Cells tx ^I32 profile ^I32 nrows ^I32 ncols ^I32 nhead]
+  (comment "Table 0 of tb over the cells of tc from 0; its cuts every 1000 from 0.")
+  (let [^:mut ^I32 i 0]
+    (tb-add tb 1 0 0 (* ncols 1000) (* nrows 1000) profile 900 nrows ncols 0 0)
+    (cells-set tb 11 nhead)
+    (cells-set tb 16 (cells-len tx))
+    (cells-set tb 17 (+ ncols 1))
+    (while (<= i ncols) (do (cells-push tx (* i 1000)) (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 tt-pgrid [^:mut ^Cells tb ^:mut ^Cells tc ^:mut ^Cells tx ^I32 profile ^I32 nhead ^I32 e ^I32 hw]
+  (comment "Three rows of four one-word cells, but column e is empty in the body and has hw words in the header row.")
+  (let [^:mut ^I32 r 0 ^:mut ^I32 c 0 ^:mut ^I32 w 1]
+    (tt-ptable tb tx profile 3 4 nhead)
+    (while (< r 3)
+      (do (set c 0)
+          (while (< c 4)
+            (do (set w 1)
+                (if (== c e) (set w 0))
+                (if (and (== c e) (== r 0)) (set w hw))
+                (tt-pcell tc r c 1 (* c 1000) (+ (* c 1000) 1000) w)
+                (set c (+ c 1))))
+          (set r (+ r 1))))
+    (cells-set tb 10 12)
+    (return 0)))
+
+(deftest test-a-column-every-body-row-spans-with-its-neighbour-is-merged
+  (comment "us-035a: `Age` | `` | `Total population` over [2]`40 years` | `2,468,083`: the third band is never written in")
+  (comment "on its own, so it is the second column's; the header's empty cell goes and the body spans shrink.")
+  (let [^Cells tb (new-cells) ^Cells tc (new-cells) ^Cells tx (new-cells) ^:mut ^I32 r 1]
+    (tt-ptable tb tx 4 3 4 1)
+    (tt-pcell tc 0 0 1 0 1000 1)
+    (tt-pcell tc 0 1 1 1000 2000 1)
+    (tt-pcell tc 0 2 1 2000 3000 0)
+    (tt-pcell tc 0 3 1 3000 4000 1)
+    (while (< r 3)
+      (do (tt-pcell tc r 0 1 0 1000 1)
+          (tt-pcell tc r 1 2 1000 3000 1)
+          (tt-pcell tc r 3 1 3000 4000 1)
+          (set r (+ r 1))))
+    (cells-set tb 10 10)
+    (assert-eq (tb-prune-phantom tb 0 tc tx) 1 "one phantom column")
+    (assert-eq (cells-at tb 8) 3 "three columns remain")
+    (assert-eq (cells-at tb 17) 4 "four cuts")
+    (assert-eq (cells-at tx (+ (cells-at tb 16) 2)) 3000 "the cut between the phantom and its neighbour is gone")
+    (assert-eq (bit-and (cells-at tc (+ (* 2 16) 12)) 1) 1 "the header's empty cell is dropped")
+    (assert-eq (cells-at tc (+ (* 1 16) 6)) 3000 "the header `Age` reaches over the merged band")
+    (assert-eq (cells-at tc (+ (* 5 16) 3)) 1 "the body span is one column")
+    (assert-eq (cells-at tc (+ (* 5 16) 1)) 1 "and stays in its column")
+    (assert-eq (cells-at tc (+ (* 3 16) 1)) 2 "the last header cell moves down one column")
+    (assert-eq (cells-at tc (+ (* 6 16) 1)) 2 "the last body cell moves down one column")))
+
+(deftest test-an-empty-ruled-column-without-a-header-is-merged-left
+  (comment "eu-004 table 9: a ruled band with an empty header cell and no body word is the column before it.")
+  (let [^Cells tb (new-cells) ^Cells tc (new-cells) ^Cells tx (new-cells)]
+    (tt-pgrid tb tc tx 1 1 2 0)
+    (assert-eq (tb-prune-phantom tb 0 tc tx) 1 "the empty ruled band goes")
+    (assert-eq (cells-at tb 8) 3 "three columns remain")
+    (assert-eq (cells-at tc (+ (* 5 16) 6)) 3000 "the second column's body cell reaches over it")
+    (assert-eq (cells-at tc (+ (* 7 16) 1)) 2 "the last column moves down one")))
+
+(deftest test-a-written-or-headless-or-edge-empty-column-stays
+  (let [^Cells tb (new-cells) ^Cells tc (new-cells) ^Cells tx (new-cells)
+        ^Cells tb2 (new-cells) ^Cells tc2 (new-cells) ^Cells tx2 (new-cells)
+        ^Cells tb3 (new-cells) ^Cells tc3 (new-cells) ^Cells tx3 (new-cells)
+        ^Cells tb4 (new-cells) ^Cells tc4 (new-cells) ^Cells tx4 (new-cells)]
+    (comment "An empty Credit column of a bank grid has its own header word: a column.")
+    (tt-pgrid tb tc tx 2 1 2 1)
+    (assert-eq (tb-prune-phantom tb 0 tc tx) 0 "a header of its own keeps the empty column")
+    (assert-eq (cells-at tb 8) 4 "four columns")
+    (comment "A headless continuation page keeps its bands: there is no header to judge them by.")
+    (tt-pgrid tb2 tc2 tx2 2 0 2 0)
+    (assert-eq (tb-prune-phantom tb2 0 tc2 tx2) 0 "no header row, no pruning")
+    (comment "D744's short-grid control: an empty final band that no spanner reaches stays.")
+    (tt-pgrid tb3 tc3 tx3 2 1 3 0)
+    (assert-eq (tb-prune-phantom tb3 0 tc3 tx3) 0 "an unreached trailing band stays")
+    (comment "A widget page's grid keeps its fill-in columns.")
+    (tt-pgrid tb4 tc4 tx4 1 1 2 0)
+    (cells-set tb4 31 16)
+    (assert-eq (tb-prune-phantom tb4 0 tc4 tx4) 0 "widget grids keep their columns")))
+
+(deftest test-a-trailing-band-a-header-spanner-reaches-is-merged
+  (comment "eu-014: `Indicators` | [2]`Weight of indicator in 2006` over `Employment` | `40` | ``: two columns.")
+  (let [^Cells tb (new-cells) ^Cells tc (new-cells) ^Cells tx (new-cells) ^:mut ^I32 r 1]
+    (tt-ptable tb tx 2 3 3 1)
+    (tt-pcell tc 0 0 1 0 1000 1)
+    (tt-pcell tc 0 1 2 1000 3000 1)
+    (while (< r 3)
+      (do (tt-pcell tc r 0 1 0 1000 1)
+          (tt-pcell tc r 1 1 1000 2000 1)
+          (tt-pcell tc r 2 1 2000 3000 0)
+          (set r (+ r 1))))
+    (cells-set tb 10 8)
+    (assert-eq (tb-prune-phantom tb 0 tc tx) 1 "the trailing band goes")
+    (assert-eq (cells-at tb 8) 2 "two columns")
+    (assert-eq (cells-at tc (+ (* 1 16) 3)) 1 "the header spanner covers one column")
+    (assert-eq (cells-at tc (+ (* 3 16) 6)) 3000 "the value cell reaches the table's edge")
+    (assert-eq (bit-and (cells-at tc (+ (* 4 16) 12)) 1) 1 "the empty band's cell is dropped")))
 
 ;; Issue 60 (BLS Table A-13): a ruled header box of grouped metrics. The group
 ;; labels are on staggered lines (a two-line label beside one-line ones), each

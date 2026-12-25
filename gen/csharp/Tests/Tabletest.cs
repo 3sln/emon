@@ -4568,6 +4568,157 @@ public static class Tabletest {
         emon.Testport.AssertEq(TtOwnBuild(wd, ln, et, tb, tc, tw, tbo), 1, "one table owns all total and industry values once");
         emon.Testport.AssertEq(emon.Port.CellsAt(tb, 8), 3, "the indented Industry and spanning Total share one stub column");
     }
+    internal static int TtPcell(emon.Port.Cells tc, int row, int col, int span, int x0, int x1, int words) {
+        emon.Port.CellsPush(tc, row);
+        emon.Port.CellsPush(tc, col);
+        emon.Port.CellsPush(tc, 1);
+        emon.Port.CellsPush(tc, span);
+        emon.Port.CellsPush(tc, x0);
+        emon.Port.CellsPush(tc, row * 1000);
+        emon.Port.CellsPush(tc, x1);
+        emon.Port.CellsPush(tc, (row * 1000) + 900);
+        emon.Port.CellsPush(tc, 0);
+        emon.Port.CellsPush(tc, words);
+        emon.Port.CellsPush(tc, 0);
+        emon.Port.CellsPush(tc, 0);
+        emon.Port.CellsPush(tc, 0);
+        emon.Port.CellsPush(tc, x0);
+        emon.Port.CellsPush(tc, x1);
+        emon.Port.CellsPush(tc, 0);
+        return 0;
+    }
+    internal static int TtPtable(emon.Port.Cells tb, emon.Port.Cells tx, int profile, int nrows, int ncols, int nhead) {
+        // Table 0 of tb over the cells of tc from 0; its cuts every 1000 from 0.
+        int i = 0;
+        Table.TbAdd(tb, 1, 0, 0, ncols * 1000, nrows * 1000, profile, 900, nrows, ncols, 0, 0);
+        emon.Port.CellsSet(tb, 11, nhead);
+        emon.Port.CellsSet(tb, 16, emon.Port.CellsLen(tx));
+        emon.Port.CellsSet(tb, 17, ncols + 1);
+        while (i <= ncols) {
+            emon.Port.CellsPush(tx, i * 1000);
+            i += 1;
+        }
+        return 0;
+    }
+    internal static int TtPgrid(emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tx, int profile, int nhead, int e, int hw) {
+        // Three rows of four one-word cells, but column e is empty in the body and has hw words in the header row.
+        int r = 0;
+        int c = 0;
+        int w = 1;
+        TtPtable(tb, tx, profile, 3, 4, nhead);
+        while (r < 3) {
+            c = 0;
+            while (c < 4) {
+                w = 1;
+                if (c == e) {
+                    w = 0;
+                }
+                if ((c == e) && (r == 0)) {
+                    w = hw;
+                }
+                TtPcell(tc, r, c, 1, c * 1000, (c * 1000) + 1000, w);
+                c += 1;
+            }
+            r += 1;
+        }
+        emon.Port.CellsSet(tb, 10, 12);
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestAColumnEveryBodyRowSpansWithItsNeighbourIsMerged() {
+        // us-035a: `Age` | `` | `Total population` over [2]`40 years` | `2,468,083`: the third band is never written in
+        // on its own, so it is the second column's; the header's empty cell goes and the body spans shrink.
+        emon.Port.Cells tb = emon.Port.NewCells();
+        emon.Port.Cells tc = emon.Port.NewCells();
+        emon.Port.Cells tx = emon.Port.NewCells();
+        int r = 1;
+        TtPtable(tb, tx, 4, 3, 4, 1);
+        TtPcell(tc, 0, 0, 1, 0, 1000, 1);
+        TtPcell(tc, 0, 1, 1, 1000, 2000, 1);
+        TtPcell(tc, 0, 2, 1, 2000, 3000, 0);
+        TtPcell(tc, 0, 3, 1, 3000, 4000, 1);
+        while (r < 3) {
+            TtPcell(tc, r, 0, 1, 0, 1000, 1);
+            TtPcell(tc, r, 1, 2, 1000, 3000, 1);
+            TtPcell(tc, r, 3, 1, 3000, 4000, 1);
+            r += 1;
+        }
+        emon.Port.CellsSet(tb, 10, 10);
+        emon.Testport.AssertEq(Table.TbPrunePhantom(tb, 0, tc, tx), 1, "one phantom column");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tb, 8), 3, "three columns remain");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tb, 17), 4, "four cuts");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tx, emon.Port.CellsAt(tb, 16) + 2), 3000, "the cut between the phantom and its neighbour is gone");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (2 * 16) + 12) & 1, 1, "the header's empty cell is dropped");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (1 * 16) + 6), 3000, "the header `Age` reaches over the merged band");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (5 * 16) + 3), 1, "the body span is one column");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (5 * 16) + 1), 1, "and stays in its column");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (3 * 16) + 1), 2, "the last header cell moves down one column");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (6 * 16) + 1), 2, "the last body cell moves down one column");
+    }
+    [Xunit.Fact]
+    public static void TestAnEmptyRuledColumnWithoutAHeaderIsMergedLeft() {
+        // eu-004 table 9: a ruled band with an empty header cell and no body word is the column before it.
+        emon.Port.Cells tb = emon.Port.NewCells();
+        emon.Port.Cells tc = emon.Port.NewCells();
+        emon.Port.Cells tx = emon.Port.NewCells();
+        TtPgrid(tb, tc, tx, 1, 1, 2, 0);
+        emon.Testport.AssertEq(Table.TbPrunePhantom(tb, 0, tc, tx), 1, "the empty ruled band goes");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tb, 8), 3, "three columns remain");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (5 * 16) + 6), 3000, "the second column's body cell reaches over it");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (7 * 16) + 1), 2, "the last column moves down one");
+    }
+    [Xunit.Fact]
+    public static void TestAWrittenOrHeadlessOrEdgeEmptyColumnStays() {
+        emon.Port.Cells tb = emon.Port.NewCells();
+        emon.Port.Cells tc = emon.Port.NewCells();
+        emon.Port.Cells tx = emon.Port.NewCells();
+        emon.Port.Cells tb2 = emon.Port.NewCells();
+        emon.Port.Cells tc2 = emon.Port.NewCells();
+        emon.Port.Cells tx2 = emon.Port.NewCells();
+        emon.Port.Cells tb3 = emon.Port.NewCells();
+        emon.Port.Cells tc3 = emon.Port.NewCells();
+        emon.Port.Cells tx3 = emon.Port.NewCells();
+        emon.Port.Cells tb4 = emon.Port.NewCells();
+        emon.Port.Cells tc4 = emon.Port.NewCells();
+        emon.Port.Cells tx4 = emon.Port.NewCells();
+        // An empty Credit column of a bank grid has its own header word: a column.
+        TtPgrid(tb, tc, tx, 2, 1, 2, 1);
+        emon.Testport.AssertEq(Table.TbPrunePhantom(tb, 0, tc, tx), 0, "a header of its own keeps the empty column");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tb, 8), 4, "four columns");
+        // A headless continuation page keeps its bands: there is no header to judge them by.
+        TtPgrid(tb2, tc2, tx2, 2, 0, 2, 0);
+        emon.Testport.AssertEq(Table.TbPrunePhantom(tb2, 0, tc2, tx2), 0, "no header row, no pruning");
+        // D744's short-grid control: an empty final band that no spanner reaches stays.
+        TtPgrid(tb3, tc3, tx3, 2, 1, 3, 0);
+        emon.Testport.AssertEq(Table.TbPrunePhantom(tb3, 0, tc3, tx3), 0, "an unreached trailing band stays");
+        // A widget page's grid keeps its fill-in columns.
+        TtPgrid(tb4, tc4, tx4, 1, 1, 2, 0);
+        emon.Port.CellsSet(tb4, 31, 16);
+        emon.Testport.AssertEq(Table.TbPrunePhantom(tb4, 0, tc4, tx4), 0, "widget grids keep their columns");
+    }
+    [Xunit.Fact]
+    public static void TestATrailingBandAHeaderSpannerReachesIsMerged() {
+        // eu-014: `Indicators` | [2]`Weight of indicator in 2006` over `Employment` | `40` | ``: two columns.
+        emon.Port.Cells tb = emon.Port.NewCells();
+        emon.Port.Cells tc = emon.Port.NewCells();
+        emon.Port.Cells tx = emon.Port.NewCells();
+        int r = 1;
+        TtPtable(tb, tx, 2, 3, 3, 1);
+        TtPcell(tc, 0, 0, 1, 0, 1000, 1);
+        TtPcell(tc, 0, 1, 2, 1000, 3000, 1);
+        while (r < 3) {
+            TtPcell(tc, r, 0, 1, 0, 1000, 1);
+            TtPcell(tc, r, 1, 1, 1000, 2000, 1);
+            TtPcell(tc, r, 2, 1, 2000, 3000, 0);
+            r += 1;
+        }
+        emon.Port.CellsSet(tb, 10, 8);
+        emon.Testport.AssertEq(Table.TbPrunePhantom(tb, 0, tc, tx), 1, "the trailing band goes");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tb, 8), 2, "two columns");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (1 * 16) + 3), 1, "the header spanner covers one column");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (3 * 16) + 6), 3000, "the value cell reaches the table's edge");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (4 * 16) + 12) & 1, 1, "the empty band's cell is dropped");
+    }
     [Xunit.Fact]
     public static void TestALabelCentredOnAGutterIsCentredOnAnEvenGroup() {
         // Six columns of 1000 with gutters of 200 (us-018's `Actual` over six years): a label whose centre is a gutter

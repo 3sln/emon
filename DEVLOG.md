@@ -20942,3 +20942,45 @@ Contents entries and form rows with dot leaders
 - [x] This is backlog items 7 and 17, drafted and reviewed by the D1182
   swarm.
 - [ ] **Signed off** (maintainer)
+
+### D1192: merge table columns that no body row uses
+
+Table reconstruction can keep a phantom column, one that no body row
+fills with a cell of its own. Its only occupants are empty cells and
+spanning cells that reach into it:
+
+- bsb-003's account-holder grid: a third column, empty in every row,
+  reached only by one colspan-2 cell.
+- icdar2013_8cecbb2877f5ed65: `Indicators | Weight` with a phantom third
+  column used only by the section spanners `Effectiveness`, `Processes`
+  and `Staff`.
+
+- [x] Next to the D744 cleanup (`tb-prune-leading`), an interior or
+  edge column where no body row has a cell of its own is merged into its
+  neighbour.
+  - Spanning cells shrink with it.
+  - A trailing band that a header spanner reaches is merged too.
+- [x] A column stays if it has its own non-empty header cell, if it is a
+  widget column, or if it is an empty column in a bank grid. An empty
+  Credit column, for example, stays.
+- [x] Laws:
+  - `test-a-column-every-body-row-spans-with-its-neighbour-is-merged`
+  - `test-an-empty-ruled-column-without-a-header-is-merged-left`
+  - `test-a-written-or-headless-or-edge-empty-column-stays`
+  - `test-a-trailing-band-a-header-spanner-reaches-is-merged`
+- [x] Results (cc168 against 167): two tables changed, both correctly
+  going from 3 to 2 columns. They are bsb-003's holder grid and
+  icdar2013_8cecbb2877f5ed65, and their fields are unchanged.
+  - No general layout changed.
+  - All other checks passed: 136 replays, 1,869 laws, drift, SDK,
+    engine, resolution and holdout.
+  - `bb rederive` re-pins the graphics-fusion digest of
+    `mixed-table-image`. Every `Region` cell there spanned a phantom
+    column, and the table now has 5 columns instead of 6, with no
+    colspans.
+  - The backlog estimated 8 to 10 ICDAR tables. Most of those phantom
+    columns have a header cell or a body cell, so the exemptions keep
+    them.
+- [x] This is backlog item 8, drafted and reviewed by the D1182 swarm.
+  It is the last of the ten drafted patches.
+- [ ] **Signed off** (maintainer)

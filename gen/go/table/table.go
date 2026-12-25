@@ -12062,6 +12062,140 @@ func tbPruneTrailing(tb *port.Cells, k int32, tc *port.Cells, tx *port.Cells) in
 	return 1
 }
 
+func tbPhantomSide(tb *port.Cells, k int32, tc *port.Cells, c int32) int32 {
+	var b int32 = k * tagtable.Tbs
+	var n int32 = port.CellsAt(tb, b+8)
+	var first int32 = port.CellsAt(tb, b+9)
+	var end int32 = first + port.CellsAt(tb, b+10)
+	var i int32 = first
+	var left int32 = 0
+	var right int32 = 0
+	var reach int32 = 0
+	if c >= 1 {
+		left = 1
+	}
+	if c <= (n - 2) {
+		right = 1
+	}
+	if (c > 0) && (c < (n - 1)) {
+		reach = 1
+	}
+	for i < end {
+		var cb int32 = i * tcs
+		var col int32 = port.CellsAt(tc, cb+1)
+		var span int32 = port.CellsAt(tc, cb+3)
+		if (port.CellsAt(tc, cb+12) & 1) == 0 {
+			if (col == c) && ((span == 1) && (port.CellsAt(tc, cb+9) > 0)) {
+				return 0
+			}
+			if (col == c) && (span > 1) {
+				left = 0
+			}
+			if (col < c) && ((col + span) == (c + 1)) {
+				right = 0
+			}
+			if (c == 0) && ((col == 0) && ((span >= 2) && (span < n))) {
+				reach = 1
+			}
+			if (c == (n - 1)) && ((col >= 1) && ((span >= 2) && ((col + span) == n))) {
+				reach = 1
+			}
+		}
+		i += 1
+	}
+	if reach == 0 {
+		return 0
+	}
+	if left == 1 {
+		return 1
+	}
+	if right == 1 {
+		return 2
+	}
+	return 0
+}
+
+func tbMergePhantom(tb *port.Cells, k int32, tc *port.Cells, tx *port.Cells, c int32, side int32) int32 {
+	var b int32 = k * tagtable.Tbs
+	var n int32 = port.CellsAt(tb, b+8)
+	var first int32 = port.CellsAt(tb, b+9)
+	var end int32 = first + port.CellsAt(tb, b+10)
+	var cuts int32 = port.CellsAt(tb, b+16)
+	var next int32 = port.CellsLen(tx)
+	var j int32 = c
+	var edge int32 = 0
+	var i int32 = 0
+	if side == 2 {
+		j = c + 1
+	}
+	if side == 1 {
+		edge = port.CellsAt(tx, cuts+(j+1))
+		if (j + 1) == n {
+			edge = port.CellsAt(tb, b+3)
+		}
+	} else {
+		edge = port.CellsAt(tx, cuts+(j-1))
+		if (j - 1) == 0 {
+			edge = port.CellsAt(tb, b+1)
+		}
+	}
+	for i <= n {
+		if i != j {
+			port.CellsPush(tx, port.CellsAt(tx, cuts+i))
+		}
+		i += 1
+	}
+	port.CellsSet(tb, b+16, next)
+	port.CellsSet(tb, b+17, n)
+	port.CellsSet(tb, b+8, n-1)
+	i = first
+	for i < end {
+		var cb int32 = i * tcs
+		var col int32 = port.CellsAt(tc, cb+1)
+		var span int32 = port.CellsAt(tc, cb+3)
+		if (col == c) && (span == 1) {
+			port.CellsSet(tc, cb+12, port.CellsAt(tc, cb+12)|1)
+		} else if (col < j) && ((col + span) > j) {
+			port.CellsSet(tc, cb+3, span-1)
+		} else if col >= j {
+			port.CellsSet(tc, cb+1, col-1)
+			if (side == 2) && (col == j) {
+				port.CellsSet(tc, cb+4, edge)
+			}
+		} else if (side == 1) && ((col + span) == j) {
+			port.CellsSet(tc, cb+6, edge)
+		}
+		i += 1
+	}
+	return 1
+}
+
+func TbPrunePhantom(tb *port.Cells, k int32, tc *port.Cells, tx *port.Cells) int32 {
+	var b int32 = k * tagtable.Tbs
+	var c int32 = 0
+	var side int32 = 0
+	var merged int32 = 0
+	if (port.CellsAt(tb, b+5) == pfStruct) || ((port.CellsAt(tb, b+31) & tbWidgetPage) != 0) {
+		return 0
+	}
+	if port.CellsAt(tb, b+25) >= 0 {
+		return 0
+	}
+	if port.CellsAt(tb, b+11) < 1 {
+		return 0
+	}
+	for (port.CellsAt(tb, b+8) >= 3) && (c < port.CellsAt(tb, b+8)) {
+		side = tbPhantomSide(tb, k, tc, c)
+		if side > 0 {
+			tbMergePhantom(tb, k, tc, tx, c, side)
+			merged += 1
+		} else {
+			c += 1
+		}
+	}
+	return merged
+}
+
 func tbPanelFilter(tb *port.Cells, first int32, owner *port.Cells) int32 {
 	var i int32 = first
 	var out int32 = first
@@ -13149,6 +13283,9 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 					tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4)
 				}
 				if tbPruneLeading(tb, k, tc, tx) > 0 {
+					tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4)
+				}
+				if TbPrunePhantom(tb, k, tc, tx) > 0 {
 					tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4)
 				}
 				if teBind(p, wd, et, wi, wj, s1, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3) > 0 {

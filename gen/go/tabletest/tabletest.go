@@ -4645,6 +4645,160 @@ func TestASpanningTotalDoesNotCreateAnExtraLeadingColumn(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(tb, 8), 3, "the indented Industry and spanning Total share one stub column")
 }
 
+func ttPcell(tc *port.Cells, row int32, col int32, span int32, x0 int32, x1 int32, words int32) int32 {
+	port.CellsPush(tc, row)
+	port.CellsPush(tc, col)
+	port.CellsPush(tc, 1)
+	port.CellsPush(tc, span)
+	port.CellsPush(tc, x0)
+	port.CellsPush(tc, row*1000)
+	port.CellsPush(tc, x1)
+	port.CellsPush(tc, (row*1000)+900)
+	port.CellsPush(tc, 0)
+	port.CellsPush(tc, words)
+	port.CellsPush(tc, 0)
+	port.CellsPush(tc, 0)
+	port.CellsPush(tc, 0)
+	port.CellsPush(tc, x0)
+	port.CellsPush(tc, x1)
+	port.CellsPush(tc, 0)
+	return 0
+}
+
+func ttPtable(tb *port.Cells, tx *port.Cells, profile int32, nrows int32, ncols int32, nhead int32) int32 {
+	// Table 0 of tb over the cells of tc from 0; its cuts every 1000 from 0.
+	var i int32 = 0
+	table.TbAdd(tb, 1, 0, 0, ncols*1000, nrows*1000, profile, 900, nrows, ncols, 0, 0)
+	port.CellsSet(tb, 11, nhead)
+	port.CellsSet(tb, 16, port.CellsLen(tx))
+	port.CellsSet(tb, 17, ncols+1)
+	for i <= ncols {
+		port.CellsPush(tx, i*1000)
+		i += 1
+	}
+	return 0
+}
+
+func ttPgrid(tb *port.Cells, tc *port.Cells, tx *port.Cells, profile int32, nhead int32, e int32, hw int32) int32 {
+	// Three rows of four one-word cells, but column e is empty in the body and has hw words in the header row.
+	var r int32 = 0
+	var c int32 = 0
+	var w int32 = 1
+	ttPtable(tb, tx, profile, 3, 4, nhead)
+	for r < 3 {
+		c = 0
+		for c < 4 {
+			w = 1
+			if c == e {
+				w = 0
+			}
+			if (c == e) && (r == 0) {
+				w = hw
+			}
+			ttPcell(tc, r, c, 1, c*1000, (c*1000)+1000, w)
+			c += 1
+		}
+		r += 1
+	}
+	port.CellsSet(tb, 10, 12)
+	return 0
+}
+
+func TestAColumnEveryBodyRowSpansWithItsNeighbourIsMerged(emonT *testing.T) {
+	// us-035a: `Age` | `` | `Total population` over [2]`40 years` | `2,468,083`: the third band is never written in
+	// on its own, so it is the second column's; the header's empty cell goes and the body spans shrink.
+	var tb *port.Cells = port.NewCells()
+	var tc *port.Cells = port.NewCells()
+	var tx *port.Cells = port.NewCells()
+	var r int32 = 1
+	ttPtable(tb, tx, 4, 3, 4, 1)
+	ttPcell(tc, 0, 0, 1, 0, 1000, 1)
+	ttPcell(tc, 0, 1, 1, 1000, 2000, 1)
+	ttPcell(tc, 0, 2, 1, 2000, 3000, 0)
+	ttPcell(tc, 0, 3, 1, 3000, 4000, 1)
+	for r < 3 {
+		ttPcell(tc, r, 0, 1, 0, 1000, 1)
+		ttPcell(tc, r, 1, 2, 1000, 3000, 1)
+		ttPcell(tc, r, 3, 1, 3000, 4000, 1)
+		r += 1
+	}
+	port.CellsSet(tb, 10, 10)
+	port.AssertEq(emonT, table.TbPrunePhantom(tb, 0, tc, tx), 1, "one phantom column")
+	port.AssertEq(emonT, port.CellsAt(tb, 8), 3, "three columns remain")
+	port.AssertEq(emonT, port.CellsAt(tb, 17), 4, "four cuts")
+	port.AssertEq(emonT, port.CellsAt(tx, port.CellsAt(tb, 16)+2), 3000, "the cut between the phantom and its neighbour is gone")
+	port.AssertEq(emonT, port.CellsAt(tc, (2*16)+12)&1, 1, "the header's empty cell is dropped")
+	port.AssertEq(emonT, port.CellsAt(tc, (1*16)+6), 3000, "the header `Age` reaches over the merged band")
+	port.AssertEq(emonT, port.CellsAt(tc, (5*16)+3), 1, "the body span is one column")
+	port.AssertEq(emonT, port.CellsAt(tc, (5*16)+1), 1, "and stays in its column")
+	port.AssertEq(emonT, port.CellsAt(tc, (3*16)+1), 2, "the last header cell moves down one column")
+	port.AssertEq(emonT, port.CellsAt(tc, (6*16)+1), 2, "the last body cell moves down one column")
+}
+
+func TestAnEmptyRuledColumnWithoutAHeaderIsMergedLeft(emonT *testing.T) {
+	// eu-004 table 9: a ruled band with an empty header cell and no body word is the column before it.
+	var tb *port.Cells = port.NewCells()
+	var tc *port.Cells = port.NewCells()
+	var tx *port.Cells = port.NewCells()
+	ttPgrid(tb, tc, tx, 1, 1, 2, 0)
+	port.AssertEq(emonT, table.TbPrunePhantom(tb, 0, tc, tx), 1, "the empty ruled band goes")
+	port.AssertEq(emonT, port.CellsAt(tb, 8), 3, "three columns remain")
+	port.AssertEq(emonT, port.CellsAt(tc, (5*16)+6), 3000, "the second column's body cell reaches over it")
+	port.AssertEq(emonT, port.CellsAt(tc, (7*16)+1), 2, "the last column moves down one")
+}
+
+func TestAWrittenOrHeadlessOrEdgeEmptyColumnStays(emonT *testing.T) {
+	var tb *port.Cells = port.NewCells()
+	var tc *port.Cells = port.NewCells()
+	var tx *port.Cells = port.NewCells()
+	var tb2 *port.Cells = port.NewCells()
+	var tc2 *port.Cells = port.NewCells()
+	var tx2 *port.Cells = port.NewCells()
+	var tb3 *port.Cells = port.NewCells()
+	var tc3 *port.Cells = port.NewCells()
+	var tx3 *port.Cells = port.NewCells()
+	var tb4 *port.Cells = port.NewCells()
+	var tc4 *port.Cells = port.NewCells()
+	var tx4 *port.Cells = port.NewCells()
+	// An empty Credit column of a bank grid has its own header word: a column.
+	ttPgrid(tb, tc, tx, 2, 1, 2, 1)
+	port.AssertEq(emonT, table.TbPrunePhantom(tb, 0, tc, tx), 0, "a header of its own keeps the empty column")
+	port.AssertEq(emonT, port.CellsAt(tb, 8), 4, "four columns")
+	// A headless continuation page keeps its bands: there is no header to judge them by.
+	ttPgrid(tb2, tc2, tx2, 2, 0, 2, 0)
+	port.AssertEq(emonT, table.TbPrunePhantom(tb2, 0, tc2, tx2), 0, "no header row, no pruning")
+	// D744's short-grid control: an empty final band that no spanner reaches stays.
+	ttPgrid(tb3, tc3, tx3, 2, 1, 3, 0)
+	port.AssertEq(emonT, table.TbPrunePhantom(tb3, 0, tc3, tx3), 0, "an unreached trailing band stays")
+	// A widget page's grid keeps its fill-in columns.
+	ttPgrid(tb4, tc4, tx4, 1, 1, 2, 0)
+	port.CellsSet(tb4, 31, 16)
+	port.AssertEq(emonT, table.TbPrunePhantom(tb4, 0, tc4, tx4), 0, "widget grids keep their columns")
+}
+
+func TestATrailingBandAHeaderSpannerReachesIsMerged(emonT *testing.T) {
+	// eu-014: `Indicators` | [2]`Weight of indicator in 2006` over `Employment` | `40` | ``: two columns.
+	var tb *port.Cells = port.NewCells()
+	var tc *port.Cells = port.NewCells()
+	var tx *port.Cells = port.NewCells()
+	var r int32 = 1
+	ttPtable(tb, tx, 2, 3, 3, 1)
+	ttPcell(tc, 0, 0, 1, 0, 1000, 1)
+	ttPcell(tc, 0, 1, 2, 1000, 3000, 1)
+	for r < 3 {
+		ttPcell(tc, r, 0, 1, 0, 1000, 1)
+		ttPcell(tc, r, 1, 1, 1000, 2000, 1)
+		ttPcell(tc, r, 2, 1, 2000, 3000, 0)
+		r += 1
+	}
+	port.CellsSet(tb, 10, 8)
+	port.AssertEq(emonT, table.TbPrunePhantom(tb, 0, tc, tx), 1, "the trailing band goes")
+	port.AssertEq(emonT, port.CellsAt(tb, 8), 2, "two columns")
+	port.AssertEq(emonT, port.CellsAt(tc, (1*16)+3), 1, "the header spanner covers one column")
+	port.AssertEq(emonT, port.CellsAt(tc, (3*16)+6), 3000, "the value cell reaches the table's edge")
+	port.AssertEq(emonT, port.CellsAt(tc, (4*16)+12)&1, 1, "the empty band's cell is dropped")
+}
+
 func TestALabelCentredOnAGutterIsCentredOnAnEvenGroup(emonT *testing.T) {
 	// Six columns of 1000 with gutters of 200 (us-018's `Actual` over six years): a label whose centre is a gutter
 	// is the centre of the two columns either side of it, and of four and six, but not of three or of one column.

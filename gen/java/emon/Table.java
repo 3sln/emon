@@ -11667,6 +11667,137 @@ public final class Table {
         }
         return 1;
     }
+    public static int tbPhantomSide(emon.Port.Cells tb, int k, emon.Port.Cells tc, int c) {
+        int b = k * Tagtable.TBS;
+        int n = emon.Port.cellsAt(tb, b + 8);
+        int first = emon.Port.cellsAt(tb, b + 9);
+        int end = first + emon.Port.cellsAt(tb, b + 10);
+        int i = first;
+        int left = 0;
+        int right = 0;
+        int reach = 0;
+        if (c >= 1) {
+            left = 1;
+        }
+        if (c <= (n - 2)) {
+            right = 1;
+        }
+        if ((c > 0) && (c < (n - 1))) {
+            reach = 1;
+        }
+        while (i < end) {
+            int cb = i * TCS;
+            int col = emon.Port.cellsAt(tc, cb + 1);
+            int span = emon.Port.cellsAt(tc, cb + 3);
+            if ((emon.Port.cellsAt(tc, cb + 12) & 1) == 0) {
+                if ((col == c) && ((span == 1) && (emon.Port.cellsAt(tc, cb + 9) > 0))) {
+                    return 0;
+                }
+                if ((col == c) && (span > 1)) {
+                    left = 0;
+                }
+                if ((col < c) && ((col + span) == (c + 1))) {
+                    right = 0;
+                }
+                if ((c == 0) && ((col == 0) && ((span >= 2) && (span < n)))) {
+                    reach = 1;
+                }
+                if ((c == (n - 1)) && ((col >= 1) && ((span >= 2) && ((col + span) == n)))) {
+                    reach = 1;
+                }
+            }
+            i += 1;
+        }
+        if (reach == 0) {
+            return 0;
+        }
+        if (left == 1) {
+            return 1;
+        }
+        if (right == 1) {
+            return 2;
+        }
+        return 0;
+    }
+    public static int tbMergePhantom(emon.Port.Cells tb, int k, emon.Port.Cells tc, emon.Port.Cells tx, int c, int side) {
+        int b = k * Tagtable.TBS;
+        int n = emon.Port.cellsAt(tb, b + 8);
+        int first = emon.Port.cellsAt(tb, b + 9);
+        int end = first + emon.Port.cellsAt(tb, b + 10);
+        int cuts = emon.Port.cellsAt(tb, b + 16);
+        int next = emon.Port.cellsLen(tx);
+        int j = c;
+        int edge = 0;
+        int i = 0;
+        if (side == 2) {
+            j = c + 1;
+        }
+        if (side == 1) {
+            edge = emon.Port.cellsAt(tx, cuts + (j + 1));
+            if ((j + 1) == n) {
+                edge = emon.Port.cellsAt(tb, b + 3);
+            }
+        } else {
+            edge = emon.Port.cellsAt(tx, cuts + (j - 1));
+            if ((j - 1) == 0) {
+                edge = emon.Port.cellsAt(tb, b + 1);
+            }
+        }
+        while (i <= n) {
+            if (i != j) {
+                emon.Port.cellsPush(tx, emon.Port.cellsAt(tx, cuts + i));
+            }
+            i += 1;
+        }
+        emon.Port.cellsSet(tb, b + 16, next);
+        emon.Port.cellsSet(tb, b + 17, n);
+        emon.Port.cellsSet(tb, b + 8, n - 1);
+        i = first;
+        while (i < end) {
+            int cb = i * TCS;
+            int col = emon.Port.cellsAt(tc, cb + 1);
+            int span = emon.Port.cellsAt(tc, cb + 3);
+            if ((col == c) && (span == 1)) {
+                emon.Port.cellsSet(tc, cb + 12, emon.Port.cellsAt(tc, cb + 12) | 1);
+            } else if ((col < j) && ((col + span) > j)) {
+                emon.Port.cellsSet(tc, cb + 3, span - 1);
+            } else if (col >= j) {
+                emon.Port.cellsSet(tc, cb + 1, col - 1);
+                if ((side == 2) && (col == j)) {
+                    emon.Port.cellsSet(tc, cb + 4, edge);
+                }
+            } else if ((side == 1) && ((col + span) == j)) {
+                emon.Port.cellsSet(tc, cb + 6, edge);
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int tbPrunePhantom(emon.Port.Cells tb, int k, emon.Port.Cells tc, emon.Port.Cells tx) {
+        int b = k * Tagtable.TBS;
+        int c = 0;
+        int side = 0;
+        int merged = 0;
+        if ((emon.Port.cellsAt(tb, b + 5) == PF_STRUCT) || ((emon.Port.cellsAt(tb, b + 31) & TB_WIDGET_PAGE) != 0)) {
+            return 0;
+        }
+        if (emon.Port.cellsAt(tb, b + 25) >= 0) {
+            return 0;
+        }
+        if (emon.Port.cellsAt(tb, b + 11) < 1) {
+            return 0;
+        }
+        while ((emon.Port.cellsAt(tb, b + 8) >= 3) && (c < emon.Port.cellsAt(tb, b + 8))) {
+            side = tbPhantomSide(tb, k, tc, c);
+            if (side > 0) {
+                tbMergePhantom(tb, k, tc, tx, c, side);
+                merged += 1;
+            } else {
+                c += 1;
+            }
+        }
+        return merged;
+    }
     public static int tbPanelFilter(emon.Port.Cells tb, int first, emon.Port.Cells owner) {
         int i = first;
         int out = first;
@@ -12737,6 +12868,9 @@ public final class Table {
                         tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4);
                     }
                     if (tbPruneLeading(tb, k, tc, tx) > 0) {
+                        tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4);
+                    }
+                    if (tbPrunePhantom(tb, k, tc, tx) > 0) {
                         tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4);
                     }
                     if (teBind(p, wd, et, wi, wj, s1, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3) > 0) {

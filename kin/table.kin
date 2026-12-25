@@ -8788,6 +8788,88 @@
           (set c (+ c 1))))
     (return 1)))
 
+;; D1192: a column is something written. Column c of table k is a phantom when
+;; no live cell of its own (column c, span 1) holds a word: every row is empty
+;; there or spans it together with ONE neighbour. Answers 1 when it merges into
+;; the left neighbour (cut c goes), 2 into the right one (cut c+1 goes), 0 when
+;; it is a real column. A spanner from each side, or an own word, keeps it.
+;; An edge column also needs a spanner that reaches it from the inside (the
+;; D744 short-grid control: an empty trailing band no spanner reaches stays).
+(defn ^I32 tb-phantom-side [^Cells tb ^I32 k ^Cells tc ^I32 c]
+  (let [^I32 b (* k TBS) ^I32 n (cells-at tb (+ b 8))
+        ^I32 first (cells-at tb (+ b 9)) ^I32 end (+ first (cells-at tb (+ b 10)))
+        ^:mut ^I32 i first ^:mut ^I32 left 0 ^:mut ^I32 right 0 ^:mut ^I32 reach 0]
+    (if (>= c 1) (set left 1))
+    (if (<= c (- n 2)) (set right 1))
+    (if (and (> c 0) (< c (- n 1))) (set reach 1))
+    (while (< i end)
+      (do (let [^I32 cb (* i TCS) ^I32 col (cells-at tc (+ cb 1)) ^I32 span (cells-at tc (+ cb 3))]
+            (if (== (bit-and (cells-at tc (+ cb 12)) 1) 0)
+              (do (if (and (== col c) (and (== span 1) (> (cells-at tc (+ cb 9)) 0))) (return 0))
+                  (if (and (== col c) (> span 1)) (set left 0))
+                  (if (and (< col c) (== (+ col span) (+ c 1))) (set right 0))
+                  (if (and (== c 0) (and (== col 0) (and (>= span 2) (< span n)))) (set reach 1))
+                  (if (and (== c (- n 1)) (and (>= col 1) (and (>= span 2) (== (+ col span) n)))) (set reach 1)))))
+          (set i (+ i 1))))
+    (if (== reach 0) (return 0))
+    (if (== left 1) (return 1))
+    (if (== right 1) (return 2))
+    (return 0)))
+
+;; D1192: merge phantom column c into the neighbour `side` names. The cut
+;; between them goes, its own empty cells are dropped, spans across the cut
+;; shrink by one, later columns move down one, and the neighbour's cells reach
+;; over the phantom's band. No word moves to another cell.
+(defn ^I32 tb-merge-phantom [^:mut ^Cells tb ^I32 k ^:mut ^Cells tc ^:mut ^Cells tx ^I32 c ^I32 side]
+  (let [^I32 b (* k TBS) ^I32 n (cells-at tb (+ b 8))
+        ^I32 first (cells-at tb (+ b 9)) ^I32 end (+ first (cells-at tb (+ b 10)))
+        ^I32 cuts (cells-at tb (+ b 16)) ^I32 next (cells-len tx)
+        ^:mut ^I32 j c ^:mut ^I32 edge 0 ^:mut ^I32 i 0]
+    (if (== side 2) (set j (+ c 1)))
+    (if (== side 1)
+      (do (set edge (cells-at tx (+ cuts (+ j 1))))
+          (if (== (+ j 1) n) (set edge (cells-at tb (+ b 3)))))
+      (do (set edge (cells-at tx (+ cuts (- j 1))))
+          (if (== (- j 1) 0) (set edge (cells-at tb (+ b 1))))))
+    (while (<= i n)
+      (do (if (!= i j) (cells-push tx (cells-at tx (+ cuts i))))
+          (set i (+ i 1))))
+    (cells-set tb (+ b 16) next) (cells-set tb (+ b 17) n)
+    (cells-set tb (+ b 8) (- n 1))
+    (set i first)
+    (while (< i end)
+      (do (let [^I32 cb (* i TCS) ^I32 col (cells-at tc (+ cb 1)) ^I32 span (cells-at tc (+ cb 3))]
+            (if (and (== col c) (== span 1))
+              (cells-set tc (+ cb 12) (bit-or (cells-at tc (+ cb 12)) 1))
+              (if (and (< col j) (> (+ col span) j))
+                (cells-set tc (+ cb 3) (- span 1))
+                (if (>= col j)
+                  (do (cells-set tc (+ cb 1) (- col 1))
+                      (if (and (== side 2) (== col j)) (cells-set tc (+ cb 4) edge)))
+                  (if (and (== side 1) (== (+ col span) j)) (cells-set tc (+ cb 6) edge))))))
+          (set i (+ i 1))))
+    (return 1)))
+
+;; D1192: next to D744's marginal bands, drop interior (and spanner-reached
+;; edge) columns that no row writes in on its own (eu-004 table 9, us-035a,
+;; eu-014). A column with its own non-empty header cell is kept, so an empty
+;; Credit column of a bank grid stays; tagged, structure and widget-page grids
+;; keep their explicit columns, and a table needs a header row to judge by
+;; (a headless continuation page keeps its bands for linking).
+(defn ^:pub ^I32 tb-prune-phantom [^:mut ^Cells tb ^I32 k ^:mut ^Cells tc ^:mut ^Cells tx]
+  (let [^I32 b (* k TBS) ^:mut ^I32 c 0 ^:mut ^I32 side 0 ^:mut ^I32 merged 0]
+    (if (or (== (cells-at tb (+ b 5)) PF_STRUCT)
+            (!= (bit-and (cells-at tb (+ b 31)) TB_WIDGET_PAGE) 0)) (return 0))
+    (if (>= (cells-at tb (+ b 25)) 0) (return 0))
+    (if (< (cells-at tb (+ b 11)) 1) (return 0))
+    (while (and (>= (cells-at tb (+ b 8)) 3) (< c (cells-at tb (+ b 8))))
+      (do (set side (tb-phantom-side tb k tc c))
+          (if (> side 0)
+            (do (tb-merge-phantom tb k tc tx c side)
+                (set merged (+ merged 1)))
+            (set c (+ c 1)))))
+    (return merged)))
+
 (defn ^I32 tb-panel-filter [^:mut ^Cells tb ^I32 first ^Cells owner]
   (let [^:mut ^I32 i first ^:mut ^I32 out first ^:mut ^I32 f 0]
     (if (< (cells-len owner) 4) (return 0))
@@ -9439,6 +9521,7 @@
                         (do (tb-aligns tb k wd tc tw) (tb-model tb k wd et tc tw tx tbk g4)))
                       (if (> (tb-prune-trailing tb k tc tx) 0) (tb-model tb k wd et tc tw tx tbk g4))
                       (if (> (tb-prune-leading tb k tc tx) 0) (tb-model tb k wd et tc tw tx tbk g4))
+                      (if (> (tb-prune-phantom tb k tc tx) 0) (tb-model tb k wd et tc tw tx tbk g4))
                       (if (> (te-bind p wd et wi wj s1 tb k tc tw tx tbk s10 s11 s12 s13 s7 s3) 0)
                         (do (tb-aligns tb k wd tc tw) (tb-model tb k wd et tc tw tx tbk g4)
                             (te-carried p wd et wi wj tb k tc tw tx tbk s10 s11 s12 s13 s7 s3)

@@ -4583,6 +4583,157 @@ fn test_a_spanning_total_does_not_create_an_extra_leading_column() {
     crate::testport::assert_eq(tt_own_build(wd, ln, et, tb, tc, tw, tbo), 1, "one table owns all total and industry values once");
     crate::testport::assert_eq(crate::port::cells_at(tb, 8), 3, "the indented Industry and spanning Total share one stub column");
 }
+pub(crate) fn tt_pcell(mut tc: &mut crate::port::Cells, row: i32, col: i32, span: i32, x0: i32, x1: i32, words: i32) -> i32 {
+    crate::port::cells_push(tc, row);
+    crate::port::cells_push(tc, col);
+    crate::port::cells_push(tc, 1);
+    crate::port::cells_push(tc, span);
+    crate::port::cells_push(tc, x0);
+    crate::port::cells_push(tc, row * 1000);
+    crate::port::cells_push(tc, x1);
+    crate::port::cells_push(tc, (row * 1000) + 900);
+    crate::port::cells_push(tc, 0);
+    crate::port::cells_push(tc, words);
+    crate::port::cells_push(tc, 0);
+    crate::port::cells_push(tc, 0);
+    crate::port::cells_push(tc, 0);
+    crate::port::cells_push(tc, x0);
+    crate::port::cells_push(tc, x1);
+    crate::port::cells_push(tc, 0);
+    return 0;
+}
+pub(crate) fn tt_ptable(mut tb: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, profile: i32, nrows: i32, ncols: i32, nhead: i32) -> i32 {
+    // Table 0 of tb over the cells of tc from 0; its cuts every 1000 from 0.
+    let mut i: i32 = 0;
+    tb_add(tb, 1, 0, 0, ncols * 1000, nrows * 1000, profile, 900, nrows, ncols, 0, 0);
+    crate::port::cells_set(tb, 11, nhead);
+    crate::port::cells_set(tb, 16, crate::port::cells_len(tx));
+    crate::port::cells_set(tb, 17, ncols + 1);
+    while i <= ncols {
+        crate::port::cells_push(tx, i * 1000);
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn tt_pgrid(mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, profile: i32, nhead: i32, e: i32, hw: i32) -> i32 {
+    // Three rows of four one-word cells, but column e is empty in the body and has hw words in the header row.
+    let mut r: i32 = 0;
+    let mut c: i32 = 0;
+    let mut w: i32 = 1;
+    tt_ptable(tb, tx, profile, 3, 4, nhead);
+    while r < 3 {
+        c = 0;
+        while c < 4 {
+            w = 1;
+            if c == e {
+                w = 0;
+            }
+            if (c == e) && (r == 0) {
+                w = hw;
+            }
+            tt_pcell(tc, r, c, 1, c * 1000, (c * 1000) + 1000, w);
+            c += 1;
+        }
+        r += 1;
+    }
+    crate::port::cells_set(tb, 10, 12);
+    return 0;
+}
+#[test]
+fn test_a_column_every_body_row_spans_with_its_neighbour_is_merged() {
+    // us-035a: `Age` | `` | `Total population` over [2]`40 years` | `2,468,083`: the third band is never written in
+    // on its own, so it is the second column's; the header's empty cell goes and the body spans shrink.
+    let tb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut r: i32 = 1;
+    tt_ptable(tb, tx, 4, 3, 4, 1);
+    tt_pcell(tc, 0, 0, 1, 0, 1000, 1);
+    tt_pcell(tc, 0, 1, 1, 1000, 2000, 1);
+    tt_pcell(tc, 0, 2, 1, 2000, 3000, 0);
+    tt_pcell(tc, 0, 3, 1, 3000, 4000, 1);
+    while r < 3 {
+        tt_pcell(tc, r, 0, 1, 0, 1000, 1);
+        tt_pcell(tc, r, 1, 2, 1000, 3000, 1);
+        tt_pcell(tc, r, 3, 1, 3000, 4000, 1);
+        r += 1;
+    }
+    crate::port::cells_set(tb, 10, 10);
+    crate::testport::assert_eq(tb_prune_phantom(tb, 0, tc, tx), 1, "one phantom column");
+    crate::testport::assert_eq(crate::port::cells_at(tb, 8), 3, "three columns remain");
+    crate::testport::assert_eq(crate::port::cells_at(tb, 17), 4, "four cuts");
+    crate::testport::assert_eq(crate::port::cells_at(tx, crate::port::cells_at(tb, 16) + 2), 3000, "the cut between the phantom and its neighbour is gone");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (2 * 16) + 12) & 1, 1, "the header's empty cell is dropped");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (1 * 16) + 6), 3000, "the header `Age` reaches over the merged band");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (5 * 16) + 3), 1, "the body span is one column");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (5 * 16) + 1), 1, "and stays in its column");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (3 * 16) + 1), 2, "the last header cell moves down one column");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (6 * 16) + 1), 2, "the last body cell moves down one column");
+}
+#[test]
+fn test_an_empty_ruled_column_without_a_header_is_merged_left() {
+    // eu-004 table 9: a ruled band with an empty header cell and no body word is the column before it.
+    let tb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    tt_pgrid(tb, tc, tx, 1, 1, 2, 0);
+    crate::testport::assert_eq(tb_prune_phantom(tb, 0, tc, tx), 1, "the empty ruled band goes");
+    crate::testport::assert_eq(crate::port::cells_at(tb, 8), 3, "three columns remain");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (5 * 16) + 6), 3000, "the second column's body cell reaches over it");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (7 * 16) + 1), 2, "the last column moves down one");
+}
+#[test]
+fn test_a_written_or_headless_or_edge_empty_column_stays() {
+    let tb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tb2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tx2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tb3: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc3: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tx3: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tb4: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc4: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tx4: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    // An empty Credit column of a bank grid has its own header word: a column.
+    tt_pgrid(tb, tc, tx, 2, 1, 2, 1);
+    crate::testport::assert_eq(tb_prune_phantom(tb, 0, tc, tx), 0, "a header of its own keeps the empty column");
+    crate::testport::assert_eq(crate::port::cells_at(tb, 8), 4, "four columns");
+    // A headless continuation page keeps its bands: there is no header to judge them by.
+    tt_pgrid(tb2, tc2, tx2, 2, 0, 2, 0);
+    crate::testport::assert_eq(tb_prune_phantom(tb2, 0, tc2, tx2), 0, "no header row, no pruning");
+    // D744's short-grid control: an empty final band that no spanner reaches stays.
+    tt_pgrid(tb3, tc3, tx3, 2, 1, 3, 0);
+    crate::testport::assert_eq(tb_prune_phantom(tb3, 0, tc3, tx3), 0, "an unreached trailing band stays");
+    // A widget page's grid keeps its fill-in columns.
+    tt_pgrid(tb4, tc4, tx4, 1, 1, 2, 0);
+    crate::port::cells_set(tb4, 31, 16);
+    crate::testport::assert_eq(tb_prune_phantom(tb4, 0, tc4, tx4), 0, "widget grids keep their columns");
+}
+#[test]
+fn test_a_trailing_band_a_header_spanner_reaches_is_merged() {
+    // eu-014: `Indicators` | [2]`Weight of indicator in 2006` over `Employment` | `40` | ``: two columns.
+    let tb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut r: i32 = 1;
+    tt_ptable(tb, tx, 2, 3, 3, 1);
+    tt_pcell(tc, 0, 0, 1, 0, 1000, 1);
+    tt_pcell(tc, 0, 1, 2, 1000, 3000, 1);
+    while r < 3 {
+        tt_pcell(tc, r, 0, 1, 0, 1000, 1);
+        tt_pcell(tc, r, 1, 1, 1000, 2000, 1);
+        tt_pcell(tc, r, 2, 1, 2000, 3000, 0);
+        r += 1;
+    }
+    crate::port::cells_set(tb, 10, 8);
+    crate::testport::assert_eq(tb_prune_phantom(tb, 0, tc, tx), 1, "the trailing band goes");
+    crate::testport::assert_eq(crate::port::cells_at(tb, 8), 2, "two columns");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (1 * 16) + 3), 1, "the header spanner covers one column");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (3 * 16) + 6), 3000, "the value cell reaches the table's edge");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (4 * 16) + 12) & 1, 1, "the empty band's cell is dropped");
+}
 #[test]
 fn test_a_label_centred_on_a_gutter_is_centred_on_an_even_group() {
     // Six columns of 1000 with gutters of 200 (us-018's `Actual` over six years): a label whose centre is a gutter

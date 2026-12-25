@@ -11675,6 +11675,137 @@ pub(crate) fn tb_prune_trailing(mut tb: &mut crate::port::Cells, k: i32, mut tc:
     }
     return 1;
 }
+pub(crate) fn tb_phantom_side(tb: &mut crate::port::Cells, k: i32, tc: &mut crate::port::Cells, c: i32) -> i32 {
+    let b: i32 = k * TBS;
+    let n: i32 = crate::port::cells_at(tb, b + 8);
+    let first: i32 = crate::port::cells_at(tb, b + 9);
+    let end: i32 = first + crate::port::cells_at(tb, b + 10);
+    let mut i: i32 = first;
+    let mut left: i32 = 0;
+    let mut right: i32 = 0;
+    let mut reach: i32 = 0;
+    if c >= 1 {
+        left = 1;
+    }
+    if c <= (n - 2) {
+        right = 1;
+    }
+    if (c > 0) && (c < (n - 1)) {
+        reach = 1;
+    }
+    while i < end {
+        let cb: i32 = i * TCS;
+        let col: i32 = crate::port::cells_at(tc, cb + 1);
+        let span: i32 = crate::port::cells_at(tc, cb + 3);
+        if (crate::port::cells_at(tc, cb + 12) & 1) == 0 {
+            if (col == c) && ((span == 1) && (crate::port::cells_at(tc, cb + 9) > 0)) {
+                return 0;
+            }
+            if (col == c) && (span > 1) {
+                left = 0;
+            }
+            if (col < c) && ((col + span) == (c + 1)) {
+                right = 0;
+            }
+            if (c == 0) && ((col == 0) && ((span >= 2) && (span < n))) {
+                reach = 1;
+            }
+            if (c == (n - 1)) && ((col >= 1) && ((span >= 2) && ((col + span) == n))) {
+                reach = 1;
+            }
+        }
+        i += 1;
+    }
+    if reach == 0 {
+        return 0;
+    }
+    if left == 1 {
+        return 1;
+    }
+    if right == 1 {
+        return 2;
+    }
+    return 0;
+}
+pub(crate) fn tb_merge_phantom(mut tb: &mut crate::port::Cells, k: i32, mut tc: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, c: i32, side: i32) -> i32 {
+    let b: i32 = k * TBS;
+    let n: i32 = crate::port::cells_at(tb, b + 8);
+    let first: i32 = crate::port::cells_at(tb, b + 9);
+    let end: i32 = first + crate::port::cells_at(tb, b + 10);
+    let cuts: i32 = crate::port::cells_at(tb, b + 16);
+    let next: i32 = crate::port::cells_len(tx);
+    let mut j: i32 = c;
+    let mut edge: i32 = 0;
+    let mut i: i32 = 0;
+    if side == 2 {
+        j = c + 1;
+    }
+    if side == 1 {
+        edge = crate::port::cells_at(tx, cuts + (j + 1));
+        if (j + 1) == n {
+            edge = crate::port::cells_at(tb, b + 3);
+        }
+    } else {
+        edge = crate::port::cells_at(tx, cuts + (j - 1));
+        if (j - 1) == 0 {
+            edge = crate::port::cells_at(tb, b + 1);
+        }
+    }
+    while i <= n {
+        if i != j {
+            crate::port::cells_push(tx, crate::port::cells_at(tx, cuts + i));
+        }
+        i += 1;
+    }
+    crate::port::cells_set(tb, b + 16, next);
+    crate::port::cells_set(tb, b + 17, n);
+    crate::port::cells_set(tb, b + 8, n - 1);
+    i = first;
+    while i < end {
+        let cb: i32 = i * TCS;
+        let col: i32 = crate::port::cells_at(tc, cb + 1);
+        let span: i32 = crate::port::cells_at(tc, cb + 3);
+        if (col == c) && (span == 1) {
+            crate::port::cells_set(tc, cb + 12, crate::port::cells_at(tc, cb + 12) | 1);
+        } else if (col < j) && ((col + span) > j) {
+            crate::port::cells_set(tc, cb + 3, span - 1);
+        } else if col >= j {
+            crate::port::cells_set(tc, cb + 1, col - 1);
+            if (side == 2) && (col == j) {
+                crate::port::cells_set(tc, cb + 4, edge);
+            }
+        } else if (side == 1) && ((col + span) == j) {
+            crate::port::cells_set(tc, cb + 6, edge);
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub fn tb_prune_phantom(mut tb: &mut crate::port::Cells, k: i32, mut tc: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
+    let b: i32 = k * TBS;
+    let mut c: i32 = 0;
+    let mut side: i32 = 0;
+    let mut merged: i32 = 0;
+    if (crate::port::cells_at(tb, b + 5) == PF_STRUCT) || ((crate::port::cells_at(tb, b + 31) & TB_WIDGET_PAGE) != 0) {
+        return 0;
+    }
+    if crate::port::cells_at(tb, b + 25) >= 0 {
+        return 0;
+    }
+    if crate::port::cells_at(tb, b + 11) < 1 {
+        return 0;
+    }
+    while (crate::port::cells_at(tb, b + 8) >= 3) && (c < crate::port::cells_at(tb, b + 8)) {
+        side = tb_phantom_side(tb, k, tc, c);
+        if side > 0 {
+            tb_merge_phantom(tb, k, tc, tx, c, side);
+            merged += 1;
+        } else {
+            c += 1;
+        }
+    }
+    return merged;
+}
 pub(crate) fn tb_panel_filter(mut tb: &mut crate::port::Cells, first: i32, owner: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = first;
     let mut out: i32 = first;
@@ -12745,6 +12876,9 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
                     tb_model(tb, k, wd, et, tc, tw, tx, tbk, g4);
                 }
                 if tb_prune_leading(tb, k, tc, tx) > 0 {
+                    tb_model(tb, k, wd, et, tc, tw, tx, tbk, g4);
+                }
+                if tb_prune_phantom(tb, k, tc, tx) > 0 {
                     tb_model(tb, k, wd, et, tc, tw, tx, tbk, g4);
                 }
                 if te_bind(p, wd, et, wi, wj, s1, tb, k, tc, tw, tx, tbk, s10, s11, s12, s13, s7, s3) > 0 {
