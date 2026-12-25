@@ -1304,5 +1304,10 @@ public final class Headingtest {
         emon.Testport.assertEq(Heading.hdLeaderStart(wd, et, ln, 1), 0, "an entry starts with its title");
         emon.Testport.assertEq(Heading.hdLeaderEnd(wd, ln, et, 4), 0, "a quoted ellipsis");
         emon.Testport.assertEq(Heading.hdLeaderEnd(wd, ln, et, 5), 0, "four dots are an ellipsis, not a leader");
+        // D1204 (irs_12): five or more one-dot words are a leader when a page or label ends the line, not when a dot does
+        htLine(wd, ln, et, emon.Testport.textBlob("Index . . . . . 59"), 1, 7200, 12000, 54000, 13200, 1100, 0);
+        htLine(wd, ln, et, emon.Testport.textBlob("the financial position of the Company . . . . . and the results . . . . ."), 1, 7200, 13400, 54000, 14600, 1100, 0);
+        emon.Testport.assertEq(Heading.hdLeaderEnd(wd, ln, et, 6), 1, "a spaced leader to its page");
+        emon.Testport.assertEq(Heading.hdLeaderEnd(wd, ln, et, 7), 0, "an elision in a quote ends in its dots");
     }
 }

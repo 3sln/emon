@@ -978,9 +978,15 @@
         ^:mut ^I32 j 0
         ^:mut ^I32 run 0
         ^:mut ^I32 best 0
-        ^:mut ^I32 c 0]
+        ^:mut ^I32 c 0
+        ^:mut ^I32 sp 0
+        ^:mut ^I32 spb 0]
     (while (< k wn)
       (do (let [^I32 tl (hd-wl wd (+ w0 k))]
+            (comment "D1204: a leader set as words of one dot each (`. . . . . . .`), counted apart: five or more are no ellipsis")
+            (if (and (== tl 1) (> (hd-leader-dot (hd-wc wd et (+ w0 k) 0)) 0))
+              (do (set sp (+ sp 1)) (if (> sp spb) (set spb sp)))
+              (set sp 0))
             (set j 0)
             (while (< j tl)
               (do (set c (hd-wc wd et (+ w0 k) j))
@@ -990,7 +996,9 @@
                     (set run 0))
                   (set j (+ j 1)))))
           (set k (+ k 1))))
-    (if (< best (* 2 HD_LEADER)) (return 0))
+    (if (and (< best (* 2 HD_LEADER)) (< spb 5)) (return 0))
+    (comment "(a spaced leader that short ends in its page or line label, never in a dot: an elision in a quote, gov-reports_0)")
+    (if (and (< best (* 2 HD_LEADER)) (> (hd-leader-dot c) 0)) (return 0))
     (if (or (> (hd-leader-dot c) 0) (and (>= c 48) (<= c 57)) (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122)))
       (return 1))
     (return 0)))

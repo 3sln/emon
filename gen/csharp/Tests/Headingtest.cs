@@ -1339,5 +1339,10 @@ public static class Headingtest {
         emon.Testport.AssertEq(Heading.HdLeaderStart(wd, et, ln, 1), 0, "an entry starts with its title");
         emon.Testport.AssertEq(Heading.HdLeaderEnd(wd, ln, et, 4), 0, "a quoted ellipsis");
         emon.Testport.AssertEq(Heading.HdLeaderEnd(wd, ln, et, 5), 0, "four dots are an ellipsis, not a leader");
+        // D1204 (irs_12): five or more one-dot words are a leader when a page or label ends the line, not when a dot does
+        HtLine(wd, ln, et, emon.Testport.TextBlob("Index . . . . . 59"), 1, 7200, 12000, 54000, 13200, 1100, 0);
+        HtLine(wd, ln, et, emon.Testport.TextBlob("the financial position of the Company . . . . . and the results . . . . ."), 1, 7200, 13400, 54000, 14600, 1100, 0);
+        emon.Testport.AssertEq(Heading.HdLeaderEnd(wd, ln, et, 6), 1, "a spaced leader to its page");
+        emon.Testport.AssertEq(Heading.HdLeaderEnd(wd, ln, et, 7), 0, "an elision in a quote ends in its dots");
     }
 }

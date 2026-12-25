@@ -1346,4 +1346,9 @@ fn test_a_leader_line_ends_its_block_and_a_quoted_ellipsis_does_not() {
     crate::testport::assert_eq(hd_leader_start(wd, et, ln, 1), 0, "an entry starts with its title");
     crate::testport::assert_eq(hd_leader_end(wd, ln, et, 4), 0, "a quoted ellipsis");
     crate::testport::assert_eq(hd_leader_end(wd, ln, et, 5), 0, "four dots are an ellipsis, not a leader");
+    // D1204 (irs_12): five or more one-dot words are a leader when a page or label ends the line, not when a dot does
+    ht_line(wd, ln, et, &crate::testport::text_blob("Index . . . . . 59")[..], 1, 7200, 12000, 54000, 13200, 1100, 0);
+    ht_line(wd, ln, et, &crate::testport::text_blob("the financial position of the Company . . . . . and the results . . . . .")[..], 1, 7200, 13400, 54000, 14600, 1100, 0);
+    crate::testport::assert_eq(hd_leader_end(wd, ln, et, 6), 1, "a spaced leader to its page");
+    crate::testport::assert_eq(hd_leader_end(wd, ln, et, 7), 0, "an elision in a quote ends in its dots");
 }

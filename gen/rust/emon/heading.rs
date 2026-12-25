@@ -1340,8 +1340,19 @@ pub fn hd_leader_end(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, e
     let mut run: i32 = 0;
     let mut best: i32 = 0;
     let mut c: i32 = 0;
+    let mut sp: i32 = 0;
+    let mut spb: i32 = 0;
     while k < wn {
         let tl: i32 = hd_wl(wd, w0 + k);
+        // D1204: a leader set as words of one dot each (`. . . . . . .`), counted apart: five or more are no ellipsis
+        if (tl == 1) && (hd_leader_dot(hd_wc(wd, et, w0 + k, 0)) > 0) {
+            sp += 1;
+            if sp > spb {
+                spb = sp;
+            }
+        } else {
+            sp = 0;
+        }
         j = 0;
         while j < tl {
             c = hd_wc(wd, et, w0 + k, j);
@@ -1357,7 +1368,11 @@ pub fn hd_leader_end(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, e
         }
         k += 1;
     }
-    if best < (2 * HD_LEADER) {
+    if (best < (2 * HD_LEADER)) && (spb < 5) {
+        return 0;
+    }
+    // (a spaced leader that short ends in its page or line label, never in a dot: an elision in a quote, gov-reports_0)
+    if (best < (2 * HD_LEADER)) && (hd_leader_dot(c) > 0) {
         return 0;
     }
     if (hd_leader_dot(c) > 0) || ((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) {

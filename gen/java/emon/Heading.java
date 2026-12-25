@@ -1339,8 +1339,19 @@ public final class Heading {
         int run = 0;
         int best = 0;
         int c = 0;
+        int sp = 0;
+        int spb = 0;
         while (k < wn) {
             int tl = hdWl(wd, w0 + k);
+            // D1204: a leader set as words of one dot each (`. . . . . . .`), counted apart: five or more are no ellipsis
+            if ((tl == 1) && (hdLeaderDot(hdWc(wd, et, w0 + k, 0)) > 0)) {
+                sp += 1;
+                if (sp > spb) {
+                    spb = sp;
+                }
+            } else {
+                sp = 0;
+            }
             j = 0;
             while (j < tl) {
                 c = hdWc(wd, et, w0 + k, j);
@@ -1356,7 +1367,11 @@ public final class Heading {
             }
             k += 1;
         }
-        if (best < (2 * HD_LEADER)) {
+        if ((best < (2 * HD_LEADER)) && (spb < 5)) {
+            return 0;
+        }
+        // (a spaced leader that short ends in its page or line label, never in a dot: an elision in a quote, gov-reports_0)
+        if ((best < (2 * HD_LEADER)) && (hdLeaderDot(c) > 0)) {
             return 0;
         }
         if ((hdLeaderDot(c) > 0) || ((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122))) {

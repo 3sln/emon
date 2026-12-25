@@ -1457,8 +1457,19 @@ func HdLeaderEnd(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 
 	var run int32 = 0
 	var best int32 = 0
 	var c int32 = 0
+	var sp int32 = 0
+	var spb int32 = 0
 	for k < wn {
 		var tl int32 = hdWl(wd, w0+k)
+		// D1204: a leader set as words of one dot each (`. . . . . . .`), counted apart: five or more are no ellipsis
+		if (tl == 1) && (hdLeaderDot(hdWc(wd, et, w0+k, 0)) > 0) {
+			sp += 1
+			if sp > spb {
+				spb = sp
+			}
+		} else {
+			sp = 0
+		}
 		j = 0
 		for j < tl {
 			c = hdWc(wd, et, w0+k, j)
@@ -1474,7 +1485,11 @@ func HdLeaderEnd(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 
 		}
 		k += 1
 	}
-	if best < (2 * hdLeader) {
+	if (best < (2 * hdLeader)) && (spb < 5) {
+		return 0
+	}
+	// (a spaced leader that short ends in its page or line label, never in a dot: an elision in a quote, gov-reports_0)
+	if (best < (2 * hdLeader)) && (hdLeaderDot(c) > 0) {
 		return 0
 	}
 	if (hdLeaderDot(c) > 0) || ((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) {

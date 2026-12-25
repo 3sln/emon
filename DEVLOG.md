@@ -21373,3 +21373,29 @@ paragraphs with their leaders.
   it so too. Its leader is seven one-dot words, under the eight-dot
   run `hd-leader-end` needs (D1204 takes this up).
 - [ ] **Signed off** (maintainer)
+
+### D1204: a leader set as spaced one-dot words (P4.12)
+
+irs_12 sets some leaders as words of one dot each, and few of them:
+seven for `9. Withholding From Employees' Wages . . . . . . . 25`, five
+for `Index . . . . . 59`. `hd-leader-end` wanted a run of 8 dots
+(D1196), so those lines were no contents lines. Item 9 stayed a list
+item, the `10.` heading split the contents, and the last entries were
+paragraphs.
+
+- [x] `hd-leader-end` also counts the longest run of one-dot words
+  (`spb`). Five or more of them make a leader.
+- [x] A leader that short must end in its page or label, a digit or a
+  letter, never in a dot.
+  - The first try (any last code point) split a quote in gov-reports_0:
+    `the financial position of the Company . . . . . and the results of
+    its operations . . . . .` is an elision.
+  - A second try, six one-dot words, lost `Index . . . . . 59`
+    (cc180).
+- [x] The D1196 leader law gains both cases.
+- [x] Results (cc181 against 180, and against 178 by hand): only irs_12
+  changed. Its contents are one `toc` of 20 entries, from What's New to
+  Index, chapters 9 and 10 included. No record changed. Every other
+  check passed. `bb rederive` re-pins the `irs-pub15-excerpt`
+  digests.
+- [ ] **Signed off** (maintainer)
