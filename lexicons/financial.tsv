@@ -757,6 +757,7 @@ id	receipt	cash	tunai rp
 en	receipt	cash	pay cash
 en	receipt	cash	cash IDR
 en	receipt	cash	cash amount
+en	receipt	cash	cash payment
 en	receipt	change	cash change
 en	receipt	change	changed
 en	receipt	subtotal	subttl

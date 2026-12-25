@@ -20763,3 +20763,32 @@ and `Total Crédits (7)` (a currency, or a transaction count).
     drift, SDK, engine, resolution and holdout.
 - [x] This is backlog item 12, drafted and reviewed by the D1182 swarm.
 - [ ] **Signed off** (maintainer)
+
+### D1187: `cash payment` is cash; the fuzzy-caption guards do not land
+
+On cordtest_16, `Cash Payment` was matched fuzzily to `card payment`,
+one edit away, so its cash amount was lost.
+
+- [x] `en receipt cash cash payment` is a new key. Results (cc161 against
+  158):
+  - Only cordtest_16 changed: it gains cash, and CORD base completes go
+    from 142 to 143.
+  - All other checks passed: 136 replays, 1,857 laws, drift, SDK,
+    engine, resolution and holdout.
+- [x] Not landed: two guards on `si-match`, which were backlog item 10.
+  - (a) Refuse a non-glyph fuzzy edit over a quarter or more of the
+    query on genre-less documents, to stop `Tape` matching `taxe`.
+  - (b) Refuse a multiword tender hit whose edited word is an exact key
+    of another tender.
+  - On the full corpus (cc159) they lost 23 fields. cordvalidation_70
+    lost its subtotal, total and service charge, and the additional set
+    went from 70 to 69. 8 issue replays failed, the payment check
+    failed, ten pdf_* records stopped being complete, and 8 general
+    layouts changed.
+  - The swarm review had checked about ten candidates. The fuzzy matcher
+    feeds too many records for a guard to be judged that way, so a
+    narrower version needs per-guard validation.
+- [x] Process note: cc-run stages kin and gen, so `git checkout -- kin`
+  restores the staged patch, not HEAD. cc160 re-ran the rejected patch
+  for that reason. Revert with `git checkout HEAD -- kin gen`.
+- [ ] **Signed off** (maintainer)
