@@ -1805,6 +1805,194 @@ func paMini(a int32, b int32) int32 {
 	return b
 }
 
+func paTxMark(c int32) int32 {
+	// D1197: 1 when c is a group's opener (a noncharacter of the stages' groups other than its end and separator).
+	if (c >= 64976) && (c <= 65007) && (c != 64977) && (c != 64991) {
+		return 1
+	}
+	return 0
+}
+
+func paTxPrev(raw *port.Cells, from int32, i int32) int32 {
+	// D1197: the last visible code point of raw[from, i), groups (opener to end) skipped; from - 1 when none.
+	var j int32 = i - 1
+	for j >= from {
+		if port.CellsAt(raw, j) == 64977 {
+			for (j >= from) && (paTxMark(port.CellsAt(raw, j)) == 0) {
+				j -= 1
+			}
+			j -= 1
+		} else {
+			return j
+		}
+	}
+	return from - 1
+}
+
+func paTxNext(raw *port.Cells, i int32, n int32) int32 {
+	// D1197: the first visible code point of raw[i, n), groups skipped; n when none.
+	var j int32 = i
+	for j < n {
+		if paTxMark(port.CellsAt(raw, j)) == 1 {
+			for (j < n) && (port.CellsAt(raw, j) != 64977) {
+				j += 1
+			}
+			j += 1
+		} else {
+			return j
+		}
+	}
+	return n
+}
+
+func paTxDigit(c int32) int32 {
+	if (c >= 48) && (c <= 57) {
+		return 1
+	}
+	return 0
+}
+
+func paTxDot(c int32) int32 {
+	if (c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229) {
+		return 1
+	}
+	return 0
+}
+
+func paTxCopy(raw *port.Cells, text *port.Cells, a int32, b int32) int32 {
+	// D1197: append the visible code points of raw[a, b) to the text arena; answers how many.
+	var j int32 = paTxNext(raw, a, b)
+	var n int32 = 0
+	for j < b {
+		model.TextAppendCp(text, port.CellsAt(raw, j))
+		n += 1
+		j = paTxNext(raw, j+1, b)
+	}
+	return n
+}
+
+func paTxCut(raw *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, a int32, b int32) int32 {
+	// D1197: cut the visible code points of raw[a, b), the groups among them kept, last first.
+	var j int32 = paTxPrev(raw, a, b)
+	for j >= a {
+		paCut(raw, fr, hints, lr, j, j+1)
+		j = paTxPrev(raw, a, j)
+	}
+	return 0
+}
+
+func paTocCut(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, sect int32) int32 {
+	// D1197 (P4.12): make the open paragraph, a contents entry, an `entry`. Its printed page (the digits at its end) is
+	// its `label`, a leading section number (`4.2`) its `number` and its groups its `level` (1 without one); both are cut
+	// from the text with the leader, and the groups of its styles and links are kept, so the title is written as any
+	// paragraph's is. The entry goes under the `toc` the last node written is an entry of, in this section, else under a
+	// new one (a contents that goes on in the next column or on the next page stays one). Answers the entry, which the
+	// caller fills as its paragraph; -1 (nothing changed) when there is no title before the leader or no page after it.
+	var from int32 = port.CellsAt(fr, 5)
+	var n int32 = port.CellsLen(raw)
+	var last int32 = model.NodeCount(nodes) - 1
+	var e int32 = paTxPrev(raw, from, n)
+	var p int32 = 0
+	var q int32 = 0
+	var t int32 = 0
+	var digits int32 = 0
+	var m int32 = 0
+	var mend int32 = 0
+	var groups int32 = 0
+	var b int32 = 0
+	var toc int32 = -1
+	var en int32 = -1
+	var t0 int32 = 0
+	var tn int32 = 0
+	for (e >= from) && (port.CellsAt(raw, e) == 32) {
+		e = paTxPrev(raw, from, e)
+	}
+	// the page: one to four digits at the end
+	p = e
+	q = e
+	for (q >= from) && (paTxDigit(port.CellsAt(raw, q)) == 1) {
+		p = q
+		digits += 1
+		q = paTxPrev(raw, from, q)
+	}
+	if (digits == 0) || (digits > 4) {
+		return -1
+	}
+	// the leader and the spaces before it
+	t = p
+	for (q >= from) && ((port.CellsAt(raw, q) == 32) || (paTxDot(port.CellsAt(raw, q)) == 1)) {
+		t = q
+		q = paTxPrev(raw, from, q)
+	}
+	if q < from {
+		return -1
+	}
+	// a leading section number: digit groups joined by dots, then a space, then the title
+	m = paTxNext(raw, from, n)
+	mend = m
+	if (m < q) && (paTxDigit(port.CellsAt(raw, m)) == 1) {
+		groups = 1
+		for (mend <= q) && ((paTxDigit(port.CellsAt(raw, mend)) == 1) || (port.CellsAt(raw, mend) == 46)) {
+			b = paTxNext(raw, mend+1, n)
+			if (port.CellsAt(raw, mend) == 46) && (b < n) && (paTxDigit(port.CellsAt(raw, b)) == 1) {
+				groups += 1
+			}
+			mend = b
+		}
+		if (mend > q) || (port.CellsAt(raw, mend) != 32) {
+			groups = 0
+		}
+	}
+	if groups > 0 {
+		b = paTxNext(raw, mend, n)
+		for (b <= q) && (port.CellsAt(raw, b) == 32) {
+			b = paTxNext(raw, b+1, n)
+		}
+		if b > q {
+			return -1
+		}
+	}
+	// the last node written, or the entry its inlines (a link, a span, a text) belong to
+	q = last
+	digits = 0
+	for (q > 0) && (digits < 4) && (model.NodeKind(nodes, q) != model.NkEntry()) {
+		q = model.NodeParent(nodes, q)
+		digits += 1
+	}
+	if (q > 0) && (model.NodeKind(nodes, q) == model.NkEntry()) {
+		var r int32 = model.NodeParent(nodes, q)
+		if (model.NodeKind(nodes, r) == model.NkToc()) && (model.NodeParent(nodes, r) == sect) {
+			toc = r
+		}
+	}
+	if toc < 0 {
+		toc = model.NodeNew(nodes, model.NkToc(), sect)
+		model.NodeSetConf(nodes, toc, 500)
+		model.NodeAddSrc(nodes, toc, model.SrInfer())
+	}
+	model.NodeExtendRegion(nodes, regions, toc, port.CellsAt(fr, 0), port.CellsAt(fr, 1), port.CellsAt(fr, 2), port.CellsAt(fr, 3), port.CellsAt(fr, 4))
+	en = model.NodeNew(nodes, model.NkEntry(), toc)
+	t0 = port.CellsLen(text)
+	tn = paTxCopy(raw, text, p, e+1)
+	model.NodeSetAttrText(nodes, attrs, en, model.FkLabel(), t0, tn)
+	if groups > 0 {
+		t0 = port.CellsLen(text)
+		tn = paTxCopy(raw, text, m, mend)
+		model.NodeSetAttrText(nodes, attrs, en, model.FkNumber(), t0, tn)
+	}
+	if groups > 0 {
+		model.NodeSetAttrInt(nodes, attrs, en, model.FkLevel(), groups)
+	} else {
+		model.NodeSetAttrInt(nodes, attrs, en, model.FkLevel(), 1)
+	}
+	// cut the end first, so the start's offsets hold
+	paTxCut(raw, fr, hints, lr, t, e+1)
+	if groups > 0 {
+		paTxCut(raw, fr, hints, lr, m, b)
+	}
+	return en
+}
+
 func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, al *port.Cells, hc *port.Cells, parent int32) int32 {
 	// Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
 	// column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
@@ -1857,6 +2045,7 @@ func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cel
 	var sty int32 = 0
 	var kids int32 = 0
 	var dline int32 = -1
+	var tent int32 = -1
 	// style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out
 	if inline.IlHas(raw, rawn) == 1 {
 		port.CellsDrop(hints, 0)
@@ -1924,15 +2113,10 @@ func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cel
 		port.CellsDrop(lr, 0)
 		return 0
 	}
-	// D1197: a paragraph that is a contents entry is written as an `entry` of its `toc`
-	// (not yet with styles or links inside: their markers are in the raw text, step 2)
-	if (parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && (sty == 0) && paLineFlag(ln, port.CellsAt(fr, 6), paTocLine) && (paHasRef(raw, port.CellsAt(fr, 5), rawn) == 0) && (paTocEntry(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hc, port.CellsAt(fr, 6), sect) == 1) {
-		paAlDrop(al)
-		port.CellsDrop(raw, 0)
-		port.CellsDrop(fr, 0)
-		port.CellsDrop(hints, 0)
-		port.CellsDrop(lr, 0)
-		return 0
+	// D1197: a paragraph that is a contents entry is an `entry` of its `toc`, its page and number cut from its text
+	if (parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && paLineFlag(ln, port.CellsAt(fr, 6), paTocLine) {
+		tent = paTocCut(nodes, attrs, regions, text, raw, fr, hints, lr, sect)
+		rawn = port.CellsLen(raw)
 	}
 	if lev > 0 {
 		kind = model.NkHeading()
@@ -1947,7 +2131,11 @@ func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cel
 		own = model.NodeNew(nodes, model.NkNote(), sect)
 		sect = own
 	}
-	par = model.NodeNew(nodes, kind, sect)
+	if tent >= 0 {
+		par = tent
+	} else {
+		par = model.NodeNew(nodes, kind, sect)
+	}
 	if lev > 0 {
 		model.NodeSetSub(nodes, par, lev)
 	}
@@ -3181,92 +3369,6 @@ func paDefEntry(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cell
 	model.NodeExtendRegion(nodes, regions, dl, page, paMini(tx0, dx0), paMini(ty0, dy0), paMaxi(tx1, dx1), paMaxi(ty1, dy1))
 	paDefNode(nodes, attrs, regions, text, raw, tmp, model.NkTerm(), dl, from, c+1, page, tx0, ty0, tx1, ty1, heading.HdDetail(hc))
 	paDefNode(nodes, attrs, regions, text, raw, tmp, model.NkDefinition(), dl, v, e, page, dx0, dy0, dx1, dy1, heading.HdDetail(hc))
-	return 1
-}
-
-func paTocDot(c int32) int32 {
-	if (c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229) {
-		return 1
-	}
-	return 0
-}
-
-func paTocEntry(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, fr *port.Cells, hc *port.Cells, l int32, sect int32) int32 {
-	// D1197 (P4.12): write the open paragraph, a contents entry whose first line is l, as an `entry`: its `text` the title
-	// (the leader and the page cut away), `label` the printed page, `number` a leading section number (`4.2`) cut from the
-	// title, `level` that number's depth (1 without one). Under the `toc` the last node written is an entry of, in this
-	// section, else under a new one: so a contents that goes on in the next column or on the next page stays one. Answers 1, or
-	// 0 (nothing written) when the text has no title before its leader or no page after it.
-	var from int32 = port.CellsAt(fr, 5)
-	var e int32 = port.CellsLen(raw)
-	var p int32 = 0
-	var t int32 = 0
-	var n int32 = 0
-	var b int32 = from
-	var groups int32 = 0
-	var page int32 = port.CellsAt(fr, 0)
-	var last int32 = model.NodeCount(nodes) - 1
-	var toc int32 = -1
-	var en int32 = 0
-	for (e > from) && (port.CellsAt(raw, e-1) == 32) {
-		e -= 1
-	}
-	p = e
-	for (p > from) && (paTocDigit(port.CellsAt(raw, p-1)) == 1) {
-		p -= 1
-	}
-	if p == e {
-		return 0
-	}
-	t = p
-	for (t > from) && ((port.CellsAt(raw, t-1) == 32) || (paTocDot(port.CellsAt(raw, t-1)) == 1)) {
-		t -= 1
-	}
-	if t <= from {
-		return 0
-	}
-	// a leading section number: digit groups joined by dots, then a space
-	n = from
-	for (n < t) && ((paTocDigit(port.CellsAt(raw, n)) == 1) || (port.CellsAt(raw, n) == 46)) {
-		n += 1
-	}
-	if (n > from) && (n < t) && (port.CellsAt(raw, n) == 32) && (paTocDigit(port.CellsAt(raw, from)) == 1) {
-		b = n + 1
-		for (b < t) && (port.CellsAt(raw, b) == 32) {
-			b += 1
-		}
-		groups = 1
-		en = from
-		for en < n {
-			if (port.CellsAt(raw, en) == 46) && ((en + 1) < n) {
-				groups += 1
-			}
-			en += 1
-		}
-	} else {
-		n = from
-	}
-	if b >= t {
-		return 0
-	}
-	if (last > 0) && (model.NodeKind(nodes, last) == model.NkEntry()) {
-		var q int32 = model.NodeParent(nodes, last)
-		if (model.NodeKind(nodes, q) == model.NkToc()) && (model.NodeParent(nodes, q) == sect) {
-			toc = q
-		}
-	}
-	if toc < 0 {
-		toc = model.NodeNew(nodes, model.NkToc(), sect)
-		model.NodeSetConf(nodes, toc, 500)
-		model.NodeAddSrc(nodes, toc, model.SrInfer())
-	}
-	model.NodeExtendRegion(nodes, regions, toc, page, port.CellsAt(fr, 1), port.CellsAt(fr, 2), port.CellsAt(fr, 3), port.CellsAt(fr, 4))
-	en = paDefNode(nodes, attrs, regions, text, raw, tmp, model.NkEntry(), toc, b, t, page, port.CellsAt(fr, 1), port.CellsAt(fr, 2), port.CellsAt(fr, 3), port.CellsAt(fr, 4), heading.HdDetail(hc))
-	if groups > 0 {
-		paPutMarker(nodes, attrs, text, raw, en, model.FkNumber(), from, n)
-	}
-	model.NodeSetAttrInt(nodes, attrs, en, model.FkLevel(), paMaxi(groups, 1))
-	paPutMarker(nodes, attrs, text, raw, en, model.FkLabel(), p, e)
 	return 1
 }
 

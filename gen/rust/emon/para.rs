@@ -1670,6 +1670,186 @@ pub(crate) fn pa_mini(a: i32, b: i32) -> i32 {
     }
     return b;
 }
+pub(crate) fn pa_tx_mark(c: i32) -> i32 {
+    // D1197: 1 when c is a group's opener (a noncharacter of the stages' groups other than its end and separator).
+    if (c >= 64976) && (c <= 65007) && (c != 64977) && (c != 64991) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn pa_tx_prev(raw: &mut crate::port::Cells, from: i32, i: i32) -> i32 {
+    // D1197: the last visible code point of raw[from, i), groups (opener to end) skipped; from - 1 when none.
+    let mut j: i32 = i - 1;
+    while j >= from {
+        if crate::port::cells_at(raw, j) == 64977 {
+            while (j >= from) && (pa_tx_mark(crate::port::cells_at(raw, j)) == 0) {
+                j -= 1;
+            }
+            j -= 1;
+        } else {
+            return j;
+        }
+    }
+    return from - 1;
+}
+pub(crate) fn pa_tx_next(raw: &mut crate::port::Cells, i: i32, n: i32) -> i32 {
+    // D1197: the first visible code point of raw[i, n), groups skipped; n when none.
+    let mut j: i32 = i;
+    while j < n {
+        if pa_tx_mark(crate::port::cells_at(raw, j)) == 1 {
+            while (j < n) && (crate::port::cells_at(raw, j) != 64977) {
+                j += 1;
+            }
+            j += 1;
+        } else {
+            return j;
+        }
+    }
+    return n;
+}
+pub(crate) fn pa_tx_digit(c: i32) -> i32 {
+    if (c >= 48) && (c <= 57) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn pa_tx_dot(c: i32) -> i32 {
+    if (c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn pa_tx_copy(raw: &mut crate::port::Cells, mut text: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    // D1197: append the visible code points of raw[a, b) to the text arena; answers how many.
+    let mut j: i32 = pa_tx_next(raw, a, b);
+    let mut n: i32 = 0;
+    while j < b {
+        text_append_cp(text, crate::port::cells_at(raw, j));
+        n += 1;
+        j = pa_tx_next(raw, j + 1, b);
+    }
+    return n;
+}
+pub(crate) fn pa_tx_cut(mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut lr: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    // D1197: cut the visible code points of raw[a, b), the groups among them kept, last first.
+    let mut j: i32 = pa_tx_prev(raw, a, b);
+    while j >= a {
+        pa_cut(raw, fr, hints, lr, j, j + 1);
+        j = pa_tx_prev(raw, a, j);
+    }
+    return 0;
+}
+pub(crate) fn pa_toc_cut(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut lr: &mut crate::port::Cells, sect: i32) -> i32 {
+    // D1197 (P4.12): make the open paragraph, a contents entry, an `entry`. Its printed page (the digits at its end) is
+    // its `label`, a leading section number (`4.2`) its `number` and its groups its `level` (1 without one); both are cut
+    // from the text with the leader, and the groups of its styles and links are kept, so the title is written as any
+    // paragraph's is. The entry goes under the `toc` the last node written is an entry of, in this section, else under a
+    // new one (a contents that goes on in the next column or on the next page stays one). Answers the entry, which the
+    // caller fills as its paragraph; -1 (nothing changed) when there is no title before the leader or no page after it.
+    let from: i32 = crate::port::cells_at(fr, 5);
+    let n: i32 = crate::port::cells_len(raw);
+    let last: i32 = node_count(nodes) - 1;
+    let mut e: i32 = pa_tx_prev(raw, from, n);
+    let mut p: i32 = 0;
+    let mut q: i32 = 0;
+    let mut t: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut m: i32 = 0;
+    let mut mend: i32 = 0;
+    let mut groups: i32 = 0;
+    let mut b: i32 = 0;
+    let mut toc: i32 = -1;
+    let mut en: i32 = -1;
+    let mut t0: i32 = 0;
+    let mut tn: i32 = 0;
+    while (e >= from) && (crate::port::cells_at(raw, e) == 32) {
+        e = pa_tx_prev(raw, from, e);
+    }
+    // the page: one to four digits at the end
+    p = e;
+    q = e;
+    while (q >= from) && (pa_tx_digit(crate::port::cells_at(raw, q)) == 1) {
+        p = q;
+        digits += 1;
+        q = pa_tx_prev(raw, from, q);
+    }
+    if (digits == 0) || (digits > 4) {
+        return -1;
+    }
+    // the leader and the spaces before it
+    t = p;
+    while (q >= from) && ((crate::port::cells_at(raw, q) == 32) || (pa_tx_dot(crate::port::cells_at(raw, q)) == 1)) {
+        t = q;
+        q = pa_tx_prev(raw, from, q);
+    }
+    if q < from {
+        return -1;
+    }
+    // a leading section number: digit groups joined by dots, then a space, then the title
+    m = pa_tx_next(raw, from, n);
+    mend = m;
+    if (m < q) && (pa_tx_digit(crate::port::cells_at(raw, m)) == 1) {
+        groups = 1;
+        while (mend <= q) && ((pa_tx_digit(crate::port::cells_at(raw, mend)) == 1) || (crate::port::cells_at(raw, mend) == 46)) {
+            b = pa_tx_next(raw, mend + 1, n);
+            if (crate::port::cells_at(raw, mend) == 46) && (b < n) && (pa_tx_digit(crate::port::cells_at(raw, b)) == 1) {
+                groups += 1;
+            }
+            mend = b;
+        }
+        if (mend > q) || (crate::port::cells_at(raw, mend) != 32) {
+            groups = 0;
+        }
+    }
+    if groups > 0 {
+        b = pa_tx_next(raw, mend, n);
+        while (b <= q) && (crate::port::cells_at(raw, b) == 32) {
+            b = pa_tx_next(raw, b + 1, n);
+        }
+        if b > q {
+            return -1;
+        }
+    }
+    // the last node written, or the entry its inlines (a link, a span, a text) belong to
+    q = last;
+    digits = 0;
+    while (q > 0) && (digits < 4) && (node_kind(nodes, q) != nk_entry()) {
+        q = node_parent(nodes, q);
+        digits += 1;
+    }
+    if (q > 0) && (node_kind(nodes, q) == nk_entry()) {
+        let r: i32 = node_parent(nodes, q);
+        if (node_kind(nodes, r) == nk_toc()) && (node_parent(nodes, r) == sect) {
+            toc = r;
+        }
+    }
+    if toc < 0 {
+        toc = node_new(nodes, nk_toc(), sect);
+        node_set_conf(nodes, toc, 500);
+        node_add_src(nodes, toc, sr_infer());
+    }
+    node_extend_region(nodes, regions, toc, crate::port::cells_at(fr, 0), crate::port::cells_at(fr, 1), crate::port::cells_at(fr, 2), crate::port::cells_at(fr, 3), crate::port::cells_at(fr, 4));
+    en = node_new(nodes, nk_entry(), toc);
+    t0 = crate::port::cells_len(text);
+    tn = pa_tx_copy(raw, text, p, e + 1);
+    node_set_attr_text(nodes, attrs, en, fk_label(), t0, tn);
+    if groups > 0 {
+        t0 = crate::port::cells_len(text);
+        tn = pa_tx_copy(raw, text, m, mend);
+        node_set_attr_text(nodes, attrs, en, fk_number(), t0, tn);
+    }
+    if groups > 0 {
+        node_set_attr_int(nodes, attrs, en, fk_level(), groups);
+    } else {
+        node_set_attr_int(nodes, attrs, en, fk_level(), 1);
+    }
+    // cut the end first, so the start's offsets hold
+    pa_tx_cut(raw, fr, hints, lr, t, e + 1);
+    if groups > 0 {
+        pa_tx_cut(raw, fr, hints, lr, m, b);
+    }
+    return en;
+}
 pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut lr: &mut crate::port::Cells, mut al: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, parent: i32) -> i32 {
     // Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
     // column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
@@ -1722,6 +1902,7 @@ pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     let mut sty: i32 = 0;
     let mut kids: i32 = 0;
     let mut dline: i32 = -1;
+    let mut tent: i32 = -1;
     // style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out
     if il_has(raw, rawn) == 1 {
         crate::port::cells_drop(hints, 0);
@@ -1789,15 +1970,10 @@ pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::C
         crate::port::cells_drop(lr, 0);
         return 0;
     }
-    // D1197: a paragraph that is a contents entry is written as an `entry` of its `toc`
-    // (not yet with styles or links inside: their markers are in the raw text, step 2)
-    if (parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && (sty == 0) && pa_line_flag(ln, crate::port::cells_at(fr, 6), PA_TOC_LINE) && (pa_has_ref(raw, crate::port::cells_at(fr, 5), rawn) == 0) && (pa_toc_entry(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hc, crate::port::cells_at(fr, 6), sect) == 1) {
-        pa_al_drop(al);
-        crate::port::cells_drop(raw, 0);
-        crate::port::cells_drop(fr, 0);
-        crate::port::cells_drop(hints, 0);
-        crate::port::cells_drop(lr, 0);
-        return 0;
+    // D1197: a paragraph that is a contents entry is an `entry` of its `toc`, its page and number cut from its text
+    if (parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && pa_line_flag(ln, crate::port::cells_at(fr, 6), PA_TOC_LINE) {
+        tent = pa_toc_cut(nodes, attrs, regions, text, raw, fr, hints, lr, sect);
+        rawn = crate::port::cells_len(raw);
     }
     if lev > 0 {
         kind = nk_heading();
@@ -1812,7 +1988,11 @@ pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::C
         own = node_new(nodes, nk_note(), sect);
         sect = own;
     }
-    par = node_new(nodes, kind, sect);
+    if tent >= 0 {
+        par = tent;
+    } else {
+        par = node_new(nodes, kind, sect);
+    }
     if lev > 0 {
         node_set_sub(nodes, par, lev);
     }
@@ -3000,90 +3180,6 @@ pub(crate) fn pa_def_entry(wd: &mut crate::port::Cells, ln: &mut crate::port::Ce
     node_extend_region(nodes, regions, dl, page, pa_mini(tx0, dx0), pa_mini(ty0, dy0), pa_maxi(tx1, dx1), pa_maxi(ty1, dy1));
     pa_def_node(nodes, attrs, regions, text, raw, tmp, nk_term(), dl, from, c + 1, page, tx0, ty0, tx1, ty1, hd_detail(hc));
     pa_def_node(nodes, attrs, regions, text, raw, tmp, nk_definition(), dl, v, e, page, dx0, dy0, dx1, dy1, hd_detail(hc));
-    return 1;
-}
-pub(crate) fn pa_toc_dot(c: i32) -> i32 {
-    if (c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229) {
-        return 1;
-    }
-    return 0;
-}
-pub(crate) fn pa_toc_entry(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, fr: &mut crate::port::Cells, hc: &mut crate::port::Cells, l: i32, sect: i32) -> i32 {
-    // D1197 (P4.12): write the open paragraph, a contents entry whose first line is l, as an `entry`: its `text` the title
-    // (the leader and the page cut away), `label` the printed page, `number` a leading section number (`4.2`) cut from the
-    // title, `level` that number's depth (1 without one). Under the `toc` the last node written is an entry of, in this
-    // section, else under a new one: so a contents that goes on in the next column or on the next page stays one. Answers 1, or
-    // 0 (nothing written) when the text has no title before its leader or no page after it.
-    let from: i32 = crate::port::cells_at(fr, 5);
-    let mut e: i32 = crate::port::cells_len(raw);
-    let mut p: i32 = 0;
-    let mut t: i32 = 0;
-    let mut n: i32 = 0;
-    let mut b: i32 = from;
-    let mut groups: i32 = 0;
-    let page: i32 = crate::port::cells_at(fr, 0);
-    let last: i32 = node_count(nodes) - 1;
-    let mut toc: i32 = -1;
-    let mut en: i32 = 0;
-    while (e > from) && (crate::port::cells_at(raw, e - 1) == 32) {
-        e -= 1;
-    }
-    p = e;
-    while (p > from) && (pa_toc_digit(crate::port::cells_at(raw, p - 1)) == 1) {
-        p -= 1;
-    }
-    if p == e {
-        return 0;
-    }
-    t = p;
-    while (t > from) && ((crate::port::cells_at(raw, t - 1) == 32) || (pa_toc_dot(crate::port::cells_at(raw, t - 1)) == 1)) {
-        t -= 1;
-    }
-    if t <= from {
-        return 0;
-    }
-    // a leading section number: digit groups joined by dots, then a space
-    n = from;
-    while (n < t) && ((pa_toc_digit(crate::port::cells_at(raw, n)) == 1) || (crate::port::cells_at(raw, n) == 46)) {
-        n += 1;
-    }
-    if (n > from) && (n < t) && (crate::port::cells_at(raw, n) == 32) && (pa_toc_digit(crate::port::cells_at(raw, from)) == 1) {
-        b = n + 1;
-        while (b < t) && (crate::port::cells_at(raw, b) == 32) {
-            b += 1;
-        }
-        groups = 1;
-        en = from;
-        while en < n {
-            if (crate::port::cells_at(raw, en) == 46) && ((en + 1) < n) {
-                groups += 1;
-            }
-            en += 1;
-        }
-    } else {
-        n = from;
-    }
-    if b >= t {
-        return 0;
-    }
-    if (last > 0) && (node_kind(nodes, last) == nk_entry()) {
-        let q: i32 = node_parent(nodes, last);
-        if (node_kind(nodes, q) == nk_toc()) && (node_parent(nodes, q) == sect) {
-            toc = q;
-        }
-    }
-    if toc < 0 {
-        toc = node_new(nodes, nk_toc(), sect);
-        node_set_conf(nodes, toc, 500);
-        node_add_src(nodes, toc, sr_infer());
-    }
-    node_extend_region(nodes, regions, toc, page, crate::port::cells_at(fr, 1), crate::port::cells_at(fr, 2), crate::port::cells_at(fr, 3), crate::port::cells_at(fr, 4));
-    en = pa_def_node(nodes, attrs, regions, text, raw, tmp, nk_entry(), toc, b, t, page, crate::port::cells_at(fr, 1), crate::port::cells_at(fr, 2), crate::port::cells_at(fr, 3), crate::port::cells_at(fr, 4), hd_detail(hc));
-    if groups > 0 {
-        pa_put_marker(nodes, attrs, text, raw, en, fk_number(), from, n);
-    }
-    node_set_attr_int(nodes, attrs, en, fk_level(), pa_maxi(groups, 1));
-    pa_put_marker(nodes, attrs, text, raw, en, fk_label(), p, e);
     return 1;
 }
 pub(crate) fn pa_upright_count(ln: &mut crate::port::Cells, ord: &mut crate::port::Cells) -> i32 {

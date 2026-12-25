@@ -1658,6 +1658,186 @@ public static class Para {
         }
         return b;
     }
+    internal static int PaTxMark(int c) {
+        // D1197: 1 when c is a group's opener (a noncharacter of the stages' groups other than its end and separator).
+        if ((c >= 64976) && (c <= 65007) && (c != 64977) && (c != 64991)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int PaTxPrev(emon.Port.Cells raw, int from, int i) {
+        // D1197: the last visible code point of raw[from, i), groups (opener to end) skipped; from - 1 when none.
+        int j = i - 1;
+        while (j >= from) {
+            if (emon.Port.CellsAt(raw, j) == 64977) {
+                while ((j >= from) && (PaTxMark(emon.Port.CellsAt(raw, j)) == 0)) {
+                    j -= 1;
+                }
+                j -= 1;
+            } else {
+                return j;
+            }
+        }
+        return from - 1;
+    }
+    internal static int PaTxNext(emon.Port.Cells raw, int i, int n) {
+        // D1197: the first visible code point of raw[i, n), groups skipped; n when none.
+        int j = i;
+        while (j < n) {
+            if (PaTxMark(emon.Port.CellsAt(raw, j)) == 1) {
+                while ((j < n) && (emon.Port.CellsAt(raw, j) != 64977)) {
+                    j += 1;
+                }
+                j += 1;
+            } else {
+                return j;
+            }
+        }
+        return n;
+    }
+    internal static int PaTxDigit(int c) {
+        if ((c >= 48) && (c <= 57)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int PaTxDot(int c) {
+        if ((c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int PaTxCopy(emon.Port.Cells raw, emon.Port.Cells text, int a, int b) {
+        // D1197: append the visible code points of raw[a, b) to the text arena; answers how many.
+        int j = PaTxNext(raw, a, b);
+        int n = 0;
+        while (j < b) {
+            Model.TextAppendCp(text, emon.Port.CellsAt(raw, j));
+            n += 1;
+            j = PaTxNext(raw, j + 1, b);
+        }
+        return n;
+    }
+    internal static int PaTxCut(emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells lr, int a, int b) {
+        // D1197: cut the visible code points of raw[a, b), the groups among them kept, last first.
+        int j = PaTxPrev(raw, a, b);
+        while (j >= a) {
+            PaCut(raw, fr, hints, lr, j, j + 1);
+            j = PaTxPrev(raw, a, j);
+        }
+        return 0;
+    }
+    internal static int PaTocCut(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells lr, int sect) {
+        // D1197 (P4.12): make the open paragraph, a contents entry, an `entry`. Its printed page (the digits at its end) is
+        // its `label`, a leading section number (`4.2`) its `number` and its groups its `level` (1 without one); both are cut
+        // from the text with the leader, and the groups of its styles and links are kept, so the title is written as any
+        // paragraph's is. The entry goes under the `toc` the last node written is an entry of, in this section, else under a
+        // new one (a contents that goes on in the next column or on the next page stays one). Answers the entry, which the
+        // caller fills as its paragraph; -1 (nothing changed) when there is no title before the leader or no page after it.
+        int from = emon.Port.CellsAt(fr, 5);
+        int n = emon.Port.CellsLen(raw);
+        int last = Model.NodeCount(nodes) - 1;
+        int e = PaTxPrev(raw, from, n);
+        int p = 0;
+        int q = 0;
+        int t = 0;
+        int digits = 0;
+        int m = 0;
+        int mend = 0;
+        int groups = 0;
+        int b = 0;
+        int toc = -1;
+        int en = -1;
+        int t0 = 0;
+        int tn = 0;
+        while ((e >= from) && (emon.Port.CellsAt(raw, e) == 32)) {
+            e = PaTxPrev(raw, from, e);
+        }
+        // the page: one to four digits at the end
+        p = e;
+        q = e;
+        while ((q >= from) && (PaTxDigit(emon.Port.CellsAt(raw, q)) == 1)) {
+            p = q;
+            digits += 1;
+            q = PaTxPrev(raw, from, q);
+        }
+        if ((digits == 0) || (digits > 4)) {
+            return -1;
+        }
+        // the leader and the spaces before it
+        t = p;
+        while ((q >= from) && ((emon.Port.CellsAt(raw, q) == 32) || (PaTxDot(emon.Port.CellsAt(raw, q)) == 1))) {
+            t = q;
+            q = PaTxPrev(raw, from, q);
+        }
+        if (q < from) {
+            return -1;
+        }
+        // a leading section number: digit groups joined by dots, then a space, then the title
+        m = PaTxNext(raw, from, n);
+        mend = m;
+        if ((m < q) && (PaTxDigit(emon.Port.CellsAt(raw, m)) == 1)) {
+            groups = 1;
+            while ((mend <= q) && ((PaTxDigit(emon.Port.CellsAt(raw, mend)) == 1) || (emon.Port.CellsAt(raw, mend) == 46))) {
+                b = PaTxNext(raw, mend + 1, n);
+                if ((emon.Port.CellsAt(raw, mend) == 46) && (b < n) && (PaTxDigit(emon.Port.CellsAt(raw, b)) == 1)) {
+                    groups += 1;
+                }
+                mend = b;
+            }
+            if ((mend > q) || (emon.Port.CellsAt(raw, mend) != 32)) {
+                groups = 0;
+            }
+        }
+        if (groups > 0) {
+            b = PaTxNext(raw, mend, n);
+            while ((b <= q) && (emon.Port.CellsAt(raw, b) == 32)) {
+                b = PaTxNext(raw, b + 1, n);
+            }
+            if (b > q) {
+                return -1;
+            }
+        }
+        // the last node written, or the entry its inlines (a link, a span, a text) belong to
+        q = last;
+        digits = 0;
+        while ((q > 0) && (digits < 4) && (Model.NodeKind(nodes, q) != Model.NkEntry())) {
+            q = Model.NodeParent(nodes, q);
+            digits += 1;
+        }
+        if ((q > 0) && (Model.NodeKind(nodes, q) == Model.NkEntry())) {
+            int r = Model.NodeParent(nodes, q);
+            if ((Model.NodeKind(nodes, r) == Model.NkToc()) && (Model.NodeParent(nodes, r) == sect)) {
+                toc = r;
+            }
+        }
+        if (toc < 0) {
+            toc = Model.NodeNew(nodes, Model.NkToc(), sect);
+            Model.NodeSetConf(nodes, toc, 500);
+            Model.NodeAddSrc(nodes, toc, Model.SrInfer());
+        }
+        Model.NodeExtendRegion(nodes, regions, toc, emon.Port.CellsAt(fr, 0), emon.Port.CellsAt(fr, 1), emon.Port.CellsAt(fr, 2), emon.Port.CellsAt(fr, 3), emon.Port.CellsAt(fr, 4));
+        en = Model.NodeNew(nodes, Model.NkEntry(), toc);
+        t0 = emon.Port.CellsLen(text);
+        tn = PaTxCopy(raw, text, p, e + 1);
+        Model.NodeSetAttrText(nodes, attrs, en, Model.FkLabel(), t0, tn);
+        if (groups > 0) {
+            t0 = emon.Port.CellsLen(text);
+            tn = PaTxCopy(raw, text, m, mend);
+            Model.NodeSetAttrText(nodes, attrs, en, Model.FkNumber(), t0, tn);
+        }
+        if (groups > 0) {
+            Model.NodeSetAttrInt(nodes, attrs, en, Model.FkLevel(), groups);
+        } else {
+            Model.NodeSetAttrInt(nodes, attrs, en, Model.FkLevel(), 1);
+        }
+        // cut the end first, so the start's offsets hold
+        PaTxCut(raw, fr, hints, lr, t, e + 1);
+        if (groups > 0) {
+            PaTxCut(raw, fr, hints, lr, m, b);
+        }
+        return en;
+    }
     internal static int PaFlushBody(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells lr, emon.Port.Cells al, emon.Port.Cells hc, int parent) {
         // Close the open paragraph, if there is one, under `parent`: its node, `at` one region per fragment (a
         // column or a page), `src`, `conf`. The text is the paragraph's own when it is on one page, else a `text`
@@ -1710,6 +1890,7 @@ public static class Para {
         int sty = 0;
         int kids = 0;
         int dline = -1;
+        int tent = -1;
         // style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out
         if (Inline.IlHas(raw, rawn) == 1) {
             emon.Port.CellsDrop(hints, 0);
@@ -1777,15 +1958,10 @@ public static class Para {
             emon.Port.CellsDrop(lr, 0);
             return 0;
         }
-        // D1197: a paragraph that is a contents entry is written as an `entry` of its `toc`
-        // (not yet with styles or links inside: their markers are in the raw text, step 2)
-        if ((parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && (sty == 0) && PaLineFlag(ln, emon.Port.CellsAt(fr, 6), PaTocLine) && (PaHasRef(raw, emon.Port.CellsAt(fr, 5), rawn) == 0) && (PaTocEntry(wd, ln, et, nodes, attrs, regions, text, raw, tmp, fr, hc, emon.Port.CellsAt(fr, 6), sect) == 1)) {
-            PaAlDrop(al);
-            emon.Port.CellsDrop(raw, 0);
-            emon.Port.CellsDrop(fr, 0);
-            emon.Port.CellsDrop(hints, 0);
-            emon.Port.CellsDrop(lr, 0);
-            return 0;
+        // D1197: a paragraph that is a contents entry is an `entry` of its `toc`, its page and number cut from its text
+        if ((parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && PaLineFlag(ln, emon.Port.CellsAt(fr, 6), PaTocLine)) {
+            tent = PaTocCut(nodes, attrs, regions, text, raw, fr, hints, lr, sect);
+            rawn = emon.Port.CellsLen(raw);
         }
         if (lev > 0) {
             kind = Model.NkHeading();
@@ -1800,7 +1976,11 @@ public static class Para {
             own = Model.NodeNew(nodes, Model.NkNote(), sect);
             sect = own;
         }
-        par = Model.NodeNew(nodes, kind, sect);
+        if (tent >= 0) {
+            par = tent;
+        } else {
+            par = Model.NodeNew(nodes, kind, sect);
+        }
         if (lev > 0) {
             Model.NodeSetSub(nodes, par, lev);
         }
@@ -2988,90 +3168,6 @@ public static class Para {
         Model.NodeExtendRegion(nodes, regions, dl, page, PaMini(tx0, dx0), PaMini(ty0, dy0), PaMaxi(tx1, dx1), PaMaxi(ty1, dy1));
         PaDefNode(nodes, attrs, regions, text, raw, tmp, Model.NkTerm(), dl, from, c + 1, page, tx0, ty0, tx1, ty1, Heading.HdDetail(hc));
         PaDefNode(nodes, attrs, regions, text, raw, tmp, Model.NkDefinition(), dl, v, e, page, dx0, dy0, dx1, dy1, Heading.HdDetail(hc));
-        return 1;
-    }
-    internal static int PaTocDot(int c) {
-        if ((c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229)) {
-            return 1;
-        }
-        return 0;
-    }
-    internal static int PaTocEntry(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells fr, emon.Port.Cells hc, int l, int sect) {
-        // D1197 (P4.12): write the open paragraph, a contents entry whose first line is l, as an `entry`: its `text` the title
-        // (the leader and the page cut away), `label` the printed page, `number` a leading section number (`4.2`) cut from the
-        // title, `level` that number's depth (1 without one). Under the `toc` the last node written is an entry of, in this
-        // section, else under a new one: so a contents that goes on in the next column or on the next page stays one. Answers 1, or
-        // 0 (nothing written) when the text has no title before its leader or no page after it.
-        int from = emon.Port.CellsAt(fr, 5);
-        int e = emon.Port.CellsLen(raw);
-        int p = 0;
-        int t = 0;
-        int n = 0;
-        int b = from;
-        int groups = 0;
-        int page = emon.Port.CellsAt(fr, 0);
-        int last = Model.NodeCount(nodes) - 1;
-        int toc = -1;
-        int en = 0;
-        while ((e > from) && (emon.Port.CellsAt(raw, e - 1) == 32)) {
-            e -= 1;
-        }
-        p = e;
-        while ((p > from) && (PaTocDigit(emon.Port.CellsAt(raw, p - 1)) == 1)) {
-            p -= 1;
-        }
-        if (p == e) {
-            return 0;
-        }
-        t = p;
-        while ((t > from) && ((emon.Port.CellsAt(raw, t - 1) == 32) || (PaTocDot(emon.Port.CellsAt(raw, t - 1)) == 1))) {
-            t -= 1;
-        }
-        if (t <= from) {
-            return 0;
-        }
-        // a leading section number: digit groups joined by dots, then a space
-        n = from;
-        while ((n < t) && ((PaTocDigit(emon.Port.CellsAt(raw, n)) == 1) || (emon.Port.CellsAt(raw, n) == 46))) {
-            n += 1;
-        }
-        if ((n > from) && (n < t) && (emon.Port.CellsAt(raw, n) == 32) && (PaTocDigit(emon.Port.CellsAt(raw, from)) == 1)) {
-            b = n + 1;
-            while ((b < t) && (emon.Port.CellsAt(raw, b) == 32)) {
-                b += 1;
-            }
-            groups = 1;
-            en = from;
-            while (en < n) {
-                if ((emon.Port.CellsAt(raw, en) == 46) && ((en + 1) < n)) {
-                    groups += 1;
-                }
-                en += 1;
-            }
-        } else {
-            n = from;
-        }
-        if (b >= t) {
-            return 0;
-        }
-        if ((last > 0) && (Model.NodeKind(nodes, last) == Model.NkEntry())) {
-            int q = Model.NodeParent(nodes, last);
-            if ((Model.NodeKind(nodes, q) == Model.NkToc()) && (Model.NodeParent(nodes, q) == sect)) {
-                toc = q;
-            }
-        }
-        if (toc < 0) {
-            toc = Model.NodeNew(nodes, Model.NkToc(), sect);
-            Model.NodeSetConf(nodes, toc, 500);
-            Model.NodeAddSrc(nodes, toc, Model.SrInfer());
-        }
-        Model.NodeExtendRegion(nodes, regions, toc, page, emon.Port.CellsAt(fr, 1), emon.Port.CellsAt(fr, 2), emon.Port.CellsAt(fr, 3), emon.Port.CellsAt(fr, 4));
-        en = PaDefNode(nodes, attrs, regions, text, raw, tmp, Model.NkEntry(), toc, b, t, page, emon.Port.CellsAt(fr, 1), emon.Port.CellsAt(fr, 2), emon.Port.CellsAt(fr, 3), emon.Port.CellsAt(fr, 4), Heading.HdDetail(hc));
-        if (groups > 0) {
-            PaPutMarker(nodes, attrs, text, raw, en, Model.FkNumber(), from, n);
-        }
-        Model.NodeSetAttrInt(nodes, attrs, en, Model.FkLevel(), PaMaxi(groups, 1));
-        PaPutMarker(nodes, attrs, text, raw, en, Model.FkLabel(), p, e);
         return 1;
     }
     internal static int PaUprightCount(emon.Port.Cells ln, emon.Port.Cells ord) {

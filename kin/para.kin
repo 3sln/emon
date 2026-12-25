@@ -1348,7 +1348,6 @@
     (return 0)))
 
 (declarefn pa-def-entry)
-(declarefn pa-toc-entry)
 
 (defn ^I32 pa-al-drop [^:mut ^Cells al]
   (comment "D998: forget the open block's line rows in `al` (a definition list row has no alignment of its own).")
@@ -1361,6 +1360,125 @@
 (defn ^I32 pa-mini [^I32 a ^I32 b]
   (if (< a b) (return a))
   (return b))
+
+(defn ^I32 pa-tx-mark [^I32 c]
+  (comment "D1197: 1 when c is a group's opener (a noncharacter of the stages' groups other than its end and separator).")
+  (if (and (>= c 64976) (<= c 65007) (!= c 64977) (!= c 64991)) (return 1))
+  (return 0))
+
+(defn ^I32 pa-tx-prev [^Cells raw ^I32 from ^I32 i]
+  (comment "D1197: the last visible code point of raw[from, i), groups (opener to end) skipped; from - 1 when none.")
+  (let [^:mut ^I32 j (- i 1)]
+    (while (>= j from)
+      (do (if (== (cells-at raw j) 64977)
+            (do (while (and (>= j from) (== (pa-tx-mark (cells-at raw j)) 0)) (set j (- j 1)))
+                (set j (- j 1)))
+            (return j))))
+    (return (- from 1))))
+
+(defn ^I32 pa-tx-next [^Cells raw ^I32 i ^I32 n]
+  (comment "D1197: the first visible code point of raw[i, n), groups skipped; n when none.")
+  (let [^:mut ^I32 j i]
+    (while (< j n)
+      (do (if (== (pa-tx-mark (cells-at raw j)) 1)
+            (do (while (and (< j n) (!= (cells-at raw j) 64977)) (set j (+ j 1)))
+                (set j (+ j 1)))
+            (return j))))
+    (return n)))
+
+(defn ^I32 pa-tx-digit [^I32 c]
+  (if (and (>= c 48) (<= c 57)) (return 1))
+  (return 0))
+
+(defn ^I32 pa-tx-dot [^I32 c]
+  (if (or (== c 46) (== c 183) (== c 8230) (== c 8228) (== c 8229)) (return 1))
+  (return 0))
+
+(defn ^I32 pa-tx-copy [^Cells raw ^:mut ^Cells text ^I32 a ^I32 b]
+  (comment "D1197: append the visible code points of raw[a, b) to the text arena; answers how many.")
+  (let [^:mut ^I32 j (pa-tx-next raw a b) ^:mut ^I32 n 0]
+    (while (< j b)
+      (do (text-append-cp text (cells-at raw j))
+          (set n (+ n 1))
+          (set j (pa-tx-next raw (+ j 1) b))))
+    (return n)))
+
+(defn ^I32 pa-tx-cut [^:mut ^Cells raw ^:mut ^Cells fr ^:mut ^Cells hints ^:mut ^Cells lr ^I32 a ^I32 b]
+  (comment "D1197: cut the visible code points of raw[a, b), the groups among them kept, last first.")
+  (let [^:mut ^I32 j (pa-tx-prev raw a b)]
+    (while (>= j a)
+      (do (pa-cut raw fr hints lr j (+ j 1))
+          (set j (pa-tx-prev raw a j))))
+    (return 0)))
+
+(defn ^I32 pa-toc-cut [^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
+                       ^:mut ^Cells raw ^:mut ^Cells fr ^:mut ^Cells hints ^:mut ^Cells lr ^I32 sect]
+  (comment "D1197 (P4.12): make the open paragraph, a contents entry, an `entry`. Its printed page (the digits at its end) is")
+  (comment "its `label`, a leading section number (`4.2`) its `number` and its groups its `level` (1 without one); both are cut")
+  (comment "from the text with the leader, and the groups of its styles and links are kept, so the title is written as any")
+  (comment "paragraph's is. The entry goes under the `toc` the last node written is an entry of, in this section, else under a")
+  (comment "new one (a contents that goes on in the next column or on the next page stays one). Answers the entry, which the")
+  (comment "caller fills as its paragraph; -1 (nothing changed) when there is no title before the leader or no page after it.")
+  (let [^I32 from (cells-at fr 5)
+        ^I32 n (cells-len raw)
+        ^I32 last (- (node-count nodes) 1)
+        ^:mut ^I32 e (pa-tx-prev raw from n)
+        ^:mut ^I32 p 0 ^:mut ^I32 q 0 ^:mut ^I32 t 0 ^:mut ^I32 digits 0
+        ^:mut ^I32 m 0 ^:mut ^I32 mend 0 ^:mut ^I32 groups 0 ^:mut ^I32 b 0
+        ^:mut ^I32 toc -1 ^:mut ^I32 en -1 ^:mut ^I32 t0 0 ^:mut ^I32 tn 0]
+    (while (and (>= e from) (== (cells-at raw e) 32)) (set e (pa-tx-prev raw from e)))
+    (comment "the page: one to four digits at the end")
+    (set p e)
+    (set q e)
+    (while (and (>= q from) (== (pa-tx-digit (cells-at raw q)) 1))
+      (do (set p q) (set digits (+ digits 1)) (set q (pa-tx-prev raw from q))))
+    (if (or (== digits 0) (> digits 4)) (return -1))
+    (comment "the leader and the spaces before it")
+    (set t p)
+    (while (and (>= q from) (or (== (cells-at raw q) 32) (== (pa-tx-dot (cells-at raw q)) 1)))
+      (do (set t q) (set q (pa-tx-prev raw from q))))
+    (if (< q from) (return -1))
+    (comment "a leading section number: digit groups joined by dots, then a space, then the title")
+    (set m (pa-tx-next raw from n))
+    (set mend m)
+    (if (and (< m q) (== (pa-tx-digit (cells-at raw m)) 1))
+      (do (set groups 1)
+          (while (and (<= mend q) (or (== (pa-tx-digit (cells-at raw mend)) 1) (== (cells-at raw mend) 46)))
+            (do (set b (pa-tx-next raw (+ mend 1) n))
+                (if (and (== (cells-at raw mend) 46) (< b n) (== (pa-tx-digit (cells-at raw b)) 1))
+                  (set groups (+ groups 1)))
+                (set mend b)))
+          (if (or (> mend q) (!= (cells-at raw mend) 32)) (set groups 0))))
+    (if (> groups 0)
+      (do (set b (pa-tx-next raw mend n))
+          (while (and (<= b q) (== (cells-at raw b) 32)) (set b (pa-tx-next raw (+ b 1) n)))
+          (if (> b q) (return -1))))
+    (comment "the last node written, or the entry its inlines (a link, a span, a text) belong to")
+    (set q last)
+    (set digits 0)
+    (while (and (> q 0) (< digits 4) (!= (node-kind nodes q) (nk-entry)))
+      (do (set q (node-parent nodes q)) (set digits (+ digits 1))))
+    (if (and (> q 0) (== (node-kind nodes q) (nk-entry)))
+      (let [^I32 r (node-parent nodes q)]
+        (if (and (== (node-kind nodes r) (nk-toc)) (== (node-parent nodes r) sect)) (set toc r))))
+    (if (< toc 0)
+      (do (set toc (node-new nodes (nk-toc) sect))
+          (node-set-conf nodes toc 500)
+          (node-add-src nodes toc (sr-infer))))
+    (node-extend-region nodes regions toc (cells-at fr 0) (cells-at fr 1) (cells-at fr 2) (cells-at fr 3) (cells-at fr 4))
+    (set en (node-new nodes (nk-entry) toc))
+    (set t0 (cells-len text))
+    (set tn (pa-tx-copy raw text p (+ e 1)))
+    (node-set-attr-text nodes attrs en (fk-label) t0 tn)
+    (if (> groups 0)
+      (do (set t0 (cells-len text))
+          (set tn (pa-tx-copy raw text m mend))
+          (node-set-attr-text nodes attrs en (fk-number) t0 tn)))
+    (if (> groups 0) (node-set-attr-int nodes attrs en (fk-level) groups) (node-set-attr-int nodes attrs en (fk-level) 1))
+    (comment "cut the end first, so the start's offsets hold")
+    (pa-tx-cut raw fr hints lr t (+ e 1))
+    (if (> groups 0) (pa-tx-cut raw fr hints lr m b))
+    (return en)))
 
 (defn ^I32 pa-flush-body [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions ^:mut ^Cells text
                      ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells fr ^:mut ^Cells hints ^:mut ^Cells lr ^:mut ^Cells al ^:mut ^Cells hc ^I32 parent]
@@ -1408,7 +1526,8 @@
           ^:mut ^I32 sbase 0
           ^:mut ^I32 sty 0
           ^:mut ^I32 kids 0
-          ^:mut ^I32 dline -1]
+          ^:mut ^I32 dline -1
+          ^:mut ^I32 tent -1]
       (comment "style markers (P4.7): written, or, when nothing in the paragraph is marked against its own style, taken out")
       (if (== (il-has raw rawn) 1)
         (do (cells-drop hints 0)
@@ -1458,25 +1577,18 @@
             (cells-drop hints 0)
             (cells-drop lr 0)
             (return 0)))
-      (comment "D1197: a paragraph that is a contents entry is written as an `entry` of its `toc`")
-      (comment "(not yet with styles or links inside: their markers are in the raw text, step 2)")
-      (if (and (== parent 0) (== blk 0) (== ncp 0) (== nfr 1) (== lead 0) (== lev 0) (== sty 0)
-               (pa-line-flag ln (cells-at fr 6) PA_TOC_LINE)
-               (== (pa-has-ref raw (cells-at fr 5) rawn) 0)
-               (== (pa-toc-entry wd ln et nodes attrs regions text raw tmp fr hc (cells-at fr 6) sect) 1))
-        (do (pa-al-drop al)
-            (cells-drop raw 0)
-            (cells-drop fr 0)
-            (cells-drop hints 0)
-            (cells-drop lr 0)
-            (return 0)))
+      (comment "D1197: a paragraph that is a contents entry is an `entry` of its `toc`, its page and number cut from its text")
+      (if (and (== parent 0) (== blk 0) (== ncp 0) (== nfr 1) (== lead 0) (== lev 0)
+               (pa-line-flag ln (cells-at fr 6) PA_TOC_LINE))
+        (do (set tent (pa-toc-cut nodes attrs regions text raw fr hints lr sect))
+            (set rawn (cells-len raw))))
       (if (> lev 0) (set kind (nk-heading)))
       (if (== blk 1) (set kind (nk-item)))
       (if (== blk 3) (set kind (nk-caption)))
       (if (== blk 2)
         (do (set own (node-new nodes (nk-note) sect))
             (set sect own)))
-      (set par (node-new nodes kind sect))
+      (if (>= tent 0) (set par tent) (set par (node-new nodes kind sect)))
       (if (> lev 0) (node-set-sub nodes par lev))
       (node-set-conf nodes par 500)
       (node-add-src nodes par (sr-text))
@@ -2396,59 +2508,6 @@
     (node-extend-region nodes regions dl page (pa-mini tx0 dx0) (pa-mini ty0 dy0) (pa-maxi tx1 dx1) (pa-maxi ty1 dy1))
     (pa-def-node nodes attrs regions text raw tmp (nk-term) dl from (+ c 1) page tx0 ty0 tx1 ty1 (hd-detail hc))
     (pa-def-node nodes attrs regions text raw tmp (nk-definition) dl v e page dx0 dy0 dx1 dy1 (hd-detail hc))
-    (return 1)))
-
-(defn ^I32 pa-toc-dot [^I32 c]
-  (if (or (== c 46) (== c 183) (== c 8230) (== c 8228) (== c 8229)) (return 1))
-  (return 0))
-
-(defn ^I32 pa-toc-entry [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions
-                         ^:mut ^Cells text ^Cells raw ^:mut ^Cells tmp ^Cells fr ^Cells hc ^I32 l ^I32 sect]
-  (comment "D1197 (P4.12): write the open paragraph, a contents entry whose first line is l, as an `entry`: its `text` the title")
-  (comment "(the leader and the page cut away), `label` the printed page, `number` a leading section number (`4.2`) cut from the")
-  (comment "title, `level` that number's depth (1 without one). Under the `toc` the last node written is an entry of, in this")
-  (comment "section, else under a new one: so a contents that goes on in the next column or on the next page stays one. Answers 1, or")
-  (comment "0 (nothing written) when the text has no title before its leader or no page after it.")
-  (let [^I32 from (cells-at fr 5)
-        ^:mut ^I32 e (cells-len raw)
-        ^:mut ^I32 p 0 ^:mut ^I32 t 0 ^:mut ^I32 n 0 ^:mut ^I32 b from ^:mut ^I32 groups 0
-        ^I32 page (cells-at fr 0)
-        ^I32 last (- (node-count nodes) 1)
-        ^:mut ^I32 toc -1
-        ^:mut ^I32 en 0]
-    (while (and (> e from) (== (cells-at raw (- e 1)) 32)) (set e (- e 1)))
-    (set p e)
-    (while (and (> p from) (== (pa-toc-digit (cells-at raw (- p 1))) 1)) (set p (- p 1)))
-    (if (== p e) (return 0))
-    (set t p)
-    (while (and (> t from) (or (== (cells-at raw (- t 1)) 32) (== (pa-toc-dot (cells-at raw (- t 1))) 1))) (set t (- t 1)))
-    (if (<= t from) (return 0))
-    (comment "a leading section number: digit groups joined by dots, then a space")
-    (set n from)
-    (while (and (< n t) (or (== (pa-toc-digit (cells-at raw n)) 1) (== (cells-at raw n) 46))) (set n (+ n 1)))
-    (if (and (> n from) (< n t) (== (cells-at raw n) 32) (== (pa-toc-digit (cells-at raw from)) 1))
-      (do (set b (+ n 1))
-          (while (and (< b t) (== (cells-at raw b) 32)) (set b (+ b 1)))
-          (set groups 1)
-          (set en from)
-          (while (< en n)
-            (do (if (and (== (cells-at raw en) 46) (< (+ en 1) n)) (set groups (+ groups 1)))
-                (set en (+ en 1)))))
-      (set n from))
-    (if (>= b t) (return 0))
-    (if (and (> last 0) (== (node-kind nodes last) (nk-entry)))
-      (let [^I32 q (node-parent nodes last)]
-        (if (and (== (node-kind nodes q) (nk-toc)) (== (node-parent nodes q) sect)) (set toc q))))
-    (if (< toc 0)
-      (do (set toc (node-new nodes (nk-toc) sect))
-          (node-set-conf nodes toc 500)
-          (node-add-src nodes toc (sr-infer))))
-    (node-extend-region nodes regions toc page (cells-at fr 1) (cells-at fr 2) (cells-at fr 3) (cells-at fr 4))
-    (set en (pa-def-node nodes attrs regions text raw tmp (nk-entry) toc b t page
-                         (cells-at fr 1) (cells-at fr 2) (cells-at fr 3) (cells-at fr 4) (hd-detail hc)))
-    (if (> groups 0) (pa-put-marker nodes attrs text raw en (fk-number) from n))
-    (node-set-attr-int nodes attrs en (fk-level) (pa-maxi groups 1))
-    (pa-put-marker nodes attrs text raw en (fk-label) p e)
     (return 1)))
 
 (defn ^I32 pa-upright-count [^Cells ln ^Cells ord]

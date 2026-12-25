@@ -21176,3 +21176,52 @@ own.
   - Marks on entries are not yet supported (markspan, Dart
     `_textKinds`).
 - [ ] **Signed off** (maintainer)
+
+### D1198: contents entries keep their links and styles (P4.12, step 2a)
+
+D1197 wrote an entry only from an unstyled paragraph, because a styled
+paragraph keeps its style and link groups in the raw text. Contents in
+real PDFs are usually internal links, so they stayed paragraphs
+(pdfa-eng-wds_17, irs_11, irs_12, arxiv_4).
+
+- [x] `pa-toc-cut` turns the open paragraph into an `entry` and lets the
+  normal paragraph path write its title, with spans, links and inlines.
+  - It skips the groups (U+FDD0 to U+FDEF, opener to end; `pa-tx-prev`
+    and `pa-tx-next`) and reads the page at the end and a leading
+    section number.
+  - It copies both into the text arena as `label` and `number`.
+  - It cuts their visible code points and the leader one by one with
+    `pa-cut`, so every group and every offset in `fr`, `hints` and `lr`
+    holds.
+  - The flush then uses the entry as its paragraph node.
+  - `pa-toc-entry` (D1197) is gone.
+- [x] The `toc` goes on past the last entry's inlines: the node written
+  last may be a `text` or `link` inline of the entry.
+- [x] Results:
+  - pdfa-eng-wds_17's list of tables is one `toc` of three linked
+    entries, `<li><a href="#emon-188"><i>Table 2-1, Applicable
+    documents</i></a> <span data-emon-page>7</span></li>`.
+  - New contents found: irs_11 (3 and 13 entries), irs_12, and arxiv_4
+    (the GPT-3 paper's sections, `2.1 Model and Architecture` to page
+    8).
+  - Still no false contents in the leader-heavy IRS forms,
+    gov-reports_0 or pdfa-eng-wds_28.
+  - cc173 against 172: no record or field changed, and every check
+    passed.
+  - `bb rederive` re-pins the `irs-pub15-excerpt` sample digests: its
+    contents entries keep their links.
+  - The general-layout report does not see the new kinds, so it shows
+    no differences. Its audit (general.cjs) counts paragraphs, items
+    and headings, and needs `toc` and `entry` added.
+- [x] cc173 first failed on a full disk (295 MB free): 44 of 136
+  replays, SDK and engine unwritten. Deleting my own old audit runs
+  (release and general 100 to 169, about 8 GB) let it pass on a rerun.
+  From now on I keep only the last few runs.
+- [ ] Open:
+  - irs_12: when the heading stage claims a wrapped entry's first line
+    as a heading, the second line becomes an entry of its own, in a
+    one-entry `toc` (`943, or Form 944 → 40`).
+  - A short list after a caption (pdfa-eng-wds_17's two figures) is
+    below PA_TOC_MIN.
+  - Chapter lines without a leader still split doclaynet-v1.2_124.
+- [ ] **Signed off** (maintainer)
