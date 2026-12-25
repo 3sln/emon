@@ -3017,6 +3017,9 @@ public static class Para {
         int l = 0;
         int leaders = 0;
         int pp = 0;
+        int pend = -100;
+        int ppage = -1;
+        int need = 0;
         while (f < emon.Port.CellsLen(cf)) {
             if (emon.Port.CellsAt(cf, f + CfRole) == Model.RlBody()) {
                 j = emon.Port.CellsAt(cf, f + CfFirst);
@@ -3069,7 +3072,15 @@ public static class Para {
                         k -= 1;
                     }
                     // a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows
-                    if ((entries >= PaTocMin) && ((forms * 2) < entries) && (leaders > 0)) {
+                    // D1203: a short list (two entries) right after a contents run on its page goes on with it: a list of
+                    // figures under a list of tables, with no more than a caption line or two between
+                    need = PaTocMin;
+                    if (((start - pend) < 4) && (k > start) && (Evidence.LnGet(ln, emon.Port.CellsAt(lo, start), Evidence.LhPage()) == ppage)) {
+                        need = 2;
+                    }
+                    if ((entries >= need) && ((forms * 2) < entries) && (leaders > 0)) {
+                        pend = k;
+                        ppage = Evidence.LnGet(ln, emon.Port.CellsAt(lo, k - 1), Evidence.LhPage());
                         while (start < k) {
                             PaMarkLine(ln, emon.Port.CellsAt(lo, start), PaTocLine);
                             marked += 1;

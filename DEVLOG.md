@@ -21353,3 +21353,23 @@ place.
     (`Do You Have To File?` against a heading that wraps).
   - A heading prior from entry levels is not attempted.
 - [ ] **Signed off** (maintainer)
+
+### D1203: a short list right after a contents run on its page (P4.12, step 2e)
+
+pdfa-eng-wds_17 sets a list of figures of two entries under its list of
+tables. Two entries are fewer than PA_TOC_MIN (3), so the figures stayed
+paragraphs with their leaders.
+
+- [x] `pa-mark-toclines` keeps where the last accepted run ended
+  (`pend`, `ppage`). A run that starts at most 3 lines after it, on the
+  same page, needs only 2 entries. That leaves room for a caption line
+  or two, such as `LIST OF FIGURES`.
+- [x] A run of two anywhere else is still no contents.
+- [x] Results (cc178 against 177): only pdfa-eng-wds_17 changed. Its
+  figures are a `toc` of two entries, each with page 10 and a target
+  through its link. No record changed. Every other check passed.
+- [ ] Open: in irs_12, the `9.` entry (`Withholding From Employees'
+  Wages`), just before the `10.` heading, stays a list item. D1202 left
+  it so too. Its leader is seven one-dot words, under the eight-dot
+  run `hd-leader-end` needs (D1204 takes this up).
+- [ ] **Signed off** (maintainer)

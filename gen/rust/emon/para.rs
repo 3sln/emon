@@ -3029,6 +3029,9 @@ pub(crate) fn pa_mark_toclines(wd: &mut crate::port::Cells, mut ln: &mut crate::
     let mut l: i32 = 0;
     let mut leaders: i32 = 0;
     let mut pp: i32 = 0;
+    let mut pend: i32 = -100;
+    let mut ppage: i32 = -1;
+    let mut need: i32 = 0;
     while f < crate::port::cells_len(cf) {
         if crate::port::cells_at(cf, f + CF_ROLE) == rl_body() {
             j = crate::port::cells_at(cf, f + CF_FIRST);
@@ -3081,7 +3084,15 @@ pub(crate) fn pa_mark_toclines(wd: &mut crate::port::Cells, mut ln: &mut crate::
                     k -= 1;
                 }
                 // a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows
-                if (entries >= PA_TOC_MIN) && ((forms * 2) < entries) && (leaders > 0) {
+                // D1203: a short list (two entries) right after a contents run on its page goes on with it: a list of
+                // figures under a list of tables, with no more than a caption line or two between
+                need = PA_TOC_MIN;
+                if ((start - pend) < 4) && (k > start) && (ln_get(ln, crate::port::cells_at(lo, start), lh_page()) == ppage) {
+                    need = 2;
+                }
+                if (entries >= need) && ((forms * 2) < entries) && (leaders > 0) {
+                    pend = k;
+                    ppage = ln_get(ln, crate::port::cells_at(lo, k - 1), lh_page());
                     while start < k {
                         pa_mark_line(ln, crate::port::cells_at(lo, start), PA_TOC_LINE);
                         marked += 1;

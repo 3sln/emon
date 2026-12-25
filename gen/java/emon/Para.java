@@ -3017,6 +3017,9 @@ public final class Para {
         int l = 0;
         int leaders = 0;
         int pp = 0;
+        int pend = -100;
+        int ppage = -1;
+        int need = 0;
         while (f < emon.Port.cellsLen(cf)) {
             if (emon.Port.cellsAt(cf, f + CF_ROLE) == Model.rlBody()) {
                 j = emon.Port.cellsAt(cf, f + CF_FIRST);
@@ -3069,7 +3072,15 @@ public final class Para {
                         k -= 1;
                     }
                     // a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows
-                    if ((entries >= PA_TOC_MIN) && ((forms * 2) < entries) && (leaders > 0)) {
+                    // D1203: a short list (two entries) right after a contents run on its page goes on with it: a list of
+                    // figures under a list of tables, with no more than a caption line or two between
+                    need = PA_TOC_MIN;
+                    if (((start - pend) < 4) && (k > start) && (Evidence.lnGet(ln, emon.Port.cellsAt(lo, start), Evidence.lhPage()) == ppage)) {
+                        need = 2;
+                    }
+                    if ((entries >= need) && ((forms * 2) < entries) && (leaders > 0)) {
+                        pend = k;
+                        ppage = Evidence.lnGet(ln, emon.Port.cellsAt(lo, k - 1), Evidence.lhPage());
                         while (start < k) {
                             paMarkLine(ln, emon.Port.cellsAt(lo, start), PA_TOC_LINE);
                             marked += 1;

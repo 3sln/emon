@@ -2382,7 +2382,7 @@
   (comment "lines marked.")
   (let [^:mut ^I32 f 0 ^:mut ^I32 marked 0 ^:mut ^I32 j 0 ^:mut ^I32 end 0 ^:mut ^I32 start 0 ^:mut ^I32 k 0
         ^:mut ^I32 entries 0 ^:mut ^I32 forms 0 ^:mut ^I32 last 0 ^:mut ^I32 ok 0 ^:mut ^I32 pg 0 ^:mut ^I32 l 0
-        ^:mut ^I32 leaders 0 ^:mut ^I32 pp 0]
+        ^:mut ^I32 leaders 0 ^:mut ^I32 pp 0 ^:mut ^I32 pend -100 ^:mut ^I32 ppage -1 ^:mut ^I32 need 0]
     (while (< f (cells-len cf))
       (do (if (== (cells-at cf (+ f CF_ROLE)) (rl-body))
             (do (set j (cells-at cf (+ f CF_FIRST)))
@@ -2424,8 +2424,14 @@
                                             (>= (pa-toc-pageline wd ln et (cells-at lo (- k 2)) (cells-at lo (- k 1))) 0))))
                         (set k (- k 1)))
                       (comment "a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows")
-                      (if (and (>= entries PA_TOC_MIN) (< (* forms 2) entries) (> leaders 0))
-                        (do (while (< start k)
+                      (comment "D1203: a short list (two entries) right after a contents run on its page goes on with it: a list of")
+                      (comment "figures under a list of tables, with no more than a caption line or two between")
+                      (set need PA_TOC_MIN)
+                      (if (and (< (- start pend) 4) (> k start) (== (ln-get ln (cells-at lo start) (lh-page)) ppage)) (set need 2))
+                      (if (and (>= entries need) (< (* forms 2) entries) (> leaders 0))
+                        (do (set pend k)
+                            (set ppage (ln-get ln (cells-at lo (- k 1)) (lh-page)))
+                            (while (< start k)
                               (do (pa-mark-line ln (cells-at lo start) PA_TOC_LINE)
                                   (set marked (+ marked 1))
                                   (set start (+ start 1))))

@@ -3215,6 +3215,9 @@ func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cel
 	var l int32 = 0
 	var leaders int32 = 0
 	var pp int32 = 0
+	var pend int32 = -100
+	var ppage int32 = -1
+	var need int32 = 0
 	for f < port.CellsLen(cf) {
 		if port.CellsAt(cf, f+cfRole) == model.RlBody() {
 			j = port.CellsAt(cf, f+cfFirst)
@@ -3267,7 +3270,15 @@ func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cel
 					k -= 1
 				}
 				// a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows
-				if (entries >= paTocMin) && ((forms * 2) < entries) && (leaders > 0) {
+				// D1203: a short list (two entries) right after a contents run on its page goes on with it: a list of
+				// figures under a list of tables, with no more than a caption line or two between
+				need = paTocMin
+				if ((start - pend) < 4) && (k > start) && (evidence.LnGet(ln, port.CellsAt(lo, start), evidence.LhPage()) == ppage) {
+					need = 2
+				}
+				if (entries >= need) && ((forms * 2) < entries) && (leaders > 0) {
+					pend = k
+					ppage = evidence.LnGet(ln, port.CellsAt(lo, k-1), evidence.LhPage())
 					for start < k {
 						paMarkLine(ln, port.CellsAt(lo, start), paTocLine)
 						marked += 1
