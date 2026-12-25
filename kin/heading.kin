@@ -47,7 +47,7 @@
                                 sfk-above sfk-below sfk-gap-above sfk-gap-below sfk-sib sfk-upright
                                 sfk-letters sfk-centered sfk-indent sfk-page sfk-x0 sfk-height
                                 sfk-head sfk-unit sfk-points st-set sfk-sibline sfk-nsib sfk-sibgap sfk-bucket
-                                sfk-ncol sfk-words sfk-pure
+                                sfk-ncol sfk-words sfk-pure sfk-width
                                 sck-bits sck-caps sck-color sck-bucket]]
             [emon.profile :refer [ls-receipt-separator ls-financial-row]]
             [kin.lang :refer [defn defconst defdata return let set while if do comment
@@ -57,6 +57,9 @@
 (defconst ^I32 HD_MIN 4)            ;; a unit's score must reach this to be a heading
 (defconst ^I32 HD_MAXLINES 4)       ;; a heading wraps over at most this many lines
 (defconst ^I32 HD_MAXCPS 160)       ;; ... and has at most this many code points
+(defconst ^I32 HD_LEADER 4)         ;; a dot leader is a run of at least this many dots (D1191)
+(defconst ^I32 HD_LEADER_TAIL 8)    ;; ... and a contents entry has at most this many code points after it: its page (D1191)
+(defconst ^I32 HD_RUNON_WORDS 3)    ;; a line that runs on into the paragraph under it holds at least this many words (D1191)
 (defconst ^I32 HD_PURE 85)          ;; a line's weight or slant is a heading's only when this per cent of it is set in it (D575)
 (defconst ^I32 W_DEPTH 20)          ;; numbering depth: per level of mismatch, per class
 (defconst ^I32 W_PRIOR 20)          ;; an external prior: per level, per class, times its weight/1000
@@ -898,6 +901,72 @@
           (if (< c 0) (return 1))))
     (return (hd-stop c))))
 
+;; D1191 (backlog 7, 17): a heading unit is never the first line of a paragraph that a tight line under it carries on, and never
+;; an entry of a table of contents.
+
+(defn ^I32 hd-hyphen-end [^Cells wd ^Cells ln ^Cells et ^I32 l]
+  (comment "D1191: 1 when line l ends in a letter and a hyphen (`availa-`, `Re-`): a word broken at the line's end, so its")
+  (comment "sentence goes on to the next line. A title is never hyphenated at its end.")
+  (let [^I32 c (hd-tail wd ln et l 0)]
+    (if (or (== c 45) (or (== c 173) (== c 8208)))
+      (if (== (hd-letter (hd-tail wd ln et l 1)) 1) (return 1)))
+    (return 0)))
+
+(defn ^I32 hd-wraps [^Cells wd ^Cells ln ^Cells sf ^I32 l ^I32 b]
+  (comment "D1191: 1 when line l ran out of room: a line of HD_RUNON_WORDS words or more, the line b under it of two or more")
+  (comment "reaching as far right as l does (within a size), and b's first word would not have fitted after l's end, a space on,")
+  (comment "before b's right edge. The word's width is read off b in proportion to its code points, spaces counted. A short title,")
+  (comment "a one-word term, or a line over a shorter line (a list of names, the end of a paragraph) is never read as wrapped.")
+  (let [^I32 lr (+ (st-get sf l (sfk-x0)) (st-get sf l (sfk-width)))
+        ^I32 br (+ (st-get sf b (sfk-x0)) (st-get sf b (sfk-width)))
+        ^I32 sz (st-get sf b (sfk-size))
+        ^I32 n (+ (st-get sf b (sfk-cps)) (- (st-get sf b (sfk-words)) 1))
+        ^I32 w (hd-nth-word wd ln b 0)
+        ^:mut ^I32 fw 0]
+    (if (or (<= n 0) (< w 0)) (return 0))
+    (if (< (st-get sf l (sfk-words)) HD_RUNON_WORDS) (return 0))
+    (if (< (st-get sf b (sfk-words)) 2) (return 0))
+    (if (< (+ br sz) lr) (return 0))
+    (set fw (quot (* (st-get sf b (sfk-width)) (hd-wl wd w)) n))
+    (if (> (+ (+ lr (quot sz 4)) fw) br) (return 1))
+    (return 0)))
+
+(defn ^I32 hd-leader-dot [^I32 c]
+  (comment "How many leader dots code point c is: `.` `·` and the one dot leader 1, the two dot leader 2, the ellipsis 3; 0 for any other.")
+  (if (or (== c 46) (or (== c 183) (== c 8228))) (return 1))
+  (if (== c 8229) (return 2))
+  (if (== c 8230) (return 3))
+  (return 0))
+
+(defn ^I32 hd-leader-line [^Cells wd ^Cells ln ^Cells et ^I32 l]
+  (comment "D1191 (P4.12, interim): 1 when line l is an entry of a table of contents or a row of a form: a run of HD_LEADER leader")
+  (comment "dots or more (spaced `. . . .` or not `....`, `…`), and after the last such run nothing, or a page reference of at most")
+  (comment "HD_LEADER_TAIL code points (`20`, `1297`, `P.10-16`, `iv`). Neither is ever a heading.")
+  (let [^I32 w0 (ln-get ln l (lh-first))
+        ^I32 wn (ln-get ln l (lh-count))
+        ^:mut ^I32 k 0
+        ^:mut ^I32 j 0
+        ^:mut ^I32 run 0
+        ^:mut ^I32 found 0
+        ^:mut ^I32 tail 0]
+    (while (< k wn)
+      (do (let [^I32 tl (hd-wl wd (+ w0 k))]
+            (set j 0)
+            (while (< j tl)
+              (do (let [^I32 d (hd-leader-dot (hd-wc wd et (+ w0 k) j))]
+                    (if (> d 0)
+                      (set run (+ run d))
+                      (do (if (>= run HD_LEADER)
+                            (do (set found 1)
+                                (set tail 0)))
+                          (set run 0)
+                          (set tail (+ tail 1)))))
+                  (set j (+ j 1)))))
+          (set k (+ k 1))))
+    (if (>= run HD_LEADER) (return 1))
+    (if (and (== found 1) (<= tail HD_LEADER_TAIL)) (return 1))
+    (return 0)))
+
 (defn ^I32 hd-continues [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells ws ^Cells sf ^I32 top ^I32 last]
   (comment "D575: does the unit (line top to line last) go on a sentence, a list item or a paragraph that is not its own? A")
   (comment "bold or underlined phrase, or a font change, in the middle of a paragraph is a line of the paragraph with a style change")
@@ -917,6 +986,16 @@
       (if (and (== (hd-tight sf last b) 1)
                (st-lower (st-get sf b (sfk-first))))
         (return 1)))
+    (comment "D1191 (backlog 7): a paragraph that opens a new block is set apart above as a title is, so way (1) also holds when the")
+    (comment "unit is well apart, if its last line is cut: a word broken by a hyphen, or a sentence left open on a line that ran out of")
+    (comment "room (`Taxable distributions from an ABLE` / `account. Distributions ...`), with a body line close under it in lower case.")
+    (if (and (>= b 0) (>= sp 2))
+      (if (and (== (hd-tight sf last b) 1)
+               (and (== (st-get sf b (sfk-class)) body)
+                    (st-lower (st-get sf b (sfk-first)))))
+        (if (or (== (hd-hyphen-end wd ln et last) 1)
+                (and (== (hd-line-closed wd ln et last) 0) (== (hd-wraps wd ln sf last b) 1)))
+          (return 1))))
     (if (and (== own 0) (and (>= a 0) (== (hd-bullet f) 0)))
       (do (if (and (< sp 1)
                    (and (== (st-get sf a (sfk-class)) body)
@@ -981,6 +1060,11 @@
           (set i (+ i 1))))
     (if (> total HD_MAXCPS) (return -1))
     (if (hd-sentence-end (st-get sf last (sfk-last))) (return -1))
+    (comment "D1191 (backlog 17): an entry of a table of contents (`3.8 NLI . . . . 20`) or a form's row ends in leaders: no line of a heading does")
+    (set i 0)
+    (while (< i cnt)
+      (do (if (== (hd-leader-line wd ln et (cells-at ws (+ WS_LINES i))) 1) (return -1))
+          (set i (+ i 1))))
     (comment "P12.7 (smoke A issue 11): a label and its value, and a page's folio, are data and no title")
     (if (== cnt 1)
       (if (and (== (hd-marker wd ln et ws top) 0) (== (hd-datum-line wd ln et top) 1)) (return -1)))

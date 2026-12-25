@@ -1203,4 +1203,85 @@ public final class Headingtest {
         emon.Testport.assertEq(htRun(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 0, "a transaction continuation is no section");
         emon.Testport.assertEq(Heading.hdLevel(hc, 0), 0, "the time-prefixed row is body text");
     }
+    public static void testASetApartLineCutOffByTheParagraphUnderItIsNotAHeading() {
+        // D1191 (backlog 7, irs_11, irs_12): a bold lead set apart above, whose sentence a tight body line in lower case carries on, is
+        // the first line of that paragraph when the line is cut: it ran out of room (`Taxable distributions from an ABLE` / `account.
+        // ...`) or it breaks a word with a hyphen (`... credit. Re-` / `cent legislation`). A short title over the same line stays a heading.
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells sf = emon.Port.newCells();
+        emon.Port.Cells sc = emon.Port.newCells();
+        emon.Port.Cells hc = emon.Port.newCells();
+        emon.Port.Cells ws = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells pr = emon.Port.newCells();
+        emon.Port.Cells ptxt = emon.Port.newCells();
+        int y = 5000;
+        y = htBody(wd, ln, et, 1, y, 3);
+        y += 900;
+        htLine(wd, ln, et, emon.Testport.textBlob("Taxable distributions from an ABLE fund in the year"), 1, 7200, y, 54000, y + 1200, 1100, 1);
+        y += 1400;
+        htLine(wd, ln, et, emon.Testport.textBlob("account. Distributions from this type of account are taxable"), 1, 7200, y, 54000, y + 1200, 1100, 0);
+        y += 1400;
+        y = htBody(wd, ln, et, 1, y, 2);
+        emon.Testport.assertEq(htRun(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 0, "no heading");
+        emon.Testport.assertEq(Heading.hdLevel(hc, 3), 0, "the full open line is the paragraph's first");
+        emon.Port.cellsDrop(wd, 0);
+        emon.Port.cellsDrop(ln, 0);
+        emon.Port.cellsDrop(et, 0);
+        y = htBody(wd, ln, et, 1, 5000, 3);
+        y += 900;
+        htLine(wd, ln, et, emon.Testport.textBlob("Changes to the adoption credit. Re-"), 1, 7200, y, 40000, y + 1200, 1100, 1);
+        y += 1400;
+        htLine(wd, ln, et, emon.Testport.textBlob("cent legislation made changes to the credit for this year"), 1, 7200, y, 54000, y + 1200, 1100, 0);
+        y += 1400;
+        y = htBody(wd, ln, et, 1, y, 2);
+        emon.Testport.assertEq(htRun(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 0, "no heading after a hyphen");
+        emon.Testport.assertEq(Heading.hdLevel(hc, 3), 0, "the hyphenated line is the paragraph's first");
+        emon.Port.cellsDrop(wd, 0);
+        emon.Port.cellsDrop(ln, 0);
+        emon.Port.cellsDrop(et, 0);
+        y = htBody(wd, ln, et, 1, 5000, 3);
+        y += 900;
+        htLine(wd, ln, et, emon.Testport.textBlob("BBEdit and BBEdit Lite"), 1, 7200, y, 20000, y + 1200, 1100, 1);
+        y += 1400;
+        htLine(wd, ln, et, emon.Testport.textBlob("are text editors for Mac OS that have a Perl sensitivity mode"), 1, 7200, y, 54000, y + 1200, 1100, 0);
+        y += 1400;
+        y = htBody(wd, ln, et, 1, y, 2);
+        emon.Testport.assertEq(htRun(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 1, "one heading");
+        emon.Testport.assertEq(Heading.hdLevel(hc, 3), 1, "a title with room left on its line for the next word is the heading");
+    }
+    public static void testAContentsEntryWithDotLeadersIsNotAHeading() {
+        // D1191 (backlog 17, arxiv_4, doclaynet-v1.2_124, pdfa-eng-wds_15): a line that ends in a run of leader dots and a page reference
+        // is an entry of a table of contents, numbered or not, however its type is set. The same title without the leaders is a heading.
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells sf = emon.Port.newCells();
+        emon.Port.Cells sc = emon.Port.newCells();
+        emon.Port.Cells hc = emon.Port.newCells();
+        emon.Port.Cells ws = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells pr = emon.Port.newCells();
+        emon.Port.Cells ptxt = emon.Port.newCells();
+        int y = 5000;
+        y = htBody(wd, ln, et, 1, y, 5);
+        y += 900;
+        htHeading(wd, ln, et, emon.Testport.textBlob("Findings"), y, 1400, 1);
+        y += 2300;
+        y = htBody(wd, ln, et, 1, y, 4);
+        y += 900;
+        htHeading(wd, ln, et, emon.Testport.textBlob("SEE ALSO . . . . . . . . . . 1299"), y, 1400, 1);
+        y += 2300;
+        y = htBody(wd, ln, et, 1, y, 4);
+        y += 900;
+        htHeading(wd, ln, et, emon.Testport.textBlob("4.2 Results ............ P.10-16"), y, 1400, 1);
+        y += 2300;
+        y = htBody(wd, ln, et, 1, y, 4);
+        emon.Testport.assertEq(htRun(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 1, "one heading");
+        emon.Testport.assertEq(Heading.hdLevel(hc, 5), 1, "`Findings`");
+        emon.Testport.assertEq(Heading.hdLevel(hc, 10), 0, "a spaced leader and a page");
+        emon.Testport.assertEq(Heading.hdLevel(hc, 15), 0, "a numbered entry, solid leaders and a page range");
+    }
 }

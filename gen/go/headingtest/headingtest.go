@@ -1261,3 +1261,86 @@ func TestAScannedTransactionTimeIsNotASectionNumber(emonT *testing.T) {
 	port.AssertEq(emonT, htRun(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 0, "a transaction continuation is no section")
 	port.AssertEq(emonT, heading.HdLevel(hc, 0), 0, "the time-prefixed row is body text")
 }
+
+func TestASetApartLineCutOffByTheParagraphUnderItIsNotAHeading(emonT *testing.T) {
+	// D1191 (backlog 7, irs_11, irs_12): a bold lead set apart above, whose sentence a tight body line in lower case carries on, is
+	// the first line of that paragraph when the line is cut: it ran out of room (`Taxable distributions from an ABLE` / `account.
+	// ...`) or it breaks a word with a hyphen (`... credit. Re-` / `cent legislation`). A short title over the same line stays a heading.
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var sf *port.Cells = port.NewCells()
+	var sc *port.Cells = port.NewCells()
+	var hc *port.Cells = port.NewCells()
+	var ws *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var pr *port.Cells = port.NewCells()
+	var ptxt *port.Cells = port.NewCells()
+	var y int32 = 5000
+	y = htBody(wd, ln, et, 1, y, 3)
+	y += 900
+	htLine(wd, ln, et, port.TextBlob("Taxable distributions from an ABLE fund in the year"), 1, 7200, y, 54000, y+1200, 1100, 1)
+	y += 1400
+	htLine(wd, ln, et, port.TextBlob("account. Distributions from this type of account are taxable"), 1, 7200, y, 54000, y+1200, 1100, 0)
+	y += 1400
+	y = htBody(wd, ln, et, 1, y, 2)
+	port.AssertEq(emonT, htRun(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 0, "no heading")
+	port.AssertEq(emonT, heading.HdLevel(hc, 3), 0, "the full open line is the paragraph's first")
+	port.CellsDrop(wd, 0)
+	port.CellsDrop(ln, 0)
+	port.CellsDrop(et, 0)
+	y = htBody(wd, ln, et, 1, 5000, 3)
+	y += 900
+	htLine(wd, ln, et, port.TextBlob("Changes to the adoption credit. Re-"), 1, 7200, y, 40000, y+1200, 1100, 1)
+	y += 1400
+	htLine(wd, ln, et, port.TextBlob("cent legislation made changes to the credit for this year"), 1, 7200, y, 54000, y+1200, 1100, 0)
+	y += 1400
+	y = htBody(wd, ln, et, 1, y, 2)
+	port.AssertEq(emonT, htRun(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 0, "no heading after a hyphen")
+	port.AssertEq(emonT, heading.HdLevel(hc, 3), 0, "the hyphenated line is the paragraph's first")
+	port.CellsDrop(wd, 0)
+	port.CellsDrop(ln, 0)
+	port.CellsDrop(et, 0)
+	y = htBody(wd, ln, et, 1, 5000, 3)
+	y += 900
+	htLine(wd, ln, et, port.TextBlob("BBEdit and BBEdit Lite"), 1, 7200, y, 20000, y+1200, 1100, 1)
+	y += 1400
+	htLine(wd, ln, et, port.TextBlob("are text editors for Mac OS that have a Perl sensitivity mode"), 1, 7200, y, 54000, y+1200, 1100, 0)
+	y += 1400
+	y = htBody(wd, ln, et, 1, y, 2)
+	port.AssertEq(emonT, htRun(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 1, "one heading")
+	port.AssertEq(emonT, heading.HdLevel(hc, 3), 1, "a title with room left on its line for the next word is the heading")
+}
+
+func TestAContentsEntryWithDotLeadersIsNotAHeading(emonT *testing.T) {
+	// D1191 (backlog 17, arxiv_4, doclaynet-v1.2_124, pdfa-eng-wds_15): a line that ends in a run of leader dots and a page reference
+	// is an entry of a table of contents, numbered or not, however its type is set. The same title without the leaders is a heading.
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var sf *port.Cells = port.NewCells()
+	var sc *port.Cells = port.NewCells()
+	var hc *port.Cells = port.NewCells()
+	var ws *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var pr *port.Cells = port.NewCells()
+	var ptxt *port.Cells = port.NewCells()
+	var y int32 = 5000
+	y = htBody(wd, ln, et, 1, y, 5)
+	y += 900
+	htHeading(wd, ln, et, port.TextBlob("Findings"), y, 1400, 1)
+	y += 2300
+	y = htBody(wd, ln, et, 1, y, 4)
+	y += 900
+	htHeading(wd, ln, et, port.TextBlob("SEE ALSO . . . . . . . . . . 1299"), y, 1400, 1)
+	y += 2300
+	y = htBody(wd, ln, et, 1, y, 4)
+	y += 900
+	htHeading(wd, ln, et, port.TextBlob("4.2 Results ............ P.10-16"), y, 1400, 1)
+	y += 2300
+	y = htBody(wd, ln, et, 1, y, 4)
+	port.AssertEq(emonT, htRun(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 1, "one heading")
+	port.AssertEq(emonT, heading.HdLevel(hc, 5), 1, "`Findings`")
+	port.AssertEq(emonT, heading.HdLevel(hc, 10), 0, "a spaced leader and a page")
+	port.AssertEq(emonT, heading.HdLevel(hc, 15), 0, "a numbered entry, solid leaders and a page range")
+}

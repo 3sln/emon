@@ -8,6 +8,9 @@ public static class Heading {
     internal const int HdMin = 4;
     internal const int HdMaxlines = 4;
     internal const int HdMaxcps = 160;
+    internal const int HdLeader = 4;
+    internal const int HdLeaderTail = 8;
+    internal const int HdRunonWords = 3;
     internal const int HdPure = 85;
     internal const int WDepth = 20;
     internal const int WPrior = 20;
@@ -1231,6 +1234,97 @@ public static class Heading {
         }
         return HdStop(c);
     }
+    internal static int HdHyphenEnd(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        // D1191: 1 when line l ends in a letter and a hyphen (`availa-`, `Re-`): a word broken at the line's end, so its
+        // sentence goes on to the next line. A title is never hyphenated at its end.
+        int c = HdTail(wd, ln, et, l, 0);
+        if ((c == 45) || ((c == 173) || (c == 8208))) {
+            if (HdLetter(HdTail(wd, ln, et, l, 1)) == 1) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    internal static int HdWraps(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells sf, int l, int b) {
+        // D1191: 1 when line l ran out of room: a line of HD_RUNON_WORDS words or more, the line b under it of two or more
+        // reaching as far right as l does (within a size), and b's first word would not have fitted after l's end, a space on,
+        // before b's right edge. The word's width is read off b in proportion to its code points, spaces counted. A short title,
+        // a one-word term, or a line over a shorter line (a list of names, the end of a paragraph) is never read as wrapped.
+        int lr = Style.StGet(sf, l, Style.SfkX0()) + Style.StGet(sf, l, Style.SfkWidth());
+        int br = Style.StGet(sf, b, Style.SfkX0()) + Style.StGet(sf, b, Style.SfkWidth());
+        int sz = Style.StGet(sf, b, Style.SfkSize());
+        int n = Style.StGet(sf, b, Style.SfkCps()) + (Style.StGet(sf, b, Style.SfkWords()) - 1);
+        int w = HdNthWord(wd, ln, b, 0);
+        int fw = 0;
+        if ((n <= 0) || (w < 0)) {
+            return 0;
+        }
+        if (Style.StGet(sf, l, Style.SfkWords()) < HdRunonWords) {
+            return 0;
+        }
+        if (Style.StGet(sf, b, Style.SfkWords()) < 2) {
+            return 0;
+        }
+        if ((br + sz) < lr) {
+            return 0;
+        }
+        fw = (Style.StGet(sf, b, Style.SfkWidth()) * HdWl(wd, w)) / n;
+        if (((lr + (sz / 4)) + fw) > br) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int HdLeaderDot(int c) {
+        // How many leader dots code point c is: `.` `·` and the one dot leader 1, the two dot leader 2, the ellipsis 3; 0 for any other.
+        if ((c == 46) || ((c == 183) || (c == 8228))) {
+            return 1;
+        }
+        if (c == 8229) {
+            return 2;
+        }
+        if (c == 8230) {
+            return 3;
+        }
+        return 0;
+    }
+    internal static int HdLeaderLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        // D1191 (P4.12, interim): 1 when line l is an entry of a table of contents or a row of a form: a run of HD_LEADER leader
+        // dots or more (spaced `. . . .` or not `....`, `…`), and after the last such run nothing, or a page reference of at most
+        // HD_LEADER_TAIL code points (`20`, `1297`, `P.10-16`, `iv`). Neither is ever a heading.
+        int w0 = Evidence.LnGet(ln, l, Evidence.LhFirst());
+        int wn = Evidence.LnGet(ln, l, Evidence.LhCount());
+        int k = 0;
+        int j = 0;
+        int run = 0;
+        int found = 0;
+        int tail = 0;
+        while (k < wn) {
+            int tl = HdWl(wd, w0 + k);
+            j = 0;
+            while (j < tl) {
+                int d = HdLeaderDot(HdWc(wd, et, w0 + k, j));
+                if (d > 0) {
+                    run += d;
+                } else {
+                    if (run >= HdLeader) {
+                        found = 1;
+                        tail = 0;
+                    }
+                    run = 0;
+                    tail += 1;
+                }
+                j += 1;
+            }
+            k += 1;
+        }
+        if (run >= HdLeader) {
+            return 1;
+        }
+        if ((found == 1) && (tail <= HdLeaderTail)) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int HdContinues(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells ws, emon.Port.Cells sf, int top, int last) {
         // D575: does the unit (line top to line last) go on a sentence, a list item or a paragraph that is not its own? A
         // bold or underlined phrase, or a font change, in the middle of a paragraph is a line of the paragraph with a style change
@@ -1249,6 +1343,16 @@ public static class Heading {
         if ((b >= 0) && (sp < 2)) {
             if ((HdTight(sf, last, b) == 1) && Style.StLower(Style.StGet(sf, b, Style.SfkFirst()))) {
                 return 1;
+            }
+        }
+        // D1191 (backlog 7): a paragraph that opens a new block is set apart above as a title is, so way (1) also holds when the
+        // unit is well apart, if its last line is cut: a word broken by a hyphen, or a sentence left open on a line that ran out of
+        // room (`Taxable distributions from an ABLE` / `account. Distributions ...`), with a body line close under it in lower case.
+        if ((b >= 0) && (sp >= 2)) {
+            if ((HdTight(sf, last, b) == 1) && ((Style.StGet(sf, b, Style.SfkClass()) == body) && Style.StLower(Style.StGet(sf, b, Style.SfkFirst())))) {
+                if ((HdHyphenEnd(wd, ln, et, last) == 1) || ((HdLineClosed(wd, ln, et, last) == 0) && (HdWraps(wd, ln, sf, last, b) == 1))) {
+                    return 1;
+                }
             }
         }
         if ((own == 0) && ((a >= 0) && (HdBullet(f) == 0))) {
@@ -1344,6 +1448,14 @@ public static class Heading {
         }
         if (HdSentenceEnd(Style.StGet(sf, last, Style.SfkLast()))) {
             return -1;
+        }
+        // D1191 (backlog 17): an entry of a table of contents (`3.8 NLI . . . . 20`) or a form's row ends in leaders: no line of a heading does
+        i = 0;
+        while (i < cnt) {
+            if (HdLeaderLine(wd, ln, et, emon.Port.CellsAt(ws, WsLines + i)) == 1) {
+                return -1;
+            }
+            i += 1;
         }
         // P12.7 (smoke A issue 11): a label and its value, and a page's folio, are data and no title
         if (cnt == 1) {

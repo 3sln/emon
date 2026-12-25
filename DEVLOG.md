@@ -20899,3 +20899,46 @@ was a paragraph, and a run of such lines ran together as prose.
     replays, 1,863 laws, drift, SDK and engine.
 - [x] This is backlog item 5, drafted and reviewed by the D1182 swarm.
 - [ ] **Signed off** (maintainer)
+
+### D1191: lines that wrap into the paragraph below, and contents entries, are not headings
+
+The heading stage promoted the first line of a paragraph whenever it was
+set apart by style or spacing. Many of those lines were really cut off
+by the paragraph under them:
+
+- `Generally, the credit for qualified sick and fam-`
+- `Information reporting threshold increased for certain`
+- the French declaration's article lines (udhr_18)
+
+Contents entries and form rows with dot leaders
+(`DESCRIPTION . . . . 3`, `………….no yes`) became headings too.
+
+- [x] `hd-hyphen-end`: a line that ends in a letter and a hyphen is a
+  broken word, and a title is never hyphenated at its end.
+- [x] `hd-wraps`: a long line ran out of room when the line below it
+  reaches as far right and that line's first word would not have fitted
+  after it. A short title, a one-word term, and a line over a shorter
+  line are never read as wrapped.
+- [x] `hd-leader-line`: a run of leader dots followed by nothing, or by
+  a short page reference, is never a heading. This is the interim part
+  of roadmap item P4.12 (contents recognition).
+- [x] Laws:
+  - `test-a-set-apart-line-cut-off-by-the-paragraph-under-it-is-not-a-heading`
+  - `test-a-contents-entry-with-dot-leaders-is-not-a-heading`
+- [x] Results (cc167 against 166): 15 layouts changed, and every one
+  only lost false headings; none was added.
+  - About 200 false headings removed in all: irs_12 from 201 to 126,
+    irs_11 from 411 to 382, irs_9 from 22 to 16, udhr_18 from 19 to 1,
+    pdfa-eng-wds_25 from 79 to 73.
+  - Contents and form leader rows: doclaynet-v1.2_124 from 11 to 0 and
+    _116 from 3 to 0, and pdfa-eng-wds_34 from 8 to 4.
+  - Borderline: run-in leads such as `Extra withholding. Enter any
+    additional...` are no longer whole-sentence headings. Splitting the
+    styled lead out as an inline heading span is left for later.
+  - No record and no field changed. All other checks passed: 136
+    replays, 1,865 laws, drift, SDK and engine.
+  - `bb rederive` re-pins the `irs-pub15-excerpt` sample digests, whose
+    false headings are gone.
+- [x] This is backlog items 7 and 17, drafted and reviewed by the D1182
+  swarm.
+- [ ] **Signed off** (maintainer)

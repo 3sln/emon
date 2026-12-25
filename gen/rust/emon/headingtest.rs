@@ -1242,3 +1242,86 @@ fn test_a_scanned_transaction_time_is_not_a_section_number() {
     crate::testport::assert_eq(ht_run(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 0, "a transaction continuation is no section");
     crate::testport::assert_eq(hd_level(hc, 0), 0, "the time-prefixed row is body text");
 }
+#[test]
+fn test_a_set_apart_line_cut_off_by_the_paragraph_under_it_is_not_a_heading() {
+    // D1191 (backlog 7, irs_11, irs_12): a bold lead set apart above, whose sentence a tight body line in lower case carries on, is
+    // the first line of that paragraph when the line is cut: it ran out of room (`Taxable distributions from an ABLE` / `account.
+    // ...`) or it breaks a word with a hyphen (`... credit. Re-` / `cent legislation`). A short title over the same line stays a heading.
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sf: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ws: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ptxt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut y: i32 = 5000;
+    y = ht_body(wd, ln, et, 1, y, 3);
+    y += 900;
+    ht_line(wd, ln, et, &crate::testport::text_blob("Taxable distributions from an ABLE fund in the year")[..], 1, 7200, y, 54000, y + 1200, 1100, 1);
+    y += 1400;
+    ht_line(wd, ln, et, &crate::testport::text_blob("account. Distributions from this type of account are taxable")[..], 1, 7200, y, 54000, y + 1200, 1100, 0);
+    y += 1400;
+    y = ht_body(wd, ln, et, 1, y, 2);
+    crate::testport::assert_eq(ht_run(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 0, "no heading");
+    crate::testport::assert_eq(hd_level(hc, 3), 0, "the full open line is the paragraph's first");
+    crate::port::cells_drop(wd, 0);
+    crate::port::cells_drop(ln, 0);
+    crate::port::cells_drop(et, 0);
+    y = ht_body(wd, ln, et, 1, 5000, 3);
+    y += 900;
+    ht_line(wd, ln, et, &crate::testport::text_blob("Changes to the adoption credit. Re-")[..], 1, 7200, y, 40000, y + 1200, 1100, 1);
+    y += 1400;
+    ht_line(wd, ln, et, &crate::testport::text_blob("cent legislation made changes to the credit for this year")[..], 1, 7200, y, 54000, y + 1200, 1100, 0);
+    y += 1400;
+    y = ht_body(wd, ln, et, 1, y, 2);
+    crate::testport::assert_eq(ht_run(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 0, "no heading after a hyphen");
+    crate::testport::assert_eq(hd_level(hc, 3), 0, "the hyphenated line is the paragraph's first");
+    crate::port::cells_drop(wd, 0);
+    crate::port::cells_drop(ln, 0);
+    crate::port::cells_drop(et, 0);
+    y = ht_body(wd, ln, et, 1, 5000, 3);
+    y += 900;
+    ht_line(wd, ln, et, &crate::testport::text_blob("BBEdit and BBEdit Lite")[..], 1, 7200, y, 20000, y + 1200, 1100, 1);
+    y += 1400;
+    ht_line(wd, ln, et, &crate::testport::text_blob("are text editors for Mac OS that have a Perl sensitivity mode")[..], 1, 7200, y, 54000, y + 1200, 1100, 0);
+    y += 1400;
+    y = ht_body(wd, ln, et, 1, y, 2);
+    crate::testport::assert_eq(ht_run(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 1, "one heading");
+    crate::testport::assert_eq(hd_level(hc, 3), 1, "a title with room left on its line for the next word is the heading");
+}
+#[test]
+fn test_a_contents_entry_with_dot_leaders_is_not_a_heading() {
+    // D1191 (backlog 17, arxiv_4, doclaynet-v1.2_124, pdfa-eng-wds_15): a line that ends in a run of leader dots and a page reference
+    // is an entry of a table of contents, numbered or not, however its type is set. The same title without the leaders is a heading.
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sf: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ws: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ptxt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut y: i32 = 5000;
+    y = ht_body(wd, ln, et, 1, y, 5);
+    y += 900;
+    ht_heading(wd, ln, et, &crate::testport::text_blob("Findings")[..], y, 1400, 1);
+    y += 2300;
+    y = ht_body(wd, ln, et, 1, y, 4);
+    y += 900;
+    ht_heading(wd, ln, et, &crate::testport::text_blob("SEE ALSO . . . . . . . . . . 1299")[..], y, 1400, 1);
+    y += 2300;
+    y = ht_body(wd, ln, et, 1, y, 4);
+    y += 900;
+    ht_heading(wd, ln, et, &crate::testport::text_blob("4.2 Results ............ P.10-16")[..], y, 1400, 1);
+    y += 2300;
+    y = ht_body(wd, ln, et, 1, y, 4);
+    crate::testport::assert_eq(ht_run(wd, ln, et, sf, sc, hc, ws, tmp, pr, ptxt), 1, "one heading");
+    crate::testport::assert_eq(hd_level(hc, 5), 1, "`Findings`");
+    crate::testport::assert_eq(hd_level(hc, 10), 0, "a spaced leader and a page");
+    crate::testport::assert_eq(hd_level(hc, 15), 0, "a numbered entry, solid leaders and a page range");
+}

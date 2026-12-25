@@ -9,6 +9,9 @@ use crate::emon::style::*;
 pub(crate) const HD_MIN: i32 = 4;
 pub(crate) const HD_MAXLINES: i32 = 4;
 pub(crate) const HD_MAXCPS: i32 = 160;
+pub(crate) const HD_LEADER: i32 = 4;
+pub(crate) const HD_LEADER_TAIL: i32 = 8;
+pub(crate) const HD_RUNON_WORDS: i32 = 3;
 pub(crate) const HD_PURE: i32 = 85;
 pub(crate) const W_DEPTH: i32 = 20;
 pub(crate) const W_PRIOR: i32 = 20;
@@ -1232,6 +1235,97 @@ pub(crate) fn hd_line_closed(wd: &mut crate::port::Cells, ln: &mut crate::port::
     }
     return hd_stop(c);
 }
+pub(crate) fn hd_hyphen_end(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> i32 {
+    // D1191: 1 when line l ends in a letter and a hyphen (`availa-`, `Re-`): a word broken at the line's end, so its
+    // sentence goes on to the next line. A title is never hyphenated at its end.
+    let c: i32 = hd_tail(wd, ln, et, l, 0);
+    if (c == 45) || ((c == 173) || (c == 8208)) {
+        if hd_letter(hd_tail(wd, ln, et, l, 1)) == 1 {
+            return 1;
+        }
+    }
+    return 0;
+}
+pub(crate) fn hd_wraps(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, sf: &mut crate::port::Cells, l: i32, b: i32) -> i32 {
+    // D1191: 1 when line l ran out of room: a line of HD_RUNON_WORDS words or more, the line b under it of two or more
+    // reaching as far right as l does (within a size), and b's first word would not have fitted after l's end, a space on,
+    // before b's right edge. The word's width is read off b in proportion to its code points, spaces counted. A short title,
+    // a one-word term, or a line over a shorter line (a list of names, the end of a paragraph) is never read as wrapped.
+    let lr: i32 = st_get(sf, l, sfk_x0()) + st_get(sf, l, sfk_width());
+    let br: i32 = st_get(sf, b, sfk_x0()) + st_get(sf, b, sfk_width());
+    let sz: i32 = st_get(sf, b, sfk_size());
+    let n: i32 = st_get(sf, b, sfk_cps()) + (st_get(sf, b, sfk_words()) - 1);
+    let w: i32 = hd_nth_word(wd, ln, b, 0);
+    let mut fw: i32 = 0;
+    if (n <= 0) || (w < 0) {
+        return 0;
+    }
+    if st_get(sf, l, sfk_words()) < HD_RUNON_WORDS {
+        return 0;
+    }
+    if st_get(sf, b, sfk_words()) < 2 {
+        return 0;
+    }
+    if (br + sz) < lr {
+        return 0;
+    }
+    fw = (st_get(sf, b, sfk_width()) * hd_wl(wd, w)) / n;
+    if ((lr + (sz / 4)) + fw) > br {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn hd_leader_dot(c: i32) -> i32 {
+    // How many leader dots code point c is: `.` `·` and the one dot leader 1, the two dot leader 2, the ellipsis 3; 0 for any other.
+    if (c == 46) || ((c == 183) || (c == 8228)) {
+        return 1;
+    }
+    if c == 8229 {
+        return 2;
+    }
+    if c == 8230 {
+        return 3;
+    }
+    return 0;
+}
+pub(crate) fn hd_leader_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> i32 {
+    // D1191 (P4.12, interim): 1 when line l is an entry of a table of contents or a row of a form: a run of HD_LEADER leader
+    // dots or more (spaced `. . . .` or not `....`, `…`), and after the last such run nothing, or a page reference of at most
+    // HD_LEADER_TAIL code points (`20`, `1297`, `P.10-16`, `iv`). Neither is ever a heading.
+    let w0: i32 = ln_get(ln, l, lh_first());
+    let wn: i32 = ln_get(ln, l, lh_count());
+    let mut k: i32 = 0;
+    let mut j: i32 = 0;
+    let mut run: i32 = 0;
+    let mut found: i32 = 0;
+    let mut tail: i32 = 0;
+    while k < wn {
+        let tl: i32 = hd_wl(wd, w0 + k);
+        j = 0;
+        while j < tl {
+            let d: i32 = hd_leader_dot(hd_wc(wd, et, w0 + k, j));
+            if d > 0 {
+                run += d;
+            } else {
+                if run >= HD_LEADER {
+                    found = 1;
+                    tail = 0;
+                }
+                run = 0;
+                tail += 1;
+            }
+            j += 1;
+        }
+        k += 1;
+    }
+    if run >= HD_LEADER {
+        return 1;
+    }
+    if (found == 1) && (tail <= HD_LEADER_TAIL) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn hd_continues(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut ws: &mut crate::port::Cells, sf: &mut crate::port::Cells, top: i32, last: i32) -> i32 {
     // D575: does the unit (line top to line last) go on a sentence, a list item or a paragraph that is not its own? A
     // bold or underlined phrase, or a font change, in the middle of a paragraph is a line of the paragraph with a style change
@@ -1250,6 +1344,16 @@ pub(crate) fn hd_continues(wd: &mut crate::port::Cells, ln: &mut crate::port::Ce
     if (b >= 0) && (sp < 2) {
         if (hd_tight(sf, last, b) == 1) && st_lower(st_get(sf, b, sfk_first())) {
             return 1;
+        }
+    }
+    // D1191 (backlog 7): a paragraph that opens a new block is set apart above as a title is, so way (1) also holds when the
+    // unit is well apart, if its last line is cut: a word broken by a hyphen, or a sentence left open on a line that ran out of
+    // room (`Taxable distributions from an ABLE` / `account. Distributions ...`), with a body line close under it in lower case.
+    if (b >= 0) && (sp >= 2) {
+        if (hd_tight(sf, last, b) == 1) && ((st_get(sf, b, sfk_class()) == body) && st_lower(st_get(sf, b, sfk_first()))) {
+            if (hd_hyphen_end(wd, ln, et, last) == 1) || ((hd_line_closed(wd, ln, et, last) == 0) && (hd_wraps(wd, ln, sf, last, b) == 1)) {
+                return 1;
+            }
         }
     }
     if (own == 0) && ((a >= 0) && (hd_bullet(f) == 0)) {
@@ -1345,6 +1449,14 @@ pub(crate) fn hd_unit_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     }
     if hd_sentence_end(st_get(sf, last, sfk_last())) {
         return -1;
+    }
+    // D1191 (backlog 17): an entry of a table of contents (`3.8 NLI . . . . 20`) or a form's row ends in leaders: no line of a heading does
+    i = 0;
+    while i < cnt {
+        if hd_leader_line(wd, ln, et, crate::port::cells_at(ws, WS_LINES + i)) == 1 {
+            return -1;
+        }
+        i += 1;
     }
     // P12.7 (smoke A issue 11): a label and its value, and a page's folio, are data and no title
     if cnt == 1 {
