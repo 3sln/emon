@@ -8,7 +8,7 @@
             [emon.reading :refer [rd-get rd-source-run]]
             [emon.lexicon :refer [lx-build]]
             [emon.evidence :refer [or-new ln-count wd-count]]
-            [emon.semantic :refer [si-select si-form-requests si-attach-label si-bind si-grid-next si-feedback si-refine si-grid-ledger si-line-items si-description si-line-total si-quantity si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
+            [emon.semantic :refer [si-select si-form-requests si-attach-label si-bind si-grid-next si-feedback si-refine si-grid-ledger si-ledger-evidence si-line-items si-description si-line-total si-quantity si-cell-value si-transactions si-account-number si-opening-balance si-closing-balance si-total]]
             [emon.recovery :refer [rc-count-plan rc-adjacent-label rc-continued-label rc-review-plan rc-review-crop rc-review-text rc-review-stage rc-table rc-field-group rc-facet-order rc-plan rc-live-plan rc-prices rc-amount rc-accept rc-resolve]]
             [kin.lang :refer [defn return let while do set if + - * rem <]]))
 
@@ -476,9 +476,12 @@
           (set i (+ i 1))))
     (assert-eq (si-grid-ledger (fd m nodes) (fd m attrs) (fd m text) 1 0 schema) 1 "irregular row does not hide six deltas")
     (assert-eq (cells-at schema 3) 6 "ignore narrative continuations")
+    (assert-eq (si-ledger-evidence (fd m nodes) (fd m attrs) (fd m text) 0) 1 "a verified ledger is statement evidence")
+    (assert-eq (si-ledger-evidence (fd m nodes) (fd m attrs) (fd m text) -1) 0 "no evidence without a balance lexicon")
     (assert-eq (si-grid-ledger (fd m nodes) (fd m attrs) (fd m text) 1 -1 schema) 0 "disabled shard")
     (node-set-text (fd m nodes) 35 0 4)
-    (assert-eq (si-grid-ledger (fd m nodes) (fd m attrs) (fd m text) 1 0 schema) 0 "weak evidence alone cannot classify")))
+    (assert-eq (si-grid-ledger (fd m nodes) (fd m attrs) (fd m text) 1 0 schema) 0 "weak evidence alone cannot classify")
+    (assert-eq (si-ledger-evidence (fd m nodes) (fd m attrs) (fd m text) 0) 0 "nor make a statement")))
 
 ;; Exercise the same rewrite with a selected custom field and a plain
 ;; unkeyed form. The source arena is deliberately in value-first order.

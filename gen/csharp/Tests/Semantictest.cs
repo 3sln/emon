@@ -203,6 +203,33 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "one dated balance alone");
     }
     [Xunit.Fact]
+    public static void TestStatementEvidenceFromBalances() {
+        emon.Port.Cells rows = emon.Port.NewCells();
+        SitRow(rows, 67, 0, 2, 2);
+        SitRow(rows, 68, 4, 6, 6);
+        emon.Testport.AssertEq(Semantic.SiStatementEvidence(rows), 1, "an opening and a closing balance");
+        emon.Port.CellsDrop(rows, 0);
+        SitRow(rows, 68, 4, 6, 6);
+        emon.Testport.AssertEq(Semantic.SiStatementEvidence(rows), 0, "a closing balance alone");
+        SitRow(rows, 15, 0, 2, 2);
+        emon.Testport.AssertEq(Semantic.SiStatementEvidence(rows), 1, "an account number with a balance");
+        emon.Port.CellsDrop(rows, 0);
+        SitRow(rows, 37, 0, 2, 2);
+        SitRow(rows, 38, 4, 6, 6);
+        emon.Testport.AssertEq(Semantic.SiStatementEvidence(rows), 0, "a period alone");
+        SitRow(rows, 12, 8, 9, 9);
+        emon.Testport.AssertEq(Semantic.SiStatementEvidence(rows), 1, "a period with a balance");
+        emon.Port.CellsDrop(rows, 0);
+        SitRow(rows, 37, 0, 2, 2);
+        SitRow(rows, 12, 8, 9, 9);
+        emon.Testport.AssertEq(Semantic.SiStatementEvidence(rows), 0, "a period start alone with a balance");
+        emon.Port.CellsDrop(rows, 0);
+        SitRow(rows, 67, 0, 2, 2);
+        SitRow(rows, 68, 4, 6, 6);
+        emon.Port.CellsSet(rows, 12, 1);
+        emon.Testport.AssertEq(Semantic.SiStatementEvidence(rows), 0, "a fuzzy caption is not evidence");
+    }
+    [Xunit.Fact]
     public static void TestOffsetTenderPairsCashAndChangeByTheirEquation() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

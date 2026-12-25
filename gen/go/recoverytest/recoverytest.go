@@ -697,9 +697,12 @@ func TestGridInferenceNeedsRunningBalances(emonT *testing.T) {
 	}
 	port.AssertEq(emonT, semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, 0, schema), 1, "irregular row does not hide six deltas")
 	port.AssertEq(emonT, port.CellsAt(schema, 3), 6, "ignore narrative continuations")
+	port.AssertEq(emonT, semantic.SiLedgerEvidence(m.Nodes, m.Attrs, m.Text, 0), 1, "a verified ledger is statement evidence")
+	port.AssertEq(emonT, semantic.SiLedgerEvidence(m.Nodes, m.Attrs, m.Text, -1), 0, "no evidence without a balance lexicon")
 	port.AssertEq(emonT, semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, -1, schema), 0, "disabled shard")
 	model.NodeSetText(m.Nodes, 35, 0, 4)
 	port.AssertEq(emonT, semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, 0, schema), 0, "weak evidence alone cannot classify")
+	port.AssertEq(emonT, semantic.SiLedgerEvidence(m.Nodes, m.Attrs, m.Text, 0), 0, "nor make a statement")
 }
 
 func rctFeedback(m *enctx.Arenas, refs *port.Cells, mode int32) int32 {

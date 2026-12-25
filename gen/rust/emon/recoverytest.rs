@@ -687,9 +687,12 @@ fn test_grid_inference_needs_running_balances() {
     }
     crate::testport::assert_eq(si_grid_ledger(&mut m.nodes, &mut m.attrs, &mut m.text, 1, 0, schema), 1, "irregular row does not hide six deltas");
     crate::testport::assert_eq(crate::port::cells_at(schema, 3), 6, "ignore narrative continuations");
+    crate::testport::assert_eq(si_ledger_evidence(&mut m.nodes, &mut m.attrs, &mut m.text, 0), 1, "a verified ledger is statement evidence");
+    crate::testport::assert_eq(si_ledger_evidence(&mut m.nodes, &mut m.attrs, &mut m.text, -1), 0, "no evidence without a balance lexicon");
     crate::testport::assert_eq(si_grid_ledger(&mut m.nodes, &mut m.attrs, &mut m.text, 1, -1, schema), 0, "disabled shard");
     node_set_text(&mut m.nodes, 35, 0, 4);
     crate::testport::assert_eq(si_grid_ledger(&mut m.nodes, &mut m.attrs, &mut m.text, 1, 0, schema), 0, "weak evidence alone cannot classify");
+    crate::testport::assert_eq(si_ledger_evidence(&mut m.nodes, &mut m.attrs, &mut m.text, 0), 0, "nor make a statement");
 }
 pub(crate) fn rct_feedback(m: &mut crate::emon::enctx::Arenas, refs: &mut crate::port::Cells, mode: i32) -> i32 {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();

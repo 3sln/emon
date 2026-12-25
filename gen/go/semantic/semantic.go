@@ -11692,6 +11692,66 @@ func SiGridScope(keys *port.Cells, rows *port.Cells) int32 {
 	return -1
 }
 
+func SiStatementEvidence(rows *port.Cells) int32 {
+	var i int32 = 0
+	var k int32 = 0
+	var opening int32 = 0
+	var closing int32 = 0
+	var balance int32 = 0
+	var start int32 = 0
+	var end int32 = 0
+	if SiStatementFields(rows) == 1 {
+		return 1
+	}
+	for i < port.CellsLen(rows) {
+		if port.CellsAt(rows, i+1) == 0 {
+			k = port.CellsAt(rows, i)
+			if k == SiOpeningBalance() {
+				opening = 1
+			}
+			if k == SiClosingBalance() {
+				closing = 1
+			}
+			if k == SiBalance() {
+				balance = 1
+			}
+			if k == SiPeriodStart() {
+				start = 1
+			}
+			if k == SiPeriodEnd() {
+				end = 1
+			}
+		}
+		i += 11
+	}
+	if (opening * closing) == 1 {
+		return 1
+	}
+	if ((start * end) == 1) && ((opening + closing + balance) > 0) {
+		return 1
+	}
+	return 0
+}
+
+func SiLedgerEvidence(nodes *port.Cells, attrs *port.Cells, text *port.Cells, scope int32) int32 {
+	var schema *port.Cells = port.NewCells()
+	var n int32 = 0
+	var tables int32 = 0
+	if scope < 0 {
+		return 0
+	}
+	for (n < model.NodeCount(nodes)) && (tables < 32) {
+		if model.NodeKind(nodes, n) == model.NkTable() {
+			tables += 1
+			if SiGridLedger(nodes, attrs, text, n, scope, schema) == 1 {
+				return 1
+			}
+		}
+		n += 1
+	}
+	return 0
+}
+
 func siIndexValues(rows *port.Cells, doc int32, fallback int32, guessed int32) int32 {
 	var i int32 = 0
 	var role int32 = 0
@@ -23136,6 +23196,12 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		flags |= siFill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits)
 	}
 	SiDatedBalances(w, s, links, keys, idx, order, rows, raw, q, work, hits)
+	// Re-read the statement evidence on the pass-2 rows, which can hold locale keys the neutral pass
+	// missed, and accept a verified ledger table. Never overrule a receipt decision (D1184).
+	// Columns that voted both ways (flags 3) are a conflict, which stays undecided.
+	if (genre == 0) && ((flags % 4) == 0) && ((SiStatementEvidence(rows) == 1) || (SiLedgerEvidence(nodes, attrs, text, SiGridScope(keys, rows)) == 1)) {
+		genre = 2
+	}
 	if (genre == 2) && (port.CellsLen(columns) == 0) && (doc >= 0) && (siHasRole(keys, SiCardPayment()) == 1) && (siRoundedTender(w, s, rows, raw) == 1) {
 		genre = 1
 	}

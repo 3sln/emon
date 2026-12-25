@@ -195,6 +195,32 @@ public final class Semantictest {
         emon.Port.cellsDrop(links, 4);
         emon.Testport.assertEq(Semantic.siDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "one dated balance alone");
     }
+    public static void testStatementEvidenceFromBalances() {
+        emon.Port.Cells rows = emon.Port.newCells();
+        sitRow(rows, 67, 0, 2, 2);
+        sitRow(rows, 68, 4, 6, 6);
+        emon.Testport.assertEq(Semantic.siStatementEvidence(rows), 1, "an opening and a closing balance");
+        emon.Port.cellsDrop(rows, 0);
+        sitRow(rows, 68, 4, 6, 6);
+        emon.Testport.assertEq(Semantic.siStatementEvidence(rows), 0, "a closing balance alone");
+        sitRow(rows, 15, 0, 2, 2);
+        emon.Testport.assertEq(Semantic.siStatementEvidence(rows), 1, "an account number with a balance");
+        emon.Port.cellsDrop(rows, 0);
+        sitRow(rows, 37, 0, 2, 2);
+        sitRow(rows, 38, 4, 6, 6);
+        emon.Testport.assertEq(Semantic.siStatementEvidence(rows), 0, "a period alone");
+        sitRow(rows, 12, 8, 9, 9);
+        emon.Testport.assertEq(Semantic.siStatementEvidence(rows), 1, "a period with a balance");
+        emon.Port.cellsDrop(rows, 0);
+        sitRow(rows, 37, 0, 2, 2);
+        sitRow(rows, 12, 8, 9, 9);
+        emon.Testport.assertEq(Semantic.siStatementEvidence(rows), 0, "a period start alone with a balance");
+        emon.Port.cellsDrop(rows, 0);
+        sitRow(rows, 67, 0, 2, 2);
+        sitRow(rows, 68, 4, 6, 6);
+        emon.Port.cellsSet(rows, 12, 1);
+        emon.Testport.assertEq(Semantic.siStatementEvidence(rows), 0, "a fuzzy caption is not evidence");
+    }
     public static void testOffsetTenderPairsCashAndChangeByTheirEquation() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

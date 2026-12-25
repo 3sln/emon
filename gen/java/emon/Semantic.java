@@ -11405,6 +11405,64 @@ public final class Semantic {
         }
         return -1;
     }
+    public static int siStatementEvidence(emon.Port.Cells rows) {
+        int i = 0;
+        int k = 0;
+        int opening = 0;
+        int closing = 0;
+        int balance = 0;
+        int start = 0;
+        int end = 0;
+        if (siStatementFields(rows) == 1) {
+            return 1;
+        }
+        while (i < emon.Port.cellsLen(rows)) {
+            if (emon.Port.cellsAt(rows, i + 1) == 0) {
+                k = emon.Port.cellsAt(rows, i);
+                if (k == siOpeningBalance()) {
+                    opening = 1;
+                }
+                if (k == siClosingBalance()) {
+                    closing = 1;
+                }
+                if (k == siBalance()) {
+                    balance = 1;
+                }
+                if (k == siPeriodStart()) {
+                    start = 1;
+                }
+                if (k == siPeriodEnd()) {
+                    end = 1;
+                }
+            }
+            i += 11;
+        }
+        if ((opening * closing) == 1) {
+            return 1;
+        }
+        if (((start * end) == 1) && ((opening + closing + balance) > 0)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siLedgerEvidence(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int scope) {
+        emon.Port.Cells schema = emon.Port.newCells();
+        int n = 0;
+        int tables = 0;
+        if (scope < 0) {
+            return 0;
+        }
+        while ((n < Model.nodeCount(nodes)) && (tables < 32)) {
+            if (Model.nodeKind(nodes, n) == Model.nkTable()) {
+                tables += 1;
+                if (siGridLedger(nodes, attrs, text, n, scope, schema) == 1) {
+                    return 1;
+                }
+            }
+            n += 1;
+        }
+        return 0;
+    }
     public static int siIndexValues(emon.Port.Cells rows, int doc, int fallback, int guessed) {
         int i = 0;
         int role = 0;
@@ -22631,6 +22689,12 @@ public final class Semantic {
             flags |= siFill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits);
         }
         siDatedBalances(w, s, links, keys, idx, order, rows, raw, q, work, hits);
+        // Re-read the statement evidence on the pass-2 rows, which can hold locale keys the neutral pass
+        // missed, and accept a verified ledger table. Never overrule a receipt decision (D1184).
+        // Columns that voted both ways (flags 3) are a conflict, which stays undecided.
+        if ((genre == 0) && ((flags % 4) == 0) && ((siStatementEvidence(rows) == 1) || (siLedgerEvidence(nodes, attrs, text, siGridScope(keys, rows)) == 1))) {
+            genre = 2;
+        }
         if ((genre == 2) && (emon.Port.cellsLen(columns) == 0) && (doc >= 0) && (siHasRole(keys, siCardPayment()) == 1) && (siRoundedTender(w, s, rows, raw) == 1)) {
             genre = 1;
         }

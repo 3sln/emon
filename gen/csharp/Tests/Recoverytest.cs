@@ -683,9 +683,12 @@ public static class Recoverytest {
         }
         emon.Testport.AssertEq(Semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, 0, schema), 1, "irregular row does not hide six deltas");
         emon.Testport.AssertEq(emon.Port.CellsAt(schema, 3), 6, "ignore narrative continuations");
+        emon.Testport.AssertEq(Semantic.SiLedgerEvidence(m.Nodes, m.Attrs, m.Text, 0), 1, "a verified ledger is statement evidence");
+        emon.Testport.AssertEq(Semantic.SiLedgerEvidence(m.Nodes, m.Attrs, m.Text, -1), 0, "no evidence without a balance lexicon");
         emon.Testport.AssertEq(Semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, -1, schema), 0, "disabled shard");
         Model.NodeSetText(m.Nodes, 35, 0, 4);
         emon.Testport.AssertEq(Semantic.SiGridLedger(m.Nodes, m.Attrs, m.Text, 1, 0, schema), 0, "weak evidence alone cannot classify");
+        emon.Testport.AssertEq(Semantic.SiLedgerEvidence(m.Nodes, m.Attrs, m.Text, 0), 0, "nor make a statement");
     }
     internal static int RctFeedback(emon.Enctx.Arenas m, emon.Port.Cells refs, int mode) {
         emon.Port.Cells w = emon.Port.NewCells();

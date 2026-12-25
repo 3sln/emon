@@ -218,6 +218,33 @@ func TestDatedBalancesAreOpeningAndClosing(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiDatedBalances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "one dated balance alone")
 }
 
+func TestStatementEvidenceFromBalances(emonT *testing.T) {
+	var rows *port.Cells = port.NewCells()
+	sitRow(rows, 67, 0, 2, 2)
+	sitRow(rows, 68, 4, 6, 6)
+	port.AssertEq(emonT, semantic.SiStatementEvidence(rows), 1, "an opening and a closing balance")
+	port.CellsDrop(rows, 0)
+	sitRow(rows, 68, 4, 6, 6)
+	port.AssertEq(emonT, semantic.SiStatementEvidence(rows), 0, "a closing balance alone")
+	sitRow(rows, 15, 0, 2, 2)
+	port.AssertEq(emonT, semantic.SiStatementEvidence(rows), 1, "an account number with a balance")
+	port.CellsDrop(rows, 0)
+	sitRow(rows, 37, 0, 2, 2)
+	sitRow(rows, 38, 4, 6, 6)
+	port.AssertEq(emonT, semantic.SiStatementEvidence(rows), 0, "a period alone")
+	sitRow(rows, 12, 8, 9, 9)
+	port.AssertEq(emonT, semantic.SiStatementEvidence(rows), 1, "a period with a balance")
+	port.CellsDrop(rows, 0)
+	sitRow(rows, 37, 0, 2, 2)
+	sitRow(rows, 12, 8, 9, 9)
+	port.AssertEq(emonT, semantic.SiStatementEvidence(rows), 0, "a period start alone with a balance")
+	port.CellsDrop(rows, 0)
+	sitRow(rows, 67, 0, 2, 2)
+	sitRow(rows, 68, 4, 6, 6)
+	port.CellsSet(rows, 12, 1)
+	port.AssertEq(emonT, semantic.SiStatementEvidence(rows), 0, "a fuzzy caption is not evidence")
+}
+
 func TestOffsetTenderPairsCashAndChangeByTheirEquation(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

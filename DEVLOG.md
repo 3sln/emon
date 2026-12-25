@@ -20629,3 +20629,49 @@ quantity.
 - [x] The patch was drafted and adversarially reviewed by the D1182
   swarm; it is backlog items 2 and 4.
 - [ ] **Signed off** (maintainer)
+
+### D1184: statement genre from written evidence
+
+Until now, genre 2 (statement) came only from statement column captions,
+or from `si-statement-fields` on the neutral pass-1 rows (an exact account
+number plus an opening or closing balance). Two kinds of statement
+therefore stayed null:
+
+- **Balances without an exact account caption:** both arq-fictional
+  records, and the deck statements in English and French
+  (`ancien`/`nouveau solde`).
+- **Evidence only in a reconciling ledger table:** the host classifies
+  that table after genre is emitted. This covers bsb-004 and the two
+  livebank scans.
+
+- [x] After the pass-2 fill and `si-dated-balances`, and still before
+  genre is emitted, `si-process` checks again. A null genre becomes
+  statement in any of these cases:
+  - `si-statement-evidence` holds: exact captions give opening and
+    closing balances, or a period start and end with any balance, or the
+    old account plus balance pair.
+  - `si-ledger-evidence` holds: `si-grid-ledger` verifies a table at the
+    scope the host uses for structural tables.
+- [x] The check runs in kin, so every host agrees. It only promotes from
+  null, so a receipt decision is never overridden.
+- [x] It also requires that no column voted at all (`flags` mod 4 = 0).
+  Columns voting both ways are a conflict, which stays undecided. The
+  first run (cc154) promoted that case too, and broke the SDK law
+  `test_wrong_genre_does_not_hide_columns`.
+- [x] Pass 2 still runs with the pass-1 genre. Giving pass 2 the
+  statement prior is a separate slice, which needs its own measurement.
+- [x] Laws:
+  - `test-statement-evidence-from-balances` (new).
+  - `test-grid-inference-needs-running-balances` (extended with
+    `si-ledger-evidence`).
+- [x] Results (cc155 against 153): exactly 7 records changed, from null
+  to statement, and their selected rows are identical. They are
+  bank-statement-benchmark_67a5b862696fc06e (bsb-004), both livebank
+  scans, both arq-fictional records, financial_adfb6138a4772cac and
+  financial_aed5c09e910f1eca.
+  - No receipt or invoice changed genre.
+  - CORD scores are unchanged (142, 70, 6).
+  - All other checks passed: 136 replays, 1,855 laws, drift, SDK,
+    engine, resolution and holdout.
+- [x] This is backlog item 1, drafted and reviewed by the D1182 swarm.
+- [ ] **Signed off** (maintainer)

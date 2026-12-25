@@ -207,6 +207,33 @@ fn test_dated_balances_are_opening_and_closing() {
     crate::testport::assert_eq(si_dated_balances(w, s, links, keys, idx, 1, rows, raw, q, work, hits), 0, "one dated balance alone");
 }
 #[test]
+fn test_statement_evidence_from_balances() {
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_row(rows, 67, 0, 2, 2);
+    sit_row(rows, 68, 4, 6, 6);
+    crate::testport::assert_eq(si_statement_evidence(rows), 1, "an opening and a closing balance");
+    crate::port::cells_drop(rows, 0);
+    sit_row(rows, 68, 4, 6, 6);
+    crate::testport::assert_eq(si_statement_evidence(rows), 0, "a closing balance alone");
+    sit_row(rows, 15, 0, 2, 2);
+    crate::testport::assert_eq(si_statement_evidence(rows), 1, "an account number with a balance");
+    crate::port::cells_drop(rows, 0);
+    sit_row(rows, 37, 0, 2, 2);
+    sit_row(rows, 38, 4, 6, 6);
+    crate::testport::assert_eq(si_statement_evidence(rows), 0, "a period alone");
+    sit_row(rows, 12, 8, 9, 9);
+    crate::testport::assert_eq(si_statement_evidence(rows), 1, "a period with a balance");
+    crate::port::cells_drop(rows, 0);
+    sit_row(rows, 37, 0, 2, 2);
+    sit_row(rows, 12, 8, 9, 9);
+    crate::testport::assert_eq(si_statement_evidence(rows), 0, "a period start alone with a balance");
+    crate::port::cells_drop(rows, 0);
+    sit_row(rows, 67, 0, 2, 2);
+    sit_row(rows, 68, 4, 6, 6);
+    crate::port::cells_set(rows, 12, 1);
+    crate::testport::assert_eq(si_statement_evidence(rows), 0, "a fuzzy caption is not evidence");
+}
+#[test]
 fn test_offset_tender_pairs_cash_and_change_by_their_equation() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

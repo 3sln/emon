@@ -11416,6 +11416,64 @@ pub fn si_grid_scope(keys: &mut crate::port::Cells, rows: &mut crate::port::Cell
     }
     return -1;
 }
+pub fn si_statement_evidence(rows: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = 0;
+    let mut k: i32 = 0;
+    let mut opening: i32 = 0;
+    let mut closing: i32 = 0;
+    let mut balance: i32 = 0;
+    let mut start: i32 = 0;
+    let mut end: i32 = 0;
+    if si_statement_fields(rows) == 1 {
+        return 1;
+    }
+    while i < crate::port::cells_len(rows) {
+        if crate::port::cells_at(rows, i + 1) == 0 {
+            k = crate::port::cells_at(rows, i);
+            if k == si_opening_balance() {
+                opening = 1;
+            }
+            if k == si_closing_balance() {
+                closing = 1;
+            }
+            if k == si_balance() {
+                balance = 1;
+            }
+            if k == si_period_start() {
+                start = 1;
+            }
+            if k == si_period_end() {
+                end = 1;
+            }
+        }
+        i += 11;
+    }
+    if (opening * closing) == 1 {
+        return 1;
+    }
+    if ((start * end) == 1) && ((opening + closing + balance) > 0) {
+        return 1;
+    }
+    return 0;
+}
+pub fn si_ledger_evidence(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, scope: i32) -> i32 {
+    let schema: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut n: i32 = 0;
+    let mut tables: i32 = 0;
+    if scope < 0 {
+        return 0;
+    }
+    while (n < node_count(nodes)) && (tables < 32) {
+        if node_kind(nodes, n) == nk_table() {
+            tables += 1;
+            if si_grid_ledger(nodes, attrs, text, n, scope, schema) == 1 {
+                return 1;
+            }
+        }
+        n += 1;
+    }
+    return 0;
+}
 pub(crate) fn si_index_values(mut rows: &mut crate::port::Cells, doc: i32, fallback: i32, guessed: i32) -> i32 {
     let mut i: i32 = 0;
     let mut role: i32 = 0;
@@ -22642,6 +22700,12 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
         flags |= si_fill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits);
     }
     si_dated_balances(w, s, links, keys, idx, order, rows, raw, q, work, hits);
+    // Re-read the statement evidence on the pass-2 rows, which can hold locale keys the neutral pass
+    // missed, and accept a verified ledger table. Never overrule a receipt decision (D1184).
+    // Columns that voted both ways (flags 3) are a conflict, which stays undecided.
+    if (genre == 0) && ((flags % 4) == 0) && ((si_statement_evidence(rows) == 1) || (si_ledger_evidence(nodes, attrs, text, si_grid_scope(keys, rows)) == 1)) {
+        genre = 2;
+    }
     if (genre == 2) && (crate::port::cells_len(columns) == 0) && (doc >= 0) && (si_has_role(keys, si_card_payment()) == 1) && (si_rounded_tender(w, s, rows, raw) == 1) {
         genre = 1;
     }

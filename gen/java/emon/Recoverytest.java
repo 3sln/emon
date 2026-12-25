@@ -669,9 +669,12 @@ public final class Recoverytest {
         }
         emon.Testport.assertEq(Semantic.siGridLedger(m.nodes, m.attrs, m.text, 1, 0, schema), 1, "irregular row does not hide six deltas");
         emon.Testport.assertEq(emon.Port.cellsAt(schema, 3), 6, "ignore narrative continuations");
+        emon.Testport.assertEq(Semantic.siLedgerEvidence(m.nodes, m.attrs, m.text, 0), 1, "a verified ledger is statement evidence");
+        emon.Testport.assertEq(Semantic.siLedgerEvidence(m.nodes, m.attrs, m.text, -1), 0, "no evidence without a balance lexicon");
         emon.Testport.assertEq(Semantic.siGridLedger(m.nodes, m.attrs, m.text, 1, -1, schema), 0, "disabled shard");
         Model.nodeSetText(m.nodes, 35, 0, 4);
         emon.Testport.assertEq(Semantic.siGridLedger(m.nodes, m.attrs, m.text, 1, 0, schema), 0, "weak evidence alone cannot classify");
+        emon.Testport.assertEq(Semantic.siLedgerEvidence(m.nodes, m.attrs, m.text, 0), 0, "nor make a statement");
     }
     public static int rctFeedback(emon.Enctx.Arenas m, emon.Port.Cells refs, int mode) {
         emon.Port.Cells w = emon.Port.newCells();
