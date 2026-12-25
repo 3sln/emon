@@ -1286,9 +1286,34 @@ pub(crate) fn si_money_end(w: &mut crate::port::Cells, s: &mut crate::port::Cell
     }
     return stop + 1;
 }
+pub(crate) fn si_amount_start(s: &mut crate::port::Cells, from: i32, end: i32) -> i32 {
+    // Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code. Rp. is the
+    // rupiah. A currency prefix does not change whether the figure after it is readable (D1183).
+    if ((end - from) <= 3) || (crate::port::cells_at(s, from + 2) != 46) {
+        return from;
+    }
+    if lx_code(s, from) == 14707 {
+        return from + 3;
+    }
+    if (lx_code(s, from) == 14704) && (mn_code(s, from, end - from) == 1204818) {
+        return from + 3;
+    }
+    return from;
+}
+pub(crate) fn si_signed_role(role: i32) -> i32 {
+    // An opening or closing balance is a signed quantity: an overdraft prints `-645,561.79` (D1183). Change keeps
+    // a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column
+    // (si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.
+    if (role == si_change()) || (role == si_opening_balance()) || (role == si_closing_balance()) {
+        return 1;
+    }
+    return 0;
+}
 pub fn si_change_minus(raw: &mut crate::port::Cells, start: i32, role: i32) -> i32 {
-    // Settlement arithmetic uses change as a magnitude. Preserve a till's printed negative sign in the public amount.
-    if (role == si_change()) && ((start + 1) < crate::port::cells_len(raw)) && ((crate::port::cells_at(raw, start) == 45) || (crate::port::cells_at(raw, start) == 8722)) && (crate::port::cells_at(raw, start + 1) >= 48) && (crate::port::cells_at(raw, start + 1) <= 57) {
+    // Settlement arithmetic uses change and balances as magnitudes. Preserve a printed negative sign, directly
+    // before the digits or after a currency prefix (`Rs.-645,561.79`), in the public amount (D1183).
+    let k: i32 = si_amount_start(raw, start, crate::port::cells_len(raw));
+    if (si_signed_role(role) == 1) && ((k + 1) < crate::port::cells_len(raw)) && ((crate::port::cells_at(raw, k) == 45) || (crate::port::cells_at(raw, k) == 8722)) && (crate::port::cells_at(raw, k + 1) >= 48) && (crate::port::cells_at(raw, k + 1) <= 57) {
         return 1;
     }
     return 0;
@@ -1321,15 +1346,9 @@ pub fn si_number(s: &mut crate::port::Cells, role: i32) -> i32 {
             end -= 1;
         }
     }
-    if (end > 3) && (crate::port::cells_at(s, 2) == 46) && (lx_code(s, 0) == 14704) && (mn_code(s, 0, end) == 1204818) {
-        j = 3;
-    }
-    // Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code.
-    if (end > 3) && (crate::port::cells_at(s, 2) == 46) && (lx_code(s, 0) == 14707) {
-        j = 3;
-    }
+    j = si_amount_start(s, 0, end);
     if si_change_minus(s, 0, role) == 1 {
-        j = 1;
+        j += 1;
     }
     if (end > j) && ((role == si_rounding()) || (role == si_discount())) && ((crate::port::cells_at(s, j) == 45) || (crate::port::cells_at(s, j) == 8722)) {
         j += 1;
@@ -1385,6 +1404,69 @@ pub fn si_number(s: &mut crate::port::Cells, role: i32) -> i32 {
         return 100 + v;
     }
     return v;
+}
+pub fn si_wide_part(s: &mut crate::port::Cells, from: i32, role: i32, part: i32) -> i32 {
+    // A grouped figure too large for the bounded arithmetic of `si-number` (two million units or more): strict
+    // thousands groups with one separator, then at most two decimals after the other one. Requires a group
+    // separator, so an account number never becomes an amount. Skips the currency prefix `si-number` skips and
+    // takes a sign only for a signed role (D1183). Part 0 is the whole units, part 1 the cents; -1 is unreadable.
+    let end: i32 = crate::port::cells_len(s);
+    let mut j: i32 = si_amount_start(s, from, crate::port::cells_len(s));
+    let mut c: i32 = 0;
+    let mut whole: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut groups: i32 = 0;
+    let mut sep: i32 = 0;
+    let mut cents: i32 = 0;
+    let mut decimals: i32 = -1;
+    if si_change_minus(s, from, role) == 1 {
+        j += 1;
+    }
+    while j < end {
+        c = crate::port::cells_at(s, j);
+        if (c >= 48) && (c <= 57) {
+            if decimals >= 0 {
+                if decimals >= 2 {
+                    return -1;
+                }
+                cents = (cents * 10) + (c - 48);
+                decimals += 1;
+            } else {
+                if whole > 99999999 {
+                    return -1;
+                }
+                whole = (whole * 10) + (c - 48);
+                digits += 1;
+            }
+        } else if ((c == 44) || (c == 46)) && (decimals < 0) {
+            if (digits == 0) || (digits > 3) || ((groups > 0) && (digits != 3)) {
+                return -1;
+            }
+            if ((end - j) <= 3) && (groups > 0) && (c != sep) {
+                decimals = 0;
+            } else {
+                if (sep > 0) && (c != sep) {
+                    return -1;
+                }
+                sep = c;
+                groups += 1;
+                digits = 0;
+            }
+        } else {
+            return -1;
+        }
+        j += 1;
+    }
+    if (groups == 0) || (decimals == 0) || ((decimals < 0) && (digits != 3)) {
+        return -1;
+    }
+    if decimals == 1 {
+        cents *= 10;
+    }
+    if part == 1 {
+        return cents;
+    }
+    return whole;
 }
 pub(crate) fn si_compose(keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut rows: &mut crate::port::Cells) -> i32 {
     // Require a total head, modifiers and complete coverage. A tax name alone cannot turn a tax row into a total.
@@ -2454,7 +2536,8 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
             role = 0;
         }
         // Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.
-        if (si_summary_amount(role) == 1) && (rd_number(w, s, value) == 0) && (si_number(raw, role) < 0) && (si_number(raw, si_discount()) < 0) {
+        // A wide figure after a currency prefix (`Rs. 2,482,196.19`) is an amount, not a heading (D1183).
+        if (si_summary_amount(role) == 1) && (rd_number(w, s, value) == 0) && (si_number(raw, role) < 0) && (si_number(raw, si_discount()) < 0) && (si_wide_part(raw, 0, role, 0) < 0) {
             crate::port::cells_drop(rows, base);
             role = 0;
         }
@@ -7841,61 +7924,18 @@ pub fn si_decimal(mut t: &mut String, role: i32, encoded: i32) -> i32 {
     crate::port::text_i32(t, value % 10);
     return 1;
 }
-pub fn si_wide_amount(mut t: &mut String, s: &mut crate::port::Cells, from: i32) -> i32 {
-    // The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (two million units
-    // or more): strict thousands groups with one separator, then at most two decimals after the other one. Arithmetic
-    // still treats it as unavailable. Requires a group separator, so an account number never becomes an amount.
-    let end: i32 = crate::port::cells_len(s);
-    let mut j: i32 = from;
-    let mut c: i32 = 0;
-    let mut whole: i32 = 0;
-    let mut digits: i32 = 0;
-    let mut groups: i32 = 0;
-    let mut sep: i32 = 0;
-    let mut cents: i32 = 0;
-    let mut decimals: i32 = -1;
-    while j < end {
-        c = crate::port::cells_at(s, j);
-        if (c >= 48) && (c <= 57) {
-            if decimals >= 0 {
-                if decimals >= 2 {
-                    return 0;
-                }
-                cents = (cents * 10) + (c - 48);
-                decimals += 1;
-            } else {
-                if whole > 99999999 {
-                    return 0;
-                }
-                whole = (whole * 10) + (c - 48);
-                digits += 1;
-            }
-        } else if ((c == 44) || (c == 46)) && (decimals < 0) {
-            if (digits == 0) || (digits > 3) || ((groups > 0) && (digits != 3)) {
-                return 0;
-            }
-            if ((end - j) <= 3) && (groups > 0) && (c != sep) {
-                decimals = 0;
-            } else {
-                if (sep > 0) && (c != sep) {
-                    return 0;
-                }
-                sep = c;
-                groups += 1;
-                digits = 0;
-            }
-        } else {
-            return 0;
-        }
-        j += 1;
-    }
-    if (groups == 0) || (decimals == 0) || ((decimals < 0) && (digits != 3)) {
+pub fn si_wide_amount(mut t: &mut String, s: &mut crate::port::Cells, from: i32, role: i32) -> i32 {
+    // The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (`si-wide-part`).
+    // Arithmetic still treats it as unavailable. A signed role keeps its printed minus (D1183).
+    let whole: i32 = si_wide_part(s, from, role, 0);
+    let cents: i32 = si_wide_part(s, from, role, 1);
+    if whole < 0 {
         return 0;
     }
-    if decimals == 1 {
-        cents *= 10;
-    }
     crate::port::text_ascii(t, ",\"amount\":\"");
+    if si_change_minus(s, from, role) == 1 {
+        crate::port::text_cp(t, 45);
+    }
     crate::port::text_i32(t, whole);
     crate::port::text_cp(t, 46);
     crate::port::text_i32(t, cents / 10);
@@ -8089,7 +8129,7 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
         crate::port::text_cp(t, 34);
     }
     if (crate::port::cells_at(rows, i + 8) < 0) && (si_monetary(role) == 1) && (role != si_rounding()) {
-        si_wide_amount(t, raw, offset);
+        si_wide_amount(t, raw, offset, role);
     }
     if (role == si_organization()) && (first == end) {
         crate::port::text_ascii(t, ",\"inference\":\"receipt-heading\"");

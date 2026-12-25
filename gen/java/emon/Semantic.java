@@ -1275,9 +1275,34 @@ public final class Semantic {
         }
         return stop + 1;
     }
+    public static int siAmountStart(emon.Port.Cells s, int from, int end) {
+        // Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code. Rp. is the
+        // rupiah. A currency prefix does not change whether the figure after it is readable (D1183).
+        if (((end - from) <= 3) || (emon.Port.cellsAt(s, from + 2) != 46)) {
+            return from;
+        }
+        if (Lexicon.lxCode(s, from) == 14707) {
+            return from + 3;
+        }
+        if ((Lexicon.lxCode(s, from) == 14704) && (Money.mnCode(s, from, end - from) == 1204818)) {
+            return from + 3;
+        }
+        return from;
+    }
+    public static int siSignedRole(int role) {
+        // An opening or closing balance is a signed quantity: an overdraft prints `-645,561.79` (D1183). Change keeps
+        // a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column
+        // (si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.
+        if ((role == siChange()) || (role == siOpeningBalance()) || (role == siClosingBalance())) {
+            return 1;
+        }
+        return 0;
+    }
     public static int siChangeMinus(emon.Port.Cells raw, int start, int role) {
-        // Settlement arithmetic uses change as a magnitude. Preserve a till's printed negative sign in the public amount.
-        if ((role == siChange()) && ((start + 1) < emon.Port.cellsLen(raw)) && ((emon.Port.cellsAt(raw, start) == 45) || (emon.Port.cellsAt(raw, start) == 8722)) && (emon.Port.cellsAt(raw, start + 1) >= 48) && (emon.Port.cellsAt(raw, start + 1) <= 57)) {
+        // Settlement arithmetic uses change and balances as magnitudes. Preserve a printed negative sign, directly
+        // before the digits or after a currency prefix (`Rs.-645,561.79`), in the public amount (D1183).
+        int k = siAmountStart(raw, start, emon.Port.cellsLen(raw));
+        if ((siSignedRole(role) == 1) && ((k + 1) < emon.Port.cellsLen(raw)) && ((emon.Port.cellsAt(raw, k) == 45) || (emon.Port.cellsAt(raw, k) == 8722)) && (emon.Port.cellsAt(raw, k + 1) >= 48) && (emon.Port.cellsAt(raw, k + 1) <= 57)) {
             return 1;
         }
         return 0;
@@ -1310,15 +1335,9 @@ public final class Semantic {
                 end -= 1;
             }
         }
-        if ((end > 3) && (emon.Port.cellsAt(s, 2) == 46) && (Lexicon.lxCode(s, 0) == 14704) && (Money.mnCode(s, 0, end) == 1204818)) {
-            j = 3;
-        }
-        // Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code.
-        if ((end > 3) && (emon.Port.cellsAt(s, 2) == 46) && (Lexicon.lxCode(s, 0) == 14707)) {
-            j = 3;
-        }
+        j = siAmountStart(s, 0, end);
         if (siChangeMinus(s, 0, role) == 1) {
-            j = 1;
+            j += 1;
         }
         if ((end > j) && ((role == siRounding()) || (role == siDiscount())) && ((emon.Port.cellsAt(s, j) == 45) || (emon.Port.cellsAt(s, j) == 8722))) {
             j += 1;
@@ -1374,6 +1393,69 @@ public final class Semantic {
             return 100 + v;
         }
         return v;
+    }
+    public static int siWidePart(emon.Port.Cells s, int from, int role, int part) {
+        // A grouped figure too large for the bounded arithmetic of `si-number` (two million units or more): strict
+        // thousands groups with one separator, then at most two decimals after the other one. Requires a group
+        // separator, so an account number never becomes an amount. Skips the currency prefix `si-number` skips and
+        // takes a sign only for a signed role (D1183). Part 0 is the whole units, part 1 the cents; -1 is unreadable.
+        int end = emon.Port.cellsLen(s);
+        int j = siAmountStart(s, from, emon.Port.cellsLen(s));
+        int c = 0;
+        int whole = 0;
+        int digits = 0;
+        int groups = 0;
+        int sep = 0;
+        int cents = 0;
+        int decimals = -1;
+        if (siChangeMinus(s, from, role) == 1) {
+            j += 1;
+        }
+        while (j < end) {
+            c = emon.Port.cellsAt(s, j);
+            if ((c >= 48) && (c <= 57)) {
+                if (decimals >= 0) {
+                    if (decimals >= 2) {
+                        return -1;
+                    }
+                    cents = (cents * 10) + (c - 48);
+                    decimals += 1;
+                } else {
+                    if (whole > 99999999) {
+                        return -1;
+                    }
+                    whole = (whole * 10) + (c - 48);
+                    digits += 1;
+                }
+            } else if (((c == 44) || (c == 46)) && (decimals < 0)) {
+                if ((digits == 0) || (digits > 3) || ((groups > 0) && (digits != 3))) {
+                    return -1;
+                }
+                if (((end - j) <= 3) && (groups > 0) && (c != sep)) {
+                    decimals = 0;
+                } else {
+                    if ((sep > 0) && (c != sep)) {
+                        return -1;
+                    }
+                    sep = c;
+                    groups += 1;
+                    digits = 0;
+                }
+            } else {
+                return -1;
+            }
+            j += 1;
+        }
+        if ((groups == 0) || (decimals == 0) || ((decimals < 0) && (digits != 3))) {
+            return -1;
+        }
+        if (decimals == 1) {
+            cents *= 10;
+        }
+        if (part == 1) {
+            return cents;
+        }
+        return whole;
     }
     public static int siCompose(emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells rows) {
         // Require a total head, modifiers and complete coverage. A tax name alone cannot turn a tax row into a total.
@@ -2443,7 +2525,8 @@ public final class Semantic {
                 role = 0;
             }
             // Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.
-            if ((siSummaryAmount(role) == 1) && (Physical.rdNumber(w, s, value) == 0) && (siNumber(raw, role) < 0) && (siNumber(raw, siDiscount()) < 0)) {
+            // A wide figure after a currency prefix (`Rs. 2,482,196.19`) is an amount, not a heading (D1183).
+            if ((siSummaryAmount(role) == 1) && (Physical.rdNumber(w, s, value) == 0) && (siNumber(raw, role) < 0) && (siNumber(raw, siDiscount()) < 0) && (siWidePart(raw, 0, role, 0) < 0)) {
                 emon.Port.cellsDrop(rows, base);
                 role = 0;
             }
@@ -7830,61 +7913,18 @@ public final class Semantic {
         emon.Port.textI32(t, value % 10);
         return 1;
     }
-    public static int siWideAmount(StringBuilder t, emon.Port.Cells s, int from) {
-        // The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (two million units
-        // or more): strict thousands groups with one separator, then at most two decimals after the other one. Arithmetic
-        // still treats it as unavailable. Requires a group separator, so an account number never becomes an amount.
-        int end = emon.Port.cellsLen(s);
-        int j = from;
-        int c = 0;
-        int whole = 0;
-        int digits = 0;
-        int groups = 0;
-        int sep = 0;
-        int cents = 0;
-        int decimals = -1;
-        while (j < end) {
-            c = emon.Port.cellsAt(s, j);
-            if ((c >= 48) && (c <= 57)) {
-                if (decimals >= 0) {
-                    if (decimals >= 2) {
-                        return 0;
-                    }
-                    cents = (cents * 10) + (c - 48);
-                    decimals += 1;
-                } else {
-                    if (whole > 99999999) {
-                        return 0;
-                    }
-                    whole = (whole * 10) + (c - 48);
-                    digits += 1;
-                }
-            } else if (((c == 44) || (c == 46)) && (decimals < 0)) {
-                if ((digits == 0) || (digits > 3) || ((groups > 0) && (digits != 3))) {
-                    return 0;
-                }
-                if (((end - j) <= 3) && (groups > 0) && (c != sep)) {
-                    decimals = 0;
-                } else {
-                    if ((sep > 0) && (c != sep)) {
-                        return 0;
-                    }
-                    sep = c;
-                    groups += 1;
-                    digits = 0;
-                }
-            } else {
-                return 0;
-            }
-            j += 1;
-        }
-        if ((groups == 0) || (decimals == 0) || ((decimals < 0) && (digits != 3))) {
+    public static int siWideAmount(StringBuilder t, emon.Port.Cells s, int from, int role) {
+        // The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (`si-wide-part`).
+        // Arithmetic still treats it as unavailable. A signed role keeps its printed minus (D1183).
+        int whole = siWidePart(s, from, role, 0);
+        int cents = siWidePart(s, from, role, 1);
+        if (whole < 0) {
             return 0;
         }
-        if (decimals == 1) {
-            cents *= 10;
-        }
         emon.Port.textAscii(t, ",\"amount\":\"");
+        if (siChangeMinus(s, from, role) == 1) {
+            emon.Port.textCp(t, 45);
+        }
         emon.Port.textI32(t, whole);
         emon.Port.textCp(t, 46);
         emon.Port.textI32(t, cents / 10);
@@ -8078,7 +8118,7 @@ public final class Semantic {
             emon.Port.textCp(t, 34);
         }
         if ((emon.Port.cellsAt(rows, i + 8) < 0) && (siMonetary(role) == 1) && (role != siRounding())) {
-            siWideAmount(t, raw, offset);
+            siWideAmount(t, raw, offset, role);
         }
         if ((role == siOrganization()) && (first == end)) {
             emon.Port.textAscii(t, ",\"inference\":\"receipt-heading\"");

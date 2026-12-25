@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-dated-balances si-has-digit si-offset-tender si-count-before-total si-mark-misread si-tall-rival si-fragment si-wide-amount si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-dated-balances si-has-digit si-offset-tender si-count-before-total si-mark-misread si-tall-rival si-fragment si-wide-amount si-wide-part si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-hyphen-id rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -1897,20 +1897,54 @@
   (let [^Cells raw (new-cells) ^Text t (new-text)]
     (sit-load raw (text-blob "2,352,460"))
     (assert-eq (si-number raw 3) -1 "beyond the bounded arithmetic")
-    (assert-eq (si-wide-amount t raw 0) 1 "a rupiah total")
+    (assert-eq (si-wide-amount t raw 0 0) 1 "a rupiah total")
     (cells-drop raw 0) (sit-load raw (text-blob "31,136,398.44"))
-    (assert-eq (si-wide-amount t raw 0) 1 "a balance with cents")
+    (assert-eq (si-wide-amount t raw 0 0) 1 "a balance with cents")
     (cells-drop raw 0) (sit-load raw (text-blob "1.234.567,5"))
-    (assert-eq (si-wide-amount t raw 0) 1 "dot groups and one decimal")
+    (assert-eq (si-wide-amount t raw 0 0) 1 "dot groups and one decimal")
     (assert-text t ",\"amount\":\"2352460.00\",\"amount\":\"31136398.44\",\"amount\":\"1234567.50\"" "normalized amounts")
     (cells-drop raw 0) (sit-load raw (text-blob "123456789012"))
-    (assert-eq (si-wide-amount t raw 0) 0 "an account number has no groups")
+    (assert-eq (si-wide-amount t raw 0 0) 0 "an account number has no groups")
     (cells-drop raw 0) (sit-load raw (text-blob "2,352,46"))
-    (assert-eq (si-wide-amount t raw 0) 0 "a short group")
+    (assert-eq (si-wide-amount t raw 0 0) 0 "a short group")
     (cells-drop raw 0) (sit-load raw (text-blob "2,352.460,00"))
-    (assert-eq (si-wide-amount t raw 0) 0 "mixed group separators")
+    (assert-eq (si-wide-amount t raw 0 0) 0 "mixed group separators")
     (cells-drop raw 0) (sit-load raw (text-blob "-2,352,460"))
-    (assert-eq (si-wide-amount t raw 0) 0 "no sign")))
+    (assert-eq (si-wide-amount t raw 0 0) 0 "no sign")))
+
+;; A balance is signed; a currency prefix does not change whether its figure is readable (D1183).
+(deftest test-signed-balances
+  (let [^Cells raw (new-cells) ^Text t (new-text)]
+    (sit-load raw (text-blob "Rs.-645,561.79"))
+    (assert-eq (si-number raw 68) 64556179 "closing balance magnitude after Rs.")
+    (assert-eq (si-change-minus raw 0 68) 1 "overdraft sign after Rs.")
+    (assert-eq (si-number raw 1) -1 "a total stays unsigned")
+    (assert-eq (si-number raw 7) 64556179 "a discount stays a magnitude")
+    (assert-eq (si-change-minus raw 0 7) 0 "a discount writes no sign")
+    (cells-set raw 3 8722)
+    (assert-eq (si-number raw 67) 64556179 "unicode minus on an opening balance")
+    (assert-eq (si-change-minus raw 0 67) 1 "preserve unicode sign")
+    (sit-load raw (text-blob "-46,301.56"))
+    (assert-eq (si-number raw 68) 4630156 "bare signed closing balance")
+    (assert-eq (si-change-minus raw 0 12) 0 "a ledger balance column is not signed here")
+    (assert-eq (si-change-minus raw 0 4) 0 "cash remains unsigned")
+    (sit-load raw (text-blob "-"))
+    (assert-eq (si-number raw 68) -1 "a dash placeholder is no amount")
+    (sit-load raw (text-blob "Rs.--5.00"))
+    (assert-eq (si-number raw 68) -1 "malformed sign")
+    (sit-load raw (text-blob "Rs.2,482,196.19"))
+    (assert-eq (si-number raw 68) -1 "beyond the bounded arithmetic")
+    (assert-eq (si-wide-part raw 0 68 0) 2482196 "wide units after Rs.")
+    (assert-eq (si-wide-part raw 0 68 1) 19 "wide cents after Rs.")
+    (assert-eq (si-wide-amount t raw 0 68) 1 "a wide closing balance after Rs.")
+    (sit-load raw (text-blob "Rs.-2,482,196.19"))
+    (assert-eq (si-wide-amount t raw 0 68) 1 "a wide overdraft")
+    (assert-eq (si-wide-amount t raw 0 1) 0 "a wide total takes no sign")
+    (sit-load raw (text-blob "Rp.2.352.460"))
+    (assert-eq (si-wide-amount t raw 0 1) 1 "a wide rupiah total after Rp.")
+    (assert-text t ",\"amount\":\"2482196.19\",\"amount\":\"-2482196.19\",\"amount\":\"2352460.00\"" "signed and prefixed wide amounts")
+    (sit-load raw (text-blob "Rs.Total"))
+    (assert-eq (si-wide-part raw 0 68 0) -1 "a heading after Rs. is no amount")))
 
 (deftest test-signed-change
   (let [^Cells raw (new-cells)]

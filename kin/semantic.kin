@@ -233,12 +233,29 @@
           (set j (+ j 1))))
     (return (+ stop 1))))
 
-(defn ^:pub ^I32 si-change-minus [^Cells raw ^I32 start ^I32 role]
-  (comment "Settlement arithmetic uses change as a magnitude. Preserve a till's printed negative sign in the public amount.")
-  (if (and (== role (si-change)) (< (+ start 1) (cells-len raw))
-           (or (== (cells-at raw start) 45) (== (cells-at raw start) 8722))
-           (>= (cells-at raw (+ start 1)) 48) (<= (cells-at raw (+ start 1)) 57)) (return 1))
+(defn ^I32 si-amount-start [^Cells s ^I32 from ^I32 end]
+  (comment "Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code. Rp. is the")
+  (comment "rupiah. A currency prefix does not change whether the figure after it is readable (D1183).")
+  (if (or (<= (- end from) 3) (!= (cells-at s (+ from 2)) 46)) (return from))
+  (if (== (lx-code s from) 14707) (return (+ from 3)))
+  (if (and (== (lx-code s from) 14704) (== (mn-code s from (- end from)) 1204818)) (return (+ from 3)))
+  (return from))
+
+(defn ^I32 si-signed-role [^I32 role]
+  (comment "An opening or closing balance is a signed quantity: an overdraft prints `-645,561.79` (D1183). Change keeps")
+  (comment "a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column")
+  (comment "(si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.")
+  (if (or (== role (si-change)) (== role (si-opening-balance)) (== role (si-closing-balance))) (return 1))
   (return 0))
+
+(defn ^:pub ^I32 si-change-minus [^Cells raw ^I32 start ^I32 role]
+  (comment "Settlement arithmetic uses change and balances as magnitudes. Preserve a printed negative sign, directly")
+  (comment "before the digits or after a currency prefix (`Rs.-645,561.79`), in the public amount (D1183).")
+  (let [^I32 k (si-amount-start raw start (cells-len raw))]
+    (if (and (== (si-signed-role role) 1) (< (+ k 1) (cells-len raw))
+             (or (== (cells-at raw k) 45) (== (cells-at raw k) 8722))
+             (>= (cells-at raw (+ k 1)) 48) (<= (cells-at raw (+ k 1)) 57)) (return 1))
+    (return 0)))
 
 (defn ^:pub ^I32 si-number [^Cells s ^I32 role]
   (comment "Bounded arithmetic only. At most two decimals, strict thousands groups. A discount is a magnitude.")
@@ -252,12 +269,8 @@
       (if (and (> end 1) (>= (cells-at s 0) 48) (<= (cells-at s 0) 57) (!= (mn-code s 0 end) 0))
         (if (and (>= (cells-at s (- end 1)) 65) (<= (cells-at s (- end 1)) 122))
           (set end (- end 3)) (set end (- end 1)))))
-    (if (and (> end 3) (== (cells-at s 2) 46) (== (lx-code s 0) 14704) (== (mn-code s 0 end) 1204818))
-      (set j 3))
-    (comment "Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code.")
-    (if (and (> end 3) (== (cells-at s 2) 46) (== (lx-code s 0) 14707))
-      (set j 3))
-    (if (== (si-change-minus s 0 role) 1) (set j 1))
+    (set j (si-amount-start s 0 end))
+    (if (== (si-change-minus s 0 role) 1) (set j (+ j 1)))
     (if (and (> end j) (or (== role (si-rounding)) (== role (si-discount)))
              (or (== (cells-at s j) 45) (== (cells-at s j) 8722)))
       (do (set j (+ j 1)) (set negative 1)))
@@ -280,6 +293,36 @@
       (do (if (> v 99) (return -1))
           (if (== negative 1) (return (- 100 v))) (return (+ 100 v))))
     (return v)))
+
+(defn ^:pub ^I32 si-wide-part [^Cells s ^I32 from ^I32 role ^I32 part]
+  (comment "A grouped figure too large for the bounded arithmetic of `si-number` (two million units or more): strict")
+  (comment "thousands groups with one separator, then at most two decimals after the other one. Requires a group")
+  (comment "separator, so an account number never becomes an amount. Skips the currency prefix `si-number` skips and")
+  (comment "takes a sign only for a signed role (D1183). Part 0 is the whole units, part 1 the cents; -1 is unreadable.")
+  (let [^I32 end (cells-len s) ^:mut ^I32 j (si-amount-start s from (cells-len s)) ^:mut ^I32 c 0
+        ^:mut ^I32 whole 0 ^:mut ^I32 digits 0 ^:mut ^I32 groups 0 ^:mut ^I32 sep 0 ^:mut ^I32 cents 0
+        ^:mut ^I32 decimals -1]
+    (if (== (si-change-minus s from role) 1) (set j (+ j 1)))
+    (while (< j end)
+      (do (set c (cells-at s j))
+          (if (and (>= c 48) (<= c 57))
+            (if (>= decimals 0)
+              (do (if (>= decimals 2) (return -1))
+                  (set cents (+ (* cents 10) (- c 48))) (set decimals (+ decimals 1)))
+              (do (if (> whole 99999999) (return -1))
+                  (set whole (+ (* whole 10) (- c 48))) (set digits (+ digits 1))))
+            (if (and (or (== c 44) (== c 46)) (< decimals 0))
+              (do (if (or (== digits 0) (> digits 3) (and (> groups 0) (!= digits 3))) (return -1))
+                  (if (and (<= (- end j) 3) (> groups 0) (!= c sep))
+                    (set decimals 0)
+                    (do (if (and (> sep 0) (!= c sep)) (return -1))
+                        (set sep c) (set groups (+ groups 1)) (set digits 0))))
+              (return -1)))
+          (set j (+ j 1))))
+    (if (or (== groups 0) (== decimals 0) (and (< decimals 0) (!= digits 3))) (return -1))
+    (if (== decimals 1) (set cents (* cents 10)))
+    (if (== part 1) (return cents))
+    (return whole)))
 
 (defn ^I32 si-compose [^Cells keys ^Cells idx ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells rows]
   (comment "Require a total head, modifiers and complete coverage. A tax name alone cannot turn a tax row into a total.")
@@ -735,8 +778,10 @@
           (if (and (== role (si-count)) (== (si-payment-digits raw) 0))
             (do (cells-drop rows base) (set role 0)))
           (comment "Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.")
+          (comment "A wide figure after a currency prefix (`Rs. 2,482,196.19`) is an amount, not a heading (D1183).")
           (if (and (== (si-summary-amount role) 1)
-                   (== (rd-number w s value) 0) (< (si-number raw role) 0) (< (si-number raw (si-discount)) 0))
+                   (== (rd-number w s value) 0) (< (si-number raw role) 0) (< (si-number raw (si-discount)) 0)
+                   (< (si-wide-part raw 0 role 0) 0))
             (do (cells-drop rows base) (set role 0)))
           (if (> role 0)
             (do (set code (cells-at rows (+ base 2)))
@@ -4053,31 +4098,14 @@
     (text-i32 t (quot (rem value 100) 10)) (text-i32 t (rem value 10))
     (return 1)))
 
-(defn ^:pub ^I32 si-wide-amount [^:mut ^Text t ^Cells s ^I32 from]
-  (comment "The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (two million units")
-  (comment "or more): strict thousands groups with one separator, then at most two decimals after the other one. Arithmetic")
-  (comment "still treats it as unavailable. Requires a group separator, so an account number never becomes an amount.")
-  (let [^I32 end (cells-len s) ^:mut ^I32 j from ^:mut ^I32 c 0 ^:mut ^I32 whole 0 ^:mut ^I32 digits 0
-        ^:mut ^I32 groups 0 ^:mut ^I32 sep 0 ^:mut ^I32 cents 0 ^:mut ^I32 decimals -1]
-    (while (< j end)
-      (do (set c (cells-at s j))
-          (if (and (>= c 48) (<= c 57))
-            (if (>= decimals 0)
-              (do (if (>= decimals 2) (return 0))
-                  (set cents (+ (* cents 10) (- c 48))) (set decimals (+ decimals 1)))
-              (do (if (> whole 99999999) (return 0))
-                  (set whole (+ (* whole 10) (- c 48))) (set digits (+ digits 1))))
-            (if (and (or (== c 44) (== c 46)) (< decimals 0))
-              (do (if (or (== digits 0) (> digits 3) (and (> groups 0) (!= digits 3))) (return 0))
-                  (if (and (<= (- end j) 3) (> groups 0) (!= c sep))
-                    (set decimals 0)
-                    (do (if (and (> sep 0) (!= c sep)) (return 0))
-                        (set sep c) (set groups (+ groups 1)) (set digits 0))))
-              (return 0)))
-          (set j (+ j 1))))
-    (if (or (== groups 0) (== decimals 0) (and (< decimals 0) (!= digits 3))) (return 0))
-    (if (== decimals 1) (set cents (* cents 10)))
-    (emit-ascii t ",\"amount\":\"") (text-i32 t whole) (text-cp t 46)
+(defn ^:pub ^I32 si-wide-amount [^:mut ^Text t ^Cells s ^I32 from ^I32 role]
+  (comment "The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (`si-wide-part`).")
+  (comment "Arithmetic still treats it as unavailable. A signed role keeps its printed minus (D1183).")
+  (let [^I32 whole (si-wide-part s from role 0) ^I32 cents (si-wide-part s from role 1)]
+    (if (< whole 0) (return 0))
+    (emit-ascii t ",\"amount\":\"")
+    (if (== (si-change-minus s from role) 1) (text-cp t 45))
+    (text-i32 t whole) (text-cp t 46)
     (text-i32 t (quot cents 10)) (text-i32 t (rem cents 10)) (text-cp t 34)
     (return 1)))
 
@@ -4168,7 +4196,7 @@
           (if (and (> value 0) (== (si-change-minus raw offset role) 1)) (text-cp t 45))
           (si-decimal t role value) (text-cp t 34)))
     (if (and (< (cells-at rows (+ i 8)) 0) (== (si-monetary role) 1) (!= role (si-rounding)))
-      (si-wide-amount t raw offset))
+      (si-wide-amount t raw offset role))
     (if (and (== role (si-organization)) (== first end)) (emit-ascii t ",\"inference\":\"receipt-heading\""))
     (if (and (== role (si-time)) (== first end)) (emit-ascii t ",\"inference\":\"receipt-time\""))
     (if (and (== role (si-date)) (== first end)) (emit-ascii t ",\"inference\":\"receipt-date\""))

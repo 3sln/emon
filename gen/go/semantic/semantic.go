@@ -1306,9 +1306,36 @@ func siMoneyEnd(w *port.Cells, s *port.Cells, value int32, stop int32) int32 {
 	return stop + 1
 }
 
+func siAmountStart(s *port.Cells, from int32, end int32) int32 {
+	// Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code. Rp. is the
+	// rupiah. A currency prefix does not change whether the figure after it is readable (D1183).
+	if ((end - from) <= 3) || (port.CellsAt(s, from+2) != 46) {
+		return from
+	}
+	if lexicon.LxCode(s, from) == 14707 {
+		return from + 3
+	}
+	if (lexicon.LxCode(s, from) == 14704) && (money.MnCode(s, from, end-from) == 1204818) {
+		return from + 3
+	}
+	return from
+}
+
+func siSignedRole(role int32) int32 {
+	// An opening or closing balance is a signed quantity: an overdraft prints `-645,561.79` (D1183). Change keeps
+	// a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column
+	// (si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.
+	if (role == SiChange()) || (role == SiOpeningBalance()) || (role == SiClosingBalance()) {
+		return 1
+	}
+	return 0
+}
+
 func SiChangeMinus(raw *port.Cells, start int32, role int32) int32 {
-	// Settlement arithmetic uses change as a magnitude. Preserve a till's printed negative sign in the public amount.
-	if (role == SiChange()) && ((start + 1) < port.CellsLen(raw)) && ((port.CellsAt(raw, start) == 45) || (port.CellsAt(raw, start) == 8722)) && (port.CellsAt(raw, start+1) >= 48) && (port.CellsAt(raw, start+1) <= 57) {
+	// Settlement arithmetic uses change and balances as magnitudes. Preserve a printed negative sign, directly
+	// before the digits or after a currency prefix (`Rs.-645,561.79`), in the public amount (D1183).
+	var k int32 = siAmountStart(raw, start, port.CellsLen(raw))
+	if (siSignedRole(role) == 1) && ((k + 1) < port.CellsLen(raw)) && ((port.CellsAt(raw, k) == 45) || (port.CellsAt(raw, k) == 8722)) && (port.CellsAt(raw, k+1) >= 48) && (port.CellsAt(raw, k+1) <= 57) {
 		return 1
 	}
 	return 0
@@ -1342,15 +1369,9 @@ func SiNumber(s *port.Cells, role int32) int32 {
 			end -= 1
 		}
 	}
-	if (end > 3) && (port.CellsAt(s, 2) == 46) && (lexicon.LxCode(s, 0) == 14704) && (money.MnCode(s, 0, end) == 1204818) {
-		j = 3
-	}
-	// Rs. precedes amounts in several currencies. Skip its punctuation without choosing an ISO code.
-	if (end > 3) && (port.CellsAt(s, 2) == 46) && (lexicon.LxCode(s, 0) == 14707) {
-		j = 3
-	}
+	j = siAmountStart(s, 0, end)
 	if SiChangeMinus(s, 0, role) == 1 {
-		j = 1
+		j += 1
 	}
 	if (end > j) && ((role == SiRounding()) || (role == SiDiscount())) && ((port.CellsAt(s, j) == 45) || (port.CellsAt(s, j) == 8722)) {
 		j += 1
@@ -1406,6 +1427,70 @@ func SiNumber(s *port.Cells, role int32) int32 {
 		return 100 + v
 	}
 	return v
+}
+
+func SiWidePart(s *port.Cells, from int32, role int32, part int32) int32 {
+	// A grouped figure too large for the bounded arithmetic of `si-number` (two million units or more): strict
+	// thousands groups with one separator, then at most two decimals after the other one. Requires a group
+	// separator, so an account number never becomes an amount. Skips the currency prefix `si-number` skips and
+	// takes a sign only for a signed role (D1183). Part 0 is the whole units, part 1 the cents; -1 is unreadable.
+	var end int32 = port.CellsLen(s)
+	var j int32 = siAmountStart(s, from, port.CellsLen(s))
+	var c int32 = 0
+	var whole int32 = 0
+	var digits int32 = 0
+	var groups int32 = 0
+	var sep int32 = 0
+	var cents int32 = 0
+	var decimals int32 = -1
+	if SiChangeMinus(s, from, role) == 1 {
+		j += 1
+	}
+	for j < end {
+		c = port.CellsAt(s, j)
+		if (c >= 48) && (c <= 57) {
+			if decimals >= 0 {
+				if decimals >= 2 {
+					return -1
+				}
+				cents = (cents * 10) + (c - 48)
+				decimals += 1
+			} else {
+				if whole > 99999999 {
+					return -1
+				}
+				whole = (whole * 10) + (c - 48)
+				digits += 1
+			}
+		} else if ((c == 44) || (c == 46)) && (decimals < 0) {
+			if (digits == 0) || (digits > 3) || ((groups > 0) && (digits != 3)) {
+				return -1
+			}
+			if ((end - j) <= 3) && (groups > 0) && (c != sep) {
+				decimals = 0
+			} else {
+				if (sep > 0) && (c != sep) {
+					return -1
+				}
+				sep = c
+				groups += 1
+				digits = 0
+			}
+		} else {
+			return -1
+		}
+		j += 1
+	}
+	if (groups == 0) || (decimals == 0) || ((decimals < 0) && (digits != 3)) {
+		return -1
+	}
+	if decimals == 1 {
+		cents *= 10
+	}
+	if part == 1 {
+		return cents
+	}
+	return whole
 }
 
 func siCompose(keys *port.Cells, idx *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, rows *port.Cells) int32 {
@@ -2510,7 +2595,8 @@ func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 			role = 0
 		}
 		// Adjacent headings can look like a horizontal field. Leave an exact key available for a stacked amount.
-		if (siSummaryAmount(role) == 1) && (physical.RdNumber(w, s, value) == 0) && (SiNumber(raw, role) < 0) && (SiNumber(raw, SiDiscount()) < 0) {
+		// A wide figure after a currency prefix (`Rs. 2,482,196.19`) is an amount, not a heading (D1183).
+		if (siSummaryAmount(role) == 1) && (physical.RdNumber(w, s, value) == 0) && (SiNumber(raw, role) < 0) && (SiNumber(raw, SiDiscount()) < 0) && (SiWidePart(raw, 0, role, 0) < 0) {
 			port.CellsDrop(rows, base)
 			role = 0
 		}
@@ -8024,61 +8110,18 @@ func SiDecimal(t *strings.Builder, role int32, encoded int32) int32 {
 	return 1
 }
 
-func SiWideAmount(t *strings.Builder, s *port.Cells, from int32) int32 {
-	// The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (two million units
-	// or more): strict thousands groups with one separator, then at most two decimals after the other one. Arithmetic
-	// still treats it as unavailable. Requires a group separator, so an account number never becomes an amount.
-	var end int32 = port.CellsLen(s)
-	var j int32 = from
-	var c int32 = 0
-	var whole int32 = 0
-	var digits int32 = 0
-	var groups int32 = 0
-	var sep int32 = 0
-	var cents int32 = 0
-	var decimals int32 = -1
-	for j < end {
-		c = port.CellsAt(s, j)
-		if (c >= 48) && (c <= 57) {
-			if decimals >= 0 {
-				if decimals >= 2 {
-					return 0
-				}
-				cents = (cents * 10) + (c - 48)
-				decimals += 1
-			} else {
-				if whole > 99999999 {
-					return 0
-				}
-				whole = (whole * 10) + (c - 48)
-				digits += 1
-			}
-		} else if ((c == 44) || (c == 46)) && (decimals < 0) {
-			if (digits == 0) || (digits > 3) || ((groups > 0) && (digits != 3)) {
-				return 0
-			}
-			if ((end - j) <= 3) && (groups > 0) && (c != sep) {
-				decimals = 0
-			} else {
-				if (sep > 0) && (c != sep) {
-					return 0
-				}
-				sep = c
-				groups += 1
-				digits = 0
-			}
-		} else {
-			return 0
-		}
-		j += 1
-	}
-	if (groups == 0) || (decimals == 0) || ((decimals < 0) && (digits != 3)) {
+func SiWideAmount(t *strings.Builder, s *port.Cells, from int32, role int32) int32 {
+	// The public amount of a grouped figure too large for the bounded arithmetic of `si-number` (`si-wide-part`).
+	// Arithmetic still treats it as unavailable. A signed role keeps its printed minus (D1183).
+	var whole int32 = SiWidePart(s, from, role, 0)
+	var cents int32 = SiWidePart(s, from, role, 1)
+	if whole < 0 {
 		return 0
 	}
-	if decimals == 1 {
-		cents *= 10
-	}
 	port.TextAscii(t, ",\"amount\":\"")
+	if SiChangeMinus(s, from, role) == 1 {
+		port.TextCp(t, 45)
+	}
 	port.TextI32(t, whole)
 	port.TextCp(t, 46)
 	port.TextI32(t, cents/10)
@@ -8274,7 +8317,7 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 		port.TextCp(t, 34)
 	}
 	if (port.CellsAt(rows, i+8) < 0) && (siMonetary(role) == 1) && (role != SiRounding()) {
-		SiWideAmount(t, raw, offset)
+		SiWideAmount(t, raw, offset, role)
 	}
 	if (role == SiOrganization()) && (first == end) {
 		port.TextAscii(t, ",\"inference\":\"receipt-heading\"")

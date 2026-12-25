@@ -2601,26 +2601,61 @@ fn test_wide_amount() {
     let t: &mut String = &mut crate::port::new_text();
     sit_load(raw, &crate::testport::text_blob("2,352,460")[..]);
     crate::testport::assert_eq(si_number(raw, 3), -1, "beyond the bounded arithmetic");
-    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 1, "a rupiah total");
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 0), 1, "a rupiah total");
     crate::port::cells_drop(raw, 0);
     sit_load(raw, &crate::testport::text_blob("31,136,398.44")[..]);
-    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 1, "a balance with cents");
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 0), 1, "a balance with cents");
     crate::port::cells_drop(raw, 0);
     sit_load(raw, &crate::testport::text_blob("1.234.567,5")[..]);
-    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 1, "dot groups and one decimal");
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 0), 1, "dot groups and one decimal");
     crate::testport::assert_text(t, ",\"amount\":\"2352460.00\",\"amount\":\"31136398.44\",\"amount\":\"1234567.50\"", "normalized amounts");
     crate::port::cells_drop(raw, 0);
     sit_load(raw, &crate::testport::text_blob("123456789012")[..]);
-    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 0, "an account number has no groups");
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 0), 0, "an account number has no groups");
     crate::port::cells_drop(raw, 0);
     sit_load(raw, &crate::testport::text_blob("2,352,46")[..]);
-    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 0, "a short group");
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 0), 0, "a short group");
     crate::port::cells_drop(raw, 0);
     sit_load(raw, &crate::testport::text_blob("2,352.460,00")[..]);
-    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 0, "mixed group separators");
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 0), 0, "mixed group separators");
     crate::port::cells_drop(raw, 0);
     sit_load(raw, &crate::testport::text_blob("-2,352,460")[..]);
-    crate::testport::assert_eq(si_wide_amount(t, raw, 0), 0, "no sign");
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 0), 0, "no sign");
+}
+#[test]
+fn test_signed_balances() {
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    sit_load(raw, &crate::testport::text_blob("Rs.-645,561.79")[..]);
+    crate::testport::assert_eq(si_number(raw, 68), 64556179, "closing balance magnitude after Rs.");
+    crate::testport::assert_eq(si_change_minus(raw, 0, 68), 1, "overdraft sign after Rs.");
+    crate::testport::assert_eq(si_number(raw, 1), -1, "a total stays unsigned");
+    crate::testport::assert_eq(si_number(raw, 7), 64556179, "a discount stays a magnitude");
+    crate::testport::assert_eq(si_change_minus(raw, 0, 7), 0, "a discount writes no sign");
+    crate::port::cells_set(raw, 3, 8722);
+    crate::testport::assert_eq(si_number(raw, 67), 64556179, "unicode minus on an opening balance");
+    crate::testport::assert_eq(si_change_minus(raw, 0, 67), 1, "preserve unicode sign");
+    sit_load(raw, &crate::testport::text_blob("-46,301.56")[..]);
+    crate::testport::assert_eq(si_number(raw, 68), 4630156, "bare signed closing balance");
+    crate::testport::assert_eq(si_change_minus(raw, 0, 12), 0, "a ledger balance column is not signed here");
+    crate::testport::assert_eq(si_change_minus(raw, 0, 4), 0, "cash remains unsigned");
+    sit_load(raw, &crate::testport::text_blob("-")[..]);
+    crate::testport::assert_eq(si_number(raw, 68), -1, "a dash placeholder is no amount");
+    sit_load(raw, &crate::testport::text_blob("Rs.--5.00")[..]);
+    crate::testport::assert_eq(si_number(raw, 68), -1, "malformed sign");
+    sit_load(raw, &crate::testport::text_blob("Rs.2,482,196.19")[..]);
+    crate::testport::assert_eq(si_number(raw, 68), -1, "beyond the bounded arithmetic");
+    crate::testport::assert_eq(si_wide_part(raw, 0, 68, 0), 2482196, "wide units after Rs.");
+    crate::testport::assert_eq(si_wide_part(raw, 0, 68, 1), 19, "wide cents after Rs.");
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 68), 1, "a wide closing balance after Rs.");
+    sit_load(raw, &crate::testport::text_blob("Rs.-2,482,196.19")[..]);
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 68), 1, "a wide overdraft");
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 1), 0, "a wide total takes no sign");
+    sit_load(raw, &crate::testport::text_blob("Rp.2.352.460")[..]);
+    crate::testport::assert_eq(si_wide_amount(t, raw, 0, 1), 1, "a wide rupiah total after Rp.");
+    crate::testport::assert_text(t, ",\"amount\":\"2482196.19\",\"amount\":\"-2482196.19\",\"amount\":\"2352460.00\"", "signed and prefixed wide amounts");
+    sit_load(raw, &crate::testport::text_blob("Rs.Total")[..]);
+    crate::testport::assert_eq(si_wide_part(raw, 0, 68, 0), -1, "a heading after Rs. is no amount");
 }
 #[test]
 fn test_signed_change() {

@@ -20589,3 +20589,43 @@ a count shifted out of the quantity column.
   (`.cache/audit/swarm`), and each lands only after cc-run and the
   gates, with its own entry.
 - [ ] **Signed off** (maintainer)
+
+### D1183: balances after a currency prefix, and overdrafts, keep their amounts
+
+Statement header balances written with a currency prefix or a sign were
+losing their amounts:
+
+- **Closing balance of 2M or more after `Rs.`:** `si-fill`'s
+  adjacent-headings check dropped it. The bounded `si-number` overflows,
+  and the D1173 wide reader did not skip the prefix.
+- **Overdraft balance** (`Rs.-645,561.79`, `-46,301.56`): kept, but given
+  no amount, because only rounding, discount and change accepted a sign.
+
+The rule is that a currency prefix does not change whether the figure
+after it is readable, and that an opening or closing balance is a signed
+quantity.
+
+- [x] One helper, `si-amount-start`, now skips the `Rs.`/`Rp.` prefix for
+  `si-number`, for the new `si-wide-part` (the D1173 parser, now also used
+  by the drop test) and for `si-change-minus`.
+- [x] Opening and closing balances are signed roles, alongside change.
+  - Arithmetic keeps magnitudes, so -1 still means unavailable.
+  - The public amount, and the recovered record, write the printed minus.
+- [x] Totals, taxes, discounts and the ledger balance column stay
+  unsigned. The ledger column stays unsigned because `si-ledgers` reads
+  running balances as non-negative.
+- [x] Laws: `test-signed-balances` (new), and `test-wide-amount` (updated
+  for the role argument).
+- [x] Results (cc153 against 152): 21 records changed, all Indian
+  statements, every one matching its gold.
+  - 15 closing balances of 2,047,145.07 to 6,142,266.30 now return. One
+    is f5598e6881afa970, `Rs.2,482,196.19`.
+  - 6 overdraft closing balances gain a signed amount: 56f16c11dd467a65
+    `amount -645561.79`, b7d08a80a91c9eee, 3af554631ce2f786 and three
+    others.
+  - CORD base, additional and products are unchanged (142, 70, 6).
+  - All other checks passed: 136 replays, 1,854 laws, drift, SDK, engine,
+    resolution and holdout.
+- [x] The patch was drafted and adversarially reviewed by the D1182
+  swarm; it is backlog items 2 and 4.
+- [ ] **Signed off** (maintainer)

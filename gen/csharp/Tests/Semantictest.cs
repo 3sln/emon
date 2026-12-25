@@ -2597,26 +2597,61 @@ public static class Semantictest {
         System.Text.StringBuilder t = emon.Testport.NewText();
         SitLoad(raw, emon.Testport.TextBlob("2,352,460"));
         emon.Testport.AssertEq(Semantic.SiNumber(raw, 3), -1, "beyond the bounded arithmetic");
-        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 1, "a rupiah total");
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 0), 1, "a rupiah total");
         emon.Port.CellsDrop(raw, 0);
         SitLoad(raw, emon.Testport.TextBlob("31,136,398.44"));
-        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 1, "a balance with cents");
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 0), 1, "a balance with cents");
         emon.Port.CellsDrop(raw, 0);
         SitLoad(raw, emon.Testport.TextBlob("1.234.567,5"));
-        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 1, "dot groups and one decimal");
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 0), 1, "dot groups and one decimal");
         emon.Testport.AssertText(t, ",\"amount\":\"2352460.00\",\"amount\":\"31136398.44\",\"amount\":\"1234567.50\"", "normalized amounts");
         emon.Port.CellsDrop(raw, 0);
         SitLoad(raw, emon.Testport.TextBlob("123456789012"));
-        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 0, "an account number has no groups");
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 0), 0, "an account number has no groups");
         emon.Port.CellsDrop(raw, 0);
         SitLoad(raw, emon.Testport.TextBlob("2,352,46"));
-        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 0, "a short group");
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 0), 0, "a short group");
         emon.Port.CellsDrop(raw, 0);
         SitLoad(raw, emon.Testport.TextBlob("2,352.460,00"));
-        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 0, "mixed group separators");
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 0), 0, "mixed group separators");
         emon.Port.CellsDrop(raw, 0);
         SitLoad(raw, emon.Testport.TextBlob("-2,352,460"));
-        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0), 0, "no sign");
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 0), 0, "no sign");
+    }
+    [Xunit.Fact]
+    public static void TestSignedBalances() {
+        emon.Port.Cells raw = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        SitLoad(raw, emon.Testport.TextBlob("Rs.-645,561.79"));
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 68), 64556179, "closing balance magnitude after Rs.");
+        emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 68), 1, "overdraft sign after Rs.");
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 1), -1, "a total stays unsigned");
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 7), 64556179, "a discount stays a magnitude");
+        emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 7), 0, "a discount writes no sign");
+        emon.Port.CellsSet(raw, 3, 8722);
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 67), 64556179, "unicode minus on an opening balance");
+        emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 67), 1, "preserve unicode sign");
+        SitLoad(raw, emon.Testport.TextBlob("-46,301.56"));
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 68), 4630156, "bare signed closing balance");
+        emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 12), 0, "a ledger balance column is not signed here");
+        emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 4), 0, "cash remains unsigned");
+        SitLoad(raw, emon.Testport.TextBlob("-"));
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 68), -1, "a dash placeholder is no amount");
+        SitLoad(raw, emon.Testport.TextBlob("Rs.--5.00"));
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 68), -1, "malformed sign");
+        SitLoad(raw, emon.Testport.TextBlob("Rs.2,482,196.19"));
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 68), -1, "beyond the bounded arithmetic");
+        emon.Testport.AssertEq(Semantic.SiWidePart(raw, 0, 68, 0), 2482196, "wide units after Rs.");
+        emon.Testport.AssertEq(Semantic.SiWidePart(raw, 0, 68, 1), 19, "wide cents after Rs.");
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 68), 1, "a wide closing balance after Rs.");
+        SitLoad(raw, emon.Testport.TextBlob("Rs.-2,482,196.19"));
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 68), 1, "a wide overdraft");
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 1), 0, "a wide total takes no sign");
+        SitLoad(raw, emon.Testport.TextBlob("Rp.2.352.460"));
+        emon.Testport.AssertEq(Semantic.SiWideAmount(t, raw, 0, 1), 1, "a wide rupiah total after Rp.");
+        emon.Testport.AssertText(t, ",\"amount\":\"2482196.19\",\"amount\":\"-2482196.19\",\"amount\":\"2352460.00\"", "signed and prefixed wide amounts");
+        SitLoad(raw, emon.Testport.TextBlob("Rs.Total"));
+        emon.Testport.AssertEq(Semantic.SiWidePart(raw, 0, 68, 0), -1, "a heading after Rs. is no amount");
     }
     [Xunit.Fact]
     public static void TestSignedChange() {
