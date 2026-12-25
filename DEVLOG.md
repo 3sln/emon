@@ -21543,3 +21543,28 @@ cordtest_29 prints `SUB. TOTAL 132,636` / `RESTAURANT TAX 13,264` /
   missing (its `GRAND TOTAL` value is not in the OCR text).
   - No other record changed. Every check passed.
 - [ ] **Signed off** (maintainer)
+
+### D1210: a contents page the column stage cut off (not landed)
+
+irs_11's contents put their pages close to the leader's end (`1040-SR
+. . . . . 12`, the page at x 316 after a leader ending at 310). The
+evidence lines are whole. The paragraph stage gets them cut at that
+gap, and the pages come out as paragraphs of their own (`12`, `12`,
+`13`). Only the first three entries of the column are a `toc`.
+
+- [x] Tried:
+  - let `pa-toc-pageline` pair a line that ends in a leader without a
+    page with the figure line beside it;
+  - count it as a leader entry;
+  - join the two in `pa-new-par`.
+- [x] Result:
+  - irs_11 did not change: its title and page lines are evidently not
+    neighbours in their fragment's reading order.
+  - irs_12 got worse: its contents split in two, and a false `toc`
+    came from three calendar lines (`1096 → 11`, `File Form 940 →
+    11`).
+  - Reverted. Nothing is committed but this entry.
+- [ ] Next: find which stage cuts irs_11's lines at the leader's end
+  (the column split or the gutter detection), and keep a leader line
+  whole there.
+- [ ] **Signed off** (maintainer)
