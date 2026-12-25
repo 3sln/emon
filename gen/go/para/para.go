@@ -884,6 +884,27 @@ func paDetachedPrice(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b 
 	return (height > 0) && (paAbs(evidence.LnGet(ln, a, evidence.LhY0())-evidence.LnGet(ln, b, evidence.LhY0())) <= (height / 4)) && (paAbs(evidence.LnGet(ln, a, evidence.LhY1())-evidence.LnGet(ln, b, evidence.LhY1())) <= (height / 4)) && paLetter(paFirstCp(wd, ln, et, a))
 }
 
+func paFigureLine(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 {
+	// D1200: 1 when line l is one word of digits only (a contents entry's page printed as a line of its own).
+	if evidence.LnGet(ln, l, evidence.LhCount()) != 1 {
+		return 0
+	}
+	var w int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var tl int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var j int32 = 0
+	if (ts < 0) || (tl <= 0) {
+		return 0
+	}
+	for j < tl {
+		if (port.CellsAt(et, ts+j) < 48) || (port.CellsAt(et, ts+j) > 57) {
+			return 0
+		}
+		j += 1
+	}
+	return 1
+}
+
 func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, med int32, margin int32, hc *port.Cells) bool {
 	// Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
 	// (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -912,6 +933,9 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	// D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;
 	// the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts a list
 	// item is an item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
+	if paLineFlag(ln, a, paTocLine) && paLineFlag(ln, b, paTocLine) && (paFigureLine(wd, ln, et, a) == 1) {
+		return 1 == 1
+	}
 	if paLineFlag(ln, a, paTocLine) && paLineFlag(ln, b, paTocLine) && (heading.HdLeaderEnd(wd, ln, et, a) == 0) && (lists.LsStart(hc, b) == 0) {
 		return 0 == 1
 	}
@@ -3138,6 +3162,39 @@ func paTocForm(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, page int
 	return 0
 }
 
+func paTocPageline(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, n int32) int32 {
+	// D1200 (P4.12): the page of a contents entry printed without a leader: line n, the one after l, is one word of one to
+	// four digits on l's page and baseline (within half a size), right of l's end, and l ends no leader. Its value, or -1.
+	var w int32 = evidence.LnGet(ln, n, evidence.LhFirst())
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var tl int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var j int32 = 0
+	var v int32 = 0
+	if (evidence.LnGet(ln, n, evidence.LhCount()) != 1) || (ts < 0) || (tl <= 0) || (tl > 4) {
+		return -1
+	}
+	if evidence.LnGet(ln, n, evidence.LhPage()) != evidence.LnGet(ln, l, evidence.LhPage()) {
+		return -1
+	}
+	if paAbs(evidence.LnGet(ln, n, evidence.LhY1())-evidence.LnGet(ln, l, evidence.LhY1())) > (paSize(wd, ln, l) / 2) {
+		return -1
+	}
+	if evidence.LnGet(ln, n, evidence.LhX0()) <= evidence.LnGet(ln, l, evidence.LhX1()) {
+		return -1
+	}
+	if heading.HdLeaderEnd(wd, ln, et, l) == 1 {
+		return -1
+	}
+	for j < tl {
+		if paTocDigit(port.CellsAt(et, ts+j)) == 0 {
+			return -1
+		}
+		v = (v * 10) + (port.CellsAt(et, ts+j) - 48)
+		j += 1
+	}
+	return v
+}
+
 func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cells, lo *port.Cells) int32 {
 	// D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a
 	// page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at
@@ -3156,6 +3213,8 @@ func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cel
 	var ok int32 = 0
 	var pg int32 = 0
 	var l int32 = 0
+	var leaders int32 = 0
+	var pp int32 = 0
 	for f < port.CellsLen(cf) {
 		if port.CellsAt(cf, f+cfRole) == model.RlBody() {
 			j = port.CellsAt(cf, f+cfFirst)
@@ -3168,10 +3227,27 @@ func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cel
 				forms = 0
 				last = -1
 				ok = 1
+				leaders = 0
 				for (ok == 1) && (k < end) {
 					l = port.CellsAt(lo, k)
 					pg = paTocPage(wd, ln, et, l)
 					if pg >= 0 {
+						leaders += 1
+					}
+					// D1200: a chapter line and its page as two lines (`3 Results` / `10`), one entry
+					if (pg < 0) && ((k + 1) < end) {
+						pp = paTocPageline(wd, ln, et, l, port.CellsAt(lo, k+1))
+						if (pp >= 0) && (pp >= last) {
+							entries += 1
+							forms += paTocForm(wd, ln, et, l, pp)
+							last = pp
+							k += 1
+							pg = -2
+						}
+					}
+					if pg == -2 {
+						k += 1
+					} else if pg >= 0 {
 						if pg >= last {
 							entries += 1
 							forms += paTocForm(wd, ln, et, l, pg)
@@ -3187,10 +3263,11 @@ func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cel
 					}
 				}
 				// a wrapped line the run ended on is not an entry
-				for (k > start) && (paTocPage(wd, ln, et, port.CellsAt(lo, k-1)) < 0) {
+				for (k > start) && (paTocPage(wd, ln, et, port.CellsAt(lo, k-1)) < 0) && !(((k - 1) > start) && (paTocPageline(wd, ln, et, port.CellsAt(lo, k-2), port.CellsAt(lo, k-1)) >= 0)) {
 					k -= 1
 				}
-				if (entries >= paTocMin) && ((forms * 2) < entries) {
+				// a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows
+				if (entries >= paTocMin) && ((forms * 2) < entries) && (leaders > 0) {
 					for start < k {
 						paMarkLine(ln, port.CellsAt(lo, start), paTocLine)
 						marked += 1

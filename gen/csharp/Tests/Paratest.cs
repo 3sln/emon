@@ -1830,6 +1830,7 @@ public static class Paratest {
         emon.Port.Cells st = emon.Port.NewCells();
         System.Text.StringBuilder t1 = emon.Testport.NewText();
         System.Text.StringBuilder t2 = emon.Testport.NewText();
+        System.Text.StringBuilder t3 = emon.Testport.NewText();
         PtCline(wd, ln, et, emon.Testport.TextBlob("Contents"), 1, 7200, 10000, 600, 1000);
         PtCline(wd, ln, et, emon.Testport.TextBlob("1 Introduction . . . . . . . . . . . . 1"), 1, 7200, 11500, 600, 1000);
         PtCline(wd, ln, et, emon.Testport.TextBlob("2 Getting started . . . . . . . . . . 4"), 1, 7200, 13000, 600, 1000);
@@ -1839,6 +1840,16 @@ public static class Paratest {
         emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "contents: well formed");
         PtBrief(t1, nodes, regions, text);
         emon.Testport.AssertText(t1, "P1:Contents;C;E:Introduction;E:Getting started;E:Installing the tools on a machine that has no network;E:Reference;", "four entries under one toc after the caption, the wrapped title one entry");
+        // D1200: a chapter line with its page as a line of its own at its baseline, among leader entries, is an entry
+        PtClear(wd, ln, et);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("1 Introduction"), 1, 7200, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("3"), 1, 53000, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("1.1 Scope . . . . . . . . . . . . . . . . 3"), 1, 8600, 11500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("2 Approach"), 1, 7200, 13000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("6"), 1, 53000, 13000, 600, 1000);
+        emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "chapters: well formed");
+        PtBrief(t2, nodes, regions, text);
+        emon.Testport.AssertText(t2, "C;E:Introduction;E:Scope;E:Approach;", "two chapters and a section, one toc");
         PtClear(wd, ln, et);
         PtCline(wd, ln, et, emon.Testport.TextBlob("1 Wages, salaries and tips . . . . . . . . 1"), 1, 7200, 10000, 600, 1000);
         PtCline(wd, ln, et, emon.Testport.TextBlob("2 Taxable interest . . . . . . . . . . . . 2"), 1, 7200, 11500, 600, 1000);
@@ -1847,7 +1858,7 @@ public static class Paratest {
         PtCline(wd, ln, et, emon.Testport.TextBlob("Lines per inch . . . . . . . . . . . . . 6"), 1, 7200, 17500, 600, 1000);
         PtCline(wd, ln, et, emon.Testport.TextBlob("Page width . . . . . . . . . . . . . . 85"), 1, 7200, 19000, 600, 1000);
         emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "forms: well formed");
-        PtBrief(t2, nodes, regions, text);
+        PtBrief(t3, nodes, regions, text);
         emon.Testport.AssertEq(PtFind(nodes, Model.NkToc(), 0), -1, "no table of contents");
     }
 }

@@ -1295,7 +1295,7 @@
   (comment "their own line number, and rows whose numbers go down (a settings screen), stay paragraphs.")
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
         ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells) ^Cells st (new-cells)
-        ^Text t1 (new-text) ^Text t2 (new-text)]
+        ^Text t1 (new-text) ^Text t2 (new-text) ^Text t3 (new-text)]
     (pt-cline wd ln et (text-blob "Contents") 1 7200 10000 600 1000)
     (pt-cline wd ln et (text-blob "1 Introduction . . . . . . . . . . . . 1") 1 7200 11500 600 1000)
     (pt-cline wd ln et (text-blob "2 Getting started . . . . . . . . . . 4") 1 7200 13000 600 1000)
@@ -1306,6 +1306,16 @@
     (pt-brief t1 nodes regions text)
     (assert-text t1 "P1:Contents;C;E:Introduction;E:Getting started;E:Installing the tools on a machine that has no network;E:Reference;"
                  "four entries under one toc after the caption, the wrapped title one entry")
+    (comment "D1200: a chapter line with its page as a line of its own at its baseline, among leader entries, is an entry")
+    (pt-clear wd ln et)
+    (pt-cline wd ln et (text-blob "1 Introduction") 1 7200 10000 600 1000)
+    (pt-cline wd ln et (text-blob "3") 1 53000 10000 600 1000)
+    (pt-cline wd ln et (text-blob "1.1 Scope . . . . . . . . . . . . . . . . 3") 1 8600 11500 600 1000)
+    (pt-cline wd ln et (text-blob "2 Approach") 1 7200 13000 600 1000)
+    (pt-cline wd ln et (text-blob "6") 1 53000 13000 600 1000)
+    (assert-eq (pt-hrun wd ln et nodes attrs regions text st) 0 "chapters: well formed")
+    (pt-brief t2 nodes regions text)
+    (assert-text t2 "C;E:Introduction;E:Scope;E:Approach;" "two chapters and a section, one toc")
     (pt-clear wd ln et)
     (pt-cline wd ln et (text-blob "1 Wages, salaries and tips . . . . . . . . 1") 1 7200 10000 600 1000)
     (pt-cline wd ln et (text-blob "2 Taxable interest . . . . . . . . . . . . 2") 1 7200 11500 600 1000)
@@ -1314,5 +1324,5 @@
     (pt-cline wd ln et (text-blob "Lines per inch . . . . . . . . . . . . . 6") 1 7200 17500 600 1000)
     (pt-cline wd ln et (text-blob "Page width . . . . . . . . . . . . . . 85") 1 7200 19000 600 1000)
     (assert-eq (pt-hrun wd ln et nodes attrs regions text st) 0 "forms: well formed")
-    (pt-brief t2 nodes regions text)
+    (pt-brief t3 nodes regions text)
     (assert-eq (pt-find nodes (nk-toc) 0) -1 "no table of contents")))

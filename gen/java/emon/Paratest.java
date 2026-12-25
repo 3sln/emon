@@ -1789,6 +1789,7 @@ public final class Paratest {
         emon.Port.Cells st = emon.Port.newCells();
         StringBuilder t1 = emon.Testport.newText();
         StringBuilder t2 = emon.Testport.newText();
+        StringBuilder t3 = emon.Testport.newText();
         ptCline(wd, ln, et, emon.Testport.textBlob("Contents"), 1, 7200, 10000, 600, 1000);
         ptCline(wd, ln, et, emon.Testport.textBlob("1 Introduction . . . . . . . . . . . . 1"), 1, 7200, 11500, 600, 1000);
         ptCline(wd, ln, et, emon.Testport.textBlob("2 Getting started . . . . . . . . . . 4"), 1, 7200, 13000, 600, 1000);
@@ -1798,6 +1799,16 @@ public final class Paratest {
         emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "contents: well formed");
         ptBrief(t1, nodes, regions, text);
         emon.Testport.assertText(t1, "P1:Contents;C;E:Introduction;E:Getting started;E:Installing the tools on a machine that has no network;E:Reference;", "four entries under one toc after the caption, the wrapped title one entry");
+        // D1200: a chapter line with its page as a line of its own at its baseline, among leader entries, is an entry
+        ptClear(wd, ln, et);
+        ptCline(wd, ln, et, emon.Testport.textBlob("1 Introduction"), 1, 7200, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("3"), 1, 53000, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("1.1 Scope . . . . . . . . . . . . . . . . 3"), 1, 8600, 11500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("2 Approach"), 1, 7200, 13000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("6"), 1, 53000, 13000, 600, 1000);
+        emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "chapters: well formed");
+        ptBrief(t2, nodes, regions, text);
+        emon.Testport.assertText(t2, "C;E:Introduction;E:Scope;E:Approach;", "two chapters and a section, one toc");
         ptClear(wd, ln, et);
         ptCline(wd, ln, et, emon.Testport.textBlob("1 Wages, salaries and tips . . . . . . . . 1"), 1, 7200, 10000, 600, 1000);
         ptCline(wd, ln, et, emon.Testport.textBlob("2 Taxable interest . . . . . . . . . . . . 2"), 1, 7200, 11500, 600, 1000);
@@ -1806,7 +1817,7 @@ public final class Paratest {
         ptCline(wd, ln, et, emon.Testport.textBlob("Lines per inch . . . . . . . . . . . . . 6"), 1, 7200, 17500, 600, 1000);
         ptCline(wd, ln, et, emon.Testport.textBlob("Page width . . . . . . . . . . . . . . 85"), 1, 7200, 19000, 600, 1000);
         emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "forms: well formed");
-        ptBrief(t2, nodes, regions, text);
+        ptBrief(t3, nodes, regions, text);
         emon.Testport.assertEq(ptFind(nodes, Model.nkToc(), 0), -1, "no table of contents");
     }
 }

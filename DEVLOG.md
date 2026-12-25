@@ -21282,3 +21282,34 @@ broken up by `list`s.
   `Earned Income Credit (EIC) . . . 31`). Chapters 9 and 10 are not
   entries.
 - [ ] **Signed off** (maintainer)
+
+### D1201: a chapter line with its page as a line of its own (P4.12, step 2d)
+
+Contents that set the chapters without a leader (LaTeX `\tableofcontents`,
+perldoc) put the page at the right margin. The line builder splits it
+at the gap into a line of its own (`3 Results` / `10`), so arxiv_4 came
+out as 3 `toc` nodes and doclaynet-v1.2_124 as 4, with each chapter
+between them as two paragraphs.
+
+- [x] `pa-toc-pageline` reads that pair as one entry. Line n after l
+  must be one word of one to four digits, on l's page, within half a
+  size of l's baseline and right of l's end, and l must end no leader.
+  - `pa-mark-toclines` counts the pair as one entry (the pages must
+    still not fall) and flags both lines.
+  - The trailing trim keeps a pair that ends the run.
+- [x] A run needs at least one leader entry (`leaders > 0`), so a
+  statement's label and amount rows are never contents.
+- [x] `pa-new-par` joins a line after a figure line (`pa-figure-line`)
+  only when both are contents lines. Otherwise a page would open the
+  next entry's paragraph (`10 3.1 Language ...`).
+- [x] The paratest contents law gains `1 Introduction` / `3`, `1.1
+  Scope . . . 3`, `2 Approach` / `6`: one `toc` of three entries.
+- [x] Results (cc176 against 175): the only changes are the three
+  layouts that set chapters this way.
+  - arxiv_4: one `toc` of 32 entries, `<li><span
+    data-emon-number>2</span> Approach <span data-emon-page>6</span><ol>`
+    holding 2.1 to 2.4.
+  - doclaynet-v1.2_124: one `toc` of 53 entries.
+  - doclaynet-v1.2_116: `86 perl58delta → 1300` joins its contents.
+  - No record changed. Every other check passed.
+- [ ] **Signed off** (maintainer)

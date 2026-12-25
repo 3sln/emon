@@ -768,6 +768,26 @@ public static class Para {
         int height = Evidence.LnGet(ln, a, Evidence.LhY1()) - Evidence.LnGet(ln, a, Evidence.LhY0());
         return (height > 0) && (PaAbs(Evidence.LnGet(ln, a, Evidence.LhY0()) - Evidence.LnGet(ln, b, Evidence.LhY0())) <= (height / 4)) && (PaAbs(Evidence.LnGet(ln, a, Evidence.LhY1()) - Evidence.LnGet(ln, b, Evidence.LhY1())) <= (height / 4)) && PaLetter(PaFirstCp(wd, ln, et, a));
     }
+    internal static int PaFigureLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        // D1200: 1 when line l is one word of digits only (a contents entry's page printed as a line of its own).
+        if (Evidence.LnGet(ln, l, Evidence.LhCount()) != 1) {
+            return 0;
+        }
+        int w = Evidence.LnGet(ln, l, Evidence.LhFirst());
+        int ts = Evidence.WdGet(wd, w, Evidence.HdTstart());
+        int tl = Evidence.WdGet(wd, w, Evidence.HdTlen());
+        int j = 0;
+        if ((ts < 0) || (tl <= 0)) {
+            return 0;
+        }
+        while (j < tl) {
+            if ((emon.Port.CellsAt(et, ts + j) < 48) || (emon.Port.CellsAt(et, ts + j) > 57)) {
+                return 0;
+            }
+            j += 1;
+        }
+        return 1;
+    }
     internal static bool PaNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -796,6 +816,9 @@ public static class Para {
         // D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;
         // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts a list
         // item is an item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
+        if (PaLineFlag(ln, a, PaTocLine) && PaLineFlag(ln, b, PaTocLine) && (PaFigureLine(wd, ln, et, a) == 1)) {
+            return 1 == 1;
+        }
         if (PaLineFlag(ln, a, PaTocLine) && PaLineFlag(ln, b, PaTocLine) && (Heading.HdLeaderEnd(wd, ln, et, a) == 0) && (Lists.LsStart(hc, b) == 0)) {
             return 0 == 1;
         }
@@ -2942,6 +2965,38 @@ public static class Para {
         }
         return 0;
     }
+    internal static int PaTocPageline(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l, int n) {
+        // D1200 (P4.12): the page of a contents entry printed without a leader: line n, the one after l, is one word of one to
+        // four digits on l's page and baseline (within half a size), right of l's end, and l ends no leader. Its value, or -1.
+        int w = Evidence.LnGet(ln, n, Evidence.LhFirst());
+        int ts = Evidence.WdGet(wd, w, Evidence.HdTstart());
+        int tl = Evidence.WdGet(wd, w, Evidence.HdTlen());
+        int j = 0;
+        int v = 0;
+        if ((Evidence.LnGet(ln, n, Evidence.LhCount()) != 1) || (ts < 0) || (tl <= 0) || (tl > 4)) {
+            return -1;
+        }
+        if (Evidence.LnGet(ln, n, Evidence.LhPage()) != Evidence.LnGet(ln, l, Evidence.LhPage())) {
+            return -1;
+        }
+        if (PaAbs(Evidence.LnGet(ln, n, Evidence.LhY1()) - Evidence.LnGet(ln, l, Evidence.LhY1())) > (PaSize(wd, ln, l) / 2)) {
+            return -1;
+        }
+        if (Evidence.LnGet(ln, n, Evidence.LhX0()) <= Evidence.LnGet(ln, l, Evidence.LhX1())) {
+            return -1;
+        }
+        if (Heading.HdLeaderEnd(wd, ln, et, l) == 1) {
+            return -1;
+        }
+        while (j < tl) {
+            if (PaTocDigit(emon.Port.CellsAt(et, ts + j)) == 0) {
+                return -1;
+            }
+            v = (v * 10) + (emon.Port.CellsAt(et, ts + j) - 48);
+            j += 1;
+        }
+        return v;
+    }
     internal static int PaMarkToclines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells cf, emon.Port.Cells lo) {
         // D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a
         // page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at
@@ -2960,6 +3015,8 @@ public static class Para {
         int ok = 0;
         int pg = 0;
         int l = 0;
+        int leaders = 0;
+        int pp = 0;
         while (f < emon.Port.CellsLen(cf)) {
             if (emon.Port.CellsAt(cf, f + CfRole) == Model.RlBody()) {
                 j = emon.Port.CellsAt(cf, f + CfFirst);
@@ -2972,10 +3029,27 @@ public static class Para {
                     forms = 0;
                     last = -1;
                     ok = 1;
+                    leaders = 0;
                     while ((ok == 1) && (k < end)) {
                         l = emon.Port.CellsAt(lo, k);
                         pg = PaTocPage(wd, ln, et, l);
                         if (pg >= 0) {
+                            leaders += 1;
+                        }
+                        // D1200: a chapter line and its page as two lines (`3 Results` / `10`), one entry
+                        if ((pg < 0) && ((k + 1) < end)) {
+                            pp = PaTocPageline(wd, ln, et, l, emon.Port.CellsAt(lo, k + 1));
+                            if ((pp >= 0) && (pp >= last)) {
+                                entries += 1;
+                                forms += PaTocForm(wd, ln, et, l, pp);
+                                last = pp;
+                                k += 1;
+                                pg = -2;
+                            }
+                        }
+                        if (pg == -2) {
+                            k += 1;
+                        } else if (pg >= 0) {
                             if (pg >= last) {
                                 entries += 1;
                                 forms += PaTocForm(wd, ln, et, l, pg);
@@ -2991,10 +3065,11 @@ public static class Para {
                         }
                     }
                     // a wrapped line the run ended on is not an entry
-                    while ((k > start) && (PaTocPage(wd, ln, et, emon.Port.CellsAt(lo, k - 1)) < 0)) {
+                    while ((k > start) && (PaTocPage(wd, ln, et, emon.Port.CellsAt(lo, k - 1)) < 0) && !(((k - 1) > start) && (PaTocPageline(wd, ln, et, emon.Port.CellsAt(lo, k - 2), emon.Port.CellsAt(lo, k - 1)) >= 0))) {
                         k -= 1;
                     }
-                    if ((entries >= PaTocMin) && ((forms * 2) < entries)) {
+                    // a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows
+                    if ((entries >= PaTocMin) && ((forms * 2) < entries) && (leaders > 0)) {
                         while (start < k) {
                             PaMarkLine(ln, emon.Port.CellsAt(lo, start), PaTocLine);
                             marked += 1;

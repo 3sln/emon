@@ -1839,6 +1839,7 @@ fn test_leader_entries_with_ascending_pages_are_a_table_of_contents() {
     let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let t1: &mut String = &mut crate::port::new_text();
     let t2: &mut String = &mut crate::port::new_text();
+    let t3: &mut String = &mut crate::port::new_text();
     pt_cline(wd, ln, et, &crate::testport::text_blob("Contents")[..], 1, 7200, 10000, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("1 Introduction . . . . . . . . . . . . 1")[..], 1, 7200, 11500, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("2 Getting started . . . . . . . . . . 4")[..], 1, 7200, 13000, 600, 1000);
@@ -1848,6 +1849,16 @@ fn test_leader_entries_with_ascending_pages_are_a_table_of_contents() {
     crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "contents: well formed");
     pt_brief(t1, nodes, regions, text);
     crate::testport::assert_text(t1, "P1:Contents;C;E:Introduction;E:Getting started;E:Installing the tools on a machine that has no network;E:Reference;", "four entries under one toc after the caption, the wrapped title one entry");
+    // D1200: a chapter line with its page as a line of its own at its baseline, among leader entries, is an entry
+    pt_clear(wd, ln, et);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("1 Introduction")[..], 1, 7200, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("3")[..], 1, 53000, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("1.1 Scope . . . . . . . . . . . . . . . . 3")[..], 1, 8600, 11500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("2 Approach")[..], 1, 7200, 13000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("6")[..], 1, 53000, 13000, 600, 1000);
+    crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "chapters: well formed");
+    pt_brief(t2, nodes, regions, text);
+    crate::testport::assert_text(t2, "C;E:Introduction;E:Scope;E:Approach;", "two chapters and a section, one toc");
     pt_clear(wd, ln, et);
     pt_cline(wd, ln, et, &crate::testport::text_blob("1 Wages, salaries and tips . . . . . . . . 1")[..], 1, 7200, 10000, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("2 Taxable interest . . . . . . . . . . . . 2")[..], 1, 7200, 11500, 600, 1000);
@@ -1856,6 +1867,6 @@ fn test_leader_entries_with_ascending_pages_are_a_table_of_contents() {
     pt_cline(wd, ln, et, &crate::testport::text_blob("Lines per inch . . . . . . . . . . . . . 6")[..], 1, 7200, 17500, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("Page width . . . . . . . . . . . . . . 85")[..], 1, 7200, 19000, 600, 1000);
     crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "forms: well formed");
-    pt_brief(t2, nodes, regions, text);
+    pt_brief(t3, nodes, regions, text);
     crate::testport::assert_eq(pt_find(nodes, nk_toc(), 0), -1, "no table of contents");
 }
