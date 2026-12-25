@@ -1490,6 +1490,82 @@ public final class Heading {
         }
         return 1;
     }
+    public static int hdBareMarker(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        // D1206: 1 when line l is one word of at most 4 code points shaped as a list marker: digits, or one letter, with
+        // brackets around or a stop or a bracket after (`1`, `2.`, `(a)`, `iv)`), or a bullet.
+        if (Evidence.lnGet(ln, l, Evidence.lhCount()) != 1) {
+            return 0;
+        }
+        int w = Evidence.lnGet(ln, l, Evidence.lhFirst());
+        int ts = Evidence.wdGet(wd, w, Evidence.hdTstart());
+        int tl = Evidence.wdGet(wd, w, Evidence.hdTlen());
+        int j = 0;
+        int c = 0;
+        int core = 0;
+        int letters = 0;
+        if ((ts < 0) || (tl <= 0) || (tl > 4)) {
+            return 0;
+        }
+        if ((tl == 1) && ((emon.Port.cellsAt(et, ts) == 8226) || (emon.Port.cellsAt(et, ts) == 9679) || (emon.Port.cellsAt(et, ts) == 9642) || (emon.Port.cellsAt(et, ts) == 9702))) {
+            return 1;
+        }
+        while (j < tl) {
+            c = emon.Port.cellsAt(et, ts + j);
+            if ((c >= 48) && (c <= 57)) {
+                core += 1;
+            } else if (((c >= 97) && (c <= 122)) || ((c >= 65) && (c <= 90))) {
+                core += 1;
+                letters += 1;
+            } else if (!((c == 40) || (c == 41) || (c == 46))) {
+                return 0;
+            }
+            j += 1;
+        }
+        if (core == 0) {
+            return 0;
+        }
+        // a word of letters is a marker only as one letter or a short roman numeral in brackets or with a stop
+        if ((letters > 0) && (letters != core)) {
+            return 0;
+        }
+        if ((letters > 1) && (core == tl)) {
+            return 0;
+        }
+        if ((letters == 1) && (core == tl) && (tl == 1)) {
+            return 0;
+        }
+        return 1;
+    }
+    public static int hdMarkerBeside(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        // D1206 (backlog 18): 1 when line l is a bare marker (`hd-bare-marker`) with a line of text beside it, on its page,
+        // its bottom within half its height, starting right of it within six heights: the marker of an item or a term
+        // whose text the line builder cut off at the gap (`(2)` | `The amount of any indebtedness ...`), no heading.
+        if (hdBareMarker(wd, ln, et, l) == 0) {
+            return 0;
+        }
+        int n = Evidence.lnCount(ln);
+        int h = Evidence.lnGet(ln, l, Evidence.lhY1()) - Evidence.lnGet(ln, l, Evidence.lhY0());
+        int j = l - 40;
+        int dy = 0;
+        int dx = 0;
+        if (j < 0) {
+            j = 0;
+        }
+        while ((j < n) && (j <= (l + 40))) {
+            if ((j != l) && (Evidence.lnGet(ln, j, Evidence.lhPage()) == Evidence.lnGet(ln, l, Evidence.lhPage())) && (Evidence.lnGet(ln, j, Evidence.lhCount()) > 1)) {
+                dy = Evidence.lnGet(ln, j, Evidence.lhY1()) - Evidence.lnGet(ln, l, Evidence.lhY1());
+                if (dy < 0) {
+                    dy = 0 - dy;
+                }
+                dx = Evidence.lnGet(ln, j, Evidence.lhX0()) - Evidence.lnGet(ln, l, Evidence.lhX1());
+                if (((dy * 2) <= h) && (dx > 0) && (dx <= (6 * h))) {
+                    return 1;
+                }
+            }
+            j += 1;
+        }
+        return 0;
+    }
     public static int hdUnitScore(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells ws, emon.Port.Cells sf, emon.Port.Cells sc, int cnt) {
         // The score of the unit whose lines are ws[WS_LINES..]: -1 when it cannot be a heading. Leaves the
         // numbering of its first line in ws[0..4].
@@ -1520,6 +1596,9 @@ public final class Heading {
                 return -1;
             }
             i += 1;
+        }
+        if ((cnt == 1) && (hdMarkerBeside(wd, ln, et, top) == 1)) {
+            return -1;
         }
         // P12.7 (smoke A issue 11): a label and its value, and a page's folio, are data and no title
         if (cnt == 1) {

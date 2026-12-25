@@ -1612,6 +1612,84 @@ func hdSandwich(wd *port.Cells, ln *port.Cells, et *port.Cells, ws *port.Cells, 
 	return 1
 }
 
+func HdBareMarker(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 {
+	// D1206: 1 when line l is one word of at most 4 code points shaped as a list marker: digits, or one letter, with
+	// brackets around or a stop or a bracket after (`1`, `2.`, `(a)`, `iv)`), or a bullet.
+	if evidence.LnGet(ln, l, evidence.LhCount()) != 1 {
+		return 0
+	}
+	var w int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var tl int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	var core int32 = 0
+	var letters int32 = 0
+	if (ts < 0) || (tl <= 0) || (tl > 4) {
+		return 0
+	}
+	if (tl == 1) && ((port.CellsAt(et, ts) == 8226) || (port.CellsAt(et, ts) == 9679) || (port.CellsAt(et, ts) == 9642) || (port.CellsAt(et, ts) == 9702)) {
+		return 1
+	}
+	for j < tl {
+		c = port.CellsAt(et, ts+j)
+		if (c >= 48) && (c <= 57) {
+			core += 1
+		} else if ((c >= 97) && (c <= 122)) || ((c >= 65) && (c <= 90)) {
+			core += 1
+			letters += 1
+		} else if !((c == 40) || (c == 41) || (c == 46)) {
+			return 0
+		}
+		j += 1
+	}
+	if core == 0 {
+		return 0
+	}
+	// a word of letters is a marker only as one letter or a short roman numeral in brackets or with a stop
+	if (letters > 0) && (letters != core) {
+		return 0
+	}
+	if (letters > 1) && (core == tl) {
+		return 0
+	}
+	if (letters == 1) && (core == tl) && (tl == 1) {
+		return 0
+	}
+	return 1
+}
+
+func HdMarkerBeside(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 {
+	// D1206 (backlog 18): 1 when line l is a bare marker (`hd-bare-marker`) with a line of text beside it, on its page,
+	// its bottom within half its height, starting right of it within six heights: the marker of an item or a term
+	// whose text the line builder cut off at the gap (`(2)` | `The amount of any indebtedness ...`), no heading.
+	if HdBareMarker(wd, ln, et, l) == 0 {
+		return 0
+	}
+	var n int32 = evidence.LnCount(ln)
+	var h int32 = evidence.LnGet(ln, l, evidence.LhY1()) - evidence.LnGet(ln, l, evidence.LhY0())
+	var j int32 = l - 40
+	var dy int32 = 0
+	var dx int32 = 0
+	if j < 0 {
+		j = 0
+	}
+	for (j < n) && (j <= (l + 40)) {
+		if (j != l) && (evidence.LnGet(ln, j, evidence.LhPage()) == evidence.LnGet(ln, l, evidence.LhPage())) && (evidence.LnGet(ln, j, evidence.LhCount()) > 1) {
+			dy = evidence.LnGet(ln, j, evidence.LhY1()) - evidence.LnGet(ln, l, evidence.LhY1())
+			if dy < 0 {
+				dy = 0 - dy
+			}
+			dx = evidence.LnGet(ln, j, evidence.LhX0()) - evidence.LnGet(ln, l, evidence.LhX1())
+			if ((dy * 2) <= h) && (dx > 0) && (dx <= (6 * h)) {
+				return 1
+			}
+		}
+		j += 1
+	}
+	return 0
+}
+
 func hdUnitScore(wd *port.Cells, ln *port.Cells, et *port.Cells, ws *port.Cells, sf *port.Cells, sc *port.Cells, cnt int32) int32 {
 	// The score of the unit whose lines are ws[WS_LINES..]: -1 when it cannot be a heading. Leaves the
 	// numbering of its first line in ws[0..4].
@@ -1642,6 +1720,9 @@ func hdUnitScore(wd *port.Cells, ln *port.Cells, et *port.Cells, ws *port.Cells,
 			return -1
 		}
 		i += 1
+	}
+	if (cnt == 1) && (HdMarkerBeside(wd, ln, et, top) == 1) {
+		return -1
 	}
 	// P12.7 (smoke A issue 11): a label and its value, and a page's folio, are data and no title
 	if cnt == 1 {

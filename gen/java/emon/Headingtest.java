@@ -1284,6 +1284,24 @@ public final class Headingtest {
         emon.Testport.assertEq(Heading.hdLevel(hc, 10), 0, "a spaced leader and a page");
         emon.Testport.assertEq(Heading.hdLevel(hc, 15), 0, "a numbered entry, solid leaders and a page range");
     }
+    public static void testABareMarkerWithItsTextBesideItIsNoHeading() {
+        // D1206 (pdfa-eng-wds_47, backlog 18): `(2)` cut off from its text at the gap, the text on its baseline to its right,
+        // is an item's marker; a bare number alone on its line is not one of those, nor is a word
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        htLine(wd, ln, et, emon.Testport.textBlob("(2)"), 1, 12600, 5000, 13800, 6200, 1100, 0);
+        htLine(wd, ln, et, emon.Testport.textBlob("The amount of any indebtedness to the company"), 1, 16200, 5000, 41300, 6200, 1100, 0);
+        htLine(wd, ln, et, emon.Testport.textBlob("1.8"), 1, 7200, 8000, 9000, 9200, 1100, 0);
+        htLine(wd, ln, et, emon.Testport.textBlob("Overview"), 1, 7200, 11000, 12000, 12200, 1100, 0);
+        htLine(wd, ln, et, emon.Testport.textBlob("Scope"), 1, 7200, 14000, 10000, 15200, 1100, 0);
+        htLine(wd, ln, et, emon.Testport.textBlob("of the work to be done"), 1, 12000, 14000, 30000, 15200, 1100, 0);
+        emon.Testport.assertEq(Heading.hdMarkerBeside(wd, ln, et, 0), 1, "a marker with its text beside it");
+        emon.Testport.assertEq(Heading.hdMarkerBeside(wd, ln, et, 2), 0, "a number with nothing beside it");
+        emon.Testport.assertEq(Heading.hdBareMarker(wd, ln, et, 2), 1, "is still marker shaped");
+        emon.Testport.assertEq(Heading.hdBareMarker(wd, ln, et, 3), 0, "a word is no marker");
+        emon.Testport.assertEq(Heading.hdMarkerBeside(wd, ln, et, 4), 0, "nor a word with text beside it");
+    }
     public static void testALeaderLineEndsItsBlockAndAQuotedEllipsisDoesNot() {
         // D1196 (irs_3, irs_5, doclaynet-v1.2_124): a line whose leader runs to a page or line reference ends a contents entry or a
         // form row. A short ellipsis in prose, or one before a closing quote, does not; a line that starts with leader dots goes on

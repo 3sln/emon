@@ -21424,3 +21424,38 @@ title match found 9 of its 16 entries.
   an error in Go. The other arms passed. I removed it, and the Go laws
   then held (1,872 in every arm).
 - [ ] **Signed off** (maintainer)
+
+### D1206: a bare marker with its text beside it is no heading (backlog 18)
+
+When a list marker or a clause number stands at a gap before its text,
+the line builder cuts it off as a line of its own (`(2)` | `The amount
+of any indebtedness ...`, `1.8` | `"Carried Interests" has the
+meaning ...`). The heading stage then took the short line for a
+numbered heading.
+
+- [x] `hd-marker-beside` vetoes a one-line unit (`hd-unit-score`) whose
+  line is a bare marker (`hd-bare-marker`) with a line of two or more
+  words beside it.
+  - A bare marker is one word of at most 4 code points: digits, or one
+    letter or a short roman numeral, with brackets or stops (`1`, `2.`,
+    `(a)`, `1.8`, `iv)`), or a bullet.
+  - The line beside it must be on the same page, its bottom within half
+    the marker's height, starting right of the marker within six
+    heights.
+- [x] Law `test-a-bare-marker-with-its-text-beside-it-is-no-heading`
+  (1,873 laws).
+- [x] Results (cc183 against 182): 9 layouts changed, all by headings
+  lost.
+  - pdfa-eng-wds_47: the policy clauses `(1)` and `(2)` are list items
+    with their text.
+  - cuad_11: the notice clauses `(i)` and `(ii)` are list items.
+  - cuad_15: the definition numbers `1.8`, `1.12` and `1.30` are no
+    longer headings.
+  - doclaynet-v1.2_12, _17, _24, _40 and _53: option values (`1`, `2`,
+    `0`, `90`) are no longer headings.
+  - pdfa-eng-wds_28: several false number headings are gone.
+  - No record changed. Every other check passed.
+- [ ] Open: where the list stage does not pair the marker with its text
+  (cuad_15, the doclaynet option tables), the marker is now a paragraph
+  of its own. It should be a list item or a definition list row.
+- [ ] **Signed off** (maintainer)

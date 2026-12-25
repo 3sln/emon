@@ -1491,6 +1491,82 @@ pub(crate) fn hd_sandwich(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     }
     return 1;
 }
+pub fn hd_bare_marker(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> i32 {
+    // D1206: 1 when line l is one word of at most 4 code points shaped as a list marker: digits, or one letter, with
+    // brackets around or a stop or a bracket after (`1`, `2.`, `(a)`, `iv)`), or a bullet.
+    if ln_get(ln, l, lh_count()) != 1 {
+        return 0;
+    }
+    let w: i32 = ln_get(ln, l, lh_first());
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    let tl: i32 = wd_get(wd, w, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    let mut core: i32 = 0;
+    let mut letters: i32 = 0;
+    if (ts < 0) || (tl <= 0) || (tl > 4) {
+        return 0;
+    }
+    if (tl == 1) && ((crate::port::cells_at(et, ts) == 8226) || (crate::port::cells_at(et, ts) == 9679) || (crate::port::cells_at(et, ts) == 9642) || (crate::port::cells_at(et, ts) == 9702)) {
+        return 1;
+    }
+    while j < tl {
+        c = crate::port::cells_at(et, ts + j);
+        if (c >= 48) && (c <= 57) {
+            core += 1;
+        } else if ((c >= 97) && (c <= 122)) || ((c >= 65) && (c <= 90)) {
+            core += 1;
+            letters += 1;
+        } else if !((c == 40) || (c == 41) || (c == 46)) {
+            return 0;
+        }
+        j += 1;
+    }
+    if core == 0 {
+        return 0;
+    }
+    // a word of letters is a marker only as one letter or a short roman numeral in brackets or with a stop
+    if (letters > 0) && (letters != core) {
+        return 0;
+    }
+    if (letters > 1) && (core == tl) {
+        return 0;
+    }
+    if (letters == 1) && (core == tl) && (tl == 1) {
+        return 0;
+    }
+    return 1;
+}
+pub fn hd_marker_beside(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> i32 {
+    // D1206 (backlog 18): 1 when line l is a bare marker (`hd-bare-marker`) with a line of text beside it, on its page,
+    // its bottom within half its height, starting right of it within six heights: the marker of an item or a term
+    // whose text the line builder cut off at the gap (`(2)` | `The amount of any indebtedness ...`), no heading.
+    if hd_bare_marker(wd, ln, et, l) == 0 {
+        return 0;
+    }
+    let n: i32 = ln_count(ln);
+    let h: i32 = ln_get(ln, l, lh_y1()) - ln_get(ln, l, lh_y0());
+    let mut j: i32 = l - 40;
+    let mut dy: i32 = 0;
+    let mut dx: i32 = 0;
+    if j < 0 {
+        j = 0;
+    }
+    while (j < n) && (j <= (l + 40)) {
+        if (j != l) && (ln_get(ln, j, lh_page()) == ln_get(ln, l, lh_page())) && (ln_get(ln, j, lh_count()) > 1) {
+            dy = ln_get(ln, j, lh_y1()) - ln_get(ln, l, lh_y1());
+            if dy < 0 {
+                dy = 0 - dy;
+            }
+            dx = ln_get(ln, j, lh_x0()) - ln_get(ln, l, lh_x1());
+            if ((dy * 2) <= h) && (dx > 0) && (dx <= (6 * h)) {
+                return 1;
+            }
+        }
+        j += 1;
+    }
+    return 0;
+}
 pub(crate) fn hd_unit_score(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut ws: &mut crate::port::Cells, sf: &mut crate::port::Cells, sc: &mut crate::port::Cells, cnt: i32) -> i32 {
     // The score of the unit whose lines are ws[WS_LINES..]: -1 when it cannot be a heading. Leaves the
     // numbering of its first line in ws[0..4].
@@ -1521,6 +1597,9 @@ pub(crate) fn hd_unit_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
             return -1;
         }
         i += 1;
+    }
+    if (cnt == 1) && (hd_marker_beside(wd, ln, et, top) == 1) {
+        return -1;
     }
     // P12.7 (smoke A issue 11): a label and its value, and a page's folio, are data and no title
     if cnt == 1 {

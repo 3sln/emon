@@ -38,7 +38,7 @@
 (ns emon.heading
   (:require [emon.lang :refer [I32 Bool Cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
-            [emon.evidence :refer [wd-get ln-get ln-count lh-first lh-count lh-y0 hd-tstart hd-tlen lf-src ls-revised wf-gap wf-size]]
+            [emon.evidence :refer [wd-get ln-get ln-count lh-first lh-count lh-y0 lh-page lh-x0 lh-x1 lh-y1 hd-tstart hd-tlen lf-src ls-revised wf-gap wf-size]]
             [emon.model :refer [node-new node-set-sub node-set-conf node-add-src nk-section sr-infer
                                 text-append-cp]]
             [emon.style :refer [st-build st-get st-hget sc-get st-upper st-lower
@@ -1084,6 +1084,50 @@
       (if (!= (hd-marker wd ln et ws a) 0) (return 0)))
     (return 1)))
 
+(defn ^:pub ^I32 hd-bare-marker [^Cells wd ^Cells ln ^Cells et ^I32 l]
+  (comment "D1206: 1 when line l is one word of at most 4 code points shaped as a list marker: digits, or one letter, with")
+  (comment "brackets around or a stop or a bracket after (`1`, `2.`, `(a)`, `iv)`), or a bullet.")
+  (if (!= (ln-get ln l (lh-count)) 1) (return 0))
+  (let [^I32 w (ln-get ln l (lh-first))
+        ^I32 ts (wd-get wd w (hd-tstart))
+        ^I32 tl (wd-get wd w (hd-tlen))
+        ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 core 0 ^:mut ^I32 letters 0]
+    (if (or (< ts 0) (<= tl 0) (> tl 4)) (return 0))
+    (if (and (== tl 1) (or (== (cells-at et ts) 8226) (== (cells-at et ts) 9679) (== (cells-at et ts) 9642) (== (cells-at et ts) 9702)))
+      (return 1))
+    (while (< j tl)
+      (do (set c (cells-at et (+ ts j)))
+          (if (and (>= c 48) (<= c 57))
+            (set core (+ core 1))
+            (if (or (and (>= c 97) (<= c 122)) (and (>= c 65) (<= c 90)))
+              (do (set core (+ core 1)) (set letters (+ letters 1)))
+              (if (not (or (== c 40) (== c 41) (== c 46))) (return 0))))
+          (set j (+ j 1))))
+    (if (== core 0) (return 0))
+    (comment "a word of letters is a marker only as one letter or a short roman numeral in brackets or with a stop")
+    (if (and (> letters 0) (!= letters core)) (return 0))
+    (if (and (> letters 1) (== core tl)) (return 0))
+    (if (and (== letters 1) (== core tl) (== tl 1)) (return 0))
+    (return 1)))
+
+(defn ^:pub ^I32 hd-marker-beside [^Cells wd ^Cells ln ^Cells et ^I32 l]
+  (comment "D1206 (backlog 18): 1 when line l is a bare marker (`hd-bare-marker`) with a line of text beside it, on its page,")
+  (comment "its bottom within half its height, starting right of it within six heights: the marker of an item or a term")
+  (comment "whose text the line builder cut off at the gap (`(2)` | `The amount of any indebtedness ...`), no heading.")
+  (if (== (hd-bare-marker wd ln et l) 0) (return 0))
+  (let [^I32 n (ln-count ln)
+        ^I32 h (- (ln-get ln l (lh-y1)) (ln-get ln l (lh-y0)))
+        ^:mut ^I32 j (- l 40) ^:mut ^I32 dy 0 ^:mut ^I32 dx 0]
+    (if (< j 0) (set j 0))
+    (while (and (< j n) (<= j (+ l 40)))
+      (do (if (and (!= j l) (== (ln-get ln j (lh-page)) (ln-get ln l (lh-page))) (> (ln-get ln j (lh-count)) 1))
+            (do (set dy (- (ln-get ln j (lh-y1)) (ln-get ln l (lh-y1))))
+                (if (< dy 0) (set dy (- 0 dy)))
+                (set dx (- (ln-get ln j (lh-x0)) (ln-get ln l (lh-x1))))
+                (if (and (<= (* dy 2) h) (> dx 0) (<= dx (* 6 h))) (return 1))))
+          (set j (+ j 1))))
+    (return 0)))
+
 (defn ^I32 hd-unit-score [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells ws ^Cells sf ^Cells sc ^I32 cnt]
   (comment "The score of the unit whose lines are ws[WS_LINES..]: -1 when it cannot be a heading. Leaves the")
   (comment "numbering of its first line in ws[0..4].")
@@ -1107,6 +1151,7 @@
     (while (< i cnt)
       (do (if (== (hd-leader-line wd ln et (cells-at ws (+ WS_LINES i))) 1) (return -1))
           (set i (+ i 1))))
+    (if (and (== cnt 1) (== (hd-marker-beside wd ln et top) 1)) (return -1))
     (comment "P12.7 (smoke A issue 11): a label and its value, and a page's folio, are data and no title")
     (if (== cnt 1)
       (if (and (== (hd-marker wd ln et ws top) 0) (== (hd-datum-line wd ln et top) 1)) (return -1)))
