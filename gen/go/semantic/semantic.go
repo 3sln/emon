@@ -2435,6 +2435,55 @@ func SiHasDigit(w *port.Cells, s *port.Cells, first int32, end int32) int32 {
 	return 0
 }
 
+func SiNumericId(role int32) int32 {
+	if (role == SiAccountNumber()) || (role == SiCardNumber()) || (role == SiRoutingNumber()) || (role == SiIfsc()) || (role == SiMicr()) || (role == SiTransactionId()) {
+		return 1
+	}
+	return 0
+}
+
+func SiColumnHeads(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, first int32, end int32, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	var i int32 = first
+	var role int32 = 0
+	if (first < 0) || (first >= end) || (end > reading.RdCount(w)) {
+		return 0
+	}
+	for i < end {
+		if (reading.RdGet(w, i, evidence.HdTlen()) < 1) || (reading.RdGet(w, i, evidence.HdTlen()) > 62) {
+			return 0
+		}
+		port.CellsDrop(q, 0)
+		lexicon.LxClean(s, reading.RdGet(w, i, evidence.HdTstart()), reading.RdGet(w, i, evidence.HdTlen()), q, work)
+		role = lexicon.LxComponent(keys, idx, q, hits, work)
+		if (role < SiBalance()) || (role > SiDebit()) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func SiProseCaption(w *port.Cells, s *port.Cells, first int32, end int32, edits int32) int32 {
+	if (first < 0) || ((end - first) < 2) || (end > reading.RdCount(w)) {
+		return 0
+	}
+	var a int32 = reading.RdGet(w, end-1, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, end-1, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	if (n < 1) || (n > 4) || (edits < n) || (siCode(w, s, end-1) != 0) {
+		return 0
+	}
+	for j < n {
+		c = port.CellsAt(s, a+j)
+		if (c < 97) || (c > 122) {
+			return 0
+		}
+		j += 1
+	}
+	return 1
+}
+
 func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, idx *port.Cells, lang int32, region int32, genre int32, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var at int32 = 0
 	var first int32 = 0
@@ -2533,7 +2582,18 @@ func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 			role = 0
 		}
 		// An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
-		if (role == SiAccountNumber()) && (SiHasDigit(w, s, value, stop) == 0) {
+		// The same holds for every identifier read from digits, such as a transaction id (D1185).
+		if (SiNumericId(role) == 1) && (SiHasDigit(w, s, value, stop) == 0) {
+			port.CellsDrop(rows, base)
+			role = 0
+		}
+		// A field value is not a ledger column heading. An account type such as Credit Card is exempt (D1185).
+		if (role >= 15) && (role < SiRounding()) && (role != SiAccountType()) && (SiColumnHeads(w, s, keys, idx, value, stop, q, work, hits) == 1) {
+			port.CellsDrop(rows, base)
+			role = 0
+		}
+		// A fuzzy caption that runs on into a sentence is prose, not a field (D1185).
+		if (role > 0) && (port.CellsAt(rows, base+1) > 0) && (SiProseCaption(w, s, first, end, port.CellsAt(rows, base+1)) == 1) {
 			port.CellsDrop(rows, base)
 			role = 0
 		}

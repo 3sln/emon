@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-statement-evidence si-dated-balances si-has-digit si-offset-tender si-count-before-total si-mark-misread si-tall-rival si-fragment si-wide-amount si-wide-part si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-numeric-id si-column-heads si-prose-caption si-statement-evidence si-dated-balances si-has-digit si-offset-tender si-count-before-total si-mark-misread si-tall-rival si-fragment si-wide-amount si-wide-part si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-hyphen-id rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -108,6 +108,33 @@
     (assert-eq (rd-hyphen-id w s 5) 0 "a year range has one hyphen")
     (assert-eq (si-has-digit w s 1 2) 0 "a column heading has no digit")
     (assert-eq (si-has-digit w s 0 2) 1 "the identifier has")))
+
+;; livebank_027d5cab33544e65 `Transaction Available`, livebank_010962604aa11b7e `Branch Debit`,
+;; the pdf_* `Region Balance` heading rows and bsb-002 `Payments received by 5 p.m.` are not fields (D1185).
+(deftest test-headings-and-prose-are-not-field-values
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells)]
+    (sit-load s (text-blob "120en--\tbalance\n130en--\tcredit\n140en--\tdebit\n"))
+    (lx-build s keys idx work)
+    (sit-load s (text-blob "RegionBalanceDebitCreditServicesPaymentsreceivedbyByafter"))
+    (sit-price-word w 100 160 0 0 6) (sit-price-word w 100 160 0 6 7) (sit-price-word w 100 160 0 13 5)
+    (sit-price-word w 100 160 0 18 6) (sit-price-word w 100 160 0 24 8) (sit-price-word w 100 160 0 32 8)
+    (sit-price-word w 100 160 0 40 8) (sit-price-word w 100 160 0 48 2) (sit-price-word w 100 160 0 50 2)
+    (sit-price-word w 100 160 0 52 5)
+    (assert-eq (si-numeric-id 50) 1 "a transaction id is read from digits")
+    (assert-eq (si-numeric-id 15) 1 "so is an account number")
+    (assert-eq (si-numeric-id 43) 0 "a BIC branch code can be all letters")
+    (assert-eq (si-numeric-id 42) 0 "a branch name is words")
+    (assert-eq (si-column-heads w s keys idx 1 2 q work hits) 1 "Balance is a column heading")
+    (assert-eq (si-column-heads w s keys idx 1 4 q work hits) 1 "so is a run of them")
+    (assert-eq (si-column-heads w s keys idx 3 5 q work hits) 0 "Credit Services is a name")
+    (assert-eq (si-column-heads w s keys idx 0 2 q work hits) 0 "Region is no column key")
+    (assert-eq (si-column-heads w s keys idx 2 2 q work hits) 0 "no value")
+    (assert-eq (si-prose-caption w s 5 8 2) 1 "the edits are the trailing preposition")
+    (assert-eq (si-prose-caption w s 5 8 1) 0 "an edit inside the key")
+    (assert-eq (si-prose-caption w s 7 8 2) 0 "a one-word caption")
+    (assert-eq (si-prose-caption w s 7 9 2) 0 "a capitalised word starts a caption")
+    (assert-eq (si-prose-caption w s 8 10 5) 0 "a long word is part of the caption")))
 
 (defn ^I32 sit-row [^:mut ^Cells rows ^I32 role ^I32 first ^I32 end ^I32 value]
   (cells-push rows role) (cells-push rows 0) (cells-push rows 0) (cells-push rows 1000)

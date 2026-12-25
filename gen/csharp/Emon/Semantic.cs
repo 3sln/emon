@@ -2365,6 +2365,52 @@ public static class Semantic {
         }
         return 0;
     }
+    public static int SiNumericId(int role) {
+        if ((role == SiAccountNumber()) || (role == SiCardNumber()) || (role == SiRoutingNumber()) || (role == SiIfsc()) || (role == SiMicr()) || (role == SiTransactionId())) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int SiColumnHeads(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, int first, int end, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        int i = first;
+        int role = 0;
+        if ((first < 0) || (first >= end) || (end > Reading.RdCount(w))) {
+            return 0;
+        }
+        while (i < end) {
+            if ((Reading.RdGet(w, i, Evidence.HdTlen()) < 1) || (Reading.RdGet(w, i, Evidence.HdTlen()) > 62)) {
+                return 0;
+            }
+            emon.Port.CellsDrop(q, 0);
+            Lexicon.LxClean(s, Reading.RdGet(w, i, Evidence.HdTstart()), Reading.RdGet(w, i, Evidence.HdTlen()), q, work);
+            role = Lexicon.LxComponent(keys, idx, q, hits, work);
+            if ((role < SiBalance()) || (role > SiDebit())) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    public static int SiProseCaption(emon.Port.Cells w, emon.Port.Cells s, int first, int end, int edits) {
+        if ((first < 0) || ((end - first) < 2) || (end > Reading.RdCount(w))) {
+            return 0;
+        }
+        int a = Reading.RdGet(w, end - 1, Evidence.HdTstart());
+        int n = Reading.RdGet(w, end - 1, Evidence.HdTlen());
+        int j = 0;
+        int c = 0;
+        if ((n < 1) || (n > 4) || (edits < n) || (SiCode(w, s, end - 1) != 0)) {
+            return 0;
+        }
+        while (j < n) {
+            c = emon.Port.CellsAt(s, a + j);
+            if ((c < 97) || (c > 122)) {
+                return 0;
+            }
+            j += 1;
+        }
+        return 1;
+    }
     internal static int SiFill(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells keys, emon.Port.Cells idx, int lang, int region, int genre, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int at = 0;
         int first = 0;
@@ -2463,7 +2509,18 @@ public static class Semantic {
                 role = 0;
             }
             // An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
-            if ((role == SiAccountNumber()) && (SiHasDigit(w, s, value, stop) == 0)) {
+            // The same holds for every identifier read from digits, such as a transaction id (D1185).
+            if ((SiNumericId(role) == 1) && (SiHasDigit(w, s, value, stop) == 0)) {
+                emon.Port.CellsDrop(rows, @base);
+                role = 0;
+            }
+            // A field value is not a ledger column heading. An account type such as Credit Card is exempt (D1185).
+            if ((role >= 15) && (role < SiRounding()) && (role != SiAccountType()) && (SiColumnHeads(w, s, keys, idx, value, stop, q, work, hits) == 1)) {
+                emon.Port.CellsDrop(rows, @base);
+                role = 0;
+            }
+            // A fuzzy caption that runs on into a sentence is prose, not a field (D1185).
+            if ((role > 0) && (emon.Port.CellsAt(rows, @base + 1) > 0) && (SiProseCaption(w, s, first, end, emon.Port.CellsAt(rows, @base + 1)) == 1)) {
                 emon.Port.CellsDrop(rows, @base);
                 role = 0;
             }

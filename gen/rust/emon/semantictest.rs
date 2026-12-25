@@ -138,6 +138,43 @@ fn test_a_hyphenated_identifier_and_an_account_digit() {
     crate::testport::assert_eq(si_has_digit(w, s, 1, 2), 0, "a column heading has no digit");
     crate::testport::assert_eq(si_has_digit(w, s, 0, 2), 1, "the identifier has");
 }
+#[test]
+fn test_headings_and_prose_are_not_field_values() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("120en--\tbalance\n130en--\tcredit\n140en--\tdebit\n")[..]);
+    lx_build(s, keys, idx, work);
+    sit_load(s, &crate::testport::text_blob("RegionBalanceDebitCreditServicesPaymentsreceivedbyByafter")[..]);
+    sit_price_word(w, 100, 160, 0, 0, 6);
+    sit_price_word(w, 100, 160, 0, 6, 7);
+    sit_price_word(w, 100, 160, 0, 13, 5);
+    sit_price_word(w, 100, 160, 0, 18, 6);
+    sit_price_word(w, 100, 160, 0, 24, 8);
+    sit_price_word(w, 100, 160, 0, 32, 8);
+    sit_price_word(w, 100, 160, 0, 40, 8);
+    sit_price_word(w, 100, 160, 0, 48, 2);
+    sit_price_word(w, 100, 160, 0, 50, 2);
+    sit_price_word(w, 100, 160, 0, 52, 5);
+    crate::testport::assert_eq(si_numeric_id(50), 1, "a transaction id is read from digits");
+    crate::testport::assert_eq(si_numeric_id(15), 1, "so is an account number");
+    crate::testport::assert_eq(si_numeric_id(43), 0, "a BIC branch code can be all letters");
+    crate::testport::assert_eq(si_numeric_id(42), 0, "a branch name is words");
+    crate::testport::assert_eq(si_column_heads(w, s, keys, idx, 1, 2, q, work, hits), 1, "Balance is a column heading");
+    crate::testport::assert_eq(si_column_heads(w, s, keys, idx, 1, 4, q, work, hits), 1, "so is a run of them");
+    crate::testport::assert_eq(si_column_heads(w, s, keys, idx, 3, 5, q, work, hits), 0, "Credit Services is a name");
+    crate::testport::assert_eq(si_column_heads(w, s, keys, idx, 0, 2, q, work, hits), 0, "Region is no column key");
+    crate::testport::assert_eq(si_column_heads(w, s, keys, idx, 2, 2, q, work, hits), 0, "no value");
+    crate::testport::assert_eq(si_prose_caption(w, s, 5, 8, 2), 1, "the edits are the trailing preposition");
+    crate::testport::assert_eq(si_prose_caption(w, s, 5, 8, 1), 0, "an edit inside the key");
+    crate::testport::assert_eq(si_prose_caption(w, s, 7, 8, 2), 0, "a one-word caption");
+    crate::testport::assert_eq(si_prose_caption(w, s, 7, 9, 2), 0, "a capitalised word starts a caption");
+    crate::testport::assert_eq(si_prose_caption(w, s, 8, 10, 5), 0, "a long word is part of the caption");
+}
 pub(crate) fn sit_row(mut rows: &mut crate::port::Cells, role: i32, first: i32, end: i32, value: i32) -> i32 {
     crate::port::cells_push(rows, role);
     crate::port::cells_push(rows, 0);

@@ -654,6 +654,39 @@
           (set i (+ i 1))))
     (return 0)))
 
+;; An identifier read from digits needs a digit. Branch codes are left out: a BIC can be all letters (D1185).
+(defn ^:pub ^I32 si-numeric-id [^I32 role]
+  (if (or (== role (si-account-number)) (== role (si-card-number)) (== role (si-routing-number))
+          (== role (si-ifsc)) (== role (si-micr)) (== role (si-transaction-id))) (return 1))
+  (return 0))
+
+;; Every value word is an exact key of a ledger column (balance, credit, debit).
+;; `Region Balance` and `Branch Debit` are adjacent column headings, not a field (D1185).
+(defn ^:pub ^I32 si-column-heads [^Cells w ^Cells s ^Cells keys ^Cells idx ^I32 first ^I32 end
+                                  ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (let [^:mut ^I32 i first ^:mut ^I32 role 0]
+    (if (or (< first 0) (>= first end) (> end (rd-count w))) (return 0))
+    (while (< i end)
+      (do (if (or (< (rd-get w i (hd-tlen)) 1) (> (rd-get w i (hd-tlen)) 62)) (return 0))
+          (cells-drop q 0)
+          (lx-clean s (rd-get w i (hd-tstart)) (rd-get w i (hd-tlen)) q work)
+          (set role (lx-component keys idx q hits work))
+          (if (or (< role (si-balance)) (> role (si-debit))) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+;; A fuzzy caption whose edits cover a short trailing lowercase word, as in
+;; `Payments received by 5 p.m.`, continues a sentence past its key (D1185).
+(defn ^:pub ^I32 si-prose-caption [^Cells w ^Cells s ^I32 first ^I32 end ^I32 edits]
+  (if (or (< first 0) (< (- end first) 2) (> end (rd-count w))) (return 0))
+  (let [^I32 a (rd-get w (- end 1) (hd-tstart)) ^I32 n (rd-get w (- end 1) (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0]
+    (if (or (< n 1) (> n 4) (< edits n) (!= (si-code w s (- end 1)) 0)) (return 0))
+    (while (< j n)
+      (do (set c (cells-at s (+ a j)))
+          (if (or (< c 97) (> c 122)) (return 0))
+          (set j (+ j 1))))
+    (return 1)))
+
 (defn ^I32 si-fill [^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^I32 lang ^I32 region ^I32 genre
                      ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 at 0 ^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 value 0
@@ -723,7 +756,16 @@
                                              (== (si-phone-shape w s value stop region 1) 0)))
             (do (cells-drop rows base) (set role 0)))
           (comment "An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).")
-          (if (and (== role (si-account-number)) (== (si-has-digit w s value stop) 0))
+          (comment "The same holds for every identifier read from digits, such as a transaction id (D1185).")
+          (if (and (== (si-numeric-id role) 1) (== (si-has-digit w s value stop) 0))
+            (do (cells-drop rows base) (set role 0)))
+          (comment "A field value is not a ledger column heading. An account type such as Credit Card is exempt (D1185).")
+          (if (and (>= role 15) (< role (si-rounding)) (!= role (si-account-type))
+                   (== (si-column-heads w s keys idx value stop q work hits) 1))
+            (do (cells-drop rows base) (set role 0)))
+          (comment "A fuzzy caption that runs on into a sentence is prose, not a field (D1185).")
+          (if (and (> role 0) (> (cells-at rows (+ base 1)) 0)
+                   (== (si-prose-caption w s first end (cells-at rows (+ base 1))) 1))
             (do (cells-drop rows base) (set role 0)))
           ;; Test ambiguous labels against the value before they can vote on context.
           ;; APR is also a month and a merchant can be one edit away from an ID label.

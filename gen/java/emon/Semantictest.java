@@ -128,6 +128,42 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siHasDigit(w, s, 1, 2), 0, "a column heading has no digit");
         emon.Testport.assertEq(Semantic.siHasDigit(w, s, 0, 2), 1, "the identifier has");
     }
+    public static void testHeadingsAndProseAreNotFieldValues() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("120en--\tbalance\n130en--\tcredit\n140en--\tdebit\n"));
+        Lexicon.lxBuild(s, keys, idx, work);
+        sitLoad(s, emon.Testport.textBlob("RegionBalanceDebitCreditServicesPaymentsreceivedbyByafter"));
+        sitPriceWord(w, 100, 160, 0, 0, 6);
+        sitPriceWord(w, 100, 160, 0, 6, 7);
+        sitPriceWord(w, 100, 160, 0, 13, 5);
+        sitPriceWord(w, 100, 160, 0, 18, 6);
+        sitPriceWord(w, 100, 160, 0, 24, 8);
+        sitPriceWord(w, 100, 160, 0, 32, 8);
+        sitPriceWord(w, 100, 160, 0, 40, 8);
+        sitPriceWord(w, 100, 160, 0, 48, 2);
+        sitPriceWord(w, 100, 160, 0, 50, 2);
+        sitPriceWord(w, 100, 160, 0, 52, 5);
+        emon.Testport.assertEq(Semantic.siNumericId(50), 1, "a transaction id is read from digits");
+        emon.Testport.assertEq(Semantic.siNumericId(15), 1, "so is an account number");
+        emon.Testport.assertEq(Semantic.siNumericId(43), 0, "a BIC branch code can be all letters");
+        emon.Testport.assertEq(Semantic.siNumericId(42), 0, "a branch name is words");
+        emon.Testport.assertEq(Semantic.siColumnHeads(w, s, keys, idx, 1, 2, q, work, hits), 1, "Balance is a column heading");
+        emon.Testport.assertEq(Semantic.siColumnHeads(w, s, keys, idx, 1, 4, q, work, hits), 1, "so is a run of them");
+        emon.Testport.assertEq(Semantic.siColumnHeads(w, s, keys, idx, 3, 5, q, work, hits), 0, "Credit Services is a name");
+        emon.Testport.assertEq(Semantic.siColumnHeads(w, s, keys, idx, 0, 2, q, work, hits), 0, "Region is no column key");
+        emon.Testport.assertEq(Semantic.siColumnHeads(w, s, keys, idx, 2, 2, q, work, hits), 0, "no value");
+        emon.Testport.assertEq(Semantic.siProseCaption(w, s, 5, 8, 2), 1, "the edits are the trailing preposition");
+        emon.Testport.assertEq(Semantic.siProseCaption(w, s, 5, 8, 1), 0, "an edit inside the key");
+        emon.Testport.assertEq(Semantic.siProseCaption(w, s, 7, 8, 2), 0, "a one-word caption");
+        emon.Testport.assertEq(Semantic.siProseCaption(w, s, 7, 9, 2), 0, "a capitalised word starts a caption");
+        emon.Testport.assertEq(Semantic.siProseCaption(w, s, 8, 10, 5), 0, "a long word is part of the caption");
+    }
     public static int sitRow(emon.Port.Cells rows, int role, int first, int end, int value) {
         emon.Port.cellsPush(rows, role);
         emon.Port.cellsPush(rows, 0);

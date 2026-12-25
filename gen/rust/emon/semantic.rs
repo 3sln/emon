@@ -2376,6 +2376,52 @@ pub fn si_has_digit(w: &mut crate::port::Cells, s: &mut crate::port::Cells, firs
     }
     return 0;
 }
+pub fn si_numeric_id(role: i32) -> i32 {
+    if (role == si_account_number()) || (role == si_card_number()) || (role == si_routing_number()) || (role == si_ifsc()) || (role == si_micr()) || (role == si_transaction_id()) {
+        return 1;
+    }
+    return 0;
+}
+pub fn si_column_heads(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, first: i32, end: i32, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    let mut i: i32 = first;
+    let mut role: i32 = 0;
+    if (first < 0) || (first >= end) || (end > rd_count(w)) {
+        return 0;
+    }
+    while i < end {
+        if (rd_get(w, i, hd_tlen()) < 1) || (rd_get(w, i, hd_tlen()) > 62) {
+            return 0;
+        }
+        crate::port::cells_drop(q, 0);
+        lx_clean(s, rd_get(w, i, hd_tstart()), rd_get(w, i, hd_tlen()), q, work);
+        role = lx_component(keys, idx, q, hits, work);
+        if (role < si_balance()) || (role > si_debit()) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub fn si_prose_caption(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, edits: i32) -> i32 {
+    if (first < 0) || ((end - first) < 2) || (end > rd_count(w)) {
+        return 0;
+    }
+    let a: i32 = rd_get(w, end - 1, hd_tstart());
+    let n: i32 = rd_get(w, end - 1, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    if (n < 1) || (n > 4) || (edits < n) || (si_code(w, s, end - 1) != 0) {
+        return 0;
+    }
+    while j < n {
+        c = crate::port::cells_at(s, a + j);
+        if (c < 97) || (c > 122) {
+            return 0;
+        }
+        j += 1;
+    }
+    return 1;
+}
 pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut at: i32 = 0;
     let mut first: i32 = 0;
@@ -2474,7 +2520,18 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
             role = 0;
         }
         // An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
-        if (role == si_account_number()) && (si_has_digit(w, s, value, stop) == 0) {
+        // The same holds for every identifier read from digits, such as a transaction id (D1185).
+        if (si_numeric_id(role) == 1) && (si_has_digit(w, s, value, stop) == 0) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
+        }
+        // A field value is not a ledger column heading. An account type such as Credit Card is exempt (D1185).
+        if (role >= 15) && (role < si_rounding()) && (role != si_account_type()) && (si_column_heads(w, s, keys, idx, value, stop, q, work, hits) == 1) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
+        }
+        // A fuzzy caption that runs on into a sentence is prose, not a field (D1185).
+        if (role > 0) && (crate::port::cells_at(rows, base + 1) > 0) && (si_prose_caption(w, s, first, end, crate::port::cells_at(rows, base + 1)) == 1) {
             crate::port::cells_drop(rows, base);
             role = 0;
         }

@@ -20675,3 +20675,43 @@ therefore stayed null:
     engine, resolution and holdout.
 - [x] This is backlog item 1, drafted and reviewed by the D1182 swarm.
 - [ ] **Signed off** (maintainer)
+
+### D1185: column headings, digitless identifiers and sentence captions are not fields
+
+Three kinds of false field come from `si-fill` reading neighbouring
+words as a caption and its value:
+
+- **Adjacent column headings:** `Region Balance` became
+  `state_region = Balance`, on six pdf_* records and the synthetic table
+  PDFs. `Branch Debit` and `Transaction Available` did the same on the
+  livebank scans.
+- **Identifiers with no digit:** `routing_number = c`, read from the IRS
+  `b Routing number c` item letters.
+- **Fuzzy captions that run on into a sentence:** `Payments received by
+  5 p.m.` became `payment = 5` (bsb-002). CUAD `(1) Invoice in 5
+  originals…` became an invoice number, and `period of 24 months…` a
+  period.
+
+- [x] `si-numeric-id`: a role whose identifier is read from digits
+  needs a digit. This widens D1179's account-number check to
+  transaction and routing identifiers. Branch codes are left out, since
+  a BIC can be all letters.
+- [x] `si-column-heads`: a value whose every word is an exact key of a
+  ledger column (balance, credit, debit) is a heading, not a value.
+- [x] `si-prose-caption`: a fuzzy caption is a sentence when its edits
+  cover a short trailing lowercase word.
+- [x] Law: `test-headings-and-prose-are-not-field-values`.
+- [x] Results (cc156 against 155). Every change removes a false field:
+  - 12 corpus records: bsb-002, the two livebank scans, six pdf_*
+    `Region -> Balance`, and three ordering-only changes (cordtest_89,
+    cordvalidation_90, issue_33).
+  - 6 general layouts: irs_0, 3 and 5, cuad_9 and 23, and
+    pdfa-eng-wds_15. pdfa-eng-wds_15 also loses `balance of ¥82,962,754`,
+    a sentence in running text, and gains six reconstructed tables.
+  - Synthetic resolution facets go from 182 to 176: the `Region ->
+    Balance` field on the table PDFs.
+  - CORD scores are unchanged (142, 70, 6).
+  - All other checks passed: 136 replays, 1,856 laws, drift, SDK,
+    engine and holdout.
+- [x] This is backlog item 6, drafted and reviewed by the D1182 swarm.
+- [ ] **Signed off** (maintainer)
