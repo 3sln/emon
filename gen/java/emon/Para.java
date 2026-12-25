@@ -768,21 +768,6 @@ public final class Para {
         int height = Evidence.lnGet(ln, a, Evidence.lhY1()) - Evidence.lnGet(ln, a, Evidence.lhY0());
         return (height > 0) && (paAbs(Evidence.lnGet(ln, a, Evidence.lhY0()) - Evidence.lnGet(ln, b, Evidence.lhY0())) <= (height / 4)) && (paAbs(Evidence.lnGet(ln, a, Evidence.lhY1()) - Evidence.lnGet(ln, b, Evidence.lhY1())) <= (height / 4)) && paLetter(paFirstCp(wd, ln, et, a));
     }
-    public static int paLeadDigit(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
-        // D1197: 1 when line l's first word starts with a digit.
-        if (Evidence.lnGet(ln, l, Evidence.lhCount()) < 1) {
-            return 0;
-        }
-        int w = Evidence.lnGet(ln, l, Evidence.lhFirst());
-        int ts = Evidence.wdGet(wd, w, Evidence.hdTstart());
-        if ((ts < 0) || (Evidence.wdGet(wd, w, Evidence.hdTlen()) <= 0)) {
-            return 0;
-        }
-        if ((emon.Port.cellsAt(et, ts) >= 48) && (emon.Port.cellsAt(et, ts) <= 57)) {
-            return 1;
-        }
-        return 0;
-    }
     public static boolean paNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -809,9 +794,9 @@ public final class Para {
             return 1 == 1;
         }
         // D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;
-        // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts with a
-        // number is an entry or a list item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
-        if (paLineFlag(ln, a, PA_TOC_LINE) && paLineFlag(ln, b, PA_TOC_LINE) && (Heading.hdLeaderEnd(wd, ln, et, a) == 0) && (paLeadDigit(wd, ln, et, b) == 0) && (Lists.lsStart(hc, b) == 0)) {
+        // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts a list
+        // item is an item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
+        if (paLineFlag(ln, a, PA_TOC_LINE) && paLineFlag(ln, b, PA_TOC_LINE) && (Heading.hdLeaderEnd(wd, ln, et, a) == 0) && (Lists.lsStart(hc, b) == 0)) {
             return 0 == 1;
         }
         if (paLineFlag(ln, b, PA_TOC_LINE) && !paLineFlag(ln, a, PA_TOC_LINE)) {
@@ -1905,6 +1890,10 @@ public final class Para {
             lev = Heading.hdLevel(hc, hl);
             // D998: a definition list row is no heading
             if ((Heading.hdDefLine(hc) >= 0) || paLineFlag(ln, hl, PA_ANSWER)) {
+                lev = 0;
+            }
+            // D1198: nor is a contents entry, whose wrapped title the heading analysis may have taken for one (irs_12)
+            if (paLineFlag(ln, hl, PA_TOC_LINE)) {
                 lev = 0;
             }
             sect = Heading.hdParent(hc, nodes, lev);

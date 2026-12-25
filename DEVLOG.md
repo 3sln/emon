@@ -21225,3 +21225,31 @@ real PDFs are usually internal links, so they stayed paragraphs
     below PA_TOC_MIN.
   - Chapter lines without a leader still split doclaynet-v1.2_124.
 - [ ] **Signed off** (maintainer)
+
+### D1199: a contents entry is never a heading (P4.12, step 2b)
+
+In irs_12 the heading stage took the bold first line of a wrapped entry
+for a heading (`12. Filing Forms 941, Form 943, Form 944, or` over
+`Form 945 . . . 38`). The paragraph was then a heading with a leader in
+it. Its neighbour `13. Reporting Adjustments to Forms 941, Form` lost
+its second line, `943, or Form 944 . . . 40`, to a one-entry `toc`,
+because the digit guard of D1197 refused the join.
+
+- [x] In the flush, a paragraph whose first line is a contents line
+  (PA_TOC_LINE) has heading level 0, as a deflist row has.
+- [x] The digit guard is gone. The list-item guard (`ls-start`) is what
+  kept irs_12's numbered items `1.` and `2.` apart, so a wrapped title
+  whose second line starts with a figure now joins.
+- [x] Results (cc174 against 173):
+  - Only irs_12 changed: `number "12."`, `Filing Forms 941, Form 943,
+    Form 944, or Form 945` with its bold span kept, page 38. `13.
+    Reporting Adjustments ...` gets page 40.
+  - No other layout's structure changed. That check now uses the
+    `shape` hash my harness adds to the general-layout report (the
+    first run, cc174, differed everywhere as the baseline), and a
+    per-layout block diff.
+  - No record changed. Every other check passed. `bb rederive`
+    re-pins the `irs-pub15-excerpt` digests.
+- [ ] Open: irs_12's contents still come out as four `toc` nodes.
+  Something between its entries breaks the run.
+- [ ] **Signed off** (maintainer)

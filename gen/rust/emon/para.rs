@@ -780,21 +780,6 @@ pub(crate) fn pa_detached_price(wd: &mut crate::port::Cells, ln: &mut crate::por
     let height: i32 = ln_get(ln, a, lh_y1()) - ln_get(ln, a, lh_y0());
     return (height > 0) && (pa_abs(ln_get(ln, a, lh_y0()) - ln_get(ln, b, lh_y0())) <= (height / 4)) && (pa_abs(ln_get(ln, a, lh_y1()) - ln_get(ln, b, lh_y1())) <= (height / 4)) && pa_letter(pa_first_cp(wd, ln, et, a));
 }
-pub(crate) fn pa_lead_digit(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> i32 {
-    // D1197: 1 when line l's first word starts with a digit.
-    if ln_get(ln, l, lh_count()) < 1 {
-        return 0;
-    }
-    let w: i32 = ln_get(ln, l, lh_first());
-    let ts: i32 = wd_get(wd, w, hd_tstart());
-    if (ts < 0) || (wd_get(wd, w, hd_tlen()) <= 0) {
-        return 0;
-    }
-    if (crate::port::cells_at(et, ts) >= 48) && (crate::port::cells_at(et, ts) <= 57) {
-        return 1;
-    }
-    return 0;
-}
 pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32, b: i32, med: i32, margin: i32, hc: &mut crate::port::Cells) -> bool {
     // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
     // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -821,9 +806,9 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
         return 1 == 1;
     }
     // D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;
-    // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts with a
-    // number is an entry or a list item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
-    if pa_line_flag(ln, a, PA_TOC_LINE) && pa_line_flag(ln, b, PA_TOC_LINE) && (hd_leader_end(wd, ln, et, a) == 0) && (pa_lead_digit(wd, ln, et, b) == 0) && (ls_start(hc, b) == 0) {
+    // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts a list
+    // item is an item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
+    if pa_line_flag(ln, a, PA_TOC_LINE) && pa_line_flag(ln, b, PA_TOC_LINE) && (hd_leader_end(wd, ln, et, a) == 0) && (ls_start(hc, b) == 0) {
         return 0 == 1;
     }
     if pa_line_flag(ln, b, PA_TOC_LINE) && !pa_line_flag(ln, a, PA_TOC_LINE) {
@@ -1917,6 +1902,10 @@ pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::C
         lev = hd_level(hc, hl);
         // D998: a definition list row is no heading
         if (hd_def_line(hc) >= 0) || pa_line_flag(ln, hl, PA_ANSWER) {
+            lev = 0;
+        }
+        // D1198: nor is a contents entry, whose wrapped title the heading analysis may have taken for one (irs_12)
+        if pa_line_flag(ln, hl, PA_TOC_LINE) {
             lev = 0;
         }
         sect = hd_parent(hc, nodes, lev);

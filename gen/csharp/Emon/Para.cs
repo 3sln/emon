@@ -768,21 +768,6 @@ public static class Para {
         int height = Evidence.LnGet(ln, a, Evidence.LhY1()) - Evidence.LnGet(ln, a, Evidence.LhY0());
         return (height > 0) && (PaAbs(Evidence.LnGet(ln, a, Evidence.LhY0()) - Evidence.LnGet(ln, b, Evidence.LhY0())) <= (height / 4)) && (PaAbs(Evidence.LnGet(ln, a, Evidence.LhY1()) - Evidence.LnGet(ln, b, Evidence.LhY1())) <= (height / 4)) && PaLetter(PaFirstCp(wd, ln, et, a));
     }
-    internal static int PaLeadDigit(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
-        // D1197: 1 when line l's first word starts with a digit.
-        if (Evidence.LnGet(ln, l, Evidence.LhCount()) < 1) {
-            return 0;
-        }
-        int w = Evidence.LnGet(ln, l, Evidence.LhFirst());
-        int ts = Evidence.WdGet(wd, w, Evidence.HdTstart());
-        if ((ts < 0) || (Evidence.WdGet(wd, w, Evidence.HdTlen()) <= 0)) {
-            return 0;
-        }
-        if ((emon.Port.CellsAt(et, ts) >= 48) && (emon.Port.CellsAt(et, ts) <= 57)) {
-            return 1;
-        }
-        return 0;
-    }
     internal static bool PaNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -809,9 +794,9 @@ public static class Para {
             return 1 == 1;
         }
         // D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;
-        // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts with a
-        // number is an entry or a list item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
-        if (PaLineFlag(ln, a, PaTocLine) && PaLineFlag(ln, b, PaTocLine) && (Heading.HdLeaderEnd(wd, ln, et, a) == 0) && (PaLeadDigit(wd, ln, et, b) == 0) && (Lists.LsStart(hc, b) == 0)) {
+        // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts a list
+        // item is an item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.
+        if (PaLineFlag(ln, a, PaTocLine) && PaLineFlag(ln, b, PaTocLine) && (Heading.HdLeaderEnd(wd, ln, et, a) == 0) && (Lists.LsStart(hc, b) == 0)) {
             return 0 == 1;
         }
         if (PaLineFlag(ln, b, PaTocLine) && !PaLineFlag(ln, a, PaTocLine)) {
@@ -1905,6 +1890,10 @@ public static class Para {
             lev = Heading.HdLevel(hc, hl);
             // D998: a definition list row is no heading
             if ((Heading.HdDefLine(hc) >= 0) || PaLineFlag(ln, hl, PaAnswer)) {
+                lev = 0;
+            }
+            // D1198: nor is a contents entry, whose wrapped title the heading analysis may have taken for one (irs_12)
+            if (PaLineFlag(ln, hl, PaTocLine)) {
                 lev = 0;
             }
             sect = Heading.HdParent(hc, nodes, lev);
