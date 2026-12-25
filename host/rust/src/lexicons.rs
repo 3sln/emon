@@ -48,7 +48,7 @@ pub mod da {
 }
 pub mod de {
     pub mod generic {
-        pub const SHARD: &str = "010de--\tendsumme\n010de--\tgesamt\n010de--\tgesamtbetrag\n010de--\tsumme\n020de--\tgesamt netto\n020de--\tsumme netto\n020de--\tteilsumme\n020de--\tzwischensumme\n030de--\tmehrwertsteuer\n030de--\tmwst\n030de--\tumsatzsteuer\n070de--\trabatt\n110de--\trechnungsbetrag\n110de--\tzahlbetrag\n110de--\tzu zahlen\n150de--\tIBAN\n150de--\tKontonummer\n220de--\tKartennummer\n490de--\tbestell-nr\n490de--\tbestellnummer\n690de--\tabzgl zahlung\n690de--\tanzahlung\n690de--\tihre zahlung\n690de--\tzahlung\n710de--\tnettogehalt\n710de--\tnettolohn\n720de--\tbruttolohn\n";
+        pub const SHARD: &str = "010de--\tendsumme\n010de--\tgesamt\n010de--\tgesamtbetrag\n010de--\tsumme\n020de--\tgesamt netto\n020de--\tsumme netto\n020de--\tteilsumme\n020de--\tzwischensumme\n030de--\tmehrwertsteuer\n030de--\tmwst\n030de--\tumsatzsteuer\n070de--\trabatt\n110de--\trechnungsbetrag\n110de--\tzahlbetrag\n110de--\tzu zahlen\n150de--\tIBAN\n150de--\tKontonummer\n220de--\tKartennummer\n480de--\trechnungsnummer\n490de--\tbestell-nr\n490de--\tbestellnummer\n690de--\tabzgl zahlung\n690de--\tanzahlung\n690de--\tihre zahlung\n690de--\tzahlung\n710de--\tnettogehalt\n710de--\tnettolohn\n720de--\tbruttolohn\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041de--\tbar\n041de--\tbarzahlung\n051de--\trückgeld\n051de--\twechselgeld\n061de--\ttrinkgeld\n081de--\tanzahl artikel\n551de--\tRundung\n571de--\tinkl\n581de--\tnach Rundung\n601de--\tKartenzahlung\n601de--\tmastercard\n601de--\tvisa\n621de--\tKassenbon\n651de--\tGmbH\n871de--\tautorisierung\n871de--\tautorisierungscode\n871de--\tgenehmigungsnummer\n881de--\tchip\n881de--\tkontaktlos\n";
@@ -130,7 +130,7 @@ pub mod en_us {
 }
 pub mod es {
     pub mod generic {
-        pub const SHARD: &str = "010es--\timporte total\n010es--\ttotal\n010es--\ttotal venta\n020es--\tbase imponible\n020es--\timporte neto\n020es--\tsubtotal\n030es--\timpuesto\n030es--\tiva\n030es--\ttotal iva\n070es--\tdescuento\n110es--\timporte a pagar\n110es--\timporte total a pagar\n110es--\tpendiente de pago\n110es--\tsaldo pendiente\n110es--\ttotal a pagar\n150es--\tCLABE\n150es--\tIBAN\n150es--\tnúmero de cuenta\n220es--\tnúmero de tarjeta\n480es--\tfolio de factura\n480es--\tnúmero de factura\n490es--\tfolio de pedido\n490es--\tnº de pedido\n490es--\tnúmero de orden de compra\n490es--\tnúmero de pedido\n490es--\torden de compra no\n690es--\timporte pagado\n690es--\tpagado\n690es--\tpago recibido\n690es--\tsus pagos\n710es--\tlíquido a percibir\n710es--\tsueldo neto\n720es--\tsueldo bruto\n730es--\ttotal deducciones\n";
+        pub const SHARD: &str = "010es--\timporte total\n010es--\ttotal\n010es--\ttotal venta\n020es--\tbase imponible\n020es--\timporte neto\n020es--\tsubtotal\n030es--\timpuesto\n030es--\tiva\n030es--\ttotal iva\n070es--\tdescuento\n110es--\timporte a pagar\n110es--\timporte total a pagar\n110es--\tpendiente de pago\n110es--\tsaldo pendiente\n110es--\ttotal a pagar\n150es--\tCLABE\n150es--\tIBAN\n150es--\tnúmero de cuenta\n220es--\tnúmero de tarjeta\n480es--\tfolio de factura\n480es--\tnº de factura\n480es--\tnúmero de factura\n490es--\tfolio de pedido\n490es--\tn.º de orden\n490es--\tnº de pedido\n490es--\tnúmero de orden de compra\n490es--\tnúmero de pedido\n490es--\torden de compra no\n690es--\timporte pagado\n690es--\tpagado\n690es--\tpago recibido\n690es--\tsus pagos\n710es--\tlíquido a percibir\n710es--\tsueldo neto\n720es--\tsueldo bruto\n730es--\ttotal deducciones\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041es--\tefectivo\n051es--\tcambio\n051es--\tvuelto\n061es--\tpropina\n081es--\tarticulos comprados\n081es--\tartículos comprados\n081es--\ttotal artículos\n551es--\tredondeo\n561es--\tcargo por servicio\n571es--\tincl\n571es--\tincluido\n581es--\ttras redondeo\n601es--\tmastercard\n601es--\tpago con tarjeta\n601es--\tvisa\n621es--\trecibo\n871es--\taut\n871es--\tautorizacion\n871es--\tautorización\n881es--\tchip\n881es--\tsin contacto\n";
@@ -187,7 +187,7 @@ pub mod fi {
 }
 pub mod fr {
     pub mod generic {
-        pub const SHARD: &str = "010fr--\tmontant total\n010fr--\tmontant ttc\n010fr--\ttotal\n010fr--\ttotal ttc\n020fr--\tsous-total\n020fr--\ttotal ht\n030fr--\ttaxe\n030fr--\ttotal tva\n030fr--\ttva\n070fr--\tremise\n110fr--\tnet à payer\n110fr--\treste à payer\n110fr--\ttotal à payer\n110fr--\tà payer\n150fr--\tIBAN\n150fr--\tnuméro de compte\n220fr--\tnuméro de carte\n490fr--\tnuméro de commande\n490fr--\tn° de bon de commande\n490fr--\tn° de commande\n690fr--\tacompte versé\n690fr--\tpaiements reçus\n690fr--\trèglements reçus\n710fr--\tnet à payer avant impôt\n720fr--\tsalaire brut\n";
+        pub const SHARD: &str = "010fr--\tmontant total\n010fr--\tmontant ttc\n010fr--\ttotal\n010fr--\ttotal ttc\n020fr--\tsous-total\n020fr--\ttotal ht\n030fr--\ttaxe\n030fr--\ttotal tva\n030fr--\ttva\n070fr--\tremise\n110fr--\tnet à payer\n110fr--\treste à payer\n110fr--\ttotal à payer\n110fr--\tà payer\n150fr--\tIBAN\n150fr--\tnuméro de compte\n220fr--\tnuméro de carte\n480fr--\tnuméro de facture\n480fr--\tn° de facture\n490fr--\tnuméro de commande\n490fr--\tn° de bon de commande\n490fr--\tn° de commande\n690fr--\tacompte versé\n690fr--\tpaiements reçus\n690fr--\trèglements reçus\n710fr--\tnet à payer avant impôt\n720fr--\tsalaire brut\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041fr--\tespèces\n051fr--\tmonnaie\n051fr--\tmonnaie rendue\n061fr--\tpourboire\n081fr--\tnombre articles\n551fr--\tarrondi\n561fr--\tfrais de service\n571fr--\tinclus\n601fr--\tcarte bancaire\n601fr--\tmastercard\n601fr--\tvisa\n621fr--\treçu\n871fr--\tautorisation\n881fr--\tpuce\n881fr--\tsans contact\n";
@@ -302,7 +302,7 @@ pub mod it {
 }
 pub mod ja {
     pub mod generic {
-        pub const SHARD: &str = "010ja--\t合計\n010ja--\t総合計\n020ja--\t小計\n020ja--\t税抜合計\n030ja--\t消費税\n030ja--\t消費税等\n030ja--\t税額\n070ja--\t値引\n110ja--\tお支払額\n110ja--\tご請求金額\n110ja--\t未払残高\n150ja--\t口座番号\n220ja--\tカード番号\n490ja--\t注文番号\n490ja--\t発注番号\n690ja--\tご入金額\n690ja--\t前受金\n710ja--\t差引支給額\n720ja--\t総支給額\n730ja--\t控除合計\n";
+        pub const SHARD: &str = "010ja--\t合計\n010ja--\t総合計\n020ja--\t小計\n020ja--\t税抜合計\n030ja--\t消費税\n030ja--\t消費税等\n030ja--\t税額\n070ja--\t値引\n110ja--\tお支払額\n110ja--\tご請求金額\n110ja--\t未払残高\n150ja--\t口座番号\n220ja--\tカード番号\n480ja--\t請求書番号\n490ja--\t注文番号\n490ja--\t発注番号\n690ja--\tご入金額\n690ja--\t前受金\n710ja--\t差引支給額\n720ja--\t総支給額\n730ja--\t控除合計\n";
     }
     pub mod receipt {
         pub const SHARD: &str = "041ja--\t現金\n051ja--\tおつり\n051ja--\tお釣り\n061ja--\tチップ\n081ja--\t点数\n601ja--\tmastercard\n601ja--\tvisa\n621ja--\tレシート\n871ja--\t承認コード\n871ja--\t承認番号\n881ja--\tICチップ\n881ja--\tタッチ決済\n";

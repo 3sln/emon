@@ -196,6 +196,44 @@ pub fn rd_hyphen_id(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i
     }
     return 1;
 }
+pub fn rd_keyed_id(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    // 1 for an identifier that only an exact identifier caption may key, as `TW-2026-118`, `OV-2026/045` or `F2026`:
+    // three or more digits, groups joined by single hyphens or slashes, letters only before the digits of a group.
+    // Never a date, an amount or a number the value reader takes. The caller proves the caption (D1188).
+    let mut j: i32 = rd_get(w, i, hd_tstart());
+    let end: i32 = j + rd_get(w, i, hd_tlen());
+    let mut c: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut kind: i32 = 0;
+    if ((end - j) < 3) || ((end - j) > 32) {
+        return 0;
+    }
+    if rd_number(w, s, i) != 0 {
+        return 0;
+    }
+    // kind: 0 at the start of a group, 1 inside its letters, 2 inside its digits.
+    while j < end {
+        c = crate::port::cells_at(s, j);
+        if (c >= 48) && (c <= 57) {
+            digits += 1;
+            kind = 2;
+        } else if ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) {
+            if kind == 2 {
+                return 0;
+            }
+            kind = 1;
+        } else if ((c == 45) || (c == 47)) && (kind != 0) {
+            kind = 0;
+        } else {
+            return 0;
+        }
+        j += 1;
+    }
+    if (kind == 0) || (digits < 3) {
+        return 0;
+    }
+    return 1;
+}
 pub(crate) fn rd_letters(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
     // 1 when every character of word i is a letter (Latin, or any script above U+00BF).
     let mut j: i32 = rd_get(w, i, hd_tstart());

@@ -2376,6 +2376,91 @@ pub fn si_has_digit(w: &mut crate::port::Cells, s: &mut crate::port::Cells, firs
     }
     return 0;
 }
+pub fn si_keyed_role(role: i32) -> i32 {
+    if (role == si_invoice_number()) || (role == si_order_number()) || (role == si_reference_number()) || (role == si_customer_id()) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_row_covers(rows: &mut crate::port::Cells, i: i32) -> i32 {
+    // 1 when a row already takes word i as its value or inside its label.
+    let mut at: i32 = 0;
+    while at < crate::port::cells_len(rows) {
+        if (crate::port::cells_at(rows, at + 6) == i) || ((crate::port::cells_at(rows, at + 4) <= i) && (i < crate::port::cells_at(rows, at + 5))) {
+            return 1;
+        }
+        at += 11;
+    }
+    return 0;
+}
+pub(crate) fn si_keyed_caption(keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, v: i32, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // The identifier role of an exact caption [first, v), else 0. Leaves rows as it found them.
+    let base: i32 = crate::port::cells_len(rows);
+    let mut role: i32 = 0;
+    si_label(w, s, first, v, 1, raw);
+    role = si_match(keys, idx, raw, lang, region, genre, q, work, hits, rows);
+    if (role > 0) && (crate::port::cells_len(rows) > base) && ((si_keyed_role(role) == 0) || (crate::port::cells_at(rows, base + 1) != 0)) {
+        role = 0;
+    }
+    if role < 0 {
+        role = 0;
+    }
+    crate::port::cells_drop(rows, base);
+    return role;
+}
+pub fn si_keyed_ids(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+    // An exact identifier caption keys the one identifier just after it on its line, with no colon between.
+    // The identifier alone is the value. A fuzzy caption, another line or a word some row owns keys nothing.
+    let mut v: i32 = 1;
+    let mut first: i32 = 0;
+    let mut best: i32 = -1;
+    let mut more: i32 = 0;
+    let mut role: i32 = 0;
+    let mut base: i32 = 0;
+    let mut found: i32 = 0;
+    while v < rd_count(w) {
+        if (rd_keyed_id(w, s, v) == 1) && (rd_neighbor(w, v - 1, v) == 1) && (rd_colon(w, s, v - 1) == 0) && (rd_number(w, s, v - 1) == 0) && (si_row_covers(rows, v) == 0) && (si_row_covers(rows, v - 1) == 0) {
+            // The value itself is no caption.
+            si_label(w, s, v, v + 1, 1, raw);
+            crate::port::cells_drop(q, 0);
+            lx_clean(raw, 0, crate::port::cells_len(raw), q, work);
+            best = -1;
+            if lx_component(keys, idx, q, hits, work) == 0 {
+                first = v - 1;
+                more = 1;
+                while more == 1 {
+                    if si_keyed_caption(keys, idx, w, s, first, v, lang, region, genre, rows, raw, q, work, hits) > 0 {
+                        best = first;
+                    }
+                    more = 0;
+                    if (first > 0) && ((v - first) < 4) && (rd_neighbor(w, first - 1, first) == 1) && (rd_colon(w, s, first - 1) == 0) && (rd_number(w, s, first - 1) == 0) && (si_row_covers(rows, first - 1) == 0) {
+                        first -= 1;
+                        more = 1;
+                    }
+                }
+            }
+            if best >= 0 {
+                base = crate::port::cells_len(rows);
+                si_label(w, s, best, v, 1, raw);
+                role = si_match(keys, idx, raw, lang, region, genre, q, work, hits, rows);
+                if role > 0 {
+                    crate::port::cells_push(rows, best);
+                    crate::port::cells_push(rows, v);
+                    crate::port::cells_push(rows, v);
+                    crate::port::cells_push(rows, 0);
+                    crate::port::cells_push(rows, -1);
+                    crate::port::cells_push(rows, si_field_request());
+                    crate::port::cells_push(rows, v + 1);
+                    found += 1;
+                } else {
+                    crate::port::cells_drop(rows, base);
+                }
+            }
+        }
+        v += 1;
+    }
+    return found;
+}
 pub fn si_numeric_id(role: i32) -> i32 {
     if (role == si_account_number()) || (role == si_card_number()) || (role == si_routing_number()) || (role == si_ifsc()) || (role == si_micr()) || (role == si_transaction_id()) {
         return 1;
@@ -2758,6 +2843,7 @@ pub fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &m
         }
         at += 4;
     }
+    si_keyed_ids(w, s, keys, idx, lang, region, genre, rows, raw, q, work, hits);
     return flags;
 }
 pub(crate) fn si_postal_end(w: &mut crate::port::Cells, s: &mut crate::port::Cells, start: i32) -> i32 {

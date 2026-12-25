@@ -20792,3 +20792,37 @@ one edit away, so its cash amount was lost.
   restores the staged patch, not HEAD. cc160 re-ran the rejected patch
   for that reason. Revert with `git checkout HEAD -- kin gen`.
 - [ ] **Signed off** (maintainer)
+
+### D1188: keyed identifiers after an exact caption
+
+An invoice prints `Rechnungsnummer TW-2026-118 Rechnungsdatum
+14.02.2026` on one line, with no colon. Two things failed:
+
+- The value reader cannot key a letter-prefixed code.
+- Several invoice-number captions had no key.
+
+- [x] `rd-keyed-id` (physical.kin) recognises an identifier value. It
+  has at least 3 digits, an optional letter prefix and `-` or `/`
+  groups, and is neither a key, a date nor an amount.
+- [x] `si-keyed-ids` posts an exact identifier caption (invoice, order,
+  reference or customer id) with the identifier just after it on its
+  line, as long as no colon separates them and no row owns either word.
+  A fuzzy caption keys nothing.
+- [x] New keys: `rechnungsnummer`, `n° de facture`, `numéro de facture`,
+  `nº de factura`, `請求書番号`, `n.º de orden`. `p.o. #` is left out
+  until normalization keeps the `#`.
+- [x] Laws: `rd-keyed-id` and `si-keyed-ids`.
+- [x] Results (cc162 against 161): exactly 5 invoices changed, each
+  gaining its correct invoice number and nothing else.
+  - financial_2061ae0faa7e9d7c: `請求書番号 MM-2026-0088`.
+  - financial_486cd9bd27c0adb5: `Nº de factura OV-2026/045`.
+  - financial_82016caf60550210: `Rechnungsnummer TW-2026-118`.
+  - financial_8470b3c0626e28ef: `Invoice number NLS-2026-0311`.
+  - financial_d15d9d77d42720a9: `N° de facture ALB-0427`.
+  - The bsb and agami customer ids are unchanged, and CORD is unchanged
+    (143, 70, 6).
+  - All other checks passed: 136 replays, 1,859 laws, drift, SDK,
+    engine, resolution and holdout.
+- [x] This is backlog item 11, drafted and reviewed by the D1182 swarm.
+  No scorer covers invoice numbers yet.
+- [ ] **Signed off** (maintainer)

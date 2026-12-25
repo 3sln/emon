@@ -6,7 +6,7 @@
             [emon.profile :refer [pf-damaged-reference pf-word-term]]
             [emon.reading :refer [rd-count-pass rd-crop-pass rd-source-run rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
             [emon.ordinal :refer [ord-number ord-ending]]
-            [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon]]
+            [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon rd-keyed-id]]
             [emon.lexicon :refer [lx-distance lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
             [emon.hypothesis :refer [hy-add hy-use hy-solve hy-next hy-value hy-chosen]]
             [emon.money :refer [mn-code mn-compatible mn-default mn-emit mn-order]]
@@ -654,6 +654,71 @@
           (set i (+ i 1))))
     (return 0)))
 
+;; D1188: an invoice prints `Rechnungsnummer TW-2026-118 Rechnungsdatum 14.02.2026` on one line, with no colon.
+;; The value reader cannot key a letter-prefixed code, and an identifier would run on into the next caption.
+(defn ^:pub ^I32 si-keyed-role [^I32 role]
+  (if (or (== role (si-invoice-number)) (== role (si-order-number))
+          (== role (si-reference-number)) (== role (si-customer-id))) (return 1))
+  (return 0))
+
+(defn ^I32 si-row-covers [^Cells rows ^I32 i]
+  (comment "1 when a row already takes word i as its value or inside its label.")
+  (let [^:mut ^I32 at 0]
+    (while (< at (cells-len rows))
+      (do (if (or (== (cells-at rows (+ at 6)) i)
+                  (and (<= (cells-at rows (+ at 4)) i) (< i (cells-at rows (+ at 5))))) (return 1))
+          (set at (+ at 11))))
+    (return 0)))
+
+(defn ^I32 si-keyed-caption [^Cells keys ^Cells idx ^Cells w ^Cells s ^I32 first ^I32 v ^I32 lang ^I32 region ^I32 genre
+                             ^:mut ^Cells rows ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "The identifier role of an exact caption [first, v), else 0. Leaves rows as it found them.")
+  (let [^I32 base (cells-len rows) ^:mut ^I32 role 0]
+    (si-label w s first v 1 raw)
+    (set role (si-match keys idx raw lang region genre q work hits rows))
+    (if (and (> role 0) (> (cells-len rows) base)
+             (or (== (si-keyed-role role) 0) (!= (cells-at rows (+ base 1)) 0))) (set role 0))
+    (if (< role 0) (set role 0))
+    (cells-drop rows base)
+    (return role)))
+
+(defn ^:pub ^I32 si-keyed-ids [^Cells w ^Cells s ^Cells keys ^Cells idx ^I32 lang ^I32 region ^I32 genre
+                               ^:mut ^Cells rows ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
+  (comment "An exact identifier caption keys the one identifier just after it on its line, with no colon between.")
+  (comment "The identifier alone is the value. A fuzzy caption, another line or a word some row owns keys nothing.")
+  (let [^:mut ^I32 v 1 ^:mut ^I32 first 0 ^:mut ^I32 best -1 ^:mut ^I32 more 0
+        ^:mut ^I32 role 0 ^:mut ^I32 base 0 ^:mut ^I32 found 0]
+    (while (< v (rd-count w))
+      (do (if (and (== (rd-keyed-id w s v) 1) (== (rd-neighbor w (- v 1) v) 1)
+                   (== (rd-colon w s (- v 1)) 0) (== (rd-number w s (- v 1)) 0)
+                   (== (si-row-covers rows v) 0) (== (si-row-covers rows (- v 1)) 0))
+            (do (comment "The value itself is no caption.")
+                (si-label w s v (+ v 1) 1 raw)
+                (cells-drop q 0) (lx-clean raw 0 (cells-len raw) q work)
+                (set best -1)
+                (if (== (lx-component keys idx q hits work) 0)
+                  (do (set first (- v 1)) (set more 1)
+                      (while (== more 1)
+                        (do (if (> (si-keyed-caption keys idx w s first v lang region genre rows raw q work hits) 0)
+                              (set best first))
+                            (set more 0)
+                            (if (and (> first 0) (< (- v first) 4) (== (rd-neighbor w (- first 1) first) 1)
+                                     (== (rd-colon w s (- first 1)) 0) (== (rd-number w s (- first 1)) 0)
+                                     (== (si-row-covers rows (- first 1)) 0))
+                              (do (set first (- first 1)) (set more 1)))))))
+                (if (>= best 0)
+                  (do (set base (cells-len rows))
+                      (si-label w s best v 1 raw)
+                      (set role (si-match keys idx raw lang region genre q work hits rows))
+                      (if (> role 0)
+                        (do (cells-push rows best) (cells-push rows v) (cells-push rows v)
+                            (cells-push rows 0) (cells-push rows -1)
+                            (cells-push rows (si-field-request)) (cells-push rows (+ v 1))
+                            (set found (+ found 1)))
+                        (cells-drop rows base))))))
+          (set v (+ v 1))))
+    (return found)))
+
 ;; An identifier read from digits needs a digit. Branch codes are left out: a BIC can be all letters (D1185).
 (defn ^:pub ^I32 si-numeric-id [^I32 role]
   (if (or (== role (si-account-number)) (== role (si-card-number)) (== role (si-routing-number))
@@ -920,6 +985,7 @@
                   (do (cells-push rows (si-local w s value)) (cells-push rows (si-number raw role))))
                 (cells-push rows (si-field-request)) (cells-push rows stop)))
           (set at (+ at 4))))
+    (si-keyed-ids w s keys idx lang region genre rows raw q work hits)
     (return flags)))
 
 (defn ^I32 si-postal-end [^Cells w ^Cells s ^I32 start]

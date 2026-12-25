@@ -193,6 +193,44 @@ public final class Physical {
         }
         return 1;
     }
+    public static int rdKeyedId(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // 1 for an identifier that only an exact identifier caption may key, as `TW-2026-118`, `OV-2026/045` or `F2026`:
+        // three or more digits, groups joined by single hyphens or slashes, letters only before the digits of a group.
+        // Never a date, an amount or a number the value reader takes. The caller proves the caption (D1188).
+        int j = Reading.rdGet(w, i, Evidence.hdTstart());
+        int end = j + Reading.rdGet(w, i, Evidence.hdTlen());
+        int c = 0;
+        int digits = 0;
+        int kind = 0;
+        if (((end - j) < 3) || ((end - j) > 32)) {
+            return 0;
+        }
+        if (rdNumber(w, s, i) != 0) {
+            return 0;
+        }
+        // kind: 0 at the start of a group, 1 inside its letters, 2 inside its digits.
+        while (j < end) {
+            c = emon.Port.cellsAt(s, j);
+            if ((c >= 48) && (c <= 57)) {
+                digits += 1;
+                kind = 2;
+            } else if (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122))) {
+                if (kind == 2) {
+                    return 0;
+                }
+                kind = 1;
+            } else if (((c == 45) || (c == 47)) && (kind != 0)) {
+                kind = 0;
+            } else {
+                return 0;
+            }
+            j += 1;
+        }
+        if ((kind == 0) || (digits < 3)) {
+            return 0;
+        }
+        return 1;
+    }
     public static int rdLetters(emon.Port.Cells w, emon.Port.Cells s, int i) {
         // 1 when every character of word i is a letter (Latin, or any script above U+00BF).
         int j = Reading.rdGet(w, i, Evidence.hdTstart());

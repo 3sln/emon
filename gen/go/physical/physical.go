@@ -209,6 +209,45 @@ func RdHyphenId(w *port.Cells, s *port.Cells, i int32) int32 {
 	return 1
 }
 
+func RdKeyedId(w *port.Cells, s *port.Cells, i int32) int32 {
+	// 1 for an identifier that only an exact identifier caption may key, as `TW-2026-118`, `OV-2026/045` or `F2026`:
+	// three or more digits, groups joined by single hyphens or slashes, letters only before the digits of a group.
+	// Never a date, an amount or a number the value reader takes. The caller proves the caption (D1188).
+	var j int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var end int32 = j + reading.RdGet(w, i, evidence.HdTlen())
+	var c int32 = 0
+	var digits int32 = 0
+	var kind int32 = 0
+	if ((end - j) < 3) || ((end - j) > 32) {
+		return 0
+	}
+	if RdNumber(w, s, i) != 0 {
+		return 0
+	}
+	// kind: 0 at the start of a group, 1 inside its letters, 2 inside its digits.
+	for j < end {
+		c = port.CellsAt(s, j)
+		if (c >= 48) && (c <= 57) {
+			digits += 1
+			kind = 2
+		} else if ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) {
+			if kind == 2 {
+				return 0
+			}
+			kind = 1
+		} else if ((c == 45) || (c == 47)) && (kind != 0) {
+			kind = 0
+		} else {
+			return 0
+		}
+		j += 1
+	}
+	if (kind == 0) || (digits < 3) {
+		return 0
+	}
+	return 1
+}
+
 func rdLetters(w *port.Cells, s *port.Cells, i int32) int32 {
 	// 1 when every character of word i is a letter (Latin, or any script above U+00BF).
 	var j int32 = reading.RdGet(w, i, evidence.HdTstart())

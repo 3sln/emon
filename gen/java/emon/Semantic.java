@@ -2365,6 +2365,91 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siKeyedRole(int role) {
+        if ((role == siInvoiceNumber()) || (role == siOrderNumber()) || (role == siReferenceNumber()) || (role == siCustomerId())) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siRowCovers(emon.Port.Cells rows, int i) {
+        // 1 when a row already takes word i as its value or inside its label.
+        int at = 0;
+        while (at < emon.Port.cellsLen(rows)) {
+            if ((emon.Port.cellsAt(rows, at + 6) == i) || ((emon.Port.cellsAt(rows, at + 4) <= i) && (i < emon.Port.cellsAt(rows, at + 5)))) {
+                return 1;
+            }
+            at += 11;
+        }
+        return 0;
+    }
+    public static int siKeyedCaption(emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells w, emon.Port.Cells s, int first, int v, int lang, int region, int genre, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // The identifier role of an exact caption [first, v), else 0. Leaves rows as it found them.
+        int base = emon.Port.cellsLen(rows);
+        int role = 0;
+        siLabel(w, s, first, v, 1, raw);
+        role = siMatch(keys, idx, raw, lang, region, genre, q, work, hits, rows);
+        if ((role > 0) && (emon.Port.cellsLen(rows) > base) && ((siKeyedRole(role) == 0) || (emon.Port.cellsAt(rows, base + 1) != 0))) {
+            role = 0;
+        }
+        if (role < 0) {
+            role = 0;
+        }
+        emon.Port.cellsDrop(rows, base);
+        return role;
+    }
+    public static int siKeyedIds(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, int lang, int region, int genre, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
+        // An exact identifier caption keys the one identifier just after it on its line, with no colon between.
+        // The identifier alone is the value. A fuzzy caption, another line or a word some row owns keys nothing.
+        int v = 1;
+        int first = 0;
+        int best = -1;
+        int more = 0;
+        int role = 0;
+        int base = 0;
+        int found = 0;
+        while (v < Reading.rdCount(w)) {
+            if ((Physical.rdKeyedId(w, s, v) == 1) && (Physical.rdNeighbor(w, v - 1, v) == 1) && (Physical.rdColon(w, s, v - 1) == 0) && (Physical.rdNumber(w, s, v - 1) == 0) && (siRowCovers(rows, v) == 0) && (siRowCovers(rows, v - 1) == 0)) {
+                // The value itself is no caption.
+                siLabel(w, s, v, v + 1, 1, raw);
+                emon.Port.cellsDrop(q, 0);
+                Lexicon.lxClean(raw, 0, emon.Port.cellsLen(raw), q, work);
+                best = -1;
+                if (Lexicon.lxComponent(keys, idx, q, hits, work) == 0) {
+                    first = v - 1;
+                    more = 1;
+                    while (more == 1) {
+                        if (siKeyedCaption(keys, idx, w, s, first, v, lang, region, genre, rows, raw, q, work, hits) > 0) {
+                            best = first;
+                        }
+                        more = 0;
+                        if ((first > 0) && ((v - first) < 4) && (Physical.rdNeighbor(w, first - 1, first) == 1) && (Physical.rdColon(w, s, first - 1) == 0) && (Physical.rdNumber(w, s, first - 1) == 0) && (siRowCovers(rows, first - 1) == 0)) {
+                            first -= 1;
+                            more = 1;
+                        }
+                    }
+                }
+                if (best >= 0) {
+                    base = emon.Port.cellsLen(rows);
+                    siLabel(w, s, best, v, 1, raw);
+                    role = siMatch(keys, idx, raw, lang, region, genre, q, work, hits, rows);
+                    if (role > 0) {
+                        emon.Port.cellsPush(rows, best);
+                        emon.Port.cellsPush(rows, v);
+                        emon.Port.cellsPush(rows, v);
+                        emon.Port.cellsPush(rows, 0);
+                        emon.Port.cellsPush(rows, -1);
+                        emon.Port.cellsPush(rows, siFieldRequest());
+                        emon.Port.cellsPush(rows, v + 1);
+                        found += 1;
+                    } else {
+                        emon.Port.cellsDrop(rows, base);
+                    }
+                }
+            }
+            v += 1;
+        }
+        return found;
+    }
     public static int siNumericId(int role) {
         if ((role == siAccountNumber()) || (role == siCardNumber()) || (role == siRoutingNumber()) || (role == siIfsc()) || (role == siMicr()) || (role == siTransactionId())) {
             return 1;
@@ -2747,6 +2832,7 @@ public final class Semantic {
             }
             at += 4;
         }
+        siKeyedIds(w, s, keys, idx, lang, region, genre, rows, raw, q, work, hits);
         return flags;
     }
     public static int siPostalEnd(emon.Port.Cells w, emon.Port.Cells s, int start) {

@@ -197,6 +197,63 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestAKeyedIdentifierShape() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("OV-2026/045F2026A-122026abcALB-0427-14.02.2026TW--2026"));
+        SitPriceWord(w, 100, 160, 0, 0, 11);
+        SitPriceWord(w, 100, 160, 0, 11, 5);
+        SitPriceWord(w, 100, 160, 0, 16, 4);
+        SitPriceWord(w, 100, 160, 0, 20, 7);
+        SitPriceWord(w, 100, 160, 0, 27, 9);
+        SitPriceWord(w, 100, 160, 0, 36, 10);
+        SitPriceWord(w, 100, 160, 0, 46, 8);
+        emon.Testport.AssertEq(Physical.RdKeyedId(w, s, 0), 1, "letter groups and a slash");
+        emon.Testport.AssertEq(Physical.RdKeyedId(w, s, 1), 1, "a letter prefix");
+        emon.Testport.AssertEq(Physical.RdKeyedId(w, s, 2), 0, "too few digits");
+        emon.Testport.AssertEq(Physical.RdKeyedId(w, s, 3), 0, "letters after the digits");
+        emon.Testport.AssertEq(Physical.RdKeyedId(w, s, 4), 0, "a trailing hyphen");
+        emon.Testport.AssertEq(Physical.RdKeyedId(w, s, 5), 0, "a date");
+        emon.Testport.AssertEq(Physical.RdKeyedId(w, s, 6), 0, "a doubled hyphen");
+    }
+    [Xunit.Fact]
+    public static void TestAnExactIdentifierCaptionKeysTheIdentifierAfterIt() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells keys = emon.Port.NewCells();
+        emon.Port.Cells idx = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("480de--\trechnungsnummer\n480fr--\tn° de facture\n"));
+        emon.Testport.AssertEq(Lexicon.LxBuild(s, keys, idx, work), 2, "two captions");
+        SitLoad(s, emon.Testport.TextBlob("RechnungsnummerTW-2026-118Rechnungsdatum14.02.2026N°defactureALB-0427RechnungsnummorTW-2026-119RechnungsnummerMM-2026-0088"));
+        SitLine(w, 100, 100, 0, 15);
+        SitLine(w, 1700, 100, 15, 11);
+        SitLine(w, 2900, 100, 26, 14);
+        SitLine(w, 4400, 100, 40, 10);
+        SitLine(w, 100, 300, 50, 2);
+        SitLine(w, 400, 300, 52, 2);
+        SitLine(w, 700, 300, 54, 7);
+        SitLine(w, 1500, 300, 61, 8);
+        SitLine(w, 100, 500, 69, 15);
+        SitLine(w, 1700, 500, 84, 11);
+        SitLine(w, 100, 700, 95, 15);
+        SitLine(w, 100, 900, 110, 12);
+        emon.Testport.AssertEq(Semantic.SiKeyedIds(w, s, keys, idx, 0, 0, 0, rows, raw, q, work, hits), 2, "two keyed identifiers");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 0), 48, "an invoice number");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 1), 0, "an exact caption");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 4), 0, "the caption");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 6), 1, "the identifier");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 10), 2, "not the next caption on the line");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 15), 4, "a caption of three words");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 17), 7, "its identifier");
+        emon.Testport.AssertEq(Semantic.SiKeyedIds(w, s, keys, idx, 0, 0, 0, rows, raw, q, work, hits), 0, "a row already owns each");
+        emon.Testport.AssertEq(emon.Port.CellsLen(rows), 22, "rows unchanged");
+    }
+    [Xunit.Fact]
     public static void TestDatedBalancesAreOpeningAndClosing() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

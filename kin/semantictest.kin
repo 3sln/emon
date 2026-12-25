@@ -6,8 +6,8 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-fill si-caption-code si-count-word si-head-start si-head-end si-lone-amount si-numeric-id si-column-heads si-prose-caption si-statement-evidence si-dated-balances si-has-digit si-offset-tender si-count-before-total si-mark-misread si-tall-rival si-fragment si-wide-amount si-wide-part si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
-            [emon.physical :refer [rd-hyphen-id rd-project-prices rd-scope]]
+            [emon.semantic :refer [si-keyed-ids si-fill si-caption-code si-count-word si-head-start si-head-end si-lone-amount si-numeric-id si-column-heads si-prose-caption si-statement-evidence si-dated-balances si-has-digit si-offset-tender si-count-before-total si-mark-misread si-tall-rival si-fragment si-wide-amount si-wide-part si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.physical :refer [rd-keyed-id rd-hyphen-id rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
 
@@ -151,6 +151,47 @@
 (defn ^I32 sit-line [^:mut ^Cells w ^I32 x ^I32 y ^I32 off ^I32 size]
   (sit-box w x y (+ x (* 100 size)) (+ y 60) off size)
   (return 0))
+
+;; D1188: the shape of an identifier that only an exact identifier caption may key.
+(deftest test-a-keyed-identifier-shape
+  (let [^Cells w (new-cells) ^Cells s (new-cells)]
+    (sit-load s (text-blob "OV-2026/045F2026A-122026abcALB-0427-14.02.2026TW--2026"))
+    (sit-price-word w 100 160 0 0 11)
+    (sit-price-word w 100 160 0 11 5)
+    (sit-price-word w 100 160 0 16 4)
+    (sit-price-word w 100 160 0 20 7)
+    (sit-price-word w 100 160 0 27 9)
+    (sit-price-word w 100 160 0 36 10)
+    (sit-price-word w 100 160 0 46 8)
+    (assert-eq (rd-keyed-id w s 0) 1 "letter groups and a slash")
+    (assert-eq (rd-keyed-id w s 1) 1 "a letter prefix")
+    (assert-eq (rd-keyed-id w s 2) 0 "too few digits")
+    (assert-eq (rd-keyed-id w s 3) 0 "letters after the digits")
+    (assert-eq (rd-keyed-id w s 4) 0 "a trailing hyphen")
+    (assert-eq (rd-keyed-id w s 5) 0 "a date")
+    (assert-eq (rd-keyed-id w s 6) 0 "a doubled hyphen")))
+
+;; D1188: deck invoices print `Rechnungsnummer TW-2026-118 Rechnungsdatum 14.02.2026` and `N° de facture ALB-0427`.
+(deftest test-an-exact-identifier-caption-keys-the-identifier-after-it
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)
+        ^Cells rows (new-cells) ^Cells raw (new-cells) ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells)]
+    (sit-load s (text-blob "480de--\trechnungsnummer\n480fr--\tn° de facture\n"))
+    (assert-eq (lx-build s keys idx work) 2 "two captions")
+    (sit-load s (text-blob "RechnungsnummerTW-2026-118Rechnungsdatum14.02.2026N°defactureALB-0427RechnungsnummorTW-2026-119RechnungsnummerMM-2026-0088"))
+    (sit-line w 100 100 0 15) (sit-line w 1700 100 15 11) (sit-line w 2900 100 26 14) (sit-line w 4400 100 40 10)
+    (sit-line w 100 300 50 2) (sit-line w 400 300 52 2) (sit-line w 700 300 54 7) (sit-line w 1500 300 61 8)
+    (sit-line w 100 500 69 15) (sit-line w 1700 500 84 11)
+    (sit-line w 100 700 95 15) (sit-line w 100 900 110 12)
+    (assert-eq (si-keyed-ids w s keys idx 0 0 0 rows raw q work hits) 2 "two keyed identifiers")
+    (assert-eq (cells-at rows 0) 48 "an invoice number")
+    (assert-eq (cells-at rows 1) 0 "an exact caption")
+    (assert-eq (cells-at rows 4) 0 "the caption")
+    (assert-eq (cells-at rows 6) 1 "the identifier")
+    (assert-eq (cells-at rows 10) 2 "not the next caption on the line")
+    (assert-eq (cells-at rows 15) 4 "a caption of three words")
+    (assert-eq (cells-at rows 17) 7 "its identifier")
+    (assert-eq (si-keyed-ids w s keys idx 0 0 0 rows raw q work hits) 0 "a row already owns each")
+    (assert-eq (cells-len rows) 22 "rows unchanged")))
 
 ;; bsb-003: two balance captions that state their dates are the opening and the closing balance.
 (deftest test-dated-balances-are-opening-and-closing

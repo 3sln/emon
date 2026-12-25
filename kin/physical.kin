@@ -107,6 +107,26 @@
     (if (or (== prev 45) (< digits 6) (< hyphens 2)) (return 0))
     (return 1)))
 
+(defn ^:pub ^I32 rd-keyed-id [^Cells w ^Cells s ^I32 i]
+  (comment "1 for an identifier that only an exact identifier caption may key, as `TW-2026-118`, `OV-2026/045` or `F2026`:")
+  (comment "three or more digits, groups joined by single hyphens or slashes, letters only before the digits of a group.")
+  (comment "Never a date, an amount or a number the value reader takes. The caller proves the caption (D1188).")
+  (let [^:mut ^I32 j (rd-get w i (hd-tstart)) ^I32 end (+ j (rd-get w i (hd-tlen)))
+        ^:mut ^I32 c 0 ^:mut ^I32 digits 0 ^:mut ^I32 kind 0]
+    (if (or (< (- end j) 3) (> (- end j) 32)) (return 0))
+    (if (!= (rd-number w s i) 0) (return 0))
+    (comment "kind: 0 at the start of a group, 1 inside its letters, 2 inside its digits.")
+    (while (< j end)
+      (do (set c (cells-at s j))
+          (if (and (>= c 48) (<= c 57))
+            (do (set digits (+ digits 1)) (set kind 2))
+            (if (or (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122)))
+              (do (if (== kind 2) (return 0)) (set kind 1))
+              (if (and (or (== c 45) (== c 47)) (!= kind 0)) (set kind 0) (return 0))))
+          (set j (+ j 1))))
+    (if (or (== kind 0) (< digits 3)) (return 0))
+    (return 1)))
+
 (defn ^I32 rd-letters [^Cells w ^Cells s ^I32 i]
   (comment "1 when every character of word i is a letter (Latin, or any script above U+00BF).")
   (let [^:mut ^I32 j (rd-get w i (hd-tstart)) ^I32 end (+ j (rd-get w i (hd-tlen))) ^:mut ^I32 c 0]

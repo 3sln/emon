@@ -2435,6 +2435,95 @@ func SiHasDigit(w *port.Cells, s *port.Cells, first int32, end int32) int32 {
 	return 0
 }
 
+func SiKeyedRole(role int32) int32 {
+	if (role == SiInvoiceNumber()) || (role == SiOrderNumber()) || (role == SiReferenceNumber()) || (role == SiCustomerId()) {
+		return 1
+	}
+	return 0
+}
+
+func siRowCovers(rows *port.Cells, i int32) int32 {
+	// 1 when a row already takes word i as its value or inside its label.
+	var at int32 = 0
+	for at < port.CellsLen(rows) {
+		if (port.CellsAt(rows, at+6) == i) || ((port.CellsAt(rows, at+4) <= i) && (i < port.CellsAt(rows, at+5))) {
+			return 1
+		}
+		at += 11
+	}
+	return 0
+}
+
+func siKeyedCaption(keys *port.Cells, idx *port.Cells, w *port.Cells, s *port.Cells, first int32, v int32, lang int32, region int32, genre int32, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// The identifier role of an exact caption [first, v), else 0. Leaves rows as it found them.
+	var base int32 = port.CellsLen(rows)
+	var role int32 = 0
+	siLabel(w, s, first, v, 1, raw)
+	role = siMatch(keys, idx, raw, lang, region, genre, q, work, hits, rows)
+	if (role > 0) && (port.CellsLen(rows) > base) && ((SiKeyedRole(role) == 0) || (port.CellsAt(rows, base+1) != 0)) {
+		role = 0
+	}
+	if role < 0 {
+		role = 0
+	}
+	port.CellsDrop(rows, base)
+	return role
+}
+
+func SiKeyedIds(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, lang int32, region int32, genre int32, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+	// An exact identifier caption keys the one identifier just after it on its line, with no colon between.
+	// The identifier alone is the value. A fuzzy caption, another line or a word some row owns keys nothing.
+	var v int32 = 1
+	var first int32 = 0
+	var best int32 = -1
+	var more int32 = 0
+	var role int32 = 0
+	var base int32 = 0
+	var found int32 = 0
+	for v < reading.RdCount(w) {
+		if (physical.RdKeyedId(w, s, v) == 1) && (physical.RdNeighbor(w, v-1, v) == 1) && (physical.RdColon(w, s, v-1) == 0) && (physical.RdNumber(w, s, v-1) == 0) && (siRowCovers(rows, v) == 0) && (siRowCovers(rows, v-1) == 0) {
+			// The value itself is no caption.
+			siLabel(w, s, v, v+1, 1, raw)
+			port.CellsDrop(q, 0)
+			lexicon.LxClean(raw, 0, port.CellsLen(raw), q, work)
+			best = -1
+			if lexicon.LxComponent(keys, idx, q, hits, work) == 0 {
+				first = v - 1
+				more = 1
+				for more == 1 {
+					if siKeyedCaption(keys, idx, w, s, first, v, lang, region, genre, rows, raw, q, work, hits) > 0 {
+						best = first
+					}
+					more = 0
+					if (first > 0) && ((v - first) < 4) && (physical.RdNeighbor(w, first-1, first) == 1) && (physical.RdColon(w, s, first-1) == 0) && (physical.RdNumber(w, s, first-1) == 0) && (siRowCovers(rows, first-1) == 0) {
+						first -= 1
+						more = 1
+					}
+				}
+			}
+			if best >= 0 {
+				base = port.CellsLen(rows)
+				siLabel(w, s, best, v, 1, raw)
+				role = siMatch(keys, idx, raw, lang, region, genre, q, work, hits, rows)
+				if role > 0 {
+					port.CellsPush(rows, best)
+					port.CellsPush(rows, v)
+					port.CellsPush(rows, v)
+					port.CellsPush(rows, 0)
+					port.CellsPush(rows, -1)
+					port.CellsPush(rows, siFieldRequest())
+					port.CellsPush(rows, v+1)
+					found += 1
+				} else {
+					port.CellsDrop(rows, base)
+				}
+			}
+		}
+		v += 1
+	}
+	return found
+}
+
 func SiNumericId(role int32) int32 {
 	if (role == SiAccountNumber()) || (role == SiCardNumber()) || (role == SiRoutingNumber()) || (role == SiIfsc()) || (role == SiMicr()) || (role == SiTransactionId()) {
 		return 1
@@ -2826,6 +2915,7 @@ func SiFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 		}
 		at += 4
 	}
+	SiKeyedIds(w, s, keys, idx, lang, region, genre, rows, raw, q, work, hits)
 	return flags
 }
 

@@ -594,6 +594,7 @@ es	generic	order_number	número de orden de compra
 es	generic	order_number	orden de compra no
 es	generic	order_number	nº de pedido
 es	generic	order_number	folio de pedido
+es	generic	order_number	n.º de orden
 pt	generic	order_number	número do pedido
 pt	generic	order_number	número da ordem de compra
 it	generic	order_number	numero ordine
@@ -618,6 +619,11 @@ da	generic	invoice_number	fakturanummer
 nb	generic	invoice_number	fakturanummer
 es	generic	invoice_number	número de factura
 es	generic	invoice_number	folio de factura
+es	generic	invoice_number	nº de factura
+de	generic	invoice_number	rechnungsnummer
+fr	generic	invoice_number	numéro de facture
+fr	generic	invoice_number	n° de facture
+ja	generic	invoice_number	請求書番号
 en	statement	person_name	account holder
 en	statement	person_name	account holders name
 en	statement	person_name	account holder name

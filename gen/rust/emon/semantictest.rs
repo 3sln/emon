@@ -201,6 +201,63 @@ pub(crate) fn sit_line(mut w: &mut crate::port::Cells, x: i32, y: i32, off: i32,
     return 0;
 }
 #[test]
+fn test_a_keyed_identifier_shape() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("OV-2026/045F2026A-122026abcALB-0427-14.02.2026TW--2026")[..]);
+    sit_price_word(w, 100, 160, 0, 0, 11);
+    sit_price_word(w, 100, 160, 0, 11, 5);
+    sit_price_word(w, 100, 160, 0, 16, 4);
+    sit_price_word(w, 100, 160, 0, 20, 7);
+    sit_price_word(w, 100, 160, 0, 27, 9);
+    sit_price_word(w, 100, 160, 0, 36, 10);
+    sit_price_word(w, 100, 160, 0, 46, 8);
+    crate::testport::assert_eq(rd_keyed_id(w, s, 0), 1, "letter groups and a slash");
+    crate::testport::assert_eq(rd_keyed_id(w, s, 1), 1, "a letter prefix");
+    crate::testport::assert_eq(rd_keyed_id(w, s, 2), 0, "too few digits");
+    crate::testport::assert_eq(rd_keyed_id(w, s, 3), 0, "letters after the digits");
+    crate::testport::assert_eq(rd_keyed_id(w, s, 4), 0, "a trailing hyphen");
+    crate::testport::assert_eq(rd_keyed_id(w, s, 5), 0, "a date");
+    crate::testport::assert_eq(rd_keyed_id(w, s, 6), 0, "a doubled hyphen");
+}
+#[test]
+fn test_an_exact_identifier_caption_keys_the_identifier_after_it() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let keys: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let idx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("480de--\trechnungsnummer\n480fr--\tn° de facture\n")[..]);
+    crate::testport::assert_eq(lx_build(s, keys, idx, work), 2, "two captions");
+    sit_load(s, &crate::testport::text_blob("RechnungsnummerTW-2026-118Rechnungsdatum14.02.2026N°defactureALB-0427RechnungsnummorTW-2026-119RechnungsnummerMM-2026-0088")[..]);
+    sit_line(w, 100, 100, 0, 15);
+    sit_line(w, 1700, 100, 15, 11);
+    sit_line(w, 2900, 100, 26, 14);
+    sit_line(w, 4400, 100, 40, 10);
+    sit_line(w, 100, 300, 50, 2);
+    sit_line(w, 400, 300, 52, 2);
+    sit_line(w, 700, 300, 54, 7);
+    sit_line(w, 1500, 300, 61, 8);
+    sit_line(w, 100, 500, 69, 15);
+    sit_line(w, 1700, 500, 84, 11);
+    sit_line(w, 100, 700, 95, 15);
+    sit_line(w, 100, 900, 110, 12);
+    crate::testport::assert_eq(si_keyed_ids(w, s, keys, idx, 0, 0, 0, rows, raw, q, work, hits), 2, "two keyed identifiers");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 0), 48, "an invoice number");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 1), 0, "an exact caption");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 4), 0, "the caption");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 6), 1, "the identifier");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 10), 2, "not the next caption on the line");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 15), 4, "a caption of three words");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 17), 7, "its identifier");
+    crate::testport::assert_eq(si_keyed_ids(w, s, keys, idx, 0, 0, 0, rows, raw, q, work, hits), 0, "a row already owns each");
+    crate::testport::assert_eq(crate::port::cells_len(rows), 22, "rows unchanged");
+}
+#[test]
 fn test_dated_balances_are_opening_and_closing() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

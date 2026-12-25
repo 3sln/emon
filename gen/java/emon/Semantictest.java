@@ -189,6 +189,61 @@ public final class Semantictest {
         sitBox(w, x, y, x + (100 * size), y + 60, off, size);
         return 0;
     }
+    public static void testAKeyedIdentifierShape() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("OV-2026/045F2026A-122026abcALB-0427-14.02.2026TW--2026"));
+        sitPriceWord(w, 100, 160, 0, 0, 11);
+        sitPriceWord(w, 100, 160, 0, 11, 5);
+        sitPriceWord(w, 100, 160, 0, 16, 4);
+        sitPriceWord(w, 100, 160, 0, 20, 7);
+        sitPriceWord(w, 100, 160, 0, 27, 9);
+        sitPriceWord(w, 100, 160, 0, 36, 10);
+        sitPriceWord(w, 100, 160, 0, 46, 8);
+        emon.Testport.assertEq(Physical.rdKeyedId(w, s, 0), 1, "letter groups and a slash");
+        emon.Testport.assertEq(Physical.rdKeyedId(w, s, 1), 1, "a letter prefix");
+        emon.Testport.assertEq(Physical.rdKeyedId(w, s, 2), 0, "too few digits");
+        emon.Testport.assertEq(Physical.rdKeyedId(w, s, 3), 0, "letters after the digits");
+        emon.Testport.assertEq(Physical.rdKeyedId(w, s, 4), 0, "a trailing hyphen");
+        emon.Testport.assertEq(Physical.rdKeyedId(w, s, 5), 0, "a date");
+        emon.Testport.assertEq(Physical.rdKeyedId(w, s, 6), 0, "a doubled hyphen");
+    }
+    public static void testAnExactIdentifierCaptionKeysTheIdentifierAfterIt() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells keys = emon.Port.newCells();
+        emon.Port.Cells idx = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells q = emon.Port.newCells();
+        emon.Port.Cells work = emon.Port.newCells();
+        emon.Port.Cells hits = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("480de--\trechnungsnummer\n480fr--\tn° de facture\n"));
+        emon.Testport.assertEq(Lexicon.lxBuild(s, keys, idx, work), 2, "two captions");
+        sitLoad(s, emon.Testport.textBlob("RechnungsnummerTW-2026-118Rechnungsdatum14.02.2026N°defactureALB-0427RechnungsnummorTW-2026-119RechnungsnummerMM-2026-0088"));
+        sitLine(w, 100, 100, 0, 15);
+        sitLine(w, 1700, 100, 15, 11);
+        sitLine(w, 2900, 100, 26, 14);
+        sitLine(w, 4400, 100, 40, 10);
+        sitLine(w, 100, 300, 50, 2);
+        sitLine(w, 400, 300, 52, 2);
+        sitLine(w, 700, 300, 54, 7);
+        sitLine(w, 1500, 300, 61, 8);
+        sitLine(w, 100, 500, 69, 15);
+        sitLine(w, 1700, 500, 84, 11);
+        sitLine(w, 100, 700, 95, 15);
+        sitLine(w, 100, 900, 110, 12);
+        emon.Testport.assertEq(Semantic.siKeyedIds(w, s, keys, idx, 0, 0, 0, rows, raw, q, work, hits), 2, "two keyed identifiers");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 0), 48, "an invoice number");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 1), 0, "an exact caption");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 4), 0, "the caption");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 6), 1, "the identifier");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 10), 2, "not the next caption on the line");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 15), 4, "a caption of three words");
+        emon.Testport.assertEq(emon.Port.cellsAt(rows, 17), 7, "its identifier");
+        emon.Testport.assertEq(Semantic.siKeyedIds(w, s, keys, idx, 0, 0, 0, rows, raw, q, work, hits), 0, "a row already owns each");
+        emon.Testport.assertEq(emon.Port.cellsLen(rows), 22, "rows unchanged");
+    }
     public static void testDatedBalancesAreOpeningAndClosing() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();
