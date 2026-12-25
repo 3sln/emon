@@ -21253,3 +21253,32 @@ because the digit guard of D1197 refused the join.
 - [ ] Open: irs_12's contents still come out as four `toc` nodes.
   Something between its entries breaks the run.
 - [ ] **Signed off** (maintainer)
+
+### D1200: a numbered list item that is a contents line is an entry (P4.12, step 2c)
+
+irs_12 numbers its chapters `1.` to `16.`, so the list stage took those
+contents lines for list items. Its contents came out as `toc` nodes
+broken up by `list`s.
+
+- [x] In the flush, a list item (blk 1) whose first line is a contents
+  line is an `entry`.
+  - The list stage's marker becomes its `number` (`pa-put-marker`), and
+    `pa-toc-cut` does not parse a number of its own (`item`).
+  - The item's own attributes (sub, aux, box, marker) are not written,
+    because the schema has no such fields for an entry.
+  - The marker group is invisible to `pa-tx-next`, so the title starts
+    after it, as an item's text does.
+- [x] Results (cc175 against 174): only irs_12 changed.
+  - Its contents go from 4 `toc` nodes to 2, the first with 12 entries:
+    What's New, Reminders, Calendar, Introduction, then `1.` Employer
+    Identification Number → 13 up to `8.` Payroll Period → 25.
+  - The second holds `11.` Depositing Taxes to `16.` Third-Party Payer
+    Arrangements → 53.
+  - No record changed. Every other check passed; the list laws hold
+    (21).
+  - `bb rederive` re-pins the `irs-pub15-excerpt` digests.
+- [ ] Open: the remaining split is a wrapped title whose first line is
+  still a heading (`Required Notice to Employees About the` over
+  `Earned Income Credit (EIC) . . . 31`). Chapters 9 and 10 are not
+  entries.
+- [ ] **Signed off** (maintainer)

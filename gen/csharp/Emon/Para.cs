@@ -1712,7 +1712,7 @@ public static class Para {
         }
         return 0;
     }
-    internal static int PaTocCut(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells lr, int sect) {
+    internal static int PaTocCut(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells fr, emon.Port.Cells hints, emon.Port.Cells lr, int sect, int item) {
         // D1197 (P4.12): make the open paragraph, a contents entry, an `entry`. Its printed page (the digits at its end) is
         // its `label`, a leading section number (`4.2`) its `number` and its groups its `level` (1 without one); both are cut
         // from the text with the leader, and the groups of its styles and links are kept, so the title is written as any
@@ -1761,7 +1761,8 @@ public static class Para {
         // a leading section number: digit groups joined by dots, then a space, then the title
         m = PaTxNext(raw, from, n);
         mend = m;
-        if ((m < q) && (PaTxDigit(emon.Port.CellsAt(raw, m)) == 1)) {
+        // (a list item's number is its marker, which the caller writes)
+        if ((item == 0) && (m < q) && (PaTxDigit(emon.Port.CellsAt(raw, m)) == 1)) {
             groups = 1;
             while ((mend <= q) && ((PaTxDigit(emon.Port.CellsAt(raw, mend)) == 1) || (emon.Port.CellsAt(raw, mend) == 46))) {
                 b = PaTxNext(raw, mend + 1, n);
@@ -1948,14 +1949,15 @@ public static class Para {
             return 0;
         }
         // D1197: a paragraph that is a contents entry is an `entry` of its `toc`, its page and number cut from its text
-        if ((parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && PaLineFlag(ln, emon.Port.CellsAt(fr, 6), PaTocLine)) {
-            tent = PaTocCut(nodes, attrs, regions, text, raw, fr, hints, lr, sect);
+        // (D1199: or a list item, the list stage's marker its number: irs_12 numbers its chapters `1.` to `16.`)
+        if ((parent == 0) && (((blk == 0) && (lead == 0)) || (blk == 1)) && (ncp == 0) && (nfr == 1) && (lev == 0) && PaLineFlag(ln, emon.Port.CellsAt(fr, 6), PaTocLine)) {
+            tent = PaTocCut(nodes, attrs, regions, text, raw, fr, hints, lr, sect, blk);
             rawn = emon.Port.CellsLen(raw);
         }
         if (lev > 0) {
             kind = Model.NkHeading();
         }
-        if (blk == 1) {
+        if ((blk == 1) && (tent < 0)) {
             kind = Model.NkItem();
         }
         if (blk == 3) {
@@ -1976,7 +1978,10 @@ public static class Para {
         Model.NodeSetConf(nodes, par, 500);
         Model.NodeAddSrc(nodes, par, Model.SrText());
         Model.NodeAddSrc(nodes, par, Model.SrInfer());
-        if (blk == 1) {
+        if ((blk == 1) && (tent >= 0)) {
+            PaPutMarker(nodes, attrs, text, raw, par, Model.FkNumber(), gm0, gm1);
+        }
+        if ((blk == 1) && (tent < 0)) {
             Model.NodeSetSub(nodes, par, gcode);
             Model.NodeSetAux(nodes, par, gval);
             Model.NodeSetAttrInt(nodes, attrs, par, Model.FkBox(), Lists.LsGet(hc, hl, Lists.LsKTextx()));

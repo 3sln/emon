@@ -1724,7 +1724,7 @@ pub(crate) fn pa_tx_cut(mut raw: &mut crate::port::Cells, mut fr: &mut crate::po
     }
     return 0;
 }
-pub(crate) fn pa_toc_cut(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut lr: &mut crate::port::Cells, sect: i32) -> i32 {
+pub(crate) fn pa_toc_cut(mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut fr: &mut crate::port::Cells, mut hints: &mut crate::port::Cells, mut lr: &mut crate::port::Cells, sect: i32, item: i32) -> i32 {
     // D1197 (P4.12): make the open paragraph, a contents entry, an `entry`. Its printed page (the digits at its end) is
     // its `label`, a leading section number (`4.2`) its `number` and its groups its `level` (1 without one); both are cut
     // from the text with the leader, and the groups of its styles and links are kept, so the title is written as any
@@ -1773,7 +1773,8 @@ pub(crate) fn pa_toc_cut(mut nodes: &mut crate::port::Cells, mut attrs: &mut cra
     // a leading section number: digit groups joined by dots, then a space, then the title
     m = pa_tx_next(raw, from, n);
     mend = m;
-    if (m < q) && (pa_tx_digit(crate::port::cells_at(raw, m)) == 1) {
+    // (a list item's number is its marker, which the caller writes)
+    if (item == 0) && (m < q) && (pa_tx_digit(crate::port::cells_at(raw, m)) == 1) {
         groups = 1;
         while (mend <= q) && ((pa_tx_digit(crate::port::cells_at(raw, mend)) == 1) || (crate::port::cells_at(raw, mend) == 46)) {
             b = pa_tx_next(raw, mend + 1, n);
@@ -1960,14 +1961,15 @@ pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::C
         return 0;
     }
     // D1197: a paragraph that is a contents entry is an `entry` of its `toc`, its page and number cut from its text
-    if (parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && pa_line_flag(ln, crate::port::cells_at(fr, 6), PA_TOC_LINE) {
-        tent = pa_toc_cut(nodes, attrs, regions, text, raw, fr, hints, lr, sect);
+    // (D1199: or a list item, the list stage's marker its number: irs_12 numbers its chapters `1.` to `16.`)
+    if (parent == 0) && (((blk == 0) && (lead == 0)) || (blk == 1)) && (ncp == 0) && (nfr == 1) && (lev == 0) && pa_line_flag(ln, crate::port::cells_at(fr, 6), PA_TOC_LINE) {
+        tent = pa_toc_cut(nodes, attrs, regions, text, raw, fr, hints, lr, sect, blk);
         rawn = crate::port::cells_len(raw);
     }
     if lev > 0 {
         kind = nk_heading();
     }
-    if blk == 1 {
+    if (blk == 1) && (tent < 0) {
         kind = nk_item();
     }
     if blk == 3 {
@@ -1988,7 +1990,10 @@ pub(crate) fn pa_flush_body(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     node_set_conf(nodes, par, 500);
     node_add_src(nodes, par, sr_text());
     node_add_src(nodes, par, sr_infer());
-    if blk == 1 {
+    if (blk == 1) && (tent >= 0) {
+        pa_put_marker(nodes, attrs, text, raw, par, fk_number(), gm0, gm1);
+    }
+    if (blk == 1) && (tent < 0) {
         node_set_sub(nodes, par, gcode);
         node_set_aux(nodes, par, gval);
         node_set_attr_int(nodes, attrs, par, fk_box(), ls_get(hc, hl, ls_k_textx()));

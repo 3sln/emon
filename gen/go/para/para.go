@@ -1865,7 +1865,7 @@ func paTxCut(raw *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells,
 	return 0
 }
 
-func paTocCut(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, sect int32) int32 {
+func paTocCut(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *port.Cells, raw *port.Cells, fr *port.Cells, hints *port.Cells, lr *port.Cells, sect int32, item int32) int32 {
 	// D1197 (P4.12): make the open paragraph, a contents entry, an `entry`. Its printed page (the digits at its end) is
 	// its `label`, a leading section number (`4.2`) its `number` and its groups its `level` (1 without one); both are cut
 	// from the text with the leader, and the groups of its styles and links are kept, so the title is written as any
@@ -1914,7 +1914,8 @@ func paTocCut(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, text *p
 	// a leading section number: digit groups joined by dots, then a space, then the title
 	m = paTxNext(raw, from, n)
 	mend = m
-	if (m < q) && (paTxDigit(port.CellsAt(raw, m)) == 1) {
+	// (a list item's number is its marker, which the caller writes)
+	if (item == 0) && (m < q) && (paTxDigit(port.CellsAt(raw, m)) == 1) {
 		groups = 1
 		for (mend <= q) && ((paTxDigit(port.CellsAt(raw, mend)) == 1) || (port.CellsAt(raw, mend) == 46)) {
 			b = paTxNext(raw, mend+1, n)
@@ -2102,14 +2103,15 @@ func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cel
 		return 0
 	}
 	// D1197: a paragraph that is a contents entry is an `entry` of its `toc`, its page and number cut from its text
-	if (parent == 0) && (blk == 0) && (ncp == 0) && (nfr == 1) && (lead == 0) && (lev == 0) && paLineFlag(ln, port.CellsAt(fr, 6), paTocLine) {
-		tent = paTocCut(nodes, attrs, regions, text, raw, fr, hints, lr, sect)
+	// (D1199: or a list item, the list stage's marker its number: irs_12 numbers its chapters `1.` to `16.`)
+	if (parent == 0) && (((blk == 0) && (lead == 0)) || (blk == 1)) && (ncp == 0) && (nfr == 1) && (lev == 0) && paLineFlag(ln, port.CellsAt(fr, 6), paTocLine) {
+		tent = paTocCut(nodes, attrs, regions, text, raw, fr, hints, lr, sect, blk)
 		rawn = port.CellsLen(raw)
 	}
 	if lev > 0 {
 		kind = model.NkHeading()
 	}
-	if blk == 1 {
+	if (blk == 1) && (tent < 0) {
 		kind = model.NkItem()
 	}
 	if blk == 3 {
@@ -2130,7 +2132,10 @@ func paFlushBody(wd *port.Cells, ln *port.Cells, et *port.Cells, nodes *port.Cel
 	model.NodeSetConf(nodes, par, 500)
 	model.NodeAddSrc(nodes, par, model.SrText())
 	model.NodeAddSrc(nodes, par, model.SrInfer())
-	if blk == 1 {
+	if (blk == 1) && (tent >= 0) {
+		paPutMarker(nodes, attrs, text, raw, par, model.FkNumber(), gm0, gm1)
+	}
+	if (blk == 1) && (tent < 0) {
 		model.NodeSetSub(nodes, par, gcode)
 		model.NodeSetAux(nodes, par, gval)
 		model.NodeSetAttrInt(nodes, attrs, par, model.FkBox(), lists.LsGet(hc, hl, lists.LsKTextx()))
