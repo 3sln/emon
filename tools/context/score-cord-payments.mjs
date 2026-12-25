@@ -52,8 +52,17 @@ export function rupiah(raw) {
   return parts[1] + Number(parts[2].replace(/[., ]/g, '')) + '.' + (parts[3] ?? '00')
 }
 
-export function matches(rows, role, amount) {
+// CORD's total is what the customer pays. A receipt that prints only
+// `DUE` or `Total Bayar` states that amount as an amount due, and the
+// engine encodes the concept written. With no total selected, the
+// amount due stands for it.
+export function payable(rows, role) {
   const hits = rows.filter(r => r.selected && r.role === role)
+  return role === 'total' && !hits.length ? rows.filter(r => r.selected && r.role === 'amount_due') : hits
+}
+
+export function matches(rows, role, amount) {
+  const hits = payable(rows, role)
   return hits.length === 1 && comparable(hits[0]) === amount
 }
 
@@ -125,7 +134,7 @@ function reading(path) {
 }
 
 function sourced({ rows, sources }, role, amount) {
-  return rows.some(r => r.selected && r.role === role && comparable(r) === amount && sources.has(r.fieldId))
+  return payable(rows, role).some(r => comparable(r) === amount && sources.has(r.fieldId))
 }
 
 function compare(labels, current, baseline, fields) {

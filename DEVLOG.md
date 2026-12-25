@@ -21026,3 +21026,34 @@ discount was never read.
   `si-amount-start` both read `Rp. 0`, so the loss is upstream in
   pairing. Tracing it needs a live OCR rerun of the record.
 - [ ] **Signed off** (maintainer)
+
+### D1195: the CORD scorer takes an amount due as the total when no total is selected (scorer change)
+
+Some receipts print the payable amount only as `DUE` (after SUBTOTAL) or
+`Total Bayar`. The engine encodes that concept as `amount_due`, which
+matches what is written, and it selects no total. CORD's labels file the
+same amount as `total_price`. The scorer counted those receipts as a
+missing total:
+
+- cordtest_49 and cordtest_86 (`DUE`)
+- cordvalidation_61 (`Total Bayar`)
+- cordvalidation_90
+- one more
+
+- [x] `score-cord-payments.mjs` gains `payable`. For the total role with
+  no total selected, the selected `amount_due` stands for it. `matches`
+  and `sourced` both use it.
+  - A selected total is never overridden. Every other role is
+    unchanged.
+  - New test: `an amount due stands for the CORD total only when no
+    total is selected`.
+- [x] Considered and rejected: emitting a total in the engine as well.
+  That would encode a concept the receipt does not write. Choosing
+  between the two is the integrator's job.
+- [x] New baseline on unchanged engine output (release169):
+  - Base: 147 of 199 complete, up from 143. Total is 178 of 193
+    correct, up from 173, and 172 sourced.
+  - Additional and products are unchanged at 72 of 98 and 6 of 9.
+  - This is a scorer change, not an engine gain. Earlier base figures
+    (143) are not comparable with it.
+- [ ] **Signed off** (maintainer)

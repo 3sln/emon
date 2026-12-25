@@ -316,3 +316,10 @@ test('a CORD discount is compared without its sign', () => {
   assert(matches([{ ...row, amount: '5000.00' }], 'discount', '5000.00'))
   assert(!matches([{ ...row, role: 'total' }], 'total', '5000.00'))
 })
+
+test('an amount due stands for the CORD total only when no total is selected', () => {
+  const due = { selected: true, role: 'amount_due', amount: '23000.00' }
+  assert(matches([due], 'total', '23000.00'))
+  assert(!matches([due, { selected: true, role: 'total', amount: '20000.00' }], 'total', '23000.00'))
+  assert(!matches([due], 'subtotal', '23000.00'))
+})
