@@ -20826,3 +20826,40 @@ An invoice prints `Rechnungsnummer TW-2026-118 Rechnungsdatum
 - [x] This is backlog item 11, drafted and reviewed by the D1182 swarm.
   No scorer covers invoice numbers yet.
 - [ ] **Signed off** (maintainer)
+
+### D1189: list runover between the marker and the text (not landed)
+
+Backlog item 3 concerns a list item whose runover line starts between
+the marker x and the text x, such as the DocLayNet Japanese-law
+translations with `(1) ...`. Today that line is split off as a new
+paragraph. The drafted patch made three changes:
+
+- `ls-walk-from` takes a lower-case runover after an open sentence
+  anywhere in the band [marker x - slop, text x + slop].
+- `ls-hang` accepts the lines the walk took.
+- `ls-hang-col` does the same across columns.
+
+- [x] cc163: it broke the law
+  `test-a-run-of-numbers-is-a-list-and-a-lone-letter-is-not`. A
+  lower-case paragraph after a list, separated by a paragraph space,
+  went on the last item.
+  - Fixed by allowing only ordinary leading (at most the slop) off the
+    text x. All 18 list laws then passed.
+- [x] cc164: doclaynet-v1.2_5, 6, 8 and 10 improved as intended (30 to
+  26 blocks on _10, with each item's runover on it). But pdfa-eng-wds_29
+  merged three pairs of separate paragraphs, such as `...description of
+  the circuit.` with `For the small signals...`, and cuad_9 lost one
+  paragraph boundary.
+  - Disabling the cross-column branch did not change pdfa-eng-wds_29.
+    Disabling the `ls-hang` branch as well did not either.
+  - So the cause is the walk. A body line it takes in the band becomes
+    the item's continuation, and the next paragraph's first-line indent
+    then matches the item's text x, so `pa-new-par` sees no indent
+    boundary.
+- [x] Decision: not landed. Four unscored pages do not outweigh new
+  paragraph merges in prose.
+  - The rule needs a stronger notion of a real list first. One option is
+    a run of at least two sibling items at the marker x.
+  - Another is that a band continuation never lends its item's text x to
+    the line after it.
+- [ ] **Signed off** (maintainer)
