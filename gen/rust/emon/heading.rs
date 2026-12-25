@@ -1326,6 +1326,55 @@ pub(crate) fn hd_leader_line(wd: &mut crate::port::Cells, ln: &mut crate::port::
     }
     return 0;
 }
+pub fn hd_leader_end(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> i32 {
+    // D1196: 1 when line l ends a contents entry or a form row: a leader line (`hd-leader-line`) whose longest run is at
+    // least twice HD_LEADER dots (an ellipsis in prose is shorter) and whose last code point is a leader dot, a digit or an
+    // ASCII letter (its page or line reference), not the closing quote or bracket of a quoted ellipsis.
+    if hd_leader_line(wd, ln, et, l) == 0 {
+        return 0;
+    }
+    let w0: i32 = ln_get(ln, l, lh_first());
+    let wn: i32 = ln_get(ln, l, lh_count());
+    let mut k: i32 = 0;
+    let mut j: i32 = 0;
+    let mut run: i32 = 0;
+    let mut best: i32 = 0;
+    let mut c: i32 = 0;
+    while k < wn {
+        let tl: i32 = hd_wl(wd, w0 + k);
+        j = 0;
+        while j < tl {
+            c = hd_wc(wd, et, w0 + k, j);
+            if hd_leader_dot(c) > 0 {
+                run += hd_leader_dot(c);
+                if run > best {
+                    best = run;
+                }
+            } else {
+                run = 0;
+            }
+            j += 1;
+        }
+        k += 1;
+    }
+    if best < (2 * HD_LEADER) {
+        return 0;
+    }
+    if (hd_leader_dot(c) > 0) || ((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) {
+        return 1;
+    }
+    return 0;
+}
+pub fn hd_leader_start(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ln: &mut crate::port::Cells, l: i32) -> i32 {
+    // D1196: 1 when line l starts with a leader dot: the rest of a leader the line builder cut at a gap.
+    if ln_get(ln, l, lh_count()) < 1 {
+        return 0;
+    }
+    if hd_leader_dot(hd_wc(wd, et, ln_get(ln, l, lh_first()), 0)) > 0 {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn hd_continues(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut ws: &mut crate::port::Cells, sf: &mut crate::port::Cells, top: i32, last: i32) -> i32 {
     // D575: does the unit (line top to line last) go on a sentence, a list item or a paragraph that is not its own? A
     // bold or underlined phrase, or a font change, in the middle of a paragraph is a line of the paragraph with a style change

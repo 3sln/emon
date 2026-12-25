@@ -899,6 +899,12 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	if paLineFlag(ln, b, paDefLine) {
 		return 1 == 1
 	}
+	// D1196: a line that ends in a leader run (and at most a short page or line reference, `hd-leader-end`) ends its
+	// block: a contents entry or a form row, never the middle of a sentence (`3 Gross profit . . . .` / `4 Ordinary income`).
+	// Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.
+	if (heading.HdLeaderEnd(wd, ln, et, a) == 1) && (heading.HdLeaderStart(wd, et, ln, b) == 0) {
+		return 1 == 1
+	}
 	if paLineFlag(ln, a, paAddressFirst) && paLineFlag(ln, b, paAddressLast) {
 		return 0 == 1
 	}

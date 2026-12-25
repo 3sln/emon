@@ -1318,4 +1318,26 @@ public static class Headingtest {
         emon.Testport.AssertEq(Heading.HdLevel(hc, 10), 0, "a spaced leader and a page");
         emon.Testport.AssertEq(Heading.HdLevel(hc, 15), 0, "a numbered entry, solid leaders and a page range");
     }
+    [Xunit.Fact]
+    public static void TestALeaderLineEndsItsBlockAndAQuotedEllipsisDoesNot() {
+        // D1196 (irs_3, irs_5, doclaynet-v1.2_124): a line whose leader runs to a page or line reference ends a contents entry or a
+        // form row. A short ellipsis in prose, or one before a closing quote, does not; a line that starts with leader dots goes on
+        // with the one the line builder cut at a gap.
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        HtLine(wd, ln, et, emon.Testport.TextBlob("3 Gross profit. Subtract line 2 from line 1c . . . . . . . . . . 3"), 1, 7200, 5000, 54000, 6200, 1100, 0);
+        HtLine(wd, ln, et, emon.Testport.TextBlob("73.1 DESCRIPTION . . . . . . . . . . . . 1186"), 1, 7200, 6400, 54000, 7600, 1100, 0);
+        HtLine(wd, ln, et, emon.Testport.TextBlob("Cost of goods sold . . . . . . . . . ."), 1, 7200, 7800, 40000, 9000, 1100, 0);
+        HtLine(wd, ln, et, emon.Testport.TextBlob(". . . . . . . . 2"), 1, 42000, 7800, 54000, 9000, 1100, 0);
+        HtLine(wd, ln, et, emon.Testport.TextBlob("in the period ended December 31, 2023 . . . . .”"), 1, 7200, 9200, 54000, 10400, 1100, 0);
+        HtLine(wd, ln, et, emon.Testport.TextBlob("and so on . . . . 4"), 1, 7200, 10600, 30000, 11800, 1100, 0);
+        emon.Testport.AssertEq(Heading.HdLeaderEnd(wd, ln, et, 0), 1, "a form row with its line number");
+        emon.Testport.AssertEq(Heading.HdLeaderEnd(wd, ln, et, 1), 1, "a contents entry with its page");
+        emon.Testport.AssertEq(Heading.HdLeaderEnd(wd, ln, et, 2), 1, "a leader the line builder cut");
+        emon.Testport.AssertEq(Heading.HdLeaderStart(wd, et, ln, 3), 1, "and the rest of it");
+        emon.Testport.AssertEq(Heading.HdLeaderStart(wd, et, ln, 1), 0, "an entry starts with its title");
+        emon.Testport.AssertEq(Heading.HdLeaderEnd(wd, ln, et, 4), 0, "a quoted ellipsis");
+        emon.Testport.AssertEq(Heading.HdLeaderEnd(wd, ln, et, 5), 0, "four dots are an ellipsis, not a leader");
+    }
 }

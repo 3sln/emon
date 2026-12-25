@@ -68,7 +68,7 @@
                                  il-styled il-eff il-link il-bits il-mark-end il-mark-value il-s-sty il-link-get]]
             [emon.lists :refer [ls-split ls-hang ls-hang-col ls-start ls-get ls-k-textx ls-s-item ls-s-end ls-s-note ls-s-cap ls-s-ref
                                 ls-s-sep ls-s-base]]
-            [emon.heading :refer [hd-level hd-field hd-opinion hd-parent hd-cur hd-detail hd-put-scheme hd-def-add hd-def-line hd-def-reset
+            [emon.heading :refer [hd-leader-end hd-leader-start hd-level hd-field hd-opinion hd-parent hd-cur hd-detail hd-put-scheme hd-def-add hd-def-line hd-def-reset
                                   hck-nstart hck-nlen hck-skip hck-scheme]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.textbreak :refer [txb-separated txb-cut txb-normalize txl-push txl-cut txl-attach]]
@@ -697,6 +697,10 @@
   (if (or (pa-financial-boundary ln a b) (and (pa-line-flag ln a (il-writing-rule)) (pa-line-flag ln b (il-writing-rule)))) (return (== 1 1)))
   (comment "D998: a row of a definition list is a block of its own, whatever the heading analysis says")
   (if (pa-line-flag ln b PA_DEF_LINE) (return (== 1 1)))
+  (comment "D1196: a line that ends in a leader run (and at most a short page or line reference, `hd-leader-end`) ends its")
+  (comment "block: a contents entry or a form row, never the middle of a sentence (`3 Gross profit . . . .` / `4 Ordinary income`).")
+  (comment "Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.")
+  (if (and (== (hd-leader-end wd ln et a) 1) (== (hd-leader-start wd et ln b) 0)) (return (== 1 1)))
   (if (and (pa-line-flag ln a PA_ADDRESS_FIRST) (pa-line-flag ln b PA_ADDRESS_LAST))
     (return (== 0 1)))
   (if (or (pa-line-flag ln a PA_ADDRESS_LAST) (pa-line-flag ln b PA_ADDRESS_FIRST))

@@ -967,6 +967,40 @@
     (if (and (== found 1) (<= tail HD_LEADER_TAIL)) (return 1))
     (return 0)))
 
+(defn ^:pub ^I32 hd-leader-end [^Cells wd ^Cells ln ^Cells et ^I32 l]
+  (comment "D1196: 1 when line l ends a contents entry or a form row: a leader line (`hd-leader-line`) whose longest run is at")
+  (comment "least twice HD_LEADER dots (an ellipsis in prose is shorter) and whose last code point is a leader dot, a digit or an")
+  (comment "ASCII letter (its page or line reference), not the closing quote or bracket of a quoted ellipsis.")
+  (if (== (hd-leader-line wd ln et l) 0) (return 0))
+  (let [^I32 w0 (ln-get ln l (lh-first))
+        ^I32 wn (ln-get ln l (lh-count))
+        ^:mut ^I32 k 0
+        ^:mut ^I32 j 0
+        ^:mut ^I32 run 0
+        ^:mut ^I32 best 0
+        ^:mut ^I32 c 0]
+    (while (< k wn)
+      (do (let [^I32 tl (hd-wl wd (+ w0 k))]
+            (set j 0)
+            (while (< j tl)
+              (do (set c (hd-wc wd et (+ w0 k) j))
+                  (if (> (hd-leader-dot c) 0)
+                    (do (set run (+ run (hd-leader-dot c)))
+                        (if (> run best) (set best run)))
+                    (set run 0))
+                  (set j (+ j 1)))))
+          (set k (+ k 1))))
+    (if (< best (* 2 HD_LEADER)) (return 0))
+    (if (or (> (hd-leader-dot c) 0) (and (>= c 48) (<= c 57)) (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122)))
+      (return 1))
+    (return 0)))
+
+(defn ^:pub ^I32 hd-leader-start [^Cells wd ^Cells et ^Cells ln ^I32 l]
+  (comment "D1196: 1 when line l starts with a leader dot: the rest of a leader the line builder cut at a gap.")
+  (if (< (ln-get ln l (lh-count)) 1) (return 0))
+  (if (> (hd-leader-dot (hd-wc wd et (ln-get ln l (lh-first)) 0)) 0) (return 1))
+  (return 0))
+
 (defn ^I32 hd-continues [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells ws ^Cells sf ^I32 top ^I32 last]
   (comment "D575: does the unit (line top to line last) go on a sentence, a list item or a paragraph that is not its own? A")
   (comment "bold or underlined phrase, or a font change, in the middle of a paragraph is a line of the paragraph with a style change")

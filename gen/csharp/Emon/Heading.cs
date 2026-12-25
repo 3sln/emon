@@ -1325,6 +1325,55 @@ public static class Heading {
         }
         return 0;
     }
+    public static int HdLeaderEnd(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        // D1196: 1 when line l ends a contents entry or a form row: a leader line (`hd-leader-line`) whose longest run is at
+        // least twice HD_LEADER dots (an ellipsis in prose is shorter) and whose last code point is a leader dot, a digit or an
+        // ASCII letter (its page or line reference), not the closing quote or bracket of a quoted ellipsis.
+        if (HdLeaderLine(wd, ln, et, l) == 0) {
+            return 0;
+        }
+        int w0 = Evidence.LnGet(ln, l, Evidence.LhFirst());
+        int wn = Evidence.LnGet(ln, l, Evidence.LhCount());
+        int k = 0;
+        int j = 0;
+        int run = 0;
+        int best = 0;
+        int c = 0;
+        while (k < wn) {
+            int tl = HdWl(wd, w0 + k);
+            j = 0;
+            while (j < tl) {
+                c = HdWc(wd, et, w0 + k, j);
+                if (HdLeaderDot(c) > 0) {
+                    run += HdLeaderDot(c);
+                    if (run > best) {
+                        best = run;
+                    }
+                } else {
+                    run = 0;
+                }
+                j += 1;
+            }
+            k += 1;
+        }
+        if (best < (2 * HdLeader)) {
+            return 0;
+        }
+        if ((HdLeaderDot(c) > 0) || ((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122))) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int HdLeaderStart(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells ln, int l) {
+        // D1196: 1 when line l starts with a leader dot: the rest of a leader the line builder cut at a gap.
+        if (Evidence.LnGet(ln, l, Evidence.LhCount()) < 1) {
+            return 0;
+        }
+        if (HdLeaderDot(HdWc(wd, et, Evidence.LnGet(ln, l, Evidence.LhFirst()), 0)) > 0) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int HdContinues(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells ws, emon.Port.Cells sf, int top, int last) {
         // D575: does the unit (line top to line last) go on a sentence, a list item or a paragraph that is not its own? A
         // bold or underlined phrase, or a font change, in the middle of a paragraph is a line of the paragraph with a style change

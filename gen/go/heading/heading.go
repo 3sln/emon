@@ -1443,6 +1443,57 @@ func hdLeaderLine(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32
 	return 0
 }
 
+func HdLeaderEnd(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 {
+	// D1196: 1 when line l ends a contents entry or a form row: a leader line (`hd-leader-line`) whose longest run is at
+	// least twice HD_LEADER dots (an ellipsis in prose is shorter) and whose last code point is a leader dot, a digit or an
+	// ASCII letter (its page or line reference), not the closing quote or bracket of a quoted ellipsis.
+	if hdLeaderLine(wd, ln, et, l) == 0 {
+		return 0
+	}
+	var w0 int32 = evidence.LnGet(ln, l, evidence.LhFirst())
+	var wn int32 = evidence.LnGet(ln, l, evidence.LhCount())
+	var k int32 = 0
+	var j int32 = 0
+	var run int32 = 0
+	var best int32 = 0
+	var c int32 = 0
+	for k < wn {
+		var tl int32 = hdWl(wd, w0+k)
+		j = 0
+		for j < tl {
+			c = hdWc(wd, et, w0+k, j)
+			if hdLeaderDot(c) > 0 {
+				run += hdLeaderDot(c)
+				if run > best {
+					best = run
+				}
+			} else {
+				run = 0
+			}
+			j += 1
+		}
+		k += 1
+	}
+	if best < (2 * hdLeader) {
+		return 0
+	}
+	if (hdLeaderDot(c) > 0) || ((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) {
+		return 1
+	}
+	return 0
+}
+
+func HdLeaderStart(wd *port.Cells, et *port.Cells, ln *port.Cells, l int32) int32 {
+	// D1196: 1 when line l starts with a leader dot: the rest of a leader the line builder cut at a gap.
+	if evidence.LnGet(ln, l, evidence.LhCount()) < 1 {
+		return 0
+	}
+	if hdLeaderDot(hdWc(wd, et, evidence.LnGet(ln, l, evidence.LhFirst()), 0)) > 0 {
+		return 1
+	}
+	return 0
+}
+
 func hdContinues(wd *port.Cells, ln *port.Cells, et *port.Cells, ws *port.Cells, sf *port.Cells, top int32, last int32) int32 {
 	// D575: does the unit (line top to line last) go on a sentence, a list item or a paragraph that is not its own? A
 	// bold or underlined phrase, or a font change, in the middle of a paragraph is a line of the paragraph with a style change

@@ -785,6 +785,12 @@ public static class Para {
         if (PaLineFlag(ln, b, PaDefLine)) {
             return 1 == 1;
         }
+        // D1196: a line that ends in a leader run (and at most a short page or line reference, `hd-leader-end`) ends its
+        // block: a contents entry or a form row, never the middle of a sentence (`3 Gross profit . . . .` / `4 Ordinary income`).
+        // Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.
+        if ((Heading.HdLeaderEnd(wd, ln, et, a) == 1) && (Heading.HdLeaderStart(wd, et, ln, b) == 0)) {
+            return 1 == 1;
+        }
         if (PaLineFlag(ln, a, PaAddressFirst) && PaLineFlag(ln, b, PaAddressLast)) {
             return 0 == 1;
         }

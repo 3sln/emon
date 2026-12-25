@@ -21057,3 +21057,45 @@ missing total:
   - This is a scorer change, not an engine gain. Earlier base figures
     (143) are not comparable with it.
 - [ ] **Signed off** (maintainer)
+
+### D1196: a line that ends in a leader ends its block (P4.12, step 0)
+
+Contents entries and form rows that end in dot leaders were joined into
+running paragraphs:
+
+- doclaynet-v1.2_124's contents page: 16 blocks, five or more entries in
+  each.
+- irs_3: `3 Gross profit . . . . 4 Ordinary income ...`.
+- irs_5: `Is the corporation a subsidiary ...? . . . . If "Yes," enter ...`.
+- IBM prompt screens: `File . . . : OVLFILE Library . . . :`.
+
+This is the first step of the contents stage (P4.12), since each entry
+must be a block of its own before it can be an `entry`.
+
+- [x] `hd-leader-end`: a leader line (`hd-leader-line`, D1191) whose
+  longest run is at least 8 dots and whose last code point is a leader
+  dot, a digit or an ASCII letter.
+  - A shorter ellipsis in prose, or one before a closing quote
+    (gov-reports_0 `... 2023 . . . . .”`), is not a leader end.
+- [x] `pa-new-par` starts a new block after such a line, unless the next
+  line itself starts with a leader dot (`hd-leader-start`). On irs_3 the
+  line builder cuts a long leader at a gap, so its second half must stay
+  with the first.
+- [x] Law: `test-a-leader-line-ends-its-block-and-a-quoted-ellipsis-does-not`.
+- [x] Results (cc170 against 169): 17 layouts changed, and all are
+  correct separations. No record or field changed.
+  - Contents pages: doclaynet-v1.2_116 from 7 to 59 blocks, _124 from 16
+    to 60, _64 from 4 to 35, and _18 from 13 to 53.
+  - pdfa-eng-wds_17's list of tables and figures.
+  - Form questions: pdfa-eng-wds_34 and _53, irs_3 and irs_5.
+  - IBM prompt screens, with one `Prompt . . . : value` row each:
+    doclaynet-v1.2_21, _25, _35, _48, _56, _59 and _69.
+  - Every other check passed: 136 replays, 1,870 laws, drift, SDK and
+    engine.
+- [ ] Next (P4.12 step 1): the `toc` and `entry` kinds.
+  - A run of at least three leader entries with ascending numeric page
+    references becomes one `toc`, written as `<nav>` and `<ol>`.
+  - Form rows stay out. Their reference is a line label (`1a`, `3`) that
+    repeats the row's own leading number, or they sit in a cell or
+    carry an amount.
+- [ ] **Signed off** (maintainer)

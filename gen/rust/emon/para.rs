@@ -797,6 +797,12 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     if pa_line_flag(ln, b, PA_DEF_LINE) {
         return 1 == 1;
     }
+    // D1196: a line that ends in a leader run (and at most a short page or line reference, `hd-leader-end`) ends its
+    // block: a contents entry or a form row, never the middle of a sentence (`3 Gross profit . . . .` / `4 Ordinary income`).
+    // Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.
+    if (hd_leader_end(wd, ln, et, a) == 1) && (hd_leader_start(wd, et, ln, b) == 0) {
+        return 1 == 1;
+    }
     if pa_line_flag(ln, a, PA_ADDRESS_FIRST) && pa_line_flag(ln, b, PA_ADDRESS_LAST) {
         return 0 == 1;
     }

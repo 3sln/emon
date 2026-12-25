@@ -1344,3 +1344,25 @@ func TestAContentsEntryWithDotLeadersIsNotAHeading(emonT *testing.T) {
 	port.AssertEq(emonT, heading.HdLevel(hc, 10), 0, "a spaced leader and a page")
 	port.AssertEq(emonT, heading.HdLevel(hc, 15), 0, "a numbered entry, solid leaders and a page range")
 }
+
+func TestALeaderLineEndsItsBlockAndAQuotedEllipsisDoesNot(emonT *testing.T) {
+	// D1196 (irs_3, irs_5, doclaynet-v1.2_124): a line whose leader runs to a page or line reference ends a contents entry or a
+	// form row. A short ellipsis in prose, or one before a closing quote, does not; a line that starts with leader dots goes on
+	// with the one the line builder cut at a gap.
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	htLine(wd, ln, et, port.TextBlob("3 Gross profit. Subtract line 2 from line 1c . . . . . . . . . . 3"), 1, 7200, 5000, 54000, 6200, 1100, 0)
+	htLine(wd, ln, et, port.TextBlob("73.1 DESCRIPTION . . . . . . . . . . . . 1186"), 1, 7200, 6400, 54000, 7600, 1100, 0)
+	htLine(wd, ln, et, port.TextBlob("Cost of goods sold . . . . . . . . . ."), 1, 7200, 7800, 40000, 9000, 1100, 0)
+	htLine(wd, ln, et, port.TextBlob(". . . . . . . . 2"), 1, 42000, 7800, 54000, 9000, 1100, 0)
+	htLine(wd, ln, et, port.TextBlob("in the period ended December 31, 2023 . . . . .”"), 1, 7200, 9200, 54000, 10400, 1100, 0)
+	htLine(wd, ln, et, port.TextBlob("and so on . . . . 4"), 1, 7200, 10600, 30000, 11800, 1100, 0)
+	port.AssertEq(emonT, heading.HdLeaderEnd(wd, ln, et, 0), 1, "a form row with its line number")
+	port.AssertEq(emonT, heading.HdLeaderEnd(wd, ln, et, 1), 1, "a contents entry with its page")
+	port.AssertEq(emonT, heading.HdLeaderEnd(wd, ln, et, 2), 1, "a leader the line builder cut")
+	port.AssertEq(emonT, heading.HdLeaderStart(wd, et, ln, 3), 1, "and the rest of it")
+	port.AssertEq(emonT, heading.HdLeaderStart(wd, et, ln, 1), 0, "an entry starts with its title")
+	port.AssertEq(emonT, heading.HdLeaderEnd(wd, ln, et, 4), 0, "a quoted ellipsis")
+	port.AssertEq(emonT, heading.HdLeaderEnd(wd, ln, et, 5), 0, "four dots are an ellipsis, not a leader")
+}
