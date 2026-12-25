@@ -20984,3 +20984,24 @@ spanning cells that reach into it:
 - [x] This is backlog item 8, drafted and reviewed by the D1182 swarm.
   It is the last of the ten drafted patches.
 - [ ] **Signed off** (maintainer)
+
+### D1193: the CORD scorer compares a discount's magnitude (scorer change)
+
+The CORD labels write a discount both ways, as `-5,000` on some receipts
+and `5,000` on others. The engine writes the amount as printed. The
+scorer compared signed strings, so a correct discount whose sign
+differed from the label's counted as wrong (cordvalidation_7,
+cordvalidation_96, cordtest_0).
+
+- [x] `score-cord-payments.mjs`: for the discount role only, both sides
+  are compared without a leading minus. Every other role still compares
+  signed amounts.
+  - New test: `a CORD discount is compared without its sign`.
+- [x] New baseline on unchanged engine output (release168):
+  - Additional roles: 72 of 98 complete, up from 70.
+  - Discount: 7 of 10 correct.
+  - Base roles: unchanged at 143 of 199.
+  - This is a scorer change, not an engine gain. Earlier `additional`
+    figures (70) are not comparable with it.
+- [x] This is backlog item 9.
+- [ ] **Signed off** (maintainer)

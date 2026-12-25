@@ -309,3 +309,10 @@ test('inferred quantities must reach the description and never count as printed 
   rows[0].annotations.inferredQuantity = 0
   assert.throws(() => run(), /invalid quantity inference/)
 })
+
+test('a CORD discount is compared without its sign', () => {
+  const row = { selected: true, role: 'discount', amount: '-5000.00' }
+  assert(matches([row], 'discount', '5000.00'))
+  assert(matches([{ ...row, amount: '5000.00' }], 'discount', '5000.00'))
+  assert(!matches([{ ...row, role: 'total' }], 'total', '5000.00'))
+})

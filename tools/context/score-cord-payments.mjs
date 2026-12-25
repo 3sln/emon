@@ -33,8 +33,15 @@ function isCount(role) {
   return role === 'item_count' || role === 'product_count'
 }
 
+// CORD writes a discount with or without its minus sign (`-5,000` and
+// `5,000` both occur), and the engine may write it either way. Only the
+// magnitude is compared for that role.
+function unsigned(role, amount) {
+  return role === 'discount' && typeof amount === 'string' ? amount.replace(/^-/, '') : amount
+}
+
 function comparable(row) {
-  return isCount(row.role) ? quantity(row.value) : row.amount
+  return isCount(row.role) ? quantity(row.value) : unsigned(row.role, row.amount)
 }
 
 export function rupiah(raw) {
@@ -139,7 +146,7 @@ function compare(labels, current, baseline, fields) {
         const raw = truth[group]?.[key]
         if (raw == null) continue
         const stat = stats[role] ??= { numeric: 0, skipped: 0, correct: 0, sourced: 0, ...(old && { previous: 0, previousSourced: 0 }) }
-        const amount = isCount(role) ? quantity(raw) : rupiah(raw)
+        const amount = isCount(role) ? quantity(raw) : unsigned(role, rupiah(raw))
         if (amount === null) {
           stat.skipped++
           continue
