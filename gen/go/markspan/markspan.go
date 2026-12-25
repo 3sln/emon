@@ -762,7 +762,7 @@ func MsModelCandidates(nodes *port.Cells, attrs *port.Cells, regions *port.Cells
 	var total int32 = 0
 	for n < count {
 		kind = model.NodeKind(nodes, n)
-		if ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell()) || (kind == model.NkTerm()) || (kind == model.NkDefinition())) && (model.NodeHasText(nodes, n) == 1) && (model.NodeTextLen(nodes, n) > 0) {
+		if ((kind == model.NkHeading()) || (kind == model.NkParagraph()) || (kind == model.NkCell()) || (kind == model.NkTerm()) || (kind == model.NkDefinition()) || (kind == model.NkEntry())) && (model.NodeHasText(nodes, n) == 1) && (model.NodeTextLen(nodes, n) > 0) {
 			bfrom = port.CellsLen(breaks)
 			bn = MsNodeBreaks(nodes, attrs, regions, text, n, breaks)
 			at = port.CellsLen(out)

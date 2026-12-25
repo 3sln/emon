@@ -139,8 +139,8 @@ should also read `term` and `definition`.
 ## Label marks
 
 An annotation pass can attach tags to labels in an Emon Model.
-Marks require Model 1.3 or later. A heading, paragraph, cell, term or
-definition with matches has a `marks` array. Each entry has a `tag`, a
+Marks require Model 1.3 or later. A heading, paragraph, cell, term,
+definition or contents entry (Model 1.7) with matches has a `marks` array. Each entry has a `tag`, a
 recognizer name as `source`, and a zero-based `start` and positive `length` in
 Unicode scalars of the block's text. The recognizer may include a `confidence`
 from 0 to 1. Multiple tags may cover the same span.

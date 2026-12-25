@@ -27,7 +27,7 @@
             [emon.markclass :refer [mc-run-count mc-run-at]]
             [emon.model :refer [node-count node-kind node-has-text node-text-start node-text-len node-attr
                                 node-attr-int-or attr-value attr-find-next fk-text-breaks fk-text-break-run fk-line-rows fk-line-run fk-wrap-edge
-                                nk-heading nk-paragraph nk-cell node-region-head region-page region-x1 region-next nk-term nk-definition]]
+                                nk-heading nk-paragraph nk-cell node-region-head region-page region-x1 region-next nk-term nk-definition nk-entry]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or not quot rem]]))
 
@@ -543,7 +543,7 @@
         ^:mut ^I32 total 0]
     (while (< n count)
       (do (set kind (node-kind nodes n))
-          (if (and (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell)) (== kind (nk-term)) (== kind (nk-definition)))
+          (if (and (or (== kind (nk-heading)) (== kind (nk-paragraph)) (== kind (nk-cell)) (== kind (nk-term)) (== kind (nk-definition)) (== kind (nk-entry)))
                    (== (node-has-text nodes n) 1) (> (node-text-len nodes n) 0))
             (do (set bfrom (cells-len breaks))
                 (set bn (ms-node-breaks nodes attrs regions text n breaks))

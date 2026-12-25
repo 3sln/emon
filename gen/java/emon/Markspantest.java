@@ -183,8 +183,12 @@ public final class Markspantest {
         at = mtText(nodes, text, c, emon.Testport.textBlob("Receipt Date: 1"));
         Model.nodeAddAttrInt(nodes, attrs, c, Model.fkTextBreaks(), 8);
         Model.nodeSetAttrInt(nodes, attrs, c, Model.fkTextBreakRun(), at);
-        emon.Testport.assertEq(Markspan.msModelCandidates(nodes, attrs, regions, text, out, breaks, work), 3, "Total, Receipt, Date");
-        emon.Testport.assertEq(emon.Port.cellsLen(out), 9, "three triples");
+        // D1208: a contents entry's title is text a label can be found in (Model 1.7)
+        q = Model.nodeNew(nodes, Model.nkEntry(), 0);
+        mtText(nodes, text, q, emon.Testport.textBlob("Total"));
+        emon.Testport.assertEq(Markspan.msModelCandidates(nodes, attrs, regions, text, out, breaks, work), 4, "Total, Receipt, Date, the entry's Total");
+        emon.Testport.assertEq(emon.Port.cellsLen(out), 12, "four triples");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 9), q, "the entry");
         emon.Testport.assertEq(emon.Port.cellsAt(out, 0), p, "the section's text is not offered");
         emon.Testport.assertEq(emon.Port.cellsAt(out, 1), 0, "Total");
         emon.Testport.assertEq(emon.Port.cellsAt(out, 2), 5, "Total");

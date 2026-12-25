@@ -187,8 +187,12 @@ fn test_a_model_offers_the_candidates_of_its_headings_paragraphs_and_cells() {
     at = mt_text(nodes, text, c, &crate::testport::text_blob("Receipt Date: 1")[..]);
     node_add_attr_int(nodes, attrs, c, fk_text_breaks(), 8);
     node_set_attr_int(nodes, attrs, c, fk_text_break_run(), at);
-    crate::testport::assert_eq(ms_model_candidates(nodes, attrs, regions, text, out, breaks, work), 3, "Total, Receipt, Date");
-    crate::testport::assert_eq(crate::port::cells_len(out), 9, "three triples");
+    // D1208: a contents entry's title is text a label can be found in (Model 1.7)
+    q = node_new(nodes, nk_entry(), 0);
+    mt_text(nodes, text, q, &crate::testport::text_blob("Total")[..]);
+    crate::testport::assert_eq(ms_model_candidates(nodes, attrs, regions, text, out, breaks, work), 4, "Total, Receipt, Date, the entry's Total");
+    crate::testport::assert_eq(crate::port::cells_len(out), 12, "four triples");
+    crate::testport::assert_eq(crate::port::cells_at(out, 9), q, "the entry");
     crate::testport::assert_eq(crate::port::cells_at(out, 0), p, "the section's text is not offered");
     crate::testport::assert_eq(crate::port::cells_at(out, 1), 0, "Total");
     crate::testport::assert_eq(crate::port::cells_at(out, 2), 5, "Total");

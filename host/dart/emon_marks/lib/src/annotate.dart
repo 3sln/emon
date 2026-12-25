@@ -94,7 +94,7 @@ final class MarkRecognizer {
 
 final _id = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:/-]*(?![\s\S])');
 final _version = RegExp(r'^1\.(0|[1-9][0-9]*)(?![\s\S])');
-const _textKinds = {'heading', 'paragraph', 'cell', 'term', 'definition'};
+const _textKinds = {'heading', 'paragraph', 'cell', 'term', 'definition', 'entry'};
 
 /// A named set of independently configured recognizers.
 final class MarkAnnotator {

@@ -720,7 +720,7 @@ pub fn ms_model_candidates(nodes: &mut crate::port::Cells, attrs: &mut crate::po
     let mut total: i32 = 0;
     while n < count {
         kind = node_kind(nodes, n);
-        if ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell()) || (kind == nk_term()) || (kind == nk_definition())) && (node_has_text(nodes, n) == 1) && (node_text_len(nodes, n) > 0) {
+        if ((kind == nk_heading()) || (kind == nk_paragraph()) || (kind == nk_cell()) || (kind == nk_term()) || (kind == nk_definition()) || (kind == nk_entry())) && (node_has_text(nodes, n) == 1) && (node_text_len(nodes, n) > 0) {
             bfrom = crate::port::cells_len(breaks);
             bn = ms_node_breaks(nodes, attrs, regions, text, n, breaks);
             at = crate::port::cells_len(out);

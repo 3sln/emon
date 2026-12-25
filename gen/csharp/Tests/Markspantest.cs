@@ -188,8 +188,12 @@ public static class Markspantest {
         at = MtText(nodes, text, c, emon.Testport.TextBlob("Receipt Date: 1"));
         Model.NodeAddAttrInt(nodes, attrs, c, Model.FkTextBreaks(), 8);
         Model.NodeSetAttrInt(nodes, attrs, c, Model.FkTextBreakRun(), at);
-        emon.Testport.AssertEq(Markspan.MsModelCandidates(nodes, attrs, regions, text, @out, breaks, work), 3, "Total, Receipt, Date");
-        emon.Testport.AssertEq(emon.Port.CellsLen(@out), 9, "three triples");
+        // D1208: a contents entry's title is text a label can be found in (Model 1.7)
+        q = Model.NodeNew(nodes, Model.NkEntry(), 0);
+        MtText(nodes, text, q, emon.Testport.TextBlob("Total"));
+        emon.Testport.AssertEq(Markspan.MsModelCandidates(nodes, attrs, regions, text, @out, breaks, work), 4, "Total, Receipt, Date, the entry's Total");
+        emon.Testport.AssertEq(emon.Port.CellsLen(@out), 12, "four triples");
+        emon.Testport.AssertEq(emon.Port.CellsAt(@out, 9), q, "the entry");
         emon.Testport.AssertEq(emon.Port.CellsAt(@out, 0), p, "the section's text is not offered");
         emon.Testport.AssertEq(emon.Port.CellsAt(@out, 1), 0, "Total");
         emon.Testport.AssertEq(emon.Port.CellsAt(@out, 2), 5, "Total");

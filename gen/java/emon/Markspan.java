@@ -721,7 +721,7 @@ public final class Markspan {
         int total = 0;
         while (n < count) {
             kind = Model.nodeKind(nodes, n);
-            if (((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell()) || (kind == Model.nkTerm()) || (kind == Model.nkDefinition())) && (Model.nodeHasText(nodes, n) == 1) && (Model.nodeTextLen(nodes, n) > 0)) {
+            if (((kind == Model.nkHeading()) || (kind == Model.nkParagraph()) || (kind == Model.nkCell()) || (kind == Model.nkTerm()) || (kind == Model.nkDefinition()) || (kind == Model.nkEntry())) && (Model.nodeHasText(nodes, n) == 1) && (Model.nodeTextLen(nodes, n) > 0)) {
                 bfrom = emon.Port.cellsLen(breaks);
                 bn = msNodeBreaks(nodes, attrs, regions, text, n, breaks);
                 at = emon.Port.cellsLen(out);

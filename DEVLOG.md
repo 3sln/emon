@@ -21502,3 +21502,28 @@ paragraph of its own, before a paragraph of its text.
     now read `2 The Jaynes-Cummings spectrum` (before, they were a
     broken list).
 - [ ] **Signed off** (maintainer)
+
+### D1208: contents entries carry marks (P4.12)
+
+The schema has let an `entry` carry `marks` since D1197, but nothing
+offered an entry's title to a recognizer, so no label in a contents
+was ever tagged.
+
+- [x] `ms-model-candidates` (markspan.kin, every host) offers the runs
+  of an entry, as it does those of a heading, paragraph, cell, term or
+  definition.
+- [x] The Dart annotator's `_textKinds` (host/dart/emon_marks) has
+  `entry`. A test, `a table of contents offers its entries`, mirrors
+  the definition-list one.
+- [x] SPEC 587 and docs/model.md name the contents entry. `bb docs`
+  keeps the doc text.
+- [x] The markspan kinds law gains an entry (still 1,874 laws: the law
+  is extended, not added).
+- [x] cc187 against 186: nothing changed. A default run attaches no
+  marks, and every check passed.
+- [ ] The Dart tests could not run here. Their build hook wants the
+  native C package (`bb package --host c`, EMON_NATIVE_DIR), which I
+  did not build on a nearly full disk. `dart analyze` finds the same 4
+  issues it found before the change (an ungenerated `marks_wasm.g.dart`
+  and style infos), and none in the changed files.
+- [ ] **Signed off** (maintainer)

@@ -7,7 +7,7 @@
             [emon.test :refer [deftest assert-eq assert-eq-at assert-that new-cells test-file text-blob]]
             [emon.port :refer [blob-len blob-u8 cells-len cells-at cells-push cells-drop]]
             [emon.model :refer [model-init node-new node-set-text text-append-cp node-add-attr-int node-set-attr-int
-                                fk-text-breaks fk-text-break-run fk-line-rows fk-line-run fk-wrap-edge nk-paragraph nk-cell nk-heading nk-section
+                                fk-text-breaks fk-text-break-run fk-line-rows fk-line-run fk-wrap-edge nk-paragraph nk-cell nk-heading nk-section nk-entry
                                 node-add-region]]
             [emon.markspan :refer [ms-candidates ms-model-candidates ms-node-breaks ms-class ms-breaks-valid]]
             [kin.lang :refer [defn return let set while if comment do
@@ -144,8 +144,12 @@
     (set at (mt-text nodes text c (text-blob "Receipt Date: 1")))
     (node-add-attr-int nodes attrs c (fk-text-breaks) 8)
     (node-set-attr-int nodes attrs c (fk-text-break-run) at)
-    (assert-eq (ms-model-candidates nodes attrs regions text out breaks work) 3 "Total, Receipt, Date")
-    (assert-eq (cells-len out) 9 "three triples")
+    (comment "D1208: a contents entry's title is text a label can be found in (Model 1.7)")
+    (set q (node-new nodes (nk-entry) 0))
+    (mt-text nodes text q (text-blob "Total"))
+    (assert-eq (ms-model-candidates nodes attrs regions text out breaks work) 4 "Total, Receipt, Date, the entry's Total")
+    (assert-eq (cells-len out) 12 "four triples")
+    (assert-eq (cells-at out 9) q "the entry")
     (assert-eq (cells-at out 0) p "the section's text is not offered")
     (assert-eq (cells-at out 1) 0 "Total")
     (assert-eq (cells-at out 2) 5 "Total")

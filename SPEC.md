@@ -584,7 +584,7 @@ line left with no text is not written. A `term` and a `definition` (D998) carry 
 (`kin/markspan.kin`, the same on every host: `mark_candidates` and
 `Model::mark_candidates` in Rust, `MarkCandidates` in Go and C#,
 `markCandidates` in Java and JS, `emon_mark_candidates` and `emon_model_mark_candidates` in C, D1000).
-A candidate is a run of at most six words in a heading, paragraph, cell, term or definition. A line break, a
+A candidate is a run of at most six words in a heading, paragraph, cell, term, definition or contents entry (Model 1.7). A line break, a
 `textBreaks` offset or the start of one of its `lines` that does not continue the line above it ends the run.
 A wrap requires consecutive lines in the same text area, with compatible positions and too little room for the second
 line's first word after the first line (D996, D1006). The live Model uses the cell's box, or the layout column for a

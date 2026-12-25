@@ -721,7 +721,7 @@ public static class Markspan {
         int total = 0;
         while (n < count) {
             kind = Model.NodeKind(nodes, n);
-            if (((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition())) && (Model.NodeHasText(nodes, n) == 1) && (Model.NodeTextLen(nodes, n) > 0)) {
+            if (((kind == Model.NkHeading()) || (kind == Model.NkParagraph()) || (kind == Model.NkCell()) || (kind == Model.NkTerm()) || (kind == Model.NkDefinition()) || (kind == Model.NkEntry())) && (Model.NodeHasText(nodes, n) == 1) && (Model.NodeTextLen(nodes, n) > 0)) {
                 bfrom = emon.Port.CellsLen(breaks);
                 bn = MsNodeBreaks(nodes, attrs, regions, text, n, breaks);
                 at = emon.Port.CellsLen(@out);
