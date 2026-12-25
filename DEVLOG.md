@@ -21399,3 +21399,28 @@ paragraphs.
   check passed. `bb rederive` re-pins the `irs-pub15-excerpt`
   digests.
 - [ ] **Signed off** (maintainer)
+
+### D1205: an entry targets a heading that goes on with a subtitle (P4.12)
+
+irs_11's headings carry their subtitle on the heading's own line
+(`Instructions for Schedule 1 Additional Income and Adjustments to
+Income`, `Tax Table CAUTION`, `Index to Instructions`), so D1202's whole
+title match found 9 of its 16 entries.
+
+- [x] The title keys keep word boundaries (`rs-key-run`: a 0 where a run
+  of spaces or punctuation follows a letter or a digit). A hyphen joins,
+  so `1-A` is one word.
+- [x] The search tries the whole title first (`rs-entry-find`, prefix
+  0). If there is none, it takes a heading whose title goes on after the
+  entry's at a word boundary (prefix 1), for an entry key of 4 or more.
+  `Schedule 1` never takes `Schedule 1-A Extras`.
+- [x] The contents target law gains `Schedule 1` against `Schedule 1-A
+  Extras` and `Schedule 1 Additional Income`.
+- [x] Results: irs_11 has 15 of 16 entries targeted (the one left is
+  `Do You Have To File?`, which has no heading of that title). irs_12
+  has 20 of 23, and arxiv_4 32 of 32.
+- [x] cc182 against 181: nothing changed but targets. Its Go laws first
+  failed to build, because an unused local `j` in `rs-entry-targets` is
+  an error in Go. The other arms passed. I removed it, and the Go laws
+  then held (1,872 in every arm).
+- [ ] **Signed off** (maintainer)

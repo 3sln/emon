@@ -821,14 +821,19 @@ func TestAContentsEntryTargetsTheHeadingItNames(emonT *testing.T) {
 	model.NodeSetAttrText(on, oa, e1, model.FkNumber(), t0, 3)
 	ltTitled(on, text, model.NkEntry(), toc, port.TextBlob("SEE  ALSO"))
 	ltTitled(on, text, model.NkEntry(), toc, port.TextBlob("Appendix"))
+	ltTitled(on, text, model.NkEntry(), toc, port.TextBlob("Schedule 1"))
 	ltTitled(on, text, model.NkHeading(), 0, port.TextBlob("1.1 Scope"))
 	ltTitled(on, text, model.NkHeading(), 0, port.TextBlob("See also"))
 	ltTitled(on, text, model.NkHeading(), 0, port.TextBlob("Appendices"))
-	port.AssertEq(emonT, ltRs(on, oa, orr, text, nodes, attrs, regions), 8, "a toc of three entries and three headings")
+	ltTitled(on, text, model.NkHeading(), 0, port.TextBlob("Schedule 1-A Extras"))
+	ltTitled(on, text, model.NkHeading(), 0, port.TextBlob("Schedule 1 Additional Income"))
+	port.AssertEq(emonT, ltRs(on, oa, orr, text, nodes, attrs, regions), 11, "a toc of four entries and five headings")
 	port.AssertEq(emonT, model.NodeKind(nodes, 2), model.NkEntry(), "the first entry")
-	port.AssertEq(emonT, model.NodeAttrIntOr(nodes, attrs, 2, model.FkTarget(), -1), 5, "targets `1.1 Scope`, its number before its title")
-	port.AssertEq(emonT, model.NodeAttrIntOr(nodes, attrs, 3, model.FkTarget(), -1), 6, "`SEE  ALSO` targets `See also`")
+	port.AssertEq(emonT, model.NodeAttrIntOr(nodes, attrs, 2, model.FkTarget(), -1), 6, "targets `1.1 Scope`, its number before its title")
+	port.AssertEq(emonT, model.NodeAttrIntOr(nodes, attrs, 3, model.FkTarget(), -1), 7, "`SEE  ALSO` targets `See also`")
 	port.AssertEq(emonT, model.NodeAttrIntOr(nodes, attrs, 4, model.FkTarget(), -1), -1, "`Appendix` names no heading: `Appendices` is another title")
+	// D1205: a heading that goes on after the title, a word later, is its heading; `1-A` is one word
+	port.AssertEq(emonT, model.NodeAttrIntOr(nodes, attrs, 5, model.FkTarget(), -1), 10, "`Schedule 1` targets `Schedule 1 Additional Income`, not `Schedule 1-A`")
 	port.AssertEq(emonT, model.ModelCheck(nodes, attrs, regions, text, pages, ledger, layout, st), 0, "in document order")
 }
 

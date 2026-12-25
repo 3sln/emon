@@ -723,16 +723,27 @@
   (if (or (and (>= c 97) (<= c 122)) (and (>= c 48) (<= c 57)) (> c 127)) (return c))
   (return -1))
 
+(defn ^I32 rs-key-run [^Cells text ^I32 s ^I32 n ^:mut ^Cells out]
+  (comment "Appends to out the compared code points (`rs-fold`) of text[s, s + n), a 0 where a run of others (a space, a")
+  (comment "stop) follows one: the word boundaries, so `Schedule 1` is no prefix of `Schedule 1-A` (D1205).")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 f 0]
+    (while (< i n)
+      (do (set f (rs-fold (cells-at text (+ s i))))
+          (comment "(a hyphen joins: `1-A` is one word)")
+          (if (>= f 0)
+            (cells-push out f)
+            (if (and (> (cells-len out) 0) (!= (cells-at out (- (cells-len out) 1)) 0)
+                     (!= (cells-at text (+ s i)) 45) (!= (cells-at text (+ s i)) 8208) (!= (cells-at text (+ s i)) 8209))
+              (cells-push out 0)))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^I32 rs-key [^Cells nodes ^Cells text ^I32 n ^:mut ^Cells out ^I32 depth]
-  (comment "Appends to out the compared code points (`rs-fold`) of node n's title: its own run, else its inline children's")
-  (comment "(a linked or styled title is all inlines), to a depth of 8.")
-  (let [^:mut ^I32 i 0 ^:mut ^I32 c (node-first-child nodes n) ^:mut ^I32 f 0]
+  (comment "Appends to out the key (`rs-key-run`) of node n's title: its own run, else its inline children's (a linked or")
+  (comment "styled title is all inlines), to a depth of 8.")
+  (let [^:mut ^I32 c (node-first-child nodes n)]
     (if (and (== (node-has-text nodes n) 1) (> (node-text-len nodes n) 0))
-      (do (while (< i (node-text-len nodes n))
-            (do (set f (rs-fold (cells-at text (+ (node-text-start nodes n) i))))
-                (if (>= f 0) (cells-push out f))
-                (set i (+ i 1))))
-          (return 0)))
+      (return (rs-key-run text (node-text-start nodes n) (node-text-len nodes n) out)))
     (if (> depth 8) (return 0))
     (while (>= c 0)
       (do (if (or (== (node-kind nodes c) (nk-text)) (== (node-kind nodes c) (nk-link)) (== (node-kind nodes c) (nk-span)))
@@ -740,24 +751,46 @@
           (set c (node-next nodes c))))
     (return 0)))
 
-(defn ^I32 rs-same-from [^Cells a ^Cells b ^I32 off]
-  (comment "1 when b from off on is a, whole and not empty.")
-  (let [^:mut ^I32 i 0]
-    (if (or (== (cells-len a) 0) (!= (- (cells-len b) off) (cells-len a))) (return 0))
+(defn ^I32 rs-key-trim [^:mut ^Cells k]
+  (comment "Drops the boundary a key ends with.")
+  (if (and (> (cells-len k) 0) (== (cells-at k (- (cells-len k) 1)) 0)) (cells-drop k (- (cells-len k) 1)))
+  (return 0))
+
+(defn ^I32 rs-same-at [^Cells a ^Cells b ^I32 off ^I32 prefix]
+  (comment "1 when b holds a, whole and not empty, from off: to b's end, or (prefix 1) up to a boundary of b, the heading")
+  (comment "going on with a subtitle (`Tax Table` of `Tax Table CAUTION`).")
+  (let [^:mut ^I32 i 0 ^I32 e (+ off (cells-len a))]
+    (if (or (== (cells-len a) 0) (> e (cells-len b))) (return 0))
     (while (< i (cells-len a))
       (do (if (!= (cells-at a i) (cells-at b (+ off i))) (return 0))
           (set i (+ i 1))))
-    (return 1)))
+    (if (== e (cells-len b)) (return 1))
+    (if (and (== prefix 1) (== (cells-at b e) 0)) (return 1))
+    (return 0)))
 
-(defn ^I32 rs-entry-heading [^Cells ek ^Cells nk ^Cells hk]
-  (comment "1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk before it.")
+(defn ^I32 rs-entry-heading [^Cells ek ^Cells nk ^Cells hk ^I32 prefix]
+  (comment "1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk and a boundary")
+  (comment "before it; with prefix 1, also when the heading's title goes on after the entry's.")
   (let [^:mut ^I32 i 0]
-    (if (== (rs-same-from ek hk 0) 1) (return 1))
-    (if (or (== (cells-len nk) 0) (< (cells-len hk) (cells-len nk))) (return 0))
+    (if (== (rs-same-at ek hk 0 prefix) 1) (return 1))
+    (if (or (== (cells-len nk) 0) (<= (cells-len hk) (cells-len nk))) (return 0))
     (while (< i (cells-len nk))
       (do (if (!= (cells-at nk i) (cells-at hk i)) (return 0))
           (set i (+ i 1))))
-    (return (rs-same-from ek hk (cells-len nk)))))
+    (if (!= (cells-at hk (cells-len nk)) 0) (return 0))
+    (return (rs-same-at ek hk (+ (cells-len nk) 1) prefix))))
+
+(defn ^I32 rs-entry-find [^Cells nodes ^Cells text ^Cells ek ^Cells nk ^:mut ^Cells hk ^I32 from ^I32 prefix ^I32 budget]
+  (comment "The first heading after from that entry keys ek and nk name (`rs-entry-heading`), -1 when none within budget nodes.")
+  (let [^I32 cnt (node-count nodes) ^:mut ^I32 j (+ from 1)]
+    (while (and (< j cnt) (< (- j from) budget))
+      (do (if (== (node-kind nodes j) (nk-heading))
+            (do (cells-drop hk 0)
+                (rs-key nodes text j hk 0)
+                (rs-key-trim hk)
+                (if (== (rs-entry-heading ek nk hk prefix) 1) (return j))))
+          (set j (+ j 1))))
+    (return -1)))
 
 (defn ^I32 rs-entry-targets [^Cells nodes ^:mut ^Cells attrs ^Cells text]
   (comment "D1202 (P4.12): every contents entry names the place it lists. An entry whose title is an internal link with a")
@@ -766,8 +799,8 @@
   (comment "The work is bounded (20 million nodes looked at): an entry past it keeps no target.")
   (let [^I32 cnt (node-count nodes)
         ^Cells ek (new-cells) ^Cells nk (new-cells) ^Cells hk (new-cells)
-        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 tg -1 ^:mut ^I32 from 0 ^:mut ^I32 work 0
-        ^:mut ^I32 na -1 ^:mut ^I32 k 0 ^:mut ^I32 f 0]
+        ^:mut ^I32 i 0 ^:mut ^I32 c 0 ^:mut ^I32 tg -1 ^:mut ^I32 from 0 ^:mut ^I32 work 0
+        ^:mut ^I32 na -1]
     (while (< i cnt)
       (do (if (and (== (node-kind nodes i) (nk-entry)) (< (node-attr nodes attrs i (fk-target)) 0))
             (do (set tg -1)
@@ -778,22 +811,20 @@
                       (set c (node-next nodes c))))
                 (cells-drop ek 0) (cells-drop nk 0)
                 (rs-key nodes text i ek 0)
+                (rs-key-trim ek)
                 (set na (node-attr nodes attrs i (fk-number)))
                 (if (>= na 0)
-                  (do (set k 0)
-                      (while (< k (attr-len attrs na))
-                        (do (set f (rs-fold (cells-at text (+ (attr-value attrs na) k))))
-                            (if (>= f 0) (cells-push nk f))
-                            (set k (+ k 1))))))
+                  (do (rs-key-run text (attr-value attrs na) (attr-len attrs na) nk)
+                      (rs-key-trim nk)))
                 (if (< from i) (set from i))
-                (set j (+ from 1))
-                (while (and (< tg 0) (< j cnt) (< work 20000000))
-                  (do (if (== (node-kind nodes j) (nk-heading))
-                        (do (cells-drop hk 0)
-                            (rs-key nodes text j hk 0)
-                            (if (== (rs-entry-heading ek nk hk) 1) (set tg j))))
-                      (set work (+ work 1))
-                      (set j (+ j 1))))
+                (comment "D1205: a heading that is the title, else one that goes on after it (its subtitle), a short title")
+                (comment "(fewer than 4 code points) only whole")
+                (if (and (< tg 0) (< work 20000000))
+                  (do (set tg (rs-entry-find nodes text ek nk hk from 0 (- 20000000 work)))
+                      (set work (+ work (- cnt from)))))
+                (if (and (< tg 0) (< work 20000000) (>= (cells-len ek) 4))
+                  (do (set tg (rs-entry-find nodes text ek nk hk from 1 (- 20000000 work)))
+                      (set work (+ work (- cnt from)))))
                 (if (and (>= tg 0) (== (node-kind nodes tg) (nk-heading))) (set from tg))
                 (if (>= tg 0) (node-set-attr-node nodes attrs i (fk-target) tg))))
           (set i (+ i 1))))

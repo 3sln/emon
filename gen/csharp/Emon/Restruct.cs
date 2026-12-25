@@ -871,21 +871,29 @@ public static class Restruct {
         }
         return -1;
     }
-    internal static int RsKey(emon.Port.Cells nodes, emon.Port.Cells text, int n, emon.Port.Cells @out, int depth) {
-        // Appends to out the compared code points (`rs-fold`) of node n's title: its own run, else its inline children's
-        // (a linked or styled title is all inlines), to a depth of 8.
+    internal static int RsKeyRun(emon.Port.Cells text, int s, int n, emon.Port.Cells @out) {
+        // Appends to out the compared code points (`rs-fold`) of text[s, s + n), a 0 where a run of others (a space, a
+        // stop) follows one: the word boundaries, so `Schedule 1` is no prefix of `Schedule 1-A` (D1205).
         int i = 0;
-        int c = Model.NodeFirstChild(nodes, n);
         int f = 0;
-        if ((Model.NodeHasText(nodes, n) == 1) && (Model.NodeTextLen(nodes, n) > 0)) {
-            while (i < Model.NodeTextLen(nodes, n)) {
-                f = RsFold(emon.Port.CellsAt(text, Model.NodeTextStart(nodes, n) + i));
-                if (f >= 0) {
-                    emon.Port.CellsPush(@out, f);
-                }
-                i += 1;
+        while (i < n) {
+            f = RsFold(emon.Port.CellsAt(text, s + i));
+            // (a hyphen joins: `1-A` is one word)
+            if (f >= 0) {
+                emon.Port.CellsPush(@out, f);
+            } else if ((emon.Port.CellsLen(@out) > 0) && (emon.Port.CellsAt(@out, emon.Port.CellsLen(@out) - 1) != 0) && (emon.Port.CellsAt(text, s + i) != 45) && (emon.Port.CellsAt(text, s + i) != 8208) && (emon.Port.CellsAt(text, s + i) != 8209)) {
+                emon.Port.CellsPush(@out, 0);
             }
-            return 0;
+            i += 1;
+        }
+        return 0;
+    }
+    internal static int RsKey(emon.Port.Cells nodes, emon.Port.Cells text, int n, emon.Port.Cells @out, int depth) {
+        // Appends to out the key (`rs-key-run`) of node n's title: its own run, else its inline children's (a linked or
+        // styled title is all inlines), to a depth of 8.
+        int c = Model.NodeFirstChild(nodes, n);
+        if ((Model.NodeHasText(nodes, n) == 1) && (Model.NodeTextLen(nodes, n) > 0)) {
+            return RsKeyRun(text, Model.NodeTextStart(nodes, n), Model.NodeTextLen(nodes, n), @out);
         }
         if (depth > 8) {
             return 0;
@@ -898,10 +906,19 @@ public static class Restruct {
         }
         return 0;
     }
-    internal static int RsSameFrom(emon.Port.Cells a, emon.Port.Cells b, int off) {
-        // 1 when b from off on is a, whole and not empty.
+    internal static int RsKeyTrim(emon.Port.Cells k) {
+        // Drops the boundary a key ends with.
+        if ((emon.Port.CellsLen(k) > 0) && (emon.Port.CellsAt(k, emon.Port.CellsLen(k) - 1) == 0)) {
+            emon.Port.CellsDrop(k, emon.Port.CellsLen(k) - 1);
+        }
+        return 0;
+    }
+    internal static int RsSameAt(emon.Port.Cells a, emon.Port.Cells b, int off, int prefix) {
+        // 1 when b holds a, whole and not empty, from off: to b's end, or (prefix 1) up to a boundary of b, the heading
+        // going on with a subtitle (`Tax Table` of `Tax Table CAUTION`).
         int i = 0;
-        if ((emon.Port.CellsLen(a) == 0) || ((emon.Port.CellsLen(b) - off) != emon.Port.CellsLen(a))) {
+        int e = off + emon.Port.CellsLen(a);
+        if ((emon.Port.CellsLen(a) == 0) || (e > emon.Port.CellsLen(b))) {
             return 0;
         }
         while (i < emon.Port.CellsLen(a)) {
@@ -910,15 +927,22 @@ public static class Restruct {
             }
             i += 1;
         }
-        return 1;
-    }
-    internal static int RsEntryHeading(emon.Port.Cells ek, emon.Port.Cells nk, emon.Port.Cells hk) {
-        // 1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk before it.
-        int i = 0;
-        if (RsSameFrom(ek, hk, 0) == 1) {
+        if (e == emon.Port.CellsLen(b)) {
             return 1;
         }
-        if ((emon.Port.CellsLen(nk) == 0) || (emon.Port.CellsLen(hk) < emon.Port.CellsLen(nk))) {
+        if ((prefix == 1) && (emon.Port.CellsAt(b, e) == 0)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int RsEntryHeading(emon.Port.Cells ek, emon.Port.Cells nk, emon.Port.Cells hk, int prefix) {
+        // 1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk and a boundary
+        // before it; with prefix 1, also when the heading's title goes on after the entry's.
+        int i = 0;
+        if (RsSameAt(ek, hk, 0, prefix) == 1) {
+            return 1;
+        }
+        if ((emon.Port.CellsLen(nk) == 0) || (emon.Port.CellsLen(hk) <= emon.Port.CellsLen(nk))) {
             return 0;
         }
         while (i < emon.Port.CellsLen(nk)) {
@@ -927,7 +951,27 @@ public static class Restruct {
             }
             i += 1;
         }
-        return RsSameFrom(ek, hk, emon.Port.CellsLen(nk));
+        if (emon.Port.CellsAt(hk, emon.Port.CellsLen(nk)) != 0) {
+            return 0;
+        }
+        return RsSameAt(ek, hk, emon.Port.CellsLen(nk) + 1, prefix);
+    }
+    internal static int RsEntryFind(emon.Port.Cells nodes, emon.Port.Cells text, emon.Port.Cells ek, emon.Port.Cells nk, emon.Port.Cells hk, int from, int prefix, int budget) {
+        // The first heading after from that entry keys ek and nk name (`rs-entry-heading`), -1 when none within budget nodes.
+        int cnt = Model.NodeCount(nodes);
+        int j = from + 1;
+        while ((j < cnt) && ((j - from) < budget)) {
+            if (Model.NodeKind(nodes, j) == Model.NkHeading()) {
+                emon.Port.CellsDrop(hk, 0);
+                RsKey(nodes, text, j, hk, 0);
+                RsKeyTrim(hk);
+                if (RsEntryHeading(ek, nk, hk, prefix) == 1) {
+                    return j;
+                }
+            }
+            j += 1;
+        }
+        return -1;
     }
     internal static int RsEntryTargets(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text) {
         // D1202 (P4.12): every contents entry names the place it lists. An entry whose title is an internal link with a
@@ -939,14 +983,11 @@ public static class Restruct {
         emon.Port.Cells nk = emon.Port.NewCells();
         emon.Port.Cells hk = emon.Port.NewCells();
         int i = 0;
-        int j = 0;
         int c = 0;
         int tg = -1;
         int from = 0;
         int work = 0;
         int na = -1;
-        int k = 0;
-        int f = 0;
         while (i < cnt) {
             if ((Model.NodeKind(nodes, i) == Model.NkEntry()) && (Model.NodeAttr(nodes, attrs, i, Model.FkTarget()) < 0)) {
                 tg = -1;
@@ -960,31 +1001,24 @@ public static class Restruct {
                 emon.Port.CellsDrop(ek, 0);
                 emon.Port.CellsDrop(nk, 0);
                 RsKey(nodes, text, i, ek, 0);
+                RsKeyTrim(ek);
                 na = Model.NodeAttr(nodes, attrs, i, Model.FkNumber());
                 if (na >= 0) {
-                    k = 0;
-                    while (k < Model.AttrLen(attrs, na)) {
-                        f = RsFold(emon.Port.CellsAt(text, Model.AttrValue(attrs, na) + k));
-                        if (f >= 0) {
-                            emon.Port.CellsPush(nk, f);
-                        }
-                        k += 1;
-                    }
+                    RsKeyRun(text, Model.AttrValue(attrs, na), Model.AttrLen(attrs, na), nk);
+                    RsKeyTrim(nk);
                 }
                 if (from < i) {
                     from = i;
                 }
-                j = from + 1;
-                while ((tg < 0) && (j < cnt) && (work < 20000000)) {
-                    if (Model.NodeKind(nodes, j) == Model.NkHeading()) {
-                        emon.Port.CellsDrop(hk, 0);
-                        RsKey(nodes, text, j, hk, 0);
-                        if (RsEntryHeading(ek, nk, hk) == 1) {
-                            tg = j;
-                        }
-                    }
-                    work += 1;
-                    j += 1;
+                // D1205: a heading that is the title, else one that goes on after it (its subtitle), a short title
+                // (fewer than 4 code points) only whole
+                if ((tg < 0) && (work < 20000000)) {
+                    tg = RsEntryFind(nodes, text, ek, nk, hk, from, 0, 20000000 - work);
+                    work += cnt - from;
+                }
+                if ((tg < 0) && (work < 20000000) && (emon.Port.CellsLen(ek) >= 4)) {
+                    tg = RsEntryFind(nodes, text, ek, nk, hk, from, 1, 20000000 - work);
+                    work += cnt - from;
                 }
                 if ((tg >= 0) && (Model.NodeKind(nodes, tg) == Model.NkHeading())) {
                     from = tg;

@@ -920,21 +920,30 @@ func rsFold(c int32) int32 {
 	return -1
 }
 
-func rsKey(nodes *port.Cells, text *port.Cells, n int32, out *port.Cells, depth int32) int32 {
-	// Appends to out the compared code points (`rs-fold`) of node n's title: its own run, else its inline children's
-	// (a linked or styled title is all inlines), to a depth of 8.
+func rsKeyRun(text *port.Cells, s int32, n int32, out *port.Cells) int32 {
+	// Appends to out the compared code points (`rs-fold`) of text[s, s + n), a 0 where a run of others (a space, a
+	// stop) follows one: the word boundaries, so `Schedule 1` is no prefix of `Schedule 1-A` (D1205).
 	var i int32 = 0
-	var c int32 = model.NodeFirstChild(nodes, n)
 	var f int32 = 0
-	if (model.NodeHasText(nodes, n) == 1) && (model.NodeTextLen(nodes, n) > 0) {
-		for i < model.NodeTextLen(nodes, n) {
-			f = rsFold(port.CellsAt(text, model.NodeTextStart(nodes, n)+i))
-			if f >= 0 {
-				port.CellsPush(out, f)
-			}
-			i += 1
+	for i < n {
+		f = rsFold(port.CellsAt(text, s+i))
+		// (a hyphen joins: `1-A` is one word)
+		if f >= 0 {
+			port.CellsPush(out, f)
+		} else if (port.CellsLen(out) > 0) && (port.CellsAt(out, port.CellsLen(out)-1) != 0) && (port.CellsAt(text, s+i) != 45) && (port.CellsAt(text, s+i) != 8208) && (port.CellsAt(text, s+i) != 8209) {
+			port.CellsPush(out, 0)
 		}
-		return 0
+		i += 1
+	}
+	return 0
+}
+
+func rsKey(nodes *port.Cells, text *port.Cells, n int32, out *port.Cells, depth int32) int32 {
+	// Appends to out the key (`rs-key-run`) of node n's title: its own run, else its inline children's (a linked or
+	// styled title is all inlines), to a depth of 8.
+	var c int32 = model.NodeFirstChild(nodes, n)
+	if (model.NodeHasText(nodes, n) == 1) && (model.NodeTextLen(nodes, n) > 0) {
+		return rsKeyRun(text, model.NodeTextStart(nodes, n), model.NodeTextLen(nodes, n), out)
 	}
 	if depth > 8 {
 		return 0
@@ -948,10 +957,20 @@ func rsKey(nodes *port.Cells, text *port.Cells, n int32, out *port.Cells, depth 
 	return 0
 }
 
-func rsSameFrom(a *port.Cells, b *port.Cells, off int32) int32 {
-	// 1 when b from off on is a, whole and not empty.
+func rsKeyTrim(k *port.Cells) int32 {
+	// Drops the boundary a key ends with.
+	if (port.CellsLen(k) > 0) && (port.CellsAt(k, port.CellsLen(k)-1) == 0) {
+		port.CellsDrop(k, port.CellsLen(k)-1)
+	}
+	return 0
+}
+
+func rsSameAt(a *port.Cells, b *port.Cells, off int32, prefix int32) int32 {
+	// 1 when b holds a, whole and not empty, from off: to b's end, or (prefix 1) up to a boundary of b, the heading
+	// going on with a subtitle (`Tax Table` of `Tax Table CAUTION`).
 	var i int32 = 0
-	if (port.CellsLen(a) == 0) || ((port.CellsLen(b) - off) != port.CellsLen(a)) {
+	var e int32 = off + port.CellsLen(a)
+	if (port.CellsLen(a) == 0) || (e > port.CellsLen(b)) {
 		return 0
 	}
 	for i < port.CellsLen(a) {
@@ -960,16 +979,23 @@ func rsSameFrom(a *port.Cells, b *port.Cells, off int32) int32 {
 		}
 		i += 1
 	}
-	return 1
-}
-
-func rsEntryHeading(ek *port.Cells, nk *port.Cells, hk *port.Cells) int32 {
-	// 1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk before it.
-	var i int32 = 0
-	if rsSameFrom(ek, hk, 0) == 1 {
+	if e == port.CellsLen(b) {
 		return 1
 	}
-	if (port.CellsLen(nk) == 0) || (port.CellsLen(hk) < port.CellsLen(nk)) {
+	if (prefix == 1) && (port.CellsAt(b, e) == 0) {
+		return 1
+	}
+	return 0
+}
+
+func rsEntryHeading(ek *port.Cells, nk *port.Cells, hk *port.Cells, prefix int32) int32 {
+	// 1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk and a boundary
+	// before it; with prefix 1, also when the heading's title goes on after the entry's.
+	var i int32 = 0
+	if rsSameAt(ek, hk, 0, prefix) == 1 {
+		return 1
+	}
+	if (port.CellsLen(nk) == 0) || (port.CellsLen(hk) <= port.CellsLen(nk)) {
 		return 0
 	}
 	for i < port.CellsLen(nk) {
@@ -978,7 +1004,28 @@ func rsEntryHeading(ek *port.Cells, nk *port.Cells, hk *port.Cells) int32 {
 		}
 		i += 1
 	}
-	return rsSameFrom(ek, hk, port.CellsLen(nk))
+	if port.CellsAt(hk, port.CellsLen(nk)) != 0 {
+		return 0
+	}
+	return rsSameAt(ek, hk, port.CellsLen(nk)+1, prefix)
+}
+
+func rsEntryFind(nodes *port.Cells, text *port.Cells, ek *port.Cells, nk *port.Cells, hk *port.Cells, from int32, prefix int32, budget int32) int32 {
+	// The first heading after from that entry keys ek and nk name (`rs-entry-heading`), -1 when none within budget nodes.
+	var cnt int32 = model.NodeCount(nodes)
+	var j int32 = from + 1
+	for (j < cnt) && ((j - from) < budget) {
+		if model.NodeKind(nodes, j) == model.NkHeading() {
+			port.CellsDrop(hk, 0)
+			rsKey(nodes, text, j, hk, 0)
+			rsKeyTrim(hk)
+			if rsEntryHeading(ek, nk, hk, prefix) == 1 {
+				return j
+			}
+		}
+		j += 1
+	}
+	return -1
 }
 
 func rsEntryTargets(nodes *port.Cells, attrs *port.Cells, text *port.Cells) int32 {
@@ -991,14 +1038,11 @@ func rsEntryTargets(nodes *port.Cells, attrs *port.Cells, text *port.Cells) int3
 	var nk *port.Cells = port.NewCells()
 	var hk *port.Cells = port.NewCells()
 	var i int32 = 0
-	var j int32 = 0
 	var c int32 = 0
 	var tg int32 = -1
 	var from int32 = 0
 	var work int32 = 0
 	var na int32 = -1
-	var k int32 = 0
-	var f int32 = 0
 	for i < cnt {
 		if (model.NodeKind(nodes, i) == model.NkEntry()) && (model.NodeAttr(nodes, attrs, i, model.FkTarget()) < 0) {
 			tg = -1
@@ -1012,31 +1056,24 @@ func rsEntryTargets(nodes *port.Cells, attrs *port.Cells, text *port.Cells) int3
 			port.CellsDrop(ek, 0)
 			port.CellsDrop(nk, 0)
 			rsKey(nodes, text, i, ek, 0)
+			rsKeyTrim(ek)
 			na = model.NodeAttr(nodes, attrs, i, model.FkNumber())
 			if na >= 0 {
-				k = 0
-				for k < model.AttrLen(attrs, na) {
-					f = rsFold(port.CellsAt(text, model.AttrValue(attrs, na)+k))
-					if f >= 0 {
-						port.CellsPush(nk, f)
-					}
-					k += 1
-				}
+				rsKeyRun(text, model.AttrValue(attrs, na), model.AttrLen(attrs, na), nk)
+				rsKeyTrim(nk)
 			}
 			if from < i {
 				from = i
 			}
-			j = from + 1
-			for (tg < 0) && (j < cnt) && (work < 20000000) {
-				if model.NodeKind(nodes, j) == model.NkHeading() {
-					port.CellsDrop(hk, 0)
-					rsKey(nodes, text, j, hk, 0)
-					if rsEntryHeading(ek, nk, hk) == 1 {
-						tg = j
-					}
-				}
-				work += 1
-				j += 1
+			// D1205: a heading that is the title, else one that goes on after it (its subtitle), a short title
+			// (fewer than 4 code points) only whole
+			if (tg < 0) && (work < 20000000) {
+				tg = rsEntryFind(nodes, text, ek, nk, hk, from, 0, 20000000-work)
+				work += cnt - from
+			}
+			if (tg < 0) && (work < 20000000) && (port.CellsLen(ek) >= 4) {
+				tg = rsEntryFind(nodes, text, ek, nk, hk, from, 1, 20000000-work)
+				work += cnt - from
 			}
 			if (tg >= 0) && (model.NodeKind(nodes, tg) == model.NkHeading()) {
 				from = tg

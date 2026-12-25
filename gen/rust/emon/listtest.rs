@@ -792,14 +792,19 @@ fn test_a_contents_entry_targets_the_heading_it_names() {
     node_set_attr_text(on, oa, e1, fk_number(), t0, 3);
     lt_titled(on, text, nk_entry(), toc, &crate::testport::text_blob("SEE  ALSO")[..]);
     lt_titled(on, text, nk_entry(), toc, &crate::testport::text_blob("Appendix")[..]);
+    lt_titled(on, text, nk_entry(), toc, &crate::testport::text_blob("Schedule 1")[..]);
     lt_titled(on, text, nk_heading(), 0, &crate::testport::text_blob("1.1 Scope")[..]);
     lt_titled(on, text, nk_heading(), 0, &crate::testport::text_blob("See also")[..]);
     lt_titled(on, text, nk_heading(), 0, &crate::testport::text_blob("Appendices")[..]);
-    crate::testport::assert_eq(lt_rs(on, oa, orr, text, nodes, attrs, regions), 8, "a toc of three entries and three headings");
+    lt_titled(on, text, nk_heading(), 0, &crate::testport::text_blob("Schedule 1-A Extras")[..]);
+    lt_titled(on, text, nk_heading(), 0, &crate::testport::text_blob("Schedule 1 Additional Income")[..]);
+    crate::testport::assert_eq(lt_rs(on, oa, orr, text, nodes, attrs, regions), 11, "a toc of four entries and five headings");
     crate::testport::assert_eq(node_kind(nodes, 2), nk_entry(), "the first entry");
-    crate::testport::assert_eq(node_attr_int_or(nodes, attrs, 2, fk_target(), -1), 5, "targets `1.1 Scope`, its number before its title");
-    crate::testport::assert_eq(node_attr_int_or(nodes, attrs, 3, fk_target(), -1), 6, "`SEE  ALSO` targets `See also`");
+    crate::testport::assert_eq(node_attr_int_or(nodes, attrs, 2, fk_target(), -1), 6, "targets `1.1 Scope`, its number before its title");
+    crate::testport::assert_eq(node_attr_int_or(nodes, attrs, 3, fk_target(), -1), 7, "`SEE  ALSO` targets `See also`");
     crate::testport::assert_eq(node_attr_int_or(nodes, attrs, 4, fk_target(), -1), -1, "`Appendix` names no heading: `Appendices` is another title");
+    // D1205: a heading that goes on after the title, a word later, is its heading; `1-A` is one word
+    crate::testport::assert_eq(node_attr_int_or(nodes, attrs, 5, fk_target(), -1), 10, "`Schedule 1` targets `Schedule 1 Additional Income`, not `Schedule 1-A`");
     crate::testport::assert_eq(model_check(nodes, attrs, regions, text, pages, ledger, layout, st), 0, "in document order");
 }
 #[test]

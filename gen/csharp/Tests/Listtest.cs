@@ -788,14 +788,19 @@ public static class Listtest {
         Model.NodeSetAttrText(on, oa, e1, Model.FkNumber(), t0, 3);
         LtTitled(on, text, Model.NkEntry(), toc, emon.Testport.TextBlob("SEE  ALSO"));
         LtTitled(on, text, Model.NkEntry(), toc, emon.Testport.TextBlob("Appendix"));
+        LtTitled(on, text, Model.NkEntry(), toc, emon.Testport.TextBlob("Schedule 1"));
         LtTitled(on, text, Model.NkHeading(), 0, emon.Testport.TextBlob("1.1 Scope"));
         LtTitled(on, text, Model.NkHeading(), 0, emon.Testport.TextBlob("See also"));
         LtTitled(on, text, Model.NkHeading(), 0, emon.Testport.TextBlob("Appendices"));
-        emon.Testport.AssertEq(LtRs(on, oa, orr, text, nodes, attrs, regions), 8, "a toc of three entries and three headings");
+        LtTitled(on, text, Model.NkHeading(), 0, emon.Testport.TextBlob("Schedule 1-A Extras"));
+        LtTitled(on, text, Model.NkHeading(), 0, emon.Testport.TextBlob("Schedule 1 Additional Income"));
+        emon.Testport.AssertEq(LtRs(on, oa, orr, text, nodes, attrs, regions), 11, "a toc of four entries and five headings");
         emon.Testport.AssertEq(Model.NodeKind(nodes, 2), Model.NkEntry(), "the first entry");
-        emon.Testport.AssertEq(Model.NodeAttrIntOr(nodes, attrs, 2, Model.FkTarget(), -1), 5, "targets `1.1 Scope`, its number before its title");
-        emon.Testport.AssertEq(Model.NodeAttrIntOr(nodes, attrs, 3, Model.FkTarget(), -1), 6, "`SEE  ALSO` targets `See also`");
+        emon.Testport.AssertEq(Model.NodeAttrIntOr(nodes, attrs, 2, Model.FkTarget(), -1), 6, "targets `1.1 Scope`, its number before its title");
+        emon.Testport.AssertEq(Model.NodeAttrIntOr(nodes, attrs, 3, Model.FkTarget(), -1), 7, "`SEE  ALSO` targets `See also`");
         emon.Testport.AssertEq(Model.NodeAttrIntOr(nodes, attrs, 4, Model.FkTarget(), -1), -1, "`Appendix` names no heading: `Appendices` is another title");
+        // D1205: a heading that goes on after the title, a word later, is its heading; `1-A` is one word
+        emon.Testport.AssertEq(Model.NodeAttrIntOr(nodes, attrs, 5, Model.FkTarget(), -1), 10, "`Schedule 1` targets `Schedule 1 Additional Income`, not `Schedule 1-A`");
         emon.Testport.AssertEq(Model.ModelCheck(nodes, attrs, regions, text, pages, ledger, layout, st), 0, "in document order");
     }
     [Xunit.Fact]

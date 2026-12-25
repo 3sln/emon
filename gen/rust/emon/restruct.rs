@@ -871,21 +871,29 @@ pub(crate) fn rs_fold(c: i32) -> i32 {
     }
     return -1;
 }
-pub(crate) fn rs_key(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, mut out: &mut crate::port::Cells, depth: i32) -> i32 {
-    // Appends to out the compared code points (`rs-fold`) of node n's title: its own run, else its inline children's
-    // (a linked or styled title is all inlines), to a depth of 8.
+pub(crate) fn rs_key_run(text: &mut crate::port::Cells, s: i32, n: i32, mut out: &mut crate::port::Cells) -> i32 {
+    // Appends to out the compared code points (`rs-fold`) of text[s, s + n), a 0 where a run of others (a space, a
+    // stop) follows one: the word boundaries, so `Schedule 1` is no prefix of `Schedule 1-A` (D1205).
     let mut i: i32 = 0;
-    let mut c: i32 = node_first_child(nodes, n);
     let mut f: i32 = 0;
-    if (node_has_text(nodes, n) == 1) && (node_text_len(nodes, n) > 0) {
-        while i < node_text_len(nodes, n) {
-            f = rs_fold(crate::port::cells_at(text, node_text_start(nodes, n) + i));
-            if f >= 0 {
-                crate::port::cells_push(out, f);
-            }
-            i += 1;
+    while i < n {
+        f = rs_fold(crate::port::cells_at(text, s + i));
+        // (a hyphen joins: `1-A` is one word)
+        if f >= 0 {
+            crate::port::cells_push(out, f);
+        } else if (crate::port::cells_len(out) > 0) && (crate::port::cells_at(out, crate::port::cells_len(out) - 1) != 0) && (crate::port::cells_at(text, s + i) != 45) && (crate::port::cells_at(text, s + i) != 8208) && (crate::port::cells_at(text, s + i) != 8209) {
+            crate::port::cells_push(out, 0);
         }
-        return 0;
+        i += 1;
+    }
+    return 0;
+}
+pub(crate) fn rs_key(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, mut out: &mut crate::port::Cells, depth: i32) -> i32 {
+    // Appends to out the key (`rs-key-run`) of node n's title: its own run, else its inline children's (a linked or
+    // styled title is all inlines), to a depth of 8.
+    let mut c: i32 = node_first_child(nodes, n);
+    if (node_has_text(nodes, n) == 1) && (node_text_len(nodes, n) > 0) {
+        return rs_key_run(text, node_text_start(nodes, n), node_text_len(nodes, n), out);
     }
     if depth > 8 {
         return 0;
@@ -898,10 +906,19 @@ pub(crate) fn rs_key(nodes: &mut crate::port::Cells, text: &mut crate::port::Cel
     }
     return 0;
 }
-pub(crate) fn rs_same_from(a: &mut crate::port::Cells, b: &mut crate::port::Cells, off: i32) -> i32 {
-    // 1 when b from off on is a, whole and not empty.
+pub(crate) fn rs_key_trim(mut k: &mut crate::port::Cells) -> i32 {
+    // Drops the boundary a key ends with.
+    if (crate::port::cells_len(k) > 0) && (crate::port::cells_at(k, crate::port::cells_len(k) - 1) == 0) {
+        crate::port::cells_drop(k, crate::port::cells_len(k) - 1);
+    }
+    return 0;
+}
+pub(crate) fn rs_same_at(a: &mut crate::port::Cells, b: &mut crate::port::Cells, off: i32, prefix: i32) -> i32 {
+    // 1 when b holds a, whole and not empty, from off: to b's end, or (prefix 1) up to a boundary of b, the heading
+    // going on with a subtitle (`Tax Table` of `Tax Table CAUTION`).
     let mut i: i32 = 0;
-    if (crate::port::cells_len(a) == 0) || ((crate::port::cells_len(b) - off) != crate::port::cells_len(a)) {
+    let e: i32 = off + crate::port::cells_len(a);
+    if (crate::port::cells_len(a) == 0) || (e > crate::port::cells_len(b)) {
         return 0;
     }
     while i < crate::port::cells_len(a) {
@@ -910,15 +927,22 @@ pub(crate) fn rs_same_from(a: &mut crate::port::Cells, b: &mut crate::port::Cell
         }
         i += 1;
     }
-    return 1;
-}
-pub(crate) fn rs_entry_heading(ek: &mut crate::port::Cells, nk: &mut crate::port::Cells, hk: &mut crate::port::Cells) -> i32 {
-    // 1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk before it.
-    let mut i: i32 = 0;
-    if rs_same_from(ek, hk, 0) == 1 {
+    if e == crate::port::cells_len(b) {
         return 1;
     }
-    if (crate::port::cells_len(nk) == 0) || (crate::port::cells_len(hk) < crate::port::cells_len(nk)) {
+    if (prefix == 1) && (crate::port::cells_at(b, e) == 0) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn rs_entry_heading(ek: &mut crate::port::Cells, nk: &mut crate::port::Cells, hk: &mut crate::port::Cells, prefix: i32) -> i32 {
+    // 1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk and a boundary
+    // before it; with prefix 1, also when the heading's title goes on after the entry's.
+    let mut i: i32 = 0;
+    if rs_same_at(ek, hk, 0, prefix) == 1 {
+        return 1;
+    }
+    if (crate::port::cells_len(nk) == 0) || (crate::port::cells_len(hk) <= crate::port::cells_len(nk)) {
         return 0;
     }
     while i < crate::port::cells_len(nk) {
@@ -927,7 +951,27 @@ pub(crate) fn rs_entry_heading(ek: &mut crate::port::Cells, nk: &mut crate::port
         }
         i += 1;
     }
-    return rs_same_from(ek, hk, crate::port::cells_len(nk));
+    if crate::port::cells_at(hk, crate::port::cells_len(nk)) != 0 {
+        return 0;
+    }
+    return rs_same_at(ek, hk, crate::port::cells_len(nk) + 1, prefix);
+}
+pub(crate) fn rs_entry_find(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, ek: &mut crate::port::Cells, nk: &mut crate::port::Cells, mut hk: &mut crate::port::Cells, from: i32, prefix: i32, budget: i32) -> i32 {
+    // The first heading after from that entry keys ek and nk name (`rs-entry-heading`), -1 when none within budget nodes.
+    let cnt: i32 = node_count(nodes);
+    let mut j: i32 = from + 1;
+    while (j < cnt) && ((j - from) < budget) {
+        if node_kind(nodes, j) == nk_heading() {
+            crate::port::cells_drop(hk, 0);
+            rs_key(nodes, text, j, hk, 0);
+            rs_key_trim(hk);
+            if rs_entry_heading(ek, nk, hk, prefix) == 1 {
+                return j;
+            }
+        }
+        j += 1;
+    }
+    return -1;
 }
 pub(crate) fn rs_entry_targets(nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, text: &mut crate::port::Cells) -> i32 {
     // D1202 (P4.12): every contents entry names the place it lists. An entry whose title is an internal link with a
@@ -939,14 +983,11 @@ pub(crate) fn rs_entry_targets(nodes: &mut crate::port::Cells, mut attrs: &mut c
     let nk: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let hk: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut i: i32 = 0;
-    let mut j: i32 = 0;
     let mut c: i32 = 0;
     let mut tg: i32 = -1;
     let mut from: i32 = 0;
     let mut work: i32 = 0;
     let mut na: i32 = -1;
-    let mut k: i32 = 0;
-    let mut f: i32 = 0;
     while i < cnt {
         if (node_kind(nodes, i) == nk_entry()) && (node_attr(nodes, attrs, i, fk_target()) < 0) {
             tg = -1;
@@ -960,31 +1001,24 @@ pub(crate) fn rs_entry_targets(nodes: &mut crate::port::Cells, mut attrs: &mut c
             crate::port::cells_drop(ek, 0);
             crate::port::cells_drop(nk, 0);
             rs_key(nodes, text, i, ek, 0);
+            rs_key_trim(ek);
             na = node_attr(nodes, attrs, i, fk_number());
             if na >= 0 {
-                k = 0;
-                while k < attr_len(attrs, na) {
-                    f = rs_fold(crate::port::cells_at(text, attr_value(attrs, na) + k));
-                    if f >= 0 {
-                        crate::port::cells_push(nk, f);
-                    }
-                    k += 1;
-                }
+                rs_key_run(text, attr_value(attrs, na), attr_len(attrs, na), nk);
+                rs_key_trim(nk);
             }
             if from < i {
                 from = i;
             }
-            j = from + 1;
-            while (tg < 0) && (j < cnt) && (work < 20000000) {
-                if node_kind(nodes, j) == nk_heading() {
-                    crate::port::cells_drop(hk, 0);
-                    rs_key(nodes, text, j, hk, 0);
-                    if rs_entry_heading(ek, nk, hk) == 1 {
-                        tg = j;
-                    }
-                }
-                work += 1;
-                j += 1;
+            // D1205: a heading that is the title, else one that goes on after it (its subtitle), a short title
+            // (fewer than 4 code points) only whole
+            if (tg < 0) && (work < 20000000) {
+                tg = rs_entry_find(nodes, text, ek, nk, hk, from, 0, 20000000 - work);
+                work += cnt - from;
+            }
+            if (tg < 0) && (work < 20000000) && (crate::port::cells_len(ek) >= 4) {
+                tg = rs_entry_find(nodes, text, ek, nk, hk, from, 1, 20000000 - work);
+                work += cnt - from;
             }
             if (tg >= 0) && (node_kind(nodes, tg) == nk_heading()) {
                 from = tg;
