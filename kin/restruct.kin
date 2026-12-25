@@ -30,7 +30,7 @@
 ;;   4. NOTE REFERENCES. Each `ref` gets the `target` of the next note body with its marker that nothing else claims,
 ;;      searching forward in document order and, failing that, backward (D073.4).
 (ns emon.restruct
-  (:require [emon.lang :refer [I32 Bool Cells]]
+  (:require [emon.lang :refer [I32 Bool Cells new-cells]]
             [emon.port :refer [cells-len cells-at cells-set cells-push cells-drop]]
             [emon.model :refer [node-count node-kind node-parent node-first-child node-next node-attr-head
                                 node-text-start node-text-len node-has-text node-region-head node-region-count
@@ -44,7 +44,7 @@
                                 node-set-attr-node node-set-attr-bool node-attr node-attr-int-or
                                 av-int av-text av-node av-bool text-append-cp
                                 nk-list nk-item nk-caption nk-figure nk-table nk-note nk-ref nk-link nk-text nk-break
-                                nk-paragraph nk-heading nk-quote nk-cell nk-section nk-document fk-image fk-labels fk-page
+                                nk-paragraph nk-heading nk-quote nk-cell nk-section nk-document nk-entry nk-span fk-image fk-labels fk-page
                                 fk-number fk-numbering fk-scheme fk-start fk-value fk-box fk-marker fk-label fk-target fk-href
                                 sr-text sr-infer fg-screenshot fg-unknown fg-logo fg-barcode fg-qr]]
             [emon.links :refer [lk-find]]
@@ -716,6 +716,89 @@
           (set i (+ i 1))))
     (return 0)))
 
+(defn ^I32 rs-fold [^I32 c]
+  (comment "A code point as a contents title is matched to its heading (D1202): ASCII case folded, -1 for one that is not")
+  (comment "a letter or a digit (spaces, punctuation, a leader are not compared).")
+  (if (and (>= c 65) (<= c 90)) (return (+ c 32)))
+  (if (or (and (>= c 97) (<= c 122)) (and (>= c 48) (<= c 57)) (> c 127)) (return c))
+  (return -1))
+
+(defn ^I32 rs-key [^Cells nodes ^Cells text ^I32 n ^:mut ^Cells out ^I32 depth]
+  (comment "Appends to out the compared code points (`rs-fold`) of node n's title: its own run, else its inline children's")
+  (comment "(a linked or styled title is all inlines), to a depth of 8.")
+  (let [^:mut ^I32 i 0 ^:mut ^I32 c (node-first-child nodes n) ^:mut ^I32 f 0]
+    (if (and (== (node-has-text nodes n) 1) (> (node-text-len nodes n) 0))
+      (do (while (< i (node-text-len nodes n))
+            (do (set f (rs-fold (cells-at text (+ (node-text-start nodes n) i))))
+                (if (>= f 0) (cells-push out f))
+                (set i (+ i 1))))
+          (return 0)))
+    (if (> depth 8) (return 0))
+    (while (>= c 0)
+      (do (if (or (== (node-kind nodes c) (nk-text)) (== (node-kind nodes c) (nk-link)) (== (node-kind nodes c) (nk-span)))
+            (rs-key nodes text c out (+ depth 1)))
+          (set c (node-next nodes c))))
+    (return 0)))
+
+(defn ^I32 rs-same-from [^Cells a ^Cells b ^I32 off]
+  (comment "1 when b from off on is a, whole and not empty.")
+  (let [^:mut ^I32 i 0]
+    (if (or (== (cells-len a) 0) (!= (- (cells-len b) off) (cells-len a))) (return 0))
+    (while (< i (cells-len a))
+      (do (if (!= (cells-at a i) (cells-at b (+ off i))) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
+(defn ^I32 rs-entry-heading [^Cells ek ^Cells nk ^Cells hk]
+  (comment "1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk before it.")
+  (let [^:mut ^I32 i 0]
+    (if (== (rs-same-from ek hk 0) 1) (return 1))
+    (if (or (== (cells-len nk) 0) (< (cells-len hk) (cells-len nk))) (return 0))
+    (while (< i (cells-len nk))
+      (do (if (!= (cells-at nk i) (cells-at hk i)) (return 0))
+          (set i (+ i 1))))
+    (return (rs-same-from ek hk (cells-len nk)))))
+
+(defn ^I32 rs-entry-targets [^Cells nodes ^:mut ^Cells attrs ^Cells text]
+  (comment "D1202 (P4.12): every contents entry names the place it lists. An entry whose title is an internal link with a")
+  (comment "target has that target. Any other has the first heading after it whose title is its own, with or without the")
+  (comment "entry's number; the search goes on from the last heading found, since contents list their headings in order.")
+  (comment "The work is bounded (20 million nodes looked at): an entry past it keeps no target.")
+  (let [^I32 cnt (node-count nodes)
+        ^Cells ek (new-cells) ^Cells nk (new-cells) ^Cells hk (new-cells)
+        ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 tg -1 ^:mut ^I32 from 0 ^:mut ^I32 work 0
+        ^:mut ^I32 na -1 ^:mut ^I32 k 0 ^:mut ^I32 f 0]
+    (while (< i cnt)
+      (do (if (and (== (node-kind nodes i) (nk-entry)) (< (node-attr nodes attrs i (fk-target)) 0))
+            (do (set tg -1)
+                (set c (node-first-child nodes i))
+                (while (>= c 0)
+                  (do (if (and (== (node-kind nodes c) (nk-link)) (>= (node-attr nodes attrs c (fk-target)) 0))
+                        (set tg (node-attr-int-or nodes attrs c (fk-target) -1)))
+                      (set c (node-next nodes c))))
+                (cells-drop ek 0) (cells-drop nk 0)
+                (rs-key nodes text i ek 0)
+                (set na (node-attr nodes attrs i (fk-number)))
+                (if (>= na 0)
+                  (do (set k 0)
+                      (while (< k (attr-len attrs na))
+                        (do (set f (rs-fold (cells-at text (+ (attr-value attrs na) k))))
+                            (if (>= f 0) (cells-push nk f))
+                            (set k (+ k 1))))))
+                (if (< from i) (set from i))
+                (set j (+ from 1))
+                (while (and (< tg 0) (< j cnt) (< work 20000000))
+                  (do (if (== (node-kind nodes j) (nk-heading))
+                        (do (cells-drop hk 0)
+                            (rs-key nodes text j hk 0)
+                            (if (== (rs-entry-heading ek nk hk) 1) (set tg j))))
+                      (set work (+ work 1))
+                      (set j (+ j 1))))
+                (if (and (>= tg 0) (== (node-kind nodes tg) (nk-heading))) (set from tg))
+                (if (>= tg 0) (node-set-attr-node nodes attrs i (fk-target) tg))))
+          (set i (+ i 1))))
+    (return 0)))
+
 (defn ^:pub ^I32 rs-run [^Cells on ^Cells oa ^Cells orr ^:mut ^Cells text
                          ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells regions
                          ^:mut ^Cells nm ^:mut ^Cells stk ^:mut ^Cells used ^:mut ^Cells out ^Cells lay]
@@ -746,6 +829,7 @@
     (rs-targets nodes attrs out)
     (rs-link-refs nodes attrs text used)
     (rs-resolve-links nodes attrs regions used)
+    (rs-entry-targets nodes attrs text)
     (rs-scrub-text text)
     (return (node-count nodes))))
 

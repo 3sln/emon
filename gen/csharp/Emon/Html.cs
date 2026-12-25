@@ -1333,7 +1333,24 @@ public static class Html {
                 HRun(t, text, Model.AttrValue(attrs, a), Model.AttrLen(attrs, a));
                 emon.Port.TextAscii(t, "</span> ");
             }
+            // D1202: an entry with a target and no link of its own links its title to the heading it names
+            lv = Model.NodeAttrIntOr(nodes, attrs, n, Model.FkTarget(), -1);
+            c = Model.NodeFirstChild(nodes, n);
+            while (c >= 0) {
+                if (Model.NodeKind(nodes, c) == Model.NkLink()) {
+                    lv = -1;
+                }
+                c = Model.NodeNext(nodes, c);
+            }
+            if (lv >= 0) {
+                emon.Port.TextAscii(t, "<a href=\"");
+                HTargetHref(t, nodes, lv);
+                emon.Port.TextAscii(t, "\">");
+            }
             HInner(t, o, nodes, attrs, regions, pages, layout, text, n);
+            if (lv >= 0) {
+                emon.Port.TextAscii(t, "</a>");
+            }
             a = HTattr(nodes, attrs, n, Model.FkLabel());
             if (a >= 0) {
                 emon.Port.TextAscii(t, " <span data-emon-page>");

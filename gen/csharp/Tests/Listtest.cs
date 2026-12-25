@@ -757,6 +757,47 @@ public static class Listtest {
         Model.NodeSetAux(nodes, c, kind);
         return c;
     }
+    internal static int LtTitled(emon.Port.Cells nodes, emon.Port.Cells text, int kind, int parent, byte[] b) {
+        // A node of the old Model with its own run of text.
+        int n = Model.NodeNew(nodes, kind, parent);
+        int t0 = emon.Port.CellsLen(text);
+        Model.TextAppendUtf8(text, b, 0, emon.Port.BlobLen(b));
+        Model.NodeSetText(nodes, n, t0, emon.Port.CellsLen(text) - t0);
+        return n;
+    }
+    [Xunit.Fact]
+    public static void TestAContentsEntryTargetsTheHeadingItNames() {
+        // D1202: the first heading after the entry whose title is the entry's, case and spacing aside, with its number
+        // before it or not; an entry naming no heading has no target.
+        emon.Port.Cells on = emon.Port.NewCells();
+        emon.Port.Cells oa = emon.Port.NewCells();
+        emon.Port.Cells orr = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells st = emon.Port.NewCells();
+        Model.ModelInit(on, oa, orr, text, pages, ledger, layout);
+        int toc = Model.NodeNew(on, Model.NkToc(), 0);
+        int e1 = LtTitled(on, text, Model.NkEntry(), toc, emon.Testport.TextBlob("Scope"));
+        int t0 = emon.Port.CellsLen(text);
+        Model.TextAppendUtf8(text, emon.Testport.TextBlob("1.1"), 0, 3);
+        Model.NodeSetAttrText(on, oa, e1, Model.FkNumber(), t0, 3);
+        LtTitled(on, text, Model.NkEntry(), toc, emon.Testport.TextBlob("SEE  ALSO"));
+        LtTitled(on, text, Model.NkEntry(), toc, emon.Testport.TextBlob("Appendix"));
+        LtTitled(on, text, Model.NkHeading(), 0, emon.Testport.TextBlob("1.1 Scope"));
+        LtTitled(on, text, Model.NkHeading(), 0, emon.Testport.TextBlob("See also"));
+        LtTitled(on, text, Model.NkHeading(), 0, emon.Testport.TextBlob("Appendices"));
+        emon.Testport.AssertEq(LtRs(on, oa, orr, text, nodes, attrs, regions), 8, "a toc of three entries and three headings");
+        emon.Testport.AssertEq(Model.NodeKind(nodes, 2), Model.NkEntry(), "the first entry");
+        emon.Testport.AssertEq(Model.NodeAttrIntOr(nodes, attrs, 2, Model.FkTarget(), -1), 5, "targets `1.1 Scope`, its number before its title");
+        emon.Testport.AssertEq(Model.NodeAttrIntOr(nodes, attrs, 3, Model.FkTarget(), -1), 6, "`SEE  ALSO` targets `See also`");
+        emon.Testport.AssertEq(Model.NodeAttrIntOr(nodes, attrs, 4, Model.FkTarget(), -1), -1, "`Appendix` names no heading: `Appendices` is another title");
+        emon.Testport.AssertEq(Model.ModelCheck(nodes, attrs, regions, text, pages, ledger, layout, st), 0, "in document order");
+    }
     [Xunit.Fact]
     public static void TestACaptionIsBoundToItsObject() {
         emon.Port.Cells on = emon.Port.NewCells();

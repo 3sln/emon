@@ -908,6 +908,148 @@ func rsResolveLinks(nodes *port.Cells, attrs *port.Cells, regions *port.Cells, u
 	return 0
 }
 
+func rsFold(c int32) int32 {
+	// A code point as a contents title is matched to its heading (D1202): ASCII case folded, -1 for one that is not
+	// a letter or a digit (spaces, punctuation, a leader are not compared).
+	if (c >= 65) && (c <= 90) {
+		return c + 32
+	}
+	if ((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57)) || (c > 127) {
+		return c
+	}
+	return -1
+}
+
+func rsKey(nodes *port.Cells, text *port.Cells, n int32, out *port.Cells, depth int32) int32 {
+	// Appends to out the compared code points (`rs-fold`) of node n's title: its own run, else its inline children's
+	// (a linked or styled title is all inlines), to a depth of 8.
+	var i int32 = 0
+	var c int32 = model.NodeFirstChild(nodes, n)
+	var f int32 = 0
+	if (model.NodeHasText(nodes, n) == 1) && (model.NodeTextLen(nodes, n) > 0) {
+		for i < model.NodeTextLen(nodes, n) {
+			f = rsFold(port.CellsAt(text, model.NodeTextStart(nodes, n)+i))
+			if f >= 0 {
+				port.CellsPush(out, f)
+			}
+			i += 1
+		}
+		return 0
+	}
+	if depth > 8 {
+		return 0
+	}
+	for c >= 0 {
+		if (model.NodeKind(nodes, c) == model.NkText()) || (model.NodeKind(nodes, c) == model.NkLink()) || (model.NodeKind(nodes, c) == model.NkSpan()) {
+			rsKey(nodes, text, c, out, depth+1)
+		}
+		c = model.NodeNext(nodes, c)
+	}
+	return 0
+}
+
+func rsSameFrom(a *port.Cells, b *port.Cells, off int32) int32 {
+	// 1 when b from off on is a, whole and not empty.
+	var i int32 = 0
+	if (port.CellsLen(a) == 0) || ((port.CellsLen(b) - off) != port.CellsLen(a)) {
+		return 0
+	}
+	for i < port.CellsLen(a) {
+		if port.CellsAt(a, i) != port.CellsAt(b, off+i) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
+func rsEntryHeading(ek *port.Cells, nk *port.Cells, hk *port.Cells) int32 {
+	// 1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk before it.
+	var i int32 = 0
+	if rsSameFrom(ek, hk, 0) == 1 {
+		return 1
+	}
+	if (port.CellsLen(nk) == 0) || (port.CellsLen(hk) < port.CellsLen(nk)) {
+		return 0
+	}
+	for i < port.CellsLen(nk) {
+		if port.CellsAt(nk, i) != port.CellsAt(hk, i) {
+			return 0
+		}
+		i += 1
+	}
+	return rsSameFrom(ek, hk, port.CellsLen(nk))
+}
+
+func rsEntryTargets(nodes *port.Cells, attrs *port.Cells, text *port.Cells) int32 {
+	// D1202 (P4.12): every contents entry names the place it lists. An entry whose title is an internal link with a
+	// target has that target. Any other has the first heading after it whose title is its own, with or without the
+	// entry's number; the search goes on from the last heading found, since contents list their headings in order.
+	// The work is bounded (20 million nodes looked at): an entry past it keeps no target.
+	var cnt int32 = model.NodeCount(nodes)
+	var ek *port.Cells = port.NewCells()
+	var nk *port.Cells = port.NewCells()
+	var hk *port.Cells = port.NewCells()
+	var i int32 = 0
+	var j int32 = 0
+	var c int32 = 0
+	var tg int32 = -1
+	var from int32 = 0
+	var work int32 = 0
+	var na int32 = -1
+	var k int32 = 0
+	var f int32 = 0
+	for i < cnt {
+		if (model.NodeKind(nodes, i) == model.NkEntry()) && (model.NodeAttr(nodes, attrs, i, model.FkTarget()) < 0) {
+			tg = -1
+			c = model.NodeFirstChild(nodes, i)
+			for c >= 0 {
+				if (model.NodeKind(nodes, c) == model.NkLink()) && (model.NodeAttr(nodes, attrs, c, model.FkTarget()) >= 0) {
+					tg = model.NodeAttrIntOr(nodes, attrs, c, model.FkTarget(), -1)
+				}
+				c = model.NodeNext(nodes, c)
+			}
+			port.CellsDrop(ek, 0)
+			port.CellsDrop(nk, 0)
+			rsKey(nodes, text, i, ek, 0)
+			na = model.NodeAttr(nodes, attrs, i, model.FkNumber())
+			if na >= 0 {
+				k = 0
+				for k < model.AttrLen(attrs, na) {
+					f = rsFold(port.CellsAt(text, model.AttrValue(attrs, na)+k))
+					if f >= 0 {
+						port.CellsPush(nk, f)
+					}
+					k += 1
+				}
+			}
+			if from < i {
+				from = i
+			}
+			j = from + 1
+			for (tg < 0) && (j < cnt) && (work < 20000000) {
+				if model.NodeKind(nodes, j) == model.NkHeading() {
+					port.CellsDrop(hk, 0)
+					rsKey(nodes, text, j, hk, 0)
+					if rsEntryHeading(ek, nk, hk) == 1 {
+						tg = j
+					}
+				}
+				work += 1
+				j += 1
+			}
+			if (tg >= 0) && (model.NodeKind(nodes, tg) == model.NkHeading()) {
+				from = tg
+			}
+			if tg >= 0 {
+				model.NodeSetAttrNode(nodes, attrs, i, model.FkTarget(), tg)
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
 func RsRun(on *port.Cells, oa *port.Cells, orr *port.Cells, text *port.Cells, nodes *port.Cells, attrs *port.Cells, regions *port.Cells, nm *port.Cells, stk *port.Cells, used *port.Cells, out *port.Cells, lay *port.Cells) int32 {
 	// Copy the old Model's trees, restructured, into the empty arenas `nodes`, `attrs`, `regions` (see the head).
 	// `nm` (old node to new), `stk` (the list frames), `used` and `out` (three cells) are scratch. Answers the new
@@ -939,6 +1081,7 @@ func RsRun(on *port.Cells, oa *port.Cells, orr *port.Cells, text *port.Cells, no
 	rsTargets(nodes, attrs, out)
 	rsLinkRefs(nodes, attrs, text, used)
 	rsResolveLinks(nodes, attrs, regions, used)
+	rsEntryTargets(nodes, attrs, text)
 	rsScrubText(text)
 	return model.NodeCount(nodes)
 }

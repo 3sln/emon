@@ -738,6 +738,46 @@ public final class Listtest {
         Model.nodeSetAux(nodes, c, kind);
         return c;
     }
+    public static int ltTitled(emon.Port.Cells nodes, emon.Port.Cells text, int kind, int parent, byte[] b) {
+        // A node of the old Model with its own run of text.
+        int n = Model.nodeNew(nodes, kind, parent);
+        int t0 = emon.Port.cellsLen(text);
+        Model.textAppendUtf8(text, b, 0, emon.Port.blobLen(b));
+        Model.nodeSetText(nodes, n, t0, emon.Port.cellsLen(text) - t0);
+        return n;
+    }
+    public static void testAContentsEntryTargetsTheHeadingItNames() {
+        // D1202: the first heading after the entry whose title is the entry's, case and spacing aside, with its number
+        // before it or not; an entry naming no heading has no target.
+        emon.Port.Cells on = emon.Port.newCells();
+        emon.Port.Cells oa = emon.Port.newCells();
+        emon.Port.Cells orr = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        Model.modelInit(on, oa, orr, text, pages, ledger, layout);
+        int toc = Model.nodeNew(on, Model.nkToc(), 0);
+        int e1 = ltTitled(on, text, Model.nkEntry(), toc, emon.Testport.textBlob("Scope"));
+        int t0 = emon.Port.cellsLen(text);
+        Model.textAppendUtf8(text, emon.Testport.textBlob("1.1"), 0, 3);
+        Model.nodeSetAttrText(on, oa, e1, Model.fkNumber(), t0, 3);
+        ltTitled(on, text, Model.nkEntry(), toc, emon.Testport.textBlob("SEE  ALSO"));
+        ltTitled(on, text, Model.nkEntry(), toc, emon.Testport.textBlob("Appendix"));
+        ltTitled(on, text, Model.nkHeading(), 0, emon.Testport.textBlob("1.1 Scope"));
+        ltTitled(on, text, Model.nkHeading(), 0, emon.Testport.textBlob("See also"));
+        ltTitled(on, text, Model.nkHeading(), 0, emon.Testport.textBlob("Appendices"));
+        emon.Testport.assertEq(ltRs(on, oa, orr, text, nodes, attrs, regions), 8, "a toc of three entries and three headings");
+        emon.Testport.assertEq(Model.nodeKind(nodes, 2), Model.nkEntry(), "the first entry");
+        emon.Testport.assertEq(Model.nodeAttrIntOr(nodes, attrs, 2, Model.fkTarget(), -1), 5, "targets `1.1 Scope`, its number before its title");
+        emon.Testport.assertEq(Model.nodeAttrIntOr(nodes, attrs, 3, Model.fkTarget(), -1), 6, "`SEE  ALSO` targets `See also`");
+        emon.Testport.assertEq(Model.nodeAttrIntOr(nodes, attrs, 4, Model.fkTarget(), -1), -1, "`Appendix` names no heading: `Appendices` is another title");
+        emon.Testport.assertEq(Model.modelCheck(nodes, attrs, regions, text, pages, ledger, layout, st), 0, "in document order");
+    }
     public static void testACaptionIsBoundToItsObject() {
         emon.Port.Cells on = emon.Port.newCells();
         emon.Port.Cells oa = emon.Port.newCells();

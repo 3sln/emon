@@ -860,6 +860,143 @@ pub(crate) fn rs_resolve_links(mut nodes: &mut crate::port::Cells, mut attrs: &m
     }
     return 0;
 }
+pub(crate) fn rs_fold(c: i32) -> i32 {
+    // A code point as a contents title is matched to its heading (D1202): ASCII case folded, -1 for one that is not
+    // a letter or a digit (spaces, punctuation, a leader are not compared).
+    if (c >= 65) && (c <= 90) {
+        return c + 32;
+    }
+    if ((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57)) || (c > 127) {
+        return c;
+    }
+    return -1;
+}
+pub(crate) fn rs_key(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, n: i32, mut out: &mut crate::port::Cells, depth: i32) -> i32 {
+    // Appends to out the compared code points (`rs-fold`) of node n's title: its own run, else its inline children's
+    // (a linked or styled title is all inlines), to a depth of 8.
+    let mut i: i32 = 0;
+    let mut c: i32 = node_first_child(nodes, n);
+    let mut f: i32 = 0;
+    if (node_has_text(nodes, n) == 1) && (node_text_len(nodes, n) > 0) {
+        while i < node_text_len(nodes, n) {
+            f = rs_fold(crate::port::cells_at(text, node_text_start(nodes, n) + i));
+            if f >= 0 {
+                crate::port::cells_push(out, f);
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    if depth > 8 {
+        return 0;
+    }
+    while c >= 0 {
+        if (node_kind(nodes, c) == nk_text()) || (node_kind(nodes, c) == nk_link()) || (node_kind(nodes, c) == nk_span()) {
+            rs_key(nodes, text, c, out, depth + 1);
+        }
+        c = node_next(nodes, c);
+    }
+    return 0;
+}
+pub(crate) fn rs_same_from(a: &mut crate::port::Cells, b: &mut crate::port::Cells, off: i32) -> i32 {
+    // 1 when b from off on is a, whole and not empty.
+    let mut i: i32 = 0;
+    if (crate::port::cells_len(a) == 0) || ((crate::port::cells_len(b) - off) != crate::port::cells_len(a)) {
+        return 0;
+    }
+    while i < crate::port::cells_len(a) {
+        if crate::port::cells_at(a, i) != crate::port::cells_at(b, off + i) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub(crate) fn rs_entry_heading(ek: &mut crate::port::Cells, nk: &mut crate::port::Cells, hk: &mut crate::port::Cells) -> i32 {
+    // 1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk before it.
+    let mut i: i32 = 0;
+    if rs_same_from(ek, hk, 0) == 1 {
+        return 1;
+    }
+    if (crate::port::cells_len(nk) == 0) || (crate::port::cells_len(hk) < crate::port::cells_len(nk)) {
+        return 0;
+    }
+    while i < crate::port::cells_len(nk) {
+        if crate::port::cells_at(nk, i) != crate::port::cells_at(hk, i) {
+            return 0;
+        }
+        i += 1;
+    }
+    return rs_same_from(ek, hk, crate::port::cells_len(nk));
+}
+pub(crate) fn rs_entry_targets(nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, text: &mut crate::port::Cells) -> i32 {
+    // D1202 (P4.12): every contents entry names the place it lists. An entry whose title is an internal link with a
+    // target has that target. Any other has the first heading after it whose title is its own, with or without the
+    // entry's number; the search goes on from the last heading found, since contents list their headings in order.
+    // The work is bounded (20 million nodes looked at): an entry past it keeps no target.
+    let cnt: i32 = node_count(nodes);
+    let ek: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nk: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hk: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    let mut tg: i32 = -1;
+    let mut from: i32 = 0;
+    let mut work: i32 = 0;
+    let mut na: i32 = -1;
+    let mut k: i32 = 0;
+    let mut f: i32 = 0;
+    while i < cnt {
+        if (node_kind(nodes, i) == nk_entry()) && (node_attr(nodes, attrs, i, fk_target()) < 0) {
+            tg = -1;
+            c = node_first_child(nodes, i);
+            while c >= 0 {
+                if (node_kind(nodes, c) == nk_link()) && (node_attr(nodes, attrs, c, fk_target()) >= 0) {
+                    tg = node_attr_int_or(nodes, attrs, c, fk_target(), -1);
+                }
+                c = node_next(nodes, c);
+            }
+            crate::port::cells_drop(ek, 0);
+            crate::port::cells_drop(nk, 0);
+            rs_key(nodes, text, i, ek, 0);
+            na = node_attr(nodes, attrs, i, fk_number());
+            if na >= 0 {
+                k = 0;
+                while k < attr_len(attrs, na) {
+                    f = rs_fold(crate::port::cells_at(text, attr_value(attrs, na) + k));
+                    if f >= 0 {
+                        crate::port::cells_push(nk, f);
+                    }
+                    k += 1;
+                }
+            }
+            if from < i {
+                from = i;
+            }
+            j = from + 1;
+            while (tg < 0) && (j < cnt) && (work < 20000000) {
+                if node_kind(nodes, j) == nk_heading() {
+                    crate::port::cells_drop(hk, 0);
+                    rs_key(nodes, text, j, hk, 0);
+                    if rs_entry_heading(ek, nk, hk) == 1 {
+                        tg = j;
+                    }
+                }
+                work += 1;
+                j += 1;
+            }
+            if (tg >= 0) && (node_kind(nodes, tg) == nk_heading()) {
+                from = tg;
+            }
+            if tg >= 0 {
+                node_set_attr_node(nodes, attrs, i, fk_target(), tg);
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
 pub fn rs_run(on: &mut crate::port::Cells, oa: &mut crate::port::Cells, orr: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut nm: &mut crate::port::Cells, mut stk: &mut crate::port::Cells, mut used: &mut crate::port::Cells, mut out: &mut crate::port::Cells, lay: &mut crate::port::Cells) -> i32 {
     // Copy the old Model's trees, restructured, into the empty arenas `nodes`, `attrs`, `regions` (see the head).
     // `nm` (old node to new), `stk` (the list frames), `used` and `out` (three cells) are scratch. Answers the new
@@ -891,6 +1028,7 @@ pub fn rs_run(on: &mut crate::port::Cells, oa: &mut crate::port::Cells, orr: &mu
     rs_targets(nodes, attrs, out);
     rs_link_refs(nodes, attrs, text, used);
     rs_resolve_links(nodes, attrs, regions, used);
+    rs_entry_targets(nodes, attrs, text);
     rs_scrub_text(text);
     return node_count(nodes);
 }

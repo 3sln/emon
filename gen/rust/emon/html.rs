@@ -1336,7 +1336,24 @@ pub(crate) fn h_block(mut t: &mut String, o: i32, nodes: &mut crate::port::Cells
             h_run(t, text, attr_value(attrs, a), attr_len(attrs, a));
             crate::port::text_ascii(t, "</span> ");
         }
+        // D1202: an entry with a target and no link of its own links its title to the heading it names
+        lv = node_attr_int_or(nodes, attrs, n, fk_target(), -1);
+        c = node_first_child(nodes, n);
+        while c >= 0 {
+            if node_kind(nodes, c) == nk_link() {
+                lv = -1;
+            }
+            c = node_next(nodes, c);
+        }
+        if lv >= 0 {
+            crate::port::text_ascii(t, "<a href=\"");
+            h_target_href(t, nodes, lv);
+            crate::port::text_ascii(t, "\">");
+        }
         h_inner(t, o, nodes, attrs, regions, pages, layout, text, n);
+        if lv >= 0 {
+            crate::port::text_ascii(t, "</a>");
+        }
         a = h_tattr(nodes, attrs, n, fk_label());
         if a >= 0 {
             crate::port::text_ascii(t, " <span data-emon-page>");

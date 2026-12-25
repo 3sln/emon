@@ -761,6 +761,47 @@ pub(crate) fn lt_caption(mut nodes: &mut crate::port::Cells, mut attrs: &mut cra
     node_set_aux(nodes, c, kind);
     return c;
 }
+pub(crate) fn lt_titled(mut nodes: &mut crate::port::Cells, mut text: &mut crate::port::Cells, kind: i32, parent: i32, b: &[u8]) -> i32 {
+    // A node of the old Model with its own run of text.
+    let n: i32 = node_new(nodes, kind, parent);
+    let t0: i32 = crate::port::cells_len(text);
+    text_append_utf8(text, b, 0, crate::port::blob_len(b));
+    node_set_text(nodes, n, t0, crate::port::cells_len(text) - t0);
+    return n;
+}
+#[test]
+fn test_a_contents_entry_targets_the_heading_it_names() {
+    // D1202: the first heading after the entry whose title is the entry's, case and spacing aside, with its number
+    // before it or not; an entry naming no heading has no target.
+    let on: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let oa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let orr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    model_init(on, oa, orr, text, pages, ledger, layout);
+    let toc: i32 = node_new(on, nk_toc(), 0);
+    let e1: i32 = lt_titled(on, text, nk_entry(), toc, &crate::testport::text_blob("Scope")[..]);
+    let t0: i32 = crate::port::cells_len(text);
+    text_append_utf8(text, &crate::testport::text_blob("1.1")[..], 0, 3);
+    node_set_attr_text(on, oa, e1, fk_number(), t0, 3);
+    lt_titled(on, text, nk_entry(), toc, &crate::testport::text_blob("SEE  ALSO")[..]);
+    lt_titled(on, text, nk_entry(), toc, &crate::testport::text_blob("Appendix")[..]);
+    lt_titled(on, text, nk_heading(), 0, &crate::testport::text_blob("1.1 Scope")[..]);
+    lt_titled(on, text, nk_heading(), 0, &crate::testport::text_blob("See also")[..]);
+    lt_titled(on, text, nk_heading(), 0, &crate::testport::text_blob("Appendices")[..]);
+    crate::testport::assert_eq(lt_rs(on, oa, orr, text, nodes, attrs, regions), 8, "a toc of three entries and three headings");
+    crate::testport::assert_eq(node_kind(nodes, 2), nk_entry(), "the first entry");
+    crate::testport::assert_eq(node_attr_int_or(nodes, attrs, 2, fk_target(), -1), 5, "targets `1.1 Scope`, its number before its title");
+    crate::testport::assert_eq(node_attr_int_or(nodes, attrs, 3, fk_target(), -1), 6, "`SEE  ALSO` targets `See also`");
+    crate::testport::assert_eq(node_attr_int_or(nodes, attrs, 4, fk_target(), -1), -1, "`Appendix` names no heading: `Appendices` is another title");
+    crate::testport::assert_eq(model_check(nodes, attrs, regions, text, pages, ledger, layout, st), 0, "in document order");
+}
 #[test]
 fn test_a_caption_is_bound_to_its_object() {
     let on: &mut crate::port::Cells = &mut crate::port::Cells::new();

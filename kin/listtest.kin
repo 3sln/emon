@@ -17,7 +17,8 @@
                                 node-set-sub node-set-aux node-set-attr-int node-set-attr-text node-attr node-attr-int-or
                                 attr-value attr-len text-at text-append-utf8
                                 nk-section nk-item nk-list nk-paragraph nk-caption nk-table nk-figure nk-note nk-ref nk-link
-                                nk-text nk-break fk-box fk-marker fk-label fk-target fk-value fk-start fk-scheme fk-href]]
+                                nk-text nk-break nk-toc nk-entry nk-heading fk-number
+                                fk-box fk-marker fk-label fk-target fk-value fk-start fk-scheme fk-href]]
             [emon.evidence :refer [wd-new wd-set wd-count wd-get ln-new ln-set ln-count ln-get wf-size wf-font wf-style hd-tstart hd-tlen hd-by0 lh-by0
                                    wf-gfirst wf-gcount gl-new gl-set gf-size gf-by0
                                    pa-new pa-set pf-flags pg-filled pa-curve pa-other fo-new fo-set fnf-flags]]
@@ -626,6 +627,37 @@
     (node-set-attr-text nodes attrs c (fk-label) t0 (- (cells-len text) t0))
     (node-set-aux nodes c kind)
     (return c)))
+
+(defn ^I32 lt-titled [^:mut ^Cells nodes ^:mut ^Cells text ^I32 kind ^I32 parent ^Blob b]
+  (comment "A node of the old Model with its own run of text.")
+  (let [^I32 n (node-new nodes kind parent) ^I32 t0 (cells-len text)]
+    (text-append-utf8 text b 0 (blob-len b))
+    (node-set-text nodes n t0 (- (cells-len text) t0))
+    (return n)))
+
+(deftest test-a-contents-entry-targets-the-heading-it-names
+  (comment "D1202: the first heading after the entry whose title is the entry's, case and spacing aside, with its number")
+  (comment "before it or not; an entry naming no heading has no target.")
+  (let [^Cells on (new-cells) ^Cells oa (new-cells) ^Cells orr (new-cells) ^Cells text (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells)
+        ^Cells pages (new-cells) ^Cells ledger (new-cells) ^Cells layout (new-cells) ^Cells st (new-cells)]
+    (model-init on oa orr text pages ledger layout)
+    (let [^I32 toc (node-new on (nk-toc) 0)
+          ^I32 e1 (lt-titled on text (nk-entry) toc (text-blob "Scope"))
+          ^I32 t0 (cells-len text)]
+      (text-append-utf8 text (text-blob "1.1") 0 3)
+      (node-set-attr-text on oa e1 (fk-number) t0 3)
+      (lt-titled on text (nk-entry) toc (text-blob "SEE  ALSO"))
+      (lt-titled on text (nk-entry) toc (text-blob "Appendix"))
+      (lt-titled on text (nk-heading) 0 (text-blob "1.1 Scope"))
+      (lt-titled on text (nk-heading) 0 (text-blob "See also"))
+      (lt-titled on text (nk-heading) 0 (text-blob "Appendices")))
+    (assert-eq (lt-rs on oa orr text nodes attrs regions) 8 "a toc of three entries and three headings")
+    (assert-eq (node-kind nodes 2) (nk-entry) "the first entry")
+    (assert-eq (node-attr-int-or nodes attrs 2 (fk-target) -1) 5 "targets `1.1 Scope`, its number before its title")
+    (assert-eq (node-attr-int-or nodes attrs 3 (fk-target) -1) 6 "`SEE  ALSO` targets `See also`")
+    (assert-eq (node-attr-int-or nodes attrs 4 (fk-target) -1) -1 "`Appendix` names no heading: `Appendices` is another title")
+    (assert-eq (model-check nodes attrs regions text pages ledger layout st) 0 "in document order")))
 
 (deftest test-a-caption-is-bound-to-its-object
   (let [^Cells on (new-cells) ^Cells oa (new-cells) ^Cells orr (new-cells) ^Cells text (new-cells)

@@ -1401,7 +1401,24 @@ func hBlock(t *strings.Builder, o int32, nodes *port.Cells, attrs *port.Cells, r
 			hRun(t, text, model.AttrValue(attrs, a), model.AttrLen(attrs, a))
 			port.TextAscii(t, "</span> ")
 		}
+		// D1202: an entry with a target and no link of its own links its title to the heading it names
+		lv = model.NodeAttrIntOr(nodes, attrs, n, model.FkTarget(), -1)
+		c = model.NodeFirstChild(nodes, n)
+		for c >= 0 {
+			if model.NodeKind(nodes, c) == model.NkLink() {
+				lv = -1
+			}
+			c = model.NodeNext(nodes, c)
+		}
+		if lv >= 0 {
+			port.TextAscii(t, "<a href=\"")
+			hTargetHref(t, nodes, lv)
+			port.TextAscii(t, "\">")
+		}
 		hInner(t, o, nodes, attrs, regions, pages, layout, text, n)
+		if lv >= 0 {
+			port.TextAscii(t, "</a>")
+		}
 		a = hTattr(nodes, attrs, n, model.FkLabel())
 		if a >= 0 {
 			port.TextAscii(t, " <span data-emon-page>")

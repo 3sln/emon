@@ -860,6 +860,143 @@ public static class Restruct {
         }
         return 0;
     }
+    internal static int RsFold(int c) {
+        // A code point as a contents title is matched to its heading (D1202): ASCII case folded, -1 for one that is not
+        // a letter or a digit (spaces, punctuation, a leader are not compared).
+        if ((c >= 65) && (c <= 90)) {
+            return c + 32;
+        }
+        if (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57)) || (c > 127)) {
+            return c;
+        }
+        return -1;
+    }
+    internal static int RsKey(emon.Port.Cells nodes, emon.Port.Cells text, int n, emon.Port.Cells @out, int depth) {
+        // Appends to out the compared code points (`rs-fold`) of node n's title: its own run, else its inline children's
+        // (a linked or styled title is all inlines), to a depth of 8.
+        int i = 0;
+        int c = Model.NodeFirstChild(nodes, n);
+        int f = 0;
+        if ((Model.NodeHasText(nodes, n) == 1) && (Model.NodeTextLen(nodes, n) > 0)) {
+            while (i < Model.NodeTextLen(nodes, n)) {
+                f = RsFold(emon.Port.CellsAt(text, Model.NodeTextStart(nodes, n) + i));
+                if (f >= 0) {
+                    emon.Port.CellsPush(@out, f);
+                }
+                i += 1;
+            }
+            return 0;
+        }
+        if (depth > 8) {
+            return 0;
+        }
+        while (c >= 0) {
+            if ((Model.NodeKind(nodes, c) == Model.NkText()) || (Model.NodeKind(nodes, c) == Model.NkLink()) || (Model.NodeKind(nodes, c) == Model.NkSpan())) {
+                RsKey(nodes, text, c, @out, depth + 1);
+            }
+            c = Model.NodeNext(nodes, c);
+        }
+        return 0;
+    }
+    internal static int RsSameFrom(emon.Port.Cells a, emon.Port.Cells b, int off) {
+        // 1 when b from off on is a, whole and not empty.
+        int i = 0;
+        if ((emon.Port.CellsLen(a) == 0) || ((emon.Port.CellsLen(b) - off) != emon.Port.CellsLen(a))) {
+            return 0;
+        }
+        while (i < emon.Port.CellsLen(a)) {
+            if (emon.Port.CellsAt(a, i) != emon.Port.CellsAt(b, off + i)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    internal static int RsEntryHeading(emon.Port.Cells ek, emon.Port.Cells nk, emon.Port.Cells hk) {
+        // 1 when the heading's key hk is the entry's title key ek, with or without the entry's number key nk before it.
+        int i = 0;
+        if (RsSameFrom(ek, hk, 0) == 1) {
+            return 1;
+        }
+        if ((emon.Port.CellsLen(nk) == 0) || (emon.Port.CellsLen(hk) < emon.Port.CellsLen(nk))) {
+            return 0;
+        }
+        while (i < emon.Port.CellsLen(nk)) {
+            if (emon.Port.CellsAt(nk, i) != emon.Port.CellsAt(hk, i)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return RsSameFrom(ek, hk, emon.Port.CellsLen(nk));
+    }
+    internal static int RsEntryTargets(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text) {
+        // D1202 (P4.12): every contents entry names the place it lists. An entry whose title is an internal link with a
+        // target has that target. Any other has the first heading after it whose title is its own, with or without the
+        // entry's number; the search goes on from the last heading found, since contents list their headings in order.
+        // The work is bounded (20 million nodes looked at): an entry past it keeps no target.
+        int cnt = Model.NodeCount(nodes);
+        emon.Port.Cells ek = emon.Port.NewCells();
+        emon.Port.Cells nk = emon.Port.NewCells();
+        emon.Port.Cells hk = emon.Port.NewCells();
+        int i = 0;
+        int j = 0;
+        int c = 0;
+        int tg = -1;
+        int from = 0;
+        int work = 0;
+        int na = -1;
+        int k = 0;
+        int f = 0;
+        while (i < cnt) {
+            if ((Model.NodeKind(nodes, i) == Model.NkEntry()) && (Model.NodeAttr(nodes, attrs, i, Model.FkTarget()) < 0)) {
+                tg = -1;
+                c = Model.NodeFirstChild(nodes, i);
+                while (c >= 0) {
+                    if ((Model.NodeKind(nodes, c) == Model.NkLink()) && (Model.NodeAttr(nodes, attrs, c, Model.FkTarget()) >= 0)) {
+                        tg = Model.NodeAttrIntOr(nodes, attrs, c, Model.FkTarget(), -1);
+                    }
+                    c = Model.NodeNext(nodes, c);
+                }
+                emon.Port.CellsDrop(ek, 0);
+                emon.Port.CellsDrop(nk, 0);
+                RsKey(nodes, text, i, ek, 0);
+                na = Model.NodeAttr(nodes, attrs, i, Model.FkNumber());
+                if (na >= 0) {
+                    k = 0;
+                    while (k < Model.AttrLen(attrs, na)) {
+                        f = RsFold(emon.Port.CellsAt(text, Model.AttrValue(attrs, na) + k));
+                        if (f >= 0) {
+                            emon.Port.CellsPush(nk, f);
+                        }
+                        k += 1;
+                    }
+                }
+                if (from < i) {
+                    from = i;
+                }
+                j = from + 1;
+                while ((tg < 0) && (j < cnt) && (work < 20000000)) {
+                    if (Model.NodeKind(nodes, j) == Model.NkHeading()) {
+                        emon.Port.CellsDrop(hk, 0);
+                        RsKey(nodes, text, j, hk, 0);
+                        if (RsEntryHeading(ek, nk, hk) == 1) {
+                            tg = j;
+                        }
+                    }
+                    work += 1;
+                    j += 1;
+                }
+                if ((tg >= 0) && (Model.NodeKind(nodes, tg) == Model.NkHeading())) {
+                    from = tg;
+                }
+                if (tg >= 0) {
+                    Model.NodeSetAttrNode(nodes, attrs, i, Model.FkTarget(), tg);
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
     public static int RsRun(emon.Port.Cells on, emon.Port.Cells oa, emon.Port.Cells orr, emon.Port.Cells text, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells nm, emon.Port.Cells stk, emon.Port.Cells used, emon.Port.Cells @out, emon.Port.Cells lay) {
         // Copy the old Model's trees, restructured, into the empty arenas `nodes`, `attrs`, `regions` (see the head).
         // `nm` (old node to new), `stk` (the list frames), `used` and `out` (three cells) are scratch. Answers the new
@@ -891,6 +1028,7 @@ public static class Restruct {
         RsTargets(nodes, attrs, @out);
         RsLinkRefs(nodes, attrs, text, used);
         RsResolveLinks(nodes, attrs, regions, used);
+        RsEntryTargets(nodes, attrs, text);
         RsScrubText(text);
         return Model.NodeCount(nodes);
     }

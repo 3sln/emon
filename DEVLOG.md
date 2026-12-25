@@ -21313,3 +21313,43 @@ between them as two paragraphs.
   - doclaynet-v1.2_116: `86 perl58delta → 1300` joins its contents.
   - No record changed. Every other check passed.
 - [ ] **Signed off** (maintainer)
+
+### D1202: a contents entry targets the heading it names (P4.12, step 3)
+
+The model had an entry `target` field, but nothing set it. Only an
+entry that was itself an internal link (pdfa-eng-wds_17) got to its
+place.
+
+- [x] `rs-entry-targets` runs in `rs-run` after the links are resolved.
+  - An entry whose title is a link with a target takes that target.
+  - Any other entry takes the first heading after it whose title is the
+    entry's own, or the entry's `number` then its title (`2.1` + `Model
+    and Architectures` against a heading `2.1 Model and
+    Architectures`).
+  - Titles are compared by `rs-key`, which keeps only letters and
+    digits, folds ASCII case, and reads a linked or styled title from
+    its inlines.
+  - The search goes on from the last heading found, since contents list
+    headings in order. It is bounded at 20 million nodes looked at.
+- [x] HTML: an entry with a target and no link of its own wraps its
+  title in `<a href="#emon-N">`.
+- [x] Law `test-a-contents-entry-targets-the-heading-it-names` (1,872
+  laws): a numbered entry, case and spacing aside, and a title that
+  names no heading (`Appendix` against `Appendices`).
+- [x] Results:
+  - arxiv_4: 32 of 32 entries targeted.
+  - irs_12: 16 of 19. The three left are entries whose headings are
+    worded differently.
+  - irs_11: 9 of 16.
+  - pdfa-eng-wds_17: 3 of 3, through its links.
+  - The doclaynet layouts are single-page excerpts, so their headings
+    are not in the file.
+  - cc177 against 176: nothing changed but the new targets. Every check
+    passed.
+  - `bb rederive` re-pins the `irs-pub15-excerpt` digests: its entries
+    now carry targets.
+- [ ] Open:
+  - An entry that is worded differently from its heading gets no target
+    (`Do You Have To File?` against a heading that wraps).
+  - A heading prior from entry levels is not attempted.
+- [ ] **Signed off** (maintainer)

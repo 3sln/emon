@@ -790,6 +790,48 @@ func ltCaption(nodes *port.Cells, attrs *port.Cells, text *port.Cells, parent in
 	return c
 }
 
+func ltTitled(nodes *port.Cells, text *port.Cells, kind int32, parent int32, b []byte) int32 {
+	// A node of the old Model with its own run of text.
+	var n int32 = model.NodeNew(nodes, kind, parent)
+	var t0 int32 = port.CellsLen(text)
+	model.TextAppendUtf8(text, b, 0, port.BlobLen(b))
+	model.NodeSetText(nodes, n, t0, port.CellsLen(text)-t0)
+	return n
+}
+
+func TestAContentsEntryTargetsTheHeadingItNames(emonT *testing.T) {
+	// D1202: the first heading after the entry whose title is the entry's, case and spacing aside, with its number
+	// before it or not; an entry naming no heading has no target.
+	var on *port.Cells = port.NewCells()
+	var oa *port.Cells = port.NewCells()
+	var orr *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var pages *port.Cells = port.NewCells()
+	var ledger *port.Cells = port.NewCells()
+	var layout *port.Cells = port.NewCells()
+	var st *port.Cells = port.NewCells()
+	model.ModelInit(on, oa, orr, text, pages, ledger, layout)
+	var toc int32 = model.NodeNew(on, model.NkToc(), 0)
+	var e1 int32 = ltTitled(on, text, model.NkEntry(), toc, port.TextBlob("Scope"))
+	var t0 int32 = port.CellsLen(text)
+	model.TextAppendUtf8(text, port.TextBlob("1.1"), 0, 3)
+	model.NodeSetAttrText(on, oa, e1, model.FkNumber(), t0, 3)
+	ltTitled(on, text, model.NkEntry(), toc, port.TextBlob("SEE  ALSO"))
+	ltTitled(on, text, model.NkEntry(), toc, port.TextBlob("Appendix"))
+	ltTitled(on, text, model.NkHeading(), 0, port.TextBlob("1.1 Scope"))
+	ltTitled(on, text, model.NkHeading(), 0, port.TextBlob("See also"))
+	ltTitled(on, text, model.NkHeading(), 0, port.TextBlob("Appendices"))
+	port.AssertEq(emonT, ltRs(on, oa, orr, text, nodes, attrs, regions), 8, "a toc of three entries and three headings")
+	port.AssertEq(emonT, model.NodeKind(nodes, 2), model.NkEntry(), "the first entry")
+	port.AssertEq(emonT, model.NodeAttrIntOr(nodes, attrs, 2, model.FkTarget(), -1), 5, "targets `1.1 Scope`, its number before its title")
+	port.AssertEq(emonT, model.NodeAttrIntOr(nodes, attrs, 3, model.FkTarget(), -1), 6, "`SEE  ALSO` targets `See also`")
+	port.AssertEq(emonT, model.NodeAttrIntOr(nodes, attrs, 4, model.FkTarget(), -1), -1, "`Appendix` names no heading: `Appendices` is another title")
+	port.AssertEq(emonT, model.ModelCheck(nodes, attrs, regions, text, pages, ledger, layout, st), 0, "in document order")
+}
+
 func TestACaptionIsBoundToItsObject(emonT *testing.T) {
 	var on *port.Cells = port.NewCells()
 	var oa *port.Cells = port.NewCells()

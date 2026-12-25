@@ -1333,7 +1333,24 @@ public final class Html {
                 hRun(t, text, Model.attrValue(attrs, a), Model.attrLen(attrs, a));
                 emon.Port.textAscii(t, "</span> ");
             }
+            // D1202: an entry with a target and no link of its own links its title to the heading it names
+            lv = Model.nodeAttrIntOr(nodes, attrs, n, Model.fkTarget(), -1);
+            c = Model.nodeFirstChild(nodes, n);
+            while (c >= 0) {
+                if (Model.nodeKind(nodes, c) == Model.nkLink()) {
+                    lv = -1;
+                }
+                c = Model.nodeNext(nodes, c);
+            }
+            if (lv >= 0) {
+                emon.Port.textAscii(t, "<a href=\"");
+                hTargetHref(t, nodes, lv);
+                emon.Port.textAscii(t, "\">");
+            }
             hInner(t, o, nodes, attrs, regions, pages, layout, text, n);
+            if (lv >= 0) {
+                emon.Port.textAscii(t, "</a>");
+            }
             a = hTattr(nodes, attrs, n, Model.fkLabel());
             if (a >= 0) {
                 emon.Port.textAscii(t, " <span data-emon-page>");
