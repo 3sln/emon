@@ -3074,6 +3074,37 @@ pub(crate) fn pa_toc_pageline(wd: &mut crate::port::Cells, ln: &mut crate::port:
     }
     return v;
 }
+pub(crate) fn pa_toc_misaligned(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, lo: &mut crate::port::Cells, start: i32, end: i32) -> i32 {
+    // D1211: the chapter pages (`pa-toc-pageline`) of the run lo[start, end) whose right edge is more than a size from the
+    // rightmost right edge of its leader entries (`pa-toc-page`).
+    let mut i: i32 = start;
+    let mut rx: i32 = -1;
+    let mut bad: i32 = 0;
+    let mut l: i32 = 0;
+    let mut n: i32 = 0;
+    while i < end {
+        l = crate::port::cells_at(lo, i);
+        if (pa_toc_page(wd, ln, et, l) >= 0) && (ln_get(ln, l, lh_x1()) > rx) {
+            rx = ln_get(ln, l, lh_x1());
+        }
+        i += 1;
+    }
+    if rx < 0 {
+        return 0;
+    }
+    i = start;
+    while (i + 1) < end {
+        l = crate::port::cells_at(lo, i);
+        n = crate::port::cells_at(lo, i + 1);
+        if (pa_toc_page(wd, ln, et, l) < 0) && (pa_toc_pageline(wd, ln, et, l, n) >= 0) {
+            if pa_abs(ln_get(ln, n, lh_x1()) - rx) > pa_size(wd, ln, l) {
+                bad += 1;
+            }
+        }
+        i += 1;
+    }
+    return bad;
+}
 pub(crate) fn pa_mark_toclines(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, cf: &mut crate::port::Cells, lo: &mut crate::port::Cells) -> i32 {
     // D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a
     // page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at
@@ -3147,6 +3178,11 @@ pub(crate) fn pa_mark_toclines(wd: &mut crate::port::Cells, mut ln: &mut crate::
                 // a wrapped line the run ended on is not an entry
                 while (k > start) && (pa_toc_page(wd, ln, et, crate::port::cells_at(lo, k - 1)) < 0) && !(((k - 1) > start) && (pa_toc_pageline(wd, ln, et, crate::port::cells_at(lo, k - 2), crate::port::cells_at(lo, k - 1)) >= 0)) {
                     k -= 1;
+                }
+                // D1211: a chapter line's page, a line of its own, stands in the page column of the run's leader entries
+                // (arxiv_4); a form's check boxes (`Rollover` `2` `PSO` `3` after `c Check if . . . 1`) do not
+                if pa_toc_misaligned(wd, ln, et, lo, start, k) > 0 {
+                    leaders = 0;
                 }
                 // a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows
                 // D1203: a short list (two entries) right after a contents run on its page goes on with it: a list of

@@ -3062,6 +3062,37 @@ public final class Para {
         }
         return v;
     }
+    public static int paTocMisaligned(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells lo, int start, int end) {
+        // D1211: the chapter pages (`pa-toc-pageline`) of the run lo[start, end) whose right edge is more than a size from the
+        // rightmost right edge of its leader entries (`pa-toc-page`).
+        int i = start;
+        int rx = -1;
+        int bad = 0;
+        int l = 0;
+        int n = 0;
+        while (i < end) {
+            l = emon.Port.cellsAt(lo, i);
+            if ((paTocPage(wd, ln, et, l) >= 0) && (Evidence.lnGet(ln, l, Evidence.lhX1()) > rx)) {
+                rx = Evidence.lnGet(ln, l, Evidence.lhX1());
+            }
+            i += 1;
+        }
+        if (rx < 0) {
+            return 0;
+        }
+        i = start;
+        while ((i + 1) < end) {
+            l = emon.Port.cellsAt(lo, i);
+            n = emon.Port.cellsAt(lo, i + 1);
+            if ((paTocPage(wd, ln, et, l) < 0) && (paTocPageline(wd, ln, et, l, n) >= 0)) {
+                if (paAbs(Evidence.lnGet(ln, n, Evidence.lhX1()) - rx) > paSize(wd, ln, l)) {
+                    bad += 1;
+                }
+            }
+            i += 1;
+        }
+        return bad;
+    }
     public static int paMarkToclines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells cf, emon.Port.Cells lo) {
         // D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a
         // page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at
@@ -3135,6 +3166,11 @@ public final class Para {
                     // a wrapped line the run ended on is not an entry
                     while ((k > start) && (paTocPage(wd, ln, et, emon.Port.cellsAt(lo, k - 1)) < 0) && !(((k - 1) > start) && (paTocPageline(wd, ln, et, emon.Port.cellsAt(lo, k - 2), emon.Port.cellsAt(lo, k - 1)) >= 0))) {
                         k -= 1;
+                    }
+                    // D1211: a chapter line's page, a line of its own, stands in the page column of the run's leader entries
+                    // (arxiv_4); a form's check boxes (`Rollover` `2` `PSO` `3` after `c Check if . . . 1`) do not
+                    if (paTocMisaligned(wd, ln, et, lo, start, k) > 0) {
+                        leaders = 0;
                     }
                     // a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows
                     // D1203: a short list (two entries) right after a contents run on its page goes on with it: a list of

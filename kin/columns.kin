@@ -275,6 +275,26 @@
   (if (< (+ (wd-get wd w (hd-x0)) (wd-get wd w (hd-x1))) gm2) (return 0))
   (return 1))
 
+(defn ^I32 lc-dots [^Cells wd ^Cells et ^I32 w]
+  (comment "D1211: 1 when word w is leader dots only (full stops, middle dots, ellipses).")
+  (let [^I32 ts (wd-get wd w (hd-tstart)) ^I32 tl (wd-get wd w (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0]
+    (if (or (< ts 0) (<= tl 0)) (return 0))
+    (while (< j tl)
+      (do (set c (cells-at et (+ ts j)))
+          (if (not (or (== c 46) (== c 183) (== c 8230) (== c 8228) (== c 8229))) (return 0))
+          (set j (+ j 1))))
+    (return 1)))
+
+(defn ^I32 lc-digits [^Cells wd ^Cells et ^I32 w]
+  (comment "D1211: 1 when word w is one to four ASCII digits.")
+  (let [^I32 ts (wd-get wd w (hd-tstart)) ^I32 tl (wd-get wd w (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0]
+    (if (or (< ts 0) (<= tl 0) (> tl 4)) (return 0))
+    (while (< j tl)
+      (do (set c (cells-at et (+ ts j)))
+          (if (or (< c 48) (> c 57)) (return 0))
+          (set j (+ j 1))))
+    (return 1)))
+
 (defn ^I32 lc-split [^Cells wd ^Cells et ^:mut ^Cells lt ^:mut ^Cells ls ^I32 l ^I32 gx0 ^I32 gx1]
   (comment "Split line l at the gutter [gx0, gx1] when its words are on both sides of it, each side's together")
   (comment "(left to right or right to left): l keeps the first run, a new line (appended to `lt` and `ls`) the")
@@ -302,6 +322,11 @@
                 (set prev s)))
           (set k (+ k 1))))
     (if (!= flips 1) (return 0))
+    (comment "D1211 (P4.12): a leader and the page or line reference after it are one line, however narrow the page column")
+    (comment "(irs_11: a leader to x 310, its page at 316, down the whole column): the leader's last word all dots, after it")
+    (comment "one word of one to four digits.")
+    (if (and (== cut (- wn 1)) (== (lc-dots wd et (+ w0 (- cut 1))) 1) (== (lc-digits wd et (+ w0 cut)) 1))
+      (return 0))
     (comment "A list marker belongs to the text that follows it even when a gutter's continuation crosses the marker's hanging indent. Keep its word and line identity, but use the text's edge to assign the intact item to its column.")
     (if (== cut 1)
       (do (let [^I32 ts (wd-get wd w0 (hd-tstart))]

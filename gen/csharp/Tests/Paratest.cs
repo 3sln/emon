@@ -1864,6 +1864,7 @@ public static class Paratest {
         System.Text.StringBuilder t1 = emon.Testport.NewText();
         System.Text.StringBuilder t2 = emon.Testport.NewText();
         System.Text.StringBuilder t3 = emon.Testport.NewText();
+        System.Text.StringBuilder t4 = emon.Testport.NewText();
         PtCline(wd, ln, et, emon.Testport.TextBlob("Contents"), 1, 7200, 10000, 600, 1000);
         PtCline(wd, ln, et, emon.Testport.TextBlob("1 Introduction . . . . . . . . . . . . 1"), 1, 7200, 11500, 600, 1000);
         PtCline(wd, ln, et, emon.Testport.TextBlob("2 Getting started . . . . . . . . . . 4"), 1, 7200, 13000, 600, 1000);
@@ -1876,13 +1877,24 @@ public static class Paratest {
         // D1200: a chapter line with its page as a line of its own at its baseline, among leader entries, is an entry
         PtClear(wd, ln, et);
         PtCline(wd, ln, et, emon.Testport.TextBlob("1 Introduction"), 1, 7200, 10000, 600, 1000);
-        PtCline(wd, ln, et, emon.Testport.TextBlob("3"), 1, 53000, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("3"), 1, 19400, 10000, 600, 1000);
         PtCline(wd, ln, et, emon.Testport.TextBlob("1.1 Scope . . . . . . . . . . . . . . . . 3"), 1, 8600, 11500, 600, 1000);
         PtCline(wd, ln, et, emon.Testport.TextBlob("2 Approach"), 1, 7200, 13000, 600, 1000);
-        PtCline(wd, ln, et, emon.Testport.TextBlob("6"), 1, 53000, 13000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("6"), 1, 19400, 13000, 600, 1000);
         emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "chapters: well formed");
         PtBrief(t2, nodes, regions, text);
         emon.Testport.AssertText(t2, "C;E:Introduction;E:Scope;E:Approach;", "two chapters and a section, one toc");
+        // D1211: a form's check boxes after a leader row (`Rollover` `2` `PSO` `3`) are no chapters: their figures are not
+        // in the leader's page column
+        PtClear(wd, ln, et);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("c Check if . . . . . . . . . . . 1"), 1, 7200, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Rollover"), 1, 17000, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("2"), 1, 22000, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("PSO"), 1, 24000, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("3"), 1, 27000, 10000, 600, 1000);
+        emon.Testport.AssertEq(PtHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "check boxes: well formed");
+        PtBrief(t4, nodes, regions, text);
+        emon.Testport.AssertText(t4, "P1:c Check if . . . . . . . . . . . 1;P1:Rollover;P1:2;P1:PSO;P1:3;", "no toc");
         PtClear(wd, ln, et);
         PtCline(wd, ln, et, emon.Testport.TextBlob("1 Wages, salaries and tips . . . . . . . . 1"), 1, 7200, 10000, 600, 1000);
         PtCline(wd, ln, et, emon.Testport.TextBlob("2 Taxable interest . . . . . . . . . . . . 2"), 1, 7200, 11500, 600, 1000);

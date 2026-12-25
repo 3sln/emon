@@ -1873,6 +1873,7 @@ fn test_leader_entries_with_ascending_pages_are_a_table_of_contents() {
     let t1: &mut String = &mut crate::port::new_text();
     let t2: &mut String = &mut crate::port::new_text();
     let t3: &mut String = &mut crate::port::new_text();
+    let t4: &mut String = &mut crate::port::new_text();
     pt_cline(wd, ln, et, &crate::testport::text_blob("Contents")[..], 1, 7200, 10000, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("1 Introduction . . . . . . . . . . . . 1")[..], 1, 7200, 11500, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("2 Getting started . . . . . . . . . . 4")[..], 1, 7200, 13000, 600, 1000);
@@ -1885,13 +1886,24 @@ fn test_leader_entries_with_ascending_pages_are_a_table_of_contents() {
     // D1200: a chapter line with its page as a line of its own at its baseline, among leader entries, is an entry
     pt_clear(wd, ln, et);
     pt_cline(wd, ln, et, &crate::testport::text_blob("1 Introduction")[..], 1, 7200, 10000, 600, 1000);
-    pt_cline(wd, ln, et, &crate::testport::text_blob("3")[..], 1, 53000, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("3")[..], 1, 19400, 10000, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("1.1 Scope . . . . . . . . . . . . . . . . 3")[..], 1, 8600, 11500, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("2 Approach")[..], 1, 7200, 13000, 600, 1000);
-    pt_cline(wd, ln, et, &crate::testport::text_blob("6")[..], 1, 53000, 13000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("6")[..], 1, 19400, 13000, 600, 1000);
     crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "chapters: well formed");
     pt_brief(t2, nodes, regions, text);
     crate::testport::assert_text(t2, "C;E:Introduction;E:Scope;E:Approach;", "two chapters and a section, one toc");
+    // D1211: a form's check boxes after a leader row (`Rollover` `2` `PSO` `3`) are no chapters: their figures are not
+    // in the leader's page column
+    pt_clear(wd, ln, et);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("c Check if . . . . . . . . . . . 1")[..], 1, 7200, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Rollover")[..], 1, 17000, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("2")[..], 1, 22000, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("PSO")[..], 1, 24000, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("3")[..], 1, 27000, 10000, 600, 1000);
+    crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "check boxes: well formed");
+    pt_brief(t4, nodes, regions, text);
+    crate::testport::assert_text(t4, "P1:c Check if . . . . . . . . . . . 1;P1:Rollover;P1:2;P1:PSO;P1:3;", "no toc");
     pt_clear(wd, ln, et);
     pt_cline(wd, ln, et, &crate::testport::text_blob("1 Wages, salaries and tips . . . . . . . . 1")[..], 1, 7200, 10000, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("2 Taxable interest . . . . . . . . . . . . 2")[..], 1, 7200, 11500, 600, 1000);

@@ -3263,6 +3263,38 @@ func paTocPageline(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32, n in
 	return v
 }
 
+func paTocMisaligned(wd *port.Cells, ln *port.Cells, et *port.Cells, lo *port.Cells, start int32, end int32) int32 {
+	// D1211: the chapter pages (`pa-toc-pageline`) of the run lo[start, end) whose right edge is more than a size from the
+	// rightmost right edge of its leader entries (`pa-toc-page`).
+	var i int32 = start
+	var rx int32 = -1
+	var bad int32 = 0
+	var l int32 = 0
+	var n int32 = 0
+	for i < end {
+		l = port.CellsAt(lo, i)
+		if (paTocPage(wd, ln, et, l) >= 0) && (evidence.LnGet(ln, l, evidence.LhX1()) > rx) {
+			rx = evidence.LnGet(ln, l, evidence.LhX1())
+		}
+		i += 1
+	}
+	if rx < 0 {
+		return 0
+	}
+	i = start
+	for (i + 1) < end {
+		l = port.CellsAt(lo, i)
+		n = port.CellsAt(lo, i+1)
+		if (paTocPage(wd, ln, et, l) < 0) && (paTocPageline(wd, ln, et, l, n) >= 0) {
+			if paAbs(evidence.LnGet(ln, n, evidence.LhX1())-rx) > paSize(wd, ln, l) {
+				bad += 1
+			}
+		}
+		i += 1
+	}
+	return bad
+}
+
 func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cells, lo *port.Cells) int32 {
 	// D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a
 	// page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at
@@ -3336,6 +3368,11 @@ func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cel
 				// a wrapped line the run ended on is not an entry
 				for (k > start) && (paTocPage(wd, ln, et, port.CellsAt(lo, k-1)) < 0) && !(((k - 1) > start) && (paTocPageline(wd, ln, et, port.CellsAt(lo, k-2), port.CellsAt(lo, k-1)) >= 0)) {
 					k -= 1
+				}
+				// D1211: a chapter line's page, a line of its own, stands in the page column of the run's leader entries
+				// (arxiv_4); a form's check boxes (`Rollover` `2` `PSO` `3` after `c Check if . . . 1`) do not
+				if paTocMisaligned(wd, ln, et, lo, start, k) > 0 {
+					leaders = 0
 				}
 				// a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows
 				// D1203: a short list (two entries) right after a contents run on its page goes on with it: a list of

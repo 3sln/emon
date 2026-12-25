@@ -21568,3 +21568,43 @@ gap, and the pages come out as paragraphs of their own (`12`, `12`,
   (the column split or the gutter detection), and keep a leader line
   whole there.
 - [ ] **Signed off** (maintainer)
+
+### D1211: the column stage keeps a leader and its page as one line (P4.12)
+
+The cause found for D1210: irs_11 prints its pages just past the leader
+(the leader to x 310, the page at 316), down the whole column. The
+column stage reads that narrow strip as a gutter, wider than
+`gutter-min` (the dots' word gaps are small) and persistent, and
+splits every contents line at it.
+
+- [x] `lc-split` does not split a line whose last word left of the
+  gutter is all leader dots (`lc-dots`) and whose only word right of it
+  is one to four digits (`lc-digits`).
+- [x] A check-box row of a Form 1040 then read as contents (irs_0, cc189:
+  `c Check if . . . 1` then `Rollover` `2` `PSO` `3`, a one-entry
+  `toc`). `pa-toc-misaligned` now rejects a run whose chapter pages
+  (`pa-toc-pageline`) do not stand within a size of the right edge of
+  its leader entries' pages. The contents law gains that row, and its
+  chapter pages are moved into the leader's page column.
+  - Without the guard the law fails; with it the law passes.
+- [x] Results (cc190 against 188): irs_11 and irs_12 changed.
+  - irs_11: its contents entries go from 16 in 2 runs to 27 in 3, and
+    each entry keeps its page.
+  - irs_12: the lines of its deposit tables get their page references
+    back (`is over $500 . . . 44`).
+  - No record changed. Every other check passed. `bb rederive` re-pins
+    the `irs-pub15-excerpt` digests.
+  - The Java and C# arms failed only on the old law, whose chapter
+    pages stood far right of its leader's page column. The law is
+    fixed as above.
+- [x] Correction to D1204: irs_12's contents are 2 runs (20 and 3
+  entries), as cc188 shows, not one of 20.
+- [ ] Open:
+  - A title that wraps over three lines leaves its first line a
+    paragraph (irs_11 `Dependents, Qualifying Child for Child Tax
+    Credit,`, irs_12 `Federal Agency Certifying ...`), which splits the
+    run.
+  - The last entry of irs_11's left column runs into the first of the
+    right one (`Sign Your Return . . . 65 Assemble Your Return . . .
+    67`).
+- [ ] **Signed off** (maintainer)

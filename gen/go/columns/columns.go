@@ -331,6 +331,44 @@ func lcWordSide(wd *port.Cells, w int32, gm2 int32) int32 {
 	return 1
 }
 
+func lcDots(wd *port.Cells, et *port.Cells, w int32) int32 {
+	// D1211: 1 when word w is leader dots only (full stops, middle dots, ellipses).
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var tl int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	if (ts < 0) || (tl <= 0) {
+		return 0
+	}
+	for j < tl {
+		c = port.CellsAt(et, ts+j)
+		if !((c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229)) {
+			return 0
+		}
+		j += 1
+	}
+	return 1
+}
+
+func lcDigits(wd *port.Cells, et *port.Cells, w int32) int32 {
+	// D1211: 1 when word w is one to four ASCII digits.
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var tl int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	if (ts < 0) || (tl <= 0) || (tl > 4) {
+		return 0
+	}
+	for j < tl {
+		c = port.CellsAt(et, ts+j)
+		if (c < 48) || (c > 57) {
+			return 0
+		}
+		j += 1
+	}
+	return 1
+}
+
 func lcSplit(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, l int32, gx0 int32, gx1 int32) int32 {
 	// Split line l at the gutter [gx0, gx1] when its words are on both sides of it, each side's together
 	// (left to right or right to left): l keeps the first run, a new line (appended to `lt` and `ls`) the
@@ -366,6 +404,12 @@ func lcSplit(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, l i
 		k += 1
 	}
 	if flips != 1 {
+		return 0
+	}
+	// D1211 (P4.12): a leader and the page or line reference after it are one line, however narrow the page column
+	// (irs_11: a leader to x 310, its page at 316, down the whole column): the leader's last word all dots, after it
+	// one word of one to four digits.
+	if (cut == (wn - 1)) && (lcDots(wd, et, w0+(cut-1)) == 1) && (lcDigits(wd, et, w0+cut) == 1) {
 		return 0
 	}
 	// A list marker belongs to the text that follows it even when a gutter's continuation crosses the marker's hanging indent. Keep its word and line identity, but use the text's edge to assign the intact item to its column.

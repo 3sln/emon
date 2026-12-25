@@ -2419,6 +2419,24 @@
           (set j (+ j 1))))
     (return v)))
 
+(defn ^I32 pa-toc-misaligned [^Cells wd ^Cells ln ^Cells et ^Cells lo ^I32 start ^I32 end]
+  (comment "D1211: the chapter pages (`pa-toc-pageline`) of the run lo[start, end) whose right edge is more than a size from the")
+  (comment "rightmost right edge of its leader entries (`pa-toc-page`).")
+  (let [^:mut ^I32 i start ^:mut ^I32 rx -1 ^:mut ^I32 bad 0 ^:mut ^I32 l 0 ^:mut ^I32 n 0]
+    (while (< i end)
+      (do (set l (cells-at lo i))
+          (if (and (>= (pa-toc-page wd ln et l) 0) (> (ln-get ln l (lh-x1)) rx)) (set rx (ln-get ln l (lh-x1))))
+          (set i (+ i 1))))
+    (if (< rx 0) (return 0))
+    (set i start)
+    (while (< (+ i 1) end)
+      (do (set l (cells-at lo i))
+          (set n (cells-at lo (+ i 1)))
+          (if (and (< (pa-toc-page wd ln et l) 0) (>= (pa-toc-pageline wd ln et l n) 0))
+            (if (> (pa-abs (- (ln-get ln n (lh-x1)) rx)) (pa-size wd ln l)) (set bad (+ bad 1))))
+          (set i (+ i 1))))
+    (return bad)))
+
 (defn ^I32 pa-mark-toclines [^Cells wd ^:mut ^Cells ln ^Cells et ^Cells cf ^Cells lo]
   (comment "D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a")
   (comment "page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at")
@@ -2468,6 +2486,9 @@
                                   (not (and (> (- k 1) start)
                                             (>= (pa-toc-pageline wd ln et (cells-at lo (- k 2)) (cells-at lo (- k 1))) 0))))
                         (set k (- k 1)))
+                      (comment "D1211: a chapter line's page, a line of its own, stands in the page column of the run's leader entries")
+                      (comment "(arxiv_4); a form's check boxes (`Rollover` `2` `PSO` `3` after `c Check if . . . 1`) do not")
+                      (if (> (pa-toc-misaligned wd ln et lo start k) 0) (set leaders 0))
                       (comment "a run needs a leader of its own: label and figure pairs alone are a table's (a statement's) rows")
                       (comment "D1203: a short list (two entries) right after a contents run on its page goes on with it: a list of")
                       (comment "figures under a list of tables, with no more than a caption line or two between")

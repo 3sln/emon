@@ -250,6 +250,42 @@ pub(crate) fn lc_word_side(wd: &mut crate::port::Cells, w: i32, gm2: i32) -> i32
     }
     return 1;
 }
+pub(crate) fn lc_dots(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> i32 {
+    // D1211: 1 when word w is leader dots only (full stops, middle dots, ellipses).
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    let tl: i32 = wd_get(wd, w, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    if (ts < 0) || (tl <= 0) {
+        return 0;
+    }
+    while j < tl {
+        c = crate::port::cells_at(et, ts + j);
+        if !((c == 46) || (c == 183) || (c == 8230) || (c == 8228) || (c == 8229)) {
+            return 0;
+        }
+        j += 1;
+    }
+    return 1;
+}
+pub(crate) fn lc_digits(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> i32 {
+    // D1211: 1 when word w is one to four ASCII digits.
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    let tl: i32 = wd_get(wd, w, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    if (ts < 0) || (tl <= 0) || (tl > 4) {
+        return 0;
+    }
+    while j < tl {
+        c = crate::port::cells_at(et, ts + j);
+        if (c < 48) || (c > 57) {
+            return 0;
+        }
+        j += 1;
+    }
+    return 1;
+}
 pub(crate) fn lc_split(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut lt: &mut crate::port::Cells, mut ls: &mut crate::port::Cells, l: i32, gx0: i32, gx1: i32) -> i32 {
     // Split line l at the gutter [gx0, gx1] when its words are on both sides of it, each side's together
     // (left to right or right to left): l keeps the first run, a new line (appended to `lt` and `ls`) the
@@ -285,6 +321,12 @@ pub(crate) fn lc_split(wd: &mut crate::port::Cells, et: &mut crate::port::Cells,
         k += 1;
     }
     if flips != 1 {
+        return 0;
+    }
+    // D1211 (P4.12): a leader and the page or line reference after it are one line, however narrow the page column
+    // (irs_11: a leader to x 310, its page at 316, down the whole column): the leader's last word all dots, after it
+    // one word of one to four digits.
+    if (cut == (wn - 1)) && (lc_dots(wd, et, w0 + (cut - 1)) == 1) && (lc_digits(wd, et, w0 + cut) == 1) {
         return 0;
     }
     // A list marker belongs to the text that follows it even when a gutter's continuation crosses the marker's hanging indent. Keep its word and line identity, but use the text's edge to assign the intact item to its column.
