@@ -345,6 +345,7 @@ sv	statement	balance	saldo
 sv	statement	closing_balance	utgående saldo
 zh	statement	balance	余额
 zh	statement	balance	餘額
+zh	statement	balance	結餘
 ar	statement	credit	دائن
 da	statement	credit	kredit
 de	statement	credit	gutschrift
@@ -410,6 +411,7 @@ en	generic	tax	tax amount
 en	generic	tax	gst included in total
 en	receipt	total	tot
 en	receipt	total	total paid
+en	receipt	total	total fare
 en	receipt	total	amount paid
 en	receipt	total	final amount
 en	receipt	total	total rounded
@@ -518,6 +520,7 @@ nl	generic	account_number	IBAN
 nl	generic	card_number	kaartnummer
 zh	generic	account_number	账号
 zh	generic	account_number	银行账号
+zh	generic	account_number	戶口號碼
 zh	generic	card_number	卡号
 ja	generic	account_number	口座番号
 ja	generic	card_number	カード番号
@@ -841,6 +844,7 @@ en	statement	opening_balance	previous balance
 en	statement	opening_balance	balance brought forward
 en	statement	opening_balance	previous statement balance
 en	statement	opening_balance	beginning balance
+en	statement	opening_balance	starting balance
 de	statement	opening_balance	alter kontostand
 de	statement	opening_balance	vorheriger saldo
 de	statement	opening_balance	saldo letzte abrechnung
@@ -946,14 +950,24 @@ fi	generic	deductions_total	vähennykset yhteensä
 ja	generic	deductions_total	控除合計
 en	statement	credits_total	total credits
 en	statement	credits_total	total deposits
+en	statement	credits_total	total deposit amount
+en	statement	credits_total	total incoming
+en	statement	credits_total	inflows
 es	statement	credits_total	total abonos
 fr	statement	credits_total	total des crédits
+fr	statement	credits_total	total crédits
 fi	statement	credits_total	panot yhteensä
+zh	statement	credits_total	存入總額
 en	statement	debits_total	total debits
 en	statement	debits_total	total withdrawals
+en	statement	debits_total	total withdrawal amount
+en	statement	debits_total	total outgoing
+en	statement	debits_total	outflows
 es	statement	debits_total	total cargos
 fr	statement	debits_total	total des débits
+fr	statement	debits_total	total débits
 fi	statement	debits_total	otot yhteensä
+zh	statement	debits_total	提取總額
 en	statement	current_charges	current charges
 en	statement	current_charges	new charges
 fr	statement	current_charges	frais actuels

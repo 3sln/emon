@@ -10,7 +10,7 @@
             [emon.lexicon :refer [lx-distance lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
             [emon.hypothesis :refer [hy-add hy-use hy-solve hy-next hy-value hy-chosen]]
             [emon.money :refer [mn-code mn-compatible mn-default mn-emit mn-order]]
-            [emon.temporal :refer [tm-order-evidence tm-facts tm-value]]
+            [emon.temporal :refer [tm-order-evidence tm-facts tm-value tm-read]]
             [emon.json :refer [js-str]]
             [emon.restruct :refer [rs-node]]
             [emon.calib :refer [cal-node-conf]]
@@ -687,10 +687,76 @@
           (set j (+ j 1))))
     (return 1)))
 
-(defn ^I32 si-fill [^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^I32 lang ^I32 region ^I32 genre
+;; A caption can carry a qualifier that is metadata, not part of its concept: the currency
+;; (`TOTAL FARE AUD`, `Balance Carried Forward in SGD:`, `USDs inflows`), a transaction count
+;; (`Total Crédits (7)`) or the date a balance stands at (`Solde D'ouverture 1 janvier 2025`) (D1186).
+(defn ^:pub ^I32 si-caption-code [^Cells w ^Cells s ^I32 i]
+  (comment "An uppercase ISO code word, alone, before a colon or as the plural `USDs`. 0 for none.")
+  (let [^I32 a (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0]
+    (if (or (< n 3) (> n 4)) (return 0))
+    (if (== n 4)
+      (do (set c (cells-at s (+ a 3)))
+          (if (and (!= c 58) (!= c 65306) (!= c 115)) (return 0))))
+    (while (< j 3)
+      (do (set c (cells-at s (+ a j)))
+          (if (or (< c 65) (> c 90)) (return 0))
+          (set j (+ j 1))))
+    (set c (mn-code s a 3))
+    (if (<= c 0) (return 0))
+    (return c)))
+
+(defn ^I32 si-in-word [^Cells w ^Cells s ^I32 i]
+  (let [^I32 a (rd-get w i (hd-tstart))]
+    (if (and (== (rd-get w i (hd-tlen)) 2) (== (bit-or (cells-at s a) 32) 105)
+             (== (bit-or (cells-at s (+ a 1)) 32) 110)) (return 1))
+    (return 0)))
+
+(defn ^:pub ^I32 si-count-word [^Cells w ^Cells s ^I32 i]
+  (comment "`(7)`: one to four digits in parentheses.")
+  (let [^I32 a (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen)) ^:mut ^I32 j 1 ^:mut ^I32 c 0]
+    (if (or (< n 3) (> n 6)) (return 0))
+    (if (or (!= (cells-at s a) 40) (!= (cells-at s (+ a n -1)) 41)) (return 0))
+    (while (< j (- n 1))
+      (do (set c (cells-at s (+ a j)))
+          (if (or (< c 48) (> c 57)) (return 0))
+          (set j (+ j 1))))
+    (return 1)))
+
+(defn ^:pub ^I32 si-head-start [^Cells w ^Cells s ^I32 first ^I32 end]
+  (comment "The caption's first word after a leading currency code, which needs a word after it.")
+  (if (and (>= (- end first) 2) (> (si-caption-code w s first) 0)) (return (+ first 1)))
+  (return first))
+
+(defn ^:pub ^I32 si-head-end [^Cells w ^Cells s ^I32 first ^I32 end ^:mut ^Cells raw]
+  (comment "The caption's end before one trailing qualifier: a code with an optional `in`, a `(n)` count, or a")
+  (comment "date of up to three words that reads alike in both orders. A head word must remain. Its last argument is scratch.")
+  (let [^:mut ^I32 k (- end 1) ^:mut ^I32 cut end ^:mut ^I32 n 0]
+    (if (< (- end first) 2) (return end))
+    (if (> (si-caption-code w s k) 0)
+      (do (if (and (> (- k 1) first) (== (si-in-word w s (- k 1)) 1)) (return (- k 1)))
+          (return k)))
+    (if (== (si-count-word w s k) 1) (return k))
+    (while (and (> k first) (>= k (- end 3)))
+      (do (si-label w s k end 1 raw)
+          (set n (cells-len raw))
+          (if (and (> n 0) (or (== (cells-at raw (- n 1)) 58) (== (cells-at raw (- n 1)) 65306)))
+            (cells-drop raw (- n 1)))
+          (if (and (> (cells-len raw) 0) (> (tm-read raw 0 (cells-len raw) 0) 0)) (set cut k))
+          (set k (- k 1))))
+    (return cut)))
+
+(defn ^:pub ^I32 si-lone-amount [^Cells w ^Cells s ^I32 value ^I32 stop]
+  (comment "No further amount follows on the value's line. A ledger footer such as `Balance Carried Forward in SGD:`")
+  (comment "sets withdrawal, deposit and balance totals in a row, and its amount is chosen by column, not by nearness (D1186).")
+  (let [^I32 e (si-money-end w s value stop)]
+    (if (and (< e (rd-count w)) (== (rd-align w value e) 1) (== (rd-number w s e) 1)) (return 0))
+    (return 1)))
+
+(defn ^:pub ^I32 si-fill [^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^I32 lang ^I32 region ^I32 genre
                      ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 at 0 ^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 value 0
-        ^:mut ^I32 role 0 ^:mut ^I32 stop 0 ^:mut ^I32 base 0 ^:mut ^I32 code 0 ^:mut ^I32 flags 0]
+        ^:mut ^I32 role 0 ^:mut ^I32 stop 0 ^:mut ^I32 base 0 ^:mut ^I32 code 0 ^:mut ^I32 flags 0
+        ^:mut ^I32 head 0 ^:mut ^I32 tail 0]
     (cells-drop rows 0)
     (while (< at (cells-len links))
       (do (set first (cells-at links at)) (set end (cells-at links (+ at 1))) (set value (cells-at links (+ at 2)))
@@ -720,6 +786,21 @@
                       (if (and (> role 0) (!= role (si-service)) (!= role (si-tax)) (!= role (si-discount)) (!= role (si-tip)))
                         (do (cells-drop rows base) (set role 0)))
                       (if (== role 0) (si-label w s first end 1 raw))))))
+          (comment "Strip a caption's qualifiers only when the rest is exactly a summary key. Keep the printed caption (D1186).")
+          (if (and (== role 0) (> (- end first) 1))
+            (do (set head (si-head-start w s first end)) (set tail (si-head-end w s head end q))
+                (if (and (< head tail) (or (> head first) (< tail end)) (== (si-lone-amount w s value stop) 1))
+                  (do (si-label w s head tail 1 raw)
+                      (set role (si-match keys idx raw lang region genre q work hits rows))
+                      (if (< role 0) (set role 0))
+                      (if (and (> role 0) (or (!= (cells-at rows (+ base 1)) 0) (== (si-summary-amount role) 0)))
+                        (do (cells-drop rows base) (set role 0)))
+                      (comment "Restore the query the rate strips left for si-compose.")
+                      (if (== role 0)
+                        (if (and (> (- end first) 2) (== (rd-percent-suffix w s (- end 2)) 1)
+                                 (== (rd-number w s (- end 2)) 1))
+                          (si-label w s first (- end 2) 1 raw)
+                          (si-label w s first end 1 raw)))))))
           (if (and (== role 0) (== (rd-number w s value) 1))
             (set role (si-compose keys idx raw q work hits rows)))
           (if (and (== role (si-card-payment)) (> value first) (== (si-mask w s (- value 1)) 1))

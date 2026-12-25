@@ -2422,7 +2422,110 @@ pub fn si_prose_caption(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     }
     return 1;
 }
-pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
+pub fn si_caption_code(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    // An uppercase ISO code word, alone, before a colon or as the plural `USDs`. 0 for none.
+    let a: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    if (n < 3) || (n > 4) {
+        return 0;
+    }
+    if n == 4 {
+        c = crate::port::cells_at(s, a + 3);
+        if (c != 58) && (c != 65306) && (c != 115) {
+            return 0;
+        }
+    }
+    while j < 3 {
+        c = crate::port::cells_at(s, a + j);
+        if (c < 65) || (c > 90) {
+            return 0;
+        }
+        j += 1;
+    }
+    c = mn_code(s, a, 3);
+    if c <= 0 {
+        return 0;
+    }
+    return c;
+}
+pub(crate) fn si_in_word(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    let a: i32 = rd_get(w, i, hd_tstart());
+    if (rd_get(w, i, hd_tlen()) == 2) && ((crate::port::cells_at(s, a) | 32) == 105) && ((crate::port::cells_at(s, a + 1) | 32) == 110) {
+        return 1;
+    }
+    return 0;
+}
+pub fn si_count_word(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    // `(7)`: one to four digits in parentheses.
+    let a: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let mut j: i32 = 1;
+    let mut c: i32 = 0;
+    if (n < 3) || (n > 6) {
+        return 0;
+    }
+    if (crate::port::cells_at(s, a) != 40) || (crate::port::cells_at(s, a + n + -1) != 41) {
+        return 0;
+    }
+    while j < (n - 1) {
+        c = crate::port::cells_at(s, a + j);
+        if (c < 48) || (c > 57) {
+            return 0;
+        }
+        j += 1;
+    }
+    return 1;
+}
+pub fn si_head_start(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32) -> i32 {
+    // The caption's first word after a leading currency code, which needs a word after it.
+    if ((end - first) >= 2) && (si_caption_code(w, s, first) > 0) {
+        return first + 1;
+    }
+    return first;
+}
+pub fn si_head_end(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32, mut raw: &mut crate::port::Cells) -> i32 {
+    // The caption's end before one trailing qualifier: a code with an optional `in`, a `(n)` count, or a
+    // date of up to three words that reads alike in both orders. A head word must remain. Its last argument is scratch.
+    let mut k: i32 = end - 1;
+    let mut cut: i32 = end;
+    let mut n: i32 = 0;
+    if (end - first) < 2 {
+        return end;
+    }
+    if si_caption_code(w, s, k) > 0 {
+        if ((k - 1) > first) && (si_in_word(w, s, k - 1) == 1) {
+            return k - 1;
+        }
+        return k;
+    }
+    if si_count_word(w, s, k) == 1 {
+        return k;
+    }
+    while (k > first) && (k >= (end - 3)) {
+        si_label(w, s, k, end, 1, raw);
+        n = crate::port::cells_len(raw);
+        if (n > 0) && ((crate::port::cells_at(raw, n - 1) == 58) || (crate::port::cells_at(raw, n - 1) == 65306)) {
+            crate::port::cells_drop(raw, n - 1);
+        }
+        if (crate::port::cells_len(raw) > 0) && (tm_read(raw, 0, crate::port::cells_len(raw), 0) > 0) {
+            cut = k;
+        }
+        k -= 1;
+    }
+    return cut;
+}
+pub fn si_lone_amount(w: &mut crate::port::Cells, s: &mut crate::port::Cells, value: i32, stop: i32) -> i32 {
+    // No further amount follows on the value's line. A ledger footer such as `Balance Carried Forward in SGD:`
+    // sets withdrawal, deposit and balance totals in a row, and its amount is chosen by column, not by nearness (D1186).
+    let e: i32 = si_money_end(w, s, value, stop);
+    if (e < rd_count(w)) && (rd_align(w, value, e) == 1) && (rd_number(w, s, e) == 1) {
+        return 0;
+    }
+    return 1;
+}
+pub fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut at: i32 = 0;
     let mut first: i32 = 0;
     let mut end: i32 = 0;
@@ -2432,6 +2535,8 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
     let mut base: i32 = 0;
     let mut code: i32 = 0;
     let mut flags: i32 = 0;
+    let mut head: i32 = 0;
+    let mut tail: i32 = 0;
     crate::port::cells_drop(rows, 0);
     while at < crate::port::cells_len(links) {
         first = crate::port::cells_at(links, at);
@@ -2473,6 +2578,30 @@ pub(crate) fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, li
                 }
                 if role == 0 {
                     si_label(w, s, first, end, 1, raw);
+                }
+            }
+        }
+        // Strip a caption's qualifiers only when the rest is exactly a summary key. Keep the printed caption (D1186).
+        if (role == 0) && ((end - first) > 1) {
+            head = si_head_start(w, s, first, end);
+            tail = si_head_end(w, s, head, end, q);
+            if (head < tail) && ((head > first) || (tail < end)) && (si_lone_amount(w, s, value, stop) == 1) {
+                si_label(w, s, head, tail, 1, raw);
+                role = si_match(keys, idx, raw, lang, region, genre, q, work, hits, rows);
+                if role < 0 {
+                    role = 0;
+                }
+                if (role > 0) && ((crate::port::cells_at(rows, base + 1) != 0) || (si_summary_amount(role) == 0)) {
+                    crate::port::cells_drop(rows, base);
+                    role = 0;
+                }
+                // Restore the query the rate strips left for si-compose.
+                if role == 0 {
+                    if ((end - first) > 2) && (rd_percent_suffix(w, s, end - 2) == 1) && (rd_number(w, s, end - 2) == 1) {
+                        si_label(w, s, first, end - 2, 1, raw);
+                    } else {
+                        si_label(w, s, first, end, 1, raw);
+                    }
                 }
             }
         }

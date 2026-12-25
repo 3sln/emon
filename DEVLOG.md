@@ -20715,3 +20715,51 @@ words as a caption and its value:
     engine and holdout.
 - [x] This is backlog item 6, drafted and reviewed by the D1182 swarm.
 - [ ] **Signed off** (maintainer)
+
+### D1186: statement summary captions, and caption qualifiers
+
+Statement summaries print totals that had no keys: `Total incoming:`,
+`Total Deposit Amount:`, `Starting balance`, `USDs inflows`. Their
+captions also carry qualifiers that are metadata, not part of the
+concept. Examples: `TOTAL FARE AUD`, `Balance Carried Forward in SGD:`
+and `Total Crédits (7)` (a currency, or a transaction count).
+
+- [x] New lexicon keys:
+  - English statement: `starting balance`, `total incoming`/`outgoing`,
+    `inflows`/`outflows`, `total deposit`/`withdrawal amount`.
+  - French statement: `total crédits`/`débits`.
+  - Chinese: `結餘`, `存入總額`, `提取總額` and `戶口號碼` (the account
+    number key is generic).
+  - English receipt: `total fare`.
+  - Bare `deposit` and `withdrawal` are left out, because agami
+    description cells contain them.
+- [x] New helpers in `si-fill`, applied only when the remaining head
+  matches a role exactly:
+  - `si-head-start` skips a leading ISO currency code.
+  - `si-head-end` drops one trailing qualifier: a code with an optional
+    `in`, a `(n)` count, or a date of up to three words that reads alike
+    in both orders.
+  - `si-lone-amount` refuses a ledger footer with several amounts in a
+    row, where the amount is chosen by column, not by nearness.
+- [x] Not landed: `solde d'ouverture`/`de fermeture`. On bsb-005 the
+  date after the caption (`1 janvier 2025`) is followed by a
+  space-grouped amount (`10 750,00`) that emon cannot read yet, so the
+  day numbers became the balances (cc157). These keys wait for the
+  space-grouped amount follow-up.
+- [x] Law: `test-caption-qualifiers-leave-an-exact-summary-head`.
+- [x] Results (cc158 against 156): 6 records changed.
+  - arq-fictional_e089: `Starting balance $7,983.45`, `USDs inflows
+    $7,216.93`, `USDs outflows $3,283.17`.
+  - bsb-003 (4945bcda107e6d78): `Total incoming: 5.983,38€` and `Total
+    outgoing: 6.628,42€`.
+  - bsb-004: deposit and withdrawal totals for both accounts.
+  - The taxi ticket (mlkit and pp): `TOTAL FARE AUD $88.60`, which is
+    $73.00 fare plus $15.60 extras. Both `annotations_sha256` pins are
+    re-pinned.
+  - cordtest_34: an alternative tax caption `PaJak (107)` now scores
+    1150. The selected values are unchanged.
+  - CORD scores are unchanged (142, 70, 6).
+  - All other checks passed: 136 replays after re-pinning, 1,857 laws,
+    drift, SDK, engine, resolution and holdout.
+- [x] This is backlog item 12, drafted and reviewed by the D1182 swarm.
+- [ ] **Signed off** (maintainer)

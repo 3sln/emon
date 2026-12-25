@@ -2411,6 +2411,109 @@ public final class Semantic {
         }
         return 1;
     }
+    public static int siCaptionCode(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // An uppercase ISO code word, alone, before a colon or as the plural `USDs`. 0 for none.
+        int a = Reading.rdGet(w, i, Evidence.hdTstart());
+        int n = Reading.rdGet(w, i, Evidence.hdTlen());
+        int j = 0;
+        int c = 0;
+        if ((n < 3) || (n > 4)) {
+            return 0;
+        }
+        if (n == 4) {
+            c = emon.Port.cellsAt(s, a + 3);
+            if ((c != 58) && (c != 65306) && (c != 115)) {
+                return 0;
+            }
+        }
+        while (j < 3) {
+            c = emon.Port.cellsAt(s, a + j);
+            if ((c < 65) || (c > 90)) {
+                return 0;
+            }
+            j += 1;
+        }
+        c = Money.mnCode(s, a, 3);
+        if (c <= 0) {
+            return 0;
+        }
+        return c;
+    }
+    public static int siInWord(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        int a = Reading.rdGet(w, i, Evidence.hdTstart());
+        if ((Reading.rdGet(w, i, Evidence.hdTlen()) == 2) && ((emon.Port.cellsAt(s, a) | 32) == 105) && ((emon.Port.cellsAt(s, a + 1) | 32) == 110)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siCountWord(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // `(7)`: one to four digits in parentheses.
+        int a = Reading.rdGet(w, i, Evidence.hdTstart());
+        int n = Reading.rdGet(w, i, Evidence.hdTlen());
+        int j = 1;
+        int c = 0;
+        if ((n < 3) || (n > 6)) {
+            return 0;
+        }
+        if ((emon.Port.cellsAt(s, a) != 40) || (emon.Port.cellsAt(s, a + n + -1) != 41)) {
+            return 0;
+        }
+        while (j < (n - 1)) {
+            c = emon.Port.cellsAt(s, a + j);
+            if ((c < 48) || (c > 57)) {
+                return 0;
+            }
+            j += 1;
+        }
+        return 1;
+    }
+    public static int siHeadStart(emon.Port.Cells w, emon.Port.Cells s, int first, int end) {
+        // The caption's first word after a leading currency code, which needs a word after it.
+        if (((end - first) >= 2) && (siCaptionCode(w, s, first) > 0)) {
+            return first + 1;
+        }
+        return first;
+    }
+    public static int siHeadEnd(emon.Port.Cells w, emon.Port.Cells s, int first, int end, emon.Port.Cells raw) {
+        // The caption's end before one trailing qualifier: a code with an optional `in`, a `(n)` count, or a
+        // date of up to three words that reads alike in both orders. A head word must remain. Its last argument is scratch.
+        int k = end - 1;
+        int cut = end;
+        int n = 0;
+        if ((end - first) < 2) {
+            return end;
+        }
+        if (siCaptionCode(w, s, k) > 0) {
+            if (((k - 1) > first) && (siInWord(w, s, k - 1) == 1)) {
+                return k - 1;
+            }
+            return k;
+        }
+        if (siCountWord(w, s, k) == 1) {
+            return k;
+        }
+        while ((k > first) && (k >= (end - 3))) {
+            siLabel(w, s, k, end, 1, raw);
+            n = emon.Port.cellsLen(raw);
+            if ((n > 0) && ((emon.Port.cellsAt(raw, n - 1) == 58) || (emon.Port.cellsAt(raw, n - 1) == 65306))) {
+                emon.Port.cellsDrop(raw, n - 1);
+            }
+            if ((emon.Port.cellsLen(raw) > 0) && (Temporal.tmRead(raw, 0, emon.Port.cellsLen(raw), 0) > 0)) {
+                cut = k;
+            }
+            k -= 1;
+        }
+        return cut;
+    }
+    public static int siLoneAmount(emon.Port.Cells w, emon.Port.Cells s, int value, int stop) {
+        // No further amount follows on the value's line. A ledger footer such as `Balance Carried Forward in SGD:`
+        // sets withdrawal, deposit and balance totals in a row, and its amount is chosen by column, not by nearness (D1186).
+        int e = siMoneyEnd(w, s, value, stop);
+        if ((e < Reading.rdCount(w)) && (Physical.rdAlign(w, value, e) == 1) && (Physical.rdNumber(w, s, e) == 1)) {
+            return 0;
+        }
+        return 1;
+    }
     public static int siFill(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells keys, emon.Port.Cells idx, int lang, int region, int genre, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int at = 0;
         int first = 0;
@@ -2421,6 +2524,8 @@ public final class Semantic {
         int base = 0;
         int code = 0;
         int flags = 0;
+        int head = 0;
+        int tail = 0;
         emon.Port.cellsDrop(rows, 0);
         while (at < emon.Port.cellsLen(links)) {
             first = emon.Port.cellsAt(links, at);
@@ -2462,6 +2567,30 @@ public final class Semantic {
                     }
                     if (role == 0) {
                         siLabel(w, s, first, end, 1, raw);
+                    }
+                }
+            }
+            // Strip a caption's qualifiers only when the rest is exactly a summary key. Keep the printed caption (D1186).
+            if ((role == 0) && ((end - first) > 1)) {
+                head = siHeadStart(w, s, first, end);
+                tail = siHeadEnd(w, s, head, end, q);
+                if ((head < tail) && ((head > first) || (tail < end)) && (siLoneAmount(w, s, value, stop) == 1)) {
+                    siLabel(w, s, head, tail, 1, raw);
+                    role = siMatch(keys, idx, raw, lang, region, genre, q, work, hits, rows);
+                    if (role < 0) {
+                        role = 0;
+                    }
+                    if ((role > 0) && ((emon.Port.cellsAt(rows, base + 1) != 0) || (siSummaryAmount(role) == 0))) {
+                        emon.Port.cellsDrop(rows, base);
+                        role = 0;
+                    }
+                    // Restore the query the rate strips left for si-compose.
+                    if (role == 0) {
+                        if (((end - first) > 2) && (Physical.rdPercentSuffix(w, s, end - 2) == 1) && (Physical.rdNumber(w, s, end - 2) == 1)) {
+                            siLabel(w, s, first, end - 2, 1, raw);
+                        } else {
+                            siLabel(w, s, first, end, 1, raw);
+                        }
                     }
                 }
             }

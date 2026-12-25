@@ -2484,7 +2484,116 @@ func SiProseCaption(w *port.Cells, s *port.Cells, first int32, end int32, edits 
 	return 1
 }
 
-func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, idx *port.Cells, lang int32, region int32, genre int32, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
+func SiCaptionCode(w *port.Cells, s *port.Cells, i int32) int32 {
+	// An uppercase ISO code word, alone, before a colon or as the plural `USDs`. 0 for none.
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	if (n < 3) || (n > 4) {
+		return 0
+	}
+	if n == 4 {
+		c = port.CellsAt(s, a+3)
+		if (c != 58) && (c != 65306) && (c != 115) {
+			return 0
+		}
+	}
+	for j < 3 {
+		c = port.CellsAt(s, a+j)
+		if (c < 65) || (c > 90) {
+			return 0
+		}
+		j += 1
+	}
+	c = money.MnCode(s, a, 3)
+	if c <= 0 {
+		return 0
+	}
+	return c
+}
+
+func siInWord(w *port.Cells, s *port.Cells, i int32) int32 {
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	if (reading.RdGet(w, i, evidence.HdTlen()) == 2) && ((port.CellsAt(s, a) | 32) == 105) && ((port.CellsAt(s, a+1) | 32) == 110) {
+		return 1
+	}
+	return 0
+}
+
+func SiCountWord(w *port.Cells, s *port.Cells, i int32) int32 {
+	// `(7)`: one to four digits in parentheses.
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var j int32 = 1
+	var c int32 = 0
+	if (n < 3) || (n > 6) {
+		return 0
+	}
+	if (port.CellsAt(s, a) != 40) || (port.CellsAt(s, a+n+-1) != 41) {
+		return 0
+	}
+	for j < (n - 1) {
+		c = port.CellsAt(s, a+j)
+		if (c < 48) || (c > 57) {
+			return 0
+		}
+		j += 1
+	}
+	return 1
+}
+
+func SiHeadStart(w *port.Cells, s *port.Cells, first int32, end int32) int32 {
+	// The caption's first word after a leading currency code, which needs a word after it.
+	if ((end - first) >= 2) && (SiCaptionCode(w, s, first) > 0) {
+		return first + 1
+	}
+	return first
+}
+
+func SiHeadEnd(w *port.Cells, s *port.Cells, first int32, end int32, raw *port.Cells) int32 {
+	// The caption's end before one trailing qualifier: a code with an optional `in`, a `(n)` count, or a
+	// date of up to three words that reads alike in both orders. A head word must remain. Its last argument is scratch.
+	var k int32 = end - 1
+	var cut int32 = end
+	var n int32 = 0
+	if (end - first) < 2 {
+		return end
+	}
+	if SiCaptionCode(w, s, k) > 0 {
+		if ((k - 1) > first) && (siInWord(w, s, k-1) == 1) {
+			return k - 1
+		}
+		return k
+	}
+	if SiCountWord(w, s, k) == 1 {
+		return k
+	}
+	for (k > first) && (k >= (end - 3)) {
+		siLabel(w, s, k, end, 1, raw)
+		n = port.CellsLen(raw)
+		if (n > 0) && ((port.CellsAt(raw, n-1) == 58) || (port.CellsAt(raw, n-1) == 65306)) {
+			port.CellsDrop(raw, n-1)
+		}
+		if (port.CellsLen(raw) > 0) && (temporal.TmRead(raw, 0, port.CellsLen(raw), 0) > 0) {
+			cut = k
+		}
+		k -= 1
+	}
+	return cut
+}
+
+func SiLoneAmount(w *port.Cells, s *port.Cells, value int32, stop int32) int32 {
+	// No further amount follows on the value's line. A ledger footer such as `Balance Carried Forward in SGD:`
+	// sets withdrawal, deposit and balance totals in a row, and its amount is chosen by column, not by nearness (D1186).
+	var e int32 = siMoneyEnd(w, s, value, stop)
+	if (e < reading.RdCount(w)) && (physical.RdAlign(w, value, e) == 1) && (physical.RdNumber(w, s, e) == 1) {
+		return 0
+	}
+	return 1
+}
+
+func SiFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, idx *port.Cells, lang int32, region int32, genre int32, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var at int32 = 0
 	var first int32 = 0
 	var end int32 = 0
@@ -2494,6 +2603,8 @@ func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 	var base int32 = 0
 	var code int32 = 0
 	var flags int32 = 0
+	var head int32 = 0
+	var tail int32 = 0
 	port.CellsDrop(rows, 0)
 	for at < port.CellsLen(links) {
 		first = port.CellsAt(links, at)
@@ -2535,6 +2646,30 @@ func siFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 				}
 				if role == 0 {
 					siLabel(w, s, first, end, 1, raw)
+				}
+			}
+		}
+		// Strip a caption's qualifiers only when the rest is exactly a summary key. Keep the printed caption (D1186).
+		if (role == 0) && ((end - first) > 1) {
+			head = SiHeadStart(w, s, first, end)
+			tail = SiHeadEnd(w, s, head, end, q)
+			if (head < tail) && ((head > first) || (tail < end)) && (SiLoneAmount(w, s, value, stop) == 1) {
+				siLabel(w, s, head, tail, 1, raw)
+				role = siMatch(keys, idx, raw, lang, region, genre, q, work, hits, rows)
+				if role < 0 {
+					role = 0
+				}
+				if (role > 0) && ((port.CellsAt(rows, base+1) != 0) || (siSummaryAmount(role) == 0)) {
+					port.CellsDrop(rows, base)
+					role = 0
+				}
+				// Restore the query the rate strips left for si-compose.
+				if role == 0 {
+					if ((end - first) > 2) && (physical.RdPercentSuffix(w, s, end-2) == 1) && (physical.RdNumber(w, s, end-2) == 1) {
+						siLabel(w, s, first, end-2, 1, raw)
+					} else {
+						siLabel(w, s, first, end, 1, raw)
+					}
 				}
 			}
 		}
@@ -23227,7 +23362,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	siAlignFields(w, s, original, keys, idx, i, links, columns, raw, q, work, hits, mode, forms)
 	i = 0
 	// Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.
-	flags = siFill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits)
+	flags = SiFill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits)
 	SiDatedBalances(w, s, links, keys, idx, order, rows, raw, q, work, hits)
 	if model.NodeAttr(nodes, attrs, 0, model.FkProfile()) >= 0 {
 		flags |= 1
@@ -23253,7 +23388,7 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	// Rebuild horizontal roles with optional context, then append independent column observations.
 	port.CellsDrop(votes, 0)
 	if (lang > 0) || (genre > 0) {
-		flags |= siFill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits)
+		flags |= SiFill(w, s, links, keys, idx, lang, region, genre, rows, votes, raw, q, work, hits)
 	}
 	SiDatedBalances(w, s, links, keys, idx, order, rows, raw, q, work, hits)
 	// Re-read the statement evidence on the pass-2 rows, which can hold locale keys the neutral pass

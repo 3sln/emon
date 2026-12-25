@@ -3671,7 +3671,7 @@
         "--detail=lines"
       ],
       "model_sha256": "1376e4efc396cf5bb82d9ded08f21710193884971fff8dcdf77ea94982d5dbd4",
-      "annotations_sha256": "6f9d44a8feafc51ff6607305af8839c829aa3f9bdfca8e86ed2b335f881b293d",
+      "annotations_sha256": "036930e7acd875ef975b75cf4304bf8262069326276ea504d8eeb2c52e9d9fda",
       "sha256": {
         "inputs/image_prepped.jpg": "5c59dbbfefc5563450d5535899f0fd9b552b07fff621f97dfc0227d7d81db300",
         "transcript/bitmap-0001.png": "afb850e53ffd1fcc18d04846788e949bf258d87966962aecf324c954f7f6cdbb",
@@ -3709,7 +3709,7 @@
         "model.html": "8e2948b1d090c540cebd52c22bf13a25d4ef47faca77cbf6cee23874dfa5c6b2",
         "annotations.json": "a7a03cdc55099da533caf181d968b66f226d96549b861c2155ced6efa3f7fd38"
       },
-      "annotations_sha256": "58d0ad5823f63e0143f6f3d93edc5e009800e65c28fb131b2eb8f20b27c6861a"
+      "annotations_sha256": "d3fa90ba57f5258e85a4edf345d6038eeeef414d8890b9083952a5e8a0b625d8"
     },
     {
       "id": "58-rb-1-purchaseticket-788-mlkit",
