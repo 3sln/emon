@@ -68,7 +68,7 @@
                                  il-styled il-eff il-link il-bits il-mark-end il-mark-value il-s-sty il-link-get]]
             [emon.lists :refer [ls-split ls-hang ls-hang-col ls-start ls-get ls-k-textx ls-s-item ls-s-end ls-s-note ls-s-cap ls-s-ref
                                 ls-s-sep ls-s-base]]
-            [emon.heading :refer [hd-leader-end hd-leader-start hd-level hd-field hd-opinion hd-parent hd-cur hd-detail hd-put-scheme hd-def-add hd-def-line hd-def-reset
+            [emon.heading :refer [hd-leader-end hd-leader-start hd-marker-beside hd-level hd-field hd-opinion hd-parent hd-cur hd-detail hd-put-scheme hd-def-add hd-def-line hd-def-reset
                                   hck-nstart hck-nlen hck-skip hck-scheme]]
             [emon.normalize :refer [nz-nfc nz-flag-ligatures nz-flag-radicals]]
             [emon.textbreak :refer [txb-separated txb-cut txb-normalize txl-push txl-cut txl-attach]]
@@ -700,6 +700,46 @@
           (set j (+ j 1)))))
   (return 1))
 
+(defn ^I32 pa-beside [^Cells ln ^I32 a ^I32 b]
+  (comment "D1207: 1 when line b sits beside line a, as `hd-marker-beside` reads it: on a's page, its bottom within half a's")
+  (comment "height of a's, starting right of a within six heights.")
+  (let [^I32 h (- (ln-get ln a (lh-y1)) (ln-get ln a (lh-y0)))
+        ^I32 dy (pa-abs (- (ln-get ln b (lh-y1)) (ln-get ln a (lh-y1))))
+        ^I32 dx (- (ln-get ln b (lh-x0)) (ln-get ln a (lh-x1)))]
+    (if (!= (ln-get ln b (lh-page)) (ln-get ln a (lh-page))) (return 0))
+    (if (and (<= (* dy 2) h) (> dx 0) (<= dx (* 6 h))) (return 1))
+    (return 0)))
+
+(defn ^I32 pa-margin-number [^Cells wd ^Cells ln ^Cells et ^I32 a]
+  (comment "D1207: 1 when line a is one word of two to four digits whose value is a multiple of five (a margin's line numbers).")
+  (let [^I32 w (ln-get ln a (lh-first))
+        ^I32 ts (wd-get wd w (hd-tstart))
+        ^I32 tl (wd-get wd w (hd-tlen))
+        ^:mut ^I32 j 0 ^:mut ^I32 v 0 ^:mut ^I32 c 0]
+    (if (or (!= (ln-get ln a (lh-count)) 1) (< ts 0) (< tl 2) (> tl 4)) (return 0))
+    (while (< j tl)
+      (do (set c (cells-at et (+ ts j)))
+          (if (or (< c 48) (> c 57)) (return 0))
+          (set v (+ (* v 10) (- c 48)))
+          (set j (+ j 1))))
+    (if (== (rem v 5) 0) (return 1))
+    (return 0)))
+
+(defn ^I32 pa-prose-line [^Cells wd ^Cells ln ^Cells et ^I32 b]
+  (comment "D1207: 1 when line b reads as the text of an item: four words or more, its first a word (a letter or an opening")
+  (comment "quote first), its last no figure. A receipt's quantity beside its product and price line is not that.")
+  (let [^I32 w0 (ln-get ln b (lh-first))
+        ^I32 wl (- (+ w0 (ln-get ln b (lh-count))) 1)
+        ^I32 c0 (cells-at et (wd-get wd w0 (hd-tstart)))
+        ^I32 tl (wd-get wd wl (hd-tlen))
+        ^I32 cl (cells-at et (+ (wd-get wd wl (hd-tstart)) (- (wd-get wd wl (hd-tlen)) 1)))]
+    (if (< (ln-get ln b (lh-count)) 4) (return 0))
+    (if (or (< (wd-get wd w0 (hd-tstart)) 0) (<= tl 0)) (return 0))
+    (if (not (or (and (>= c0 65) (<= c0 90)) (and (>= c0 97) (<= c0 122)) (== c0 8220) (== c0 34) (== c0 8216) (> c0 191)))
+      (return 0))
+    (if (and (>= cl 48) (<= cl 57)) (return 0))
+    (return 1)))
+
 (defn ^Bool pa-new-par [^Cells wd ^Cells ln ^Cells et ^I32 a ^I32 b ^I32 med ^I32 margin ^Cells hc]
   (comment "Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis")
   (comment "(P4.4) decides first where it has an opinion: a heading is a block of its own (D167).")
@@ -713,6 +753,11 @@
   (comment "block: a contents entry or a form row, never the middle of a sentence (`3 Gross profit . . . .` / `4 Ordinary income`).")
   (comment "Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.")
   (if (and (== (hd-leader-end wd ln et a) 1) (== (hd-leader-start wd et ln b) 0)) (return (== 1 1)))
+  (comment "D1207: a bare marker the line builder cut off at its gap goes on in the text beside it (`1.8` | `\"Carried ...`)")
+  (comment "(not a margin's line number, a figure of two digits or more that is a multiple of five: a patent's `65`)")
+  (if (and (== (pa-beside ln a b) 1) (== (pa-prose-line wd ln et b) 1) (== (hd-marker-beside wd ln et a) 1)
+           (== (pa-margin-number wd ln et a) 0))
+    (return (== 0 1)))
   (comment "D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;")
   (comment "the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts a list")
   (comment "item is an item of its own (irs_12 `2. Who Are Employees? . . . 14`), never a title's second line.")

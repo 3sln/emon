@@ -21459,3 +21459,46 @@ numbered heading.
   (cuad_15, the doclaynet option tables), the marker is now a paragraph
   of its own. It should be a list item or a definition list row.
 - [ ] **Signed off** (maintainer)
+
+### D1207: a marker cut off at its gap goes on in its text
+
+After D1206, a marker the line builder cut off at its gap (`1.1` |
+`"Additional Well" means ...`) was no longer a heading. It was still a
+paragraph of its own, before a paragraph of its text.
+
+- [x] `pa-new-par` joins line b to line a when:
+  - a is a bare marker with text beside it (`hd-marker-beside`, D1206);
+  - b is that text (`pa-beside`: same page, bottom within half a's
+    height, right of a within six heights);
+  - b reads as prose (`pa-prose-line`: four words or more, a letter or
+    an opening quote first, no figure last);
+  - a is not a margin's line number (`pa-margin-number`: two to four
+    digits, a multiple of five).
+- [x] The first try (cc184, no prose or line-number test) joined
+  receipt quantities to their product lines. It changed 18 records,
+  lost one (issue_58-sg-018-pp), and failed 4 issue replays. The prose
+  test fixed that (cc185 against 183: no record lost, every replay ok).
+  The line-number test keeps doclaynet-v1.2_84's patent margin (`65` |
+  `wherein ...`) apart (cc186).
+- [x] Law `test-a-marker-cut-off-at-its-gap-goes-on-in-its-text` (1,874
+  laws): `(2)` and its text are one paragraph. A quantity beside its
+  product line, and a line number, stay apart.
+- [x] Results (cc185 and cc186 against 183): 17 layouts joined, among
+  them:
+  - cuad_15: definitions `1.1 "Additional Well" means ...`;
+  - cuad_3, _16, _18 and _23: clause headings and lettered clauses;
+  - pdfa-eng-wds_47: `C. That a specified ...`;
+  - irs_11 and irs_12: lettered form lines;
+  - udhr_16: numbered articles;
+  - doclaynet option tables (`1 Save and exit ...`, `0 No rotation is
+    done.`).
+  - No record lost or gained. Every check passed.
+- [ ] Open:
+  - The joined paragraphs are not list items or definition list rows
+    yet.
+  - Option values that are multiples of five (`90`, `180`) stay apart
+    by the line-number test.
+  - pdfa-eng-wds_29's contents, which print the page before the title,
+    now read `2 The Jaynes-Cummings spectrum` (before, they were a
+    broken list).
+- [ ] **Signed off** (maintainer)

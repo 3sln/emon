@@ -788,6 +788,66 @@ public static class Para {
         }
         return 1;
     }
+    internal static int PaBeside(emon.Port.Cells ln, int a, int b) {
+        // D1207: 1 when line b sits beside line a, as `hd-marker-beside` reads it: on a's page, its bottom within half a's
+        // height of a's, starting right of a within six heights.
+        int h = Evidence.LnGet(ln, a, Evidence.LhY1()) - Evidence.LnGet(ln, a, Evidence.LhY0());
+        int dy = PaAbs(Evidence.LnGet(ln, b, Evidence.LhY1()) - Evidence.LnGet(ln, a, Evidence.LhY1()));
+        int dx = Evidence.LnGet(ln, b, Evidence.LhX0()) - Evidence.LnGet(ln, a, Evidence.LhX1());
+        if (Evidence.LnGet(ln, b, Evidence.LhPage()) != Evidence.LnGet(ln, a, Evidence.LhPage())) {
+            return 0;
+        }
+        if (((dy * 2) <= h) && (dx > 0) && (dx <= (6 * h))) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int PaMarginNumber(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a) {
+        // D1207: 1 when line a is one word of two to four digits whose value is a multiple of five (a margin's line numbers).
+        int w = Evidence.LnGet(ln, a, Evidence.LhFirst());
+        int ts = Evidence.WdGet(wd, w, Evidence.HdTstart());
+        int tl = Evidence.WdGet(wd, w, Evidence.HdTlen());
+        int j = 0;
+        int v = 0;
+        int c = 0;
+        if ((Evidence.LnGet(ln, a, Evidence.LhCount()) != 1) || (ts < 0) || (tl < 2) || (tl > 4)) {
+            return 0;
+        }
+        while (j < tl) {
+            c = emon.Port.CellsAt(et, ts + j);
+            if ((c < 48) || (c > 57)) {
+                return 0;
+            }
+            v = (v * 10) + (c - 48);
+            j += 1;
+        }
+        if ((v % 5) == 0) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int PaProseLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int b) {
+        // D1207: 1 when line b reads as the text of an item: four words or more, its first a word (a letter or an opening
+        // quote first), its last no figure. A receipt's quantity beside its product and price line is not that.
+        int w0 = Evidence.LnGet(ln, b, Evidence.LhFirst());
+        int wl = (w0 + Evidence.LnGet(ln, b, Evidence.LhCount())) - 1;
+        int c0 = emon.Port.CellsAt(et, Evidence.WdGet(wd, w0, Evidence.HdTstart()));
+        int tl = Evidence.WdGet(wd, wl, Evidence.HdTlen());
+        int cl = emon.Port.CellsAt(et, Evidence.WdGet(wd, wl, Evidence.HdTstart()) + (Evidence.WdGet(wd, wl, Evidence.HdTlen()) - 1));
+        if (Evidence.LnGet(ln, b, Evidence.LhCount()) < 4) {
+            return 0;
+        }
+        if ((Evidence.WdGet(wd, w0, Evidence.HdTstart()) < 0) || (tl <= 0)) {
+            return 0;
+        }
+        if (!(((c0 >= 65) && (c0 <= 90)) || ((c0 >= 97) && (c0 <= 122)) || (c0 == 8220) || (c0 == 34) || (c0 == 8216) || (c0 > 191))) {
+            return 0;
+        }
+        if ((cl >= 48) && (cl <= 57)) {
+            return 0;
+        }
+        return 1;
+    }
     internal static bool PaNewPar(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int a, int b, int med, int margin, emon.Port.Cells hc) {
         // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
         // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -812,6 +872,11 @@ public static class Para {
         // Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.
         if ((Heading.HdLeaderEnd(wd, ln, et, a) == 1) && (Heading.HdLeaderStart(wd, et, ln, b) == 0)) {
             return 1 == 1;
+        }
+        // D1207: a bare marker the line builder cut off at its gap goes on in the text beside it (`1.8` | `"Carried ...`)
+        // (not a margin's line number, a figure of two digits or more that is a multiple of five: a patent's `65`)
+        if ((PaBeside(ln, a, b) == 1) && (PaProseLine(wd, ln, et, b) == 1) && (Heading.HdMarkerBeside(wd, ln, et, a) == 1) && (PaMarginNumber(wd, ln, et, a) == 0)) {
+            return 0 == 1;
         }
         // D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;
         // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts a list

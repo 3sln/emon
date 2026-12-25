@@ -800,6 +800,66 @@ pub(crate) fn pa_figure_line(wd: &mut crate::port::Cells, ln: &mut crate::port::
     }
     return 1;
 }
+pub(crate) fn pa_beside(ln: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    // D1207: 1 when line b sits beside line a, as `hd-marker-beside` reads it: on a's page, its bottom within half a's
+    // height of a's, starting right of a within six heights.
+    let h: i32 = ln_get(ln, a, lh_y1()) - ln_get(ln, a, lh_y0());
+    let dy: i32 = pa_abs(ln_get(ln, b, lh_y1()) - ln_get(ln, a, lh_y1()));
+    let dx: i32 = ln_get(ln, b, lh_x0()) - ln_get(ln, a, lh_x1());
+    if ln_get(ln, b, lh_page()) != ln_get(ln, a, lh_page()) {
+        return 0;
+    }
+    if ((dy * 2) <= h) && (dx > 0) && (dx <= (6 * h)) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn pa_margin_number(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32) -> i32 {
+    // D1207: 1 when line a is one word of two to four digits whose value is a multiple of five (a margin's line numbers).
+    let w: i32 = ln_get(ln, a, lh_first());
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    let tl: i32 = wd_get(wd, w, hd_tlen());
+    let mut j: i32 = 0;
+    let mut v: i32 = 0;
+    let mut c: i32 = 0;
+    if (ln_get(ln, a, lh_count()) != 1) || (ts < 0) || (tl < 2) || (tl > 4) {
+        return 0;
+    }
+    while j < tl {
+        c = crate::port::cells_at(et, ts + j);
+        if (c < 48) || (c > 57) {
+            return 0;
+        }
+        v = (v * 10) + (c - 48);
+        j += 1;
+    }
+    if (v % 5) == 0 {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn pa_prose_line(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, b: i32) -> i32 {
+    // D1207: 1 when line b reads as the text of an item: four words or more, its first a word (a letter or an opening
+    // quote first), its last no figure. A receipt's quantity beside its product and price line is not that.
+    let w0: i32 = ln_get(ln, b, lh_first());
+    let wl: i32 = (w0 + ln_get(ln, b, lh_count())) - 1;
+    let c0: i32 = crate::port::cells_at(et, wd_get(wd, w0, hd_tstart()));
+    let tl: i32 = wd_get(wd, wl, hd_tlen());
+    let cl: i32 = crate::port::cells_at(et, wd_get(wd, wl, hd_tstart()) + (wd_get(wd, wl, hd_tlen()) - 1));
+    if ln_get(ln, b, lh_count()) < 4 {
+        return 0;
+    }
+    if (wd_get(wd, w0, hd_tstart()) < 0) || (tl <= 0) {
+        return 0;
+    }
+    if !(((c0 >= 65) && (c0 <= 90)) || ((c0 >= 97) && (c0 <= 122)) || (c0 == 8220) || (c0 == 34) || (c0 == 8216) || (c0 > 191)) {
+        return 0;
+    }
+    if (cl >= 48) && (cl <= 57) {
+        return 0;
+    }
+    return 1;
+}
 pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, a: i32, b: i32, med: i32, margin: i32, hc: &mut crate::port::Cells) -> bool {
     // Does line b, the next one on the page, start a paragraph after line a (D135). The heading analysis
     // (P4.4) decides first where it has an opinion: a heading is a block of its own (D167).
@@ -824,6 +884,11 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     // Not when the next line goes on with the leader (`hd-leader-start`): the line builder cut it at a gap.
     if (hd_leader_end(wd, ln, et, a) == 1) && (hd_leader_start(wd, et, ln, b) == 0) {
         return 1 == 1;
+    }
+    // D1207: a bare marker the line builder cut off at its gap goes on in the text beside it (`1.8` | `"Carried ...`)
+    // (not a margin's line number, a figure of two digits or more that is a multiple of five: a patent's `65`)
+    if (pa_beside(ln, a, b) == 1) && (pa_prose_line(wd, ln, et, b) == 1) && (hd_marker_beside(wd, ln, et, a) == 1) && (pa_margin_number(wd, ln, et, a) == 0) {
+        return 0 == 1;
     }
     // D1197: a contents entry's title that wraps goes on in the leader line under it, whatever the heading analysis says;
     // the first entry starts a block of its own (a `Contents` caption over it is not its title). A line that starts a list

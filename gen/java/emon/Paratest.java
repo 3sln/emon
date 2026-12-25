@@ -1775,6 +1775,38 @@ public final class Paratest {
         ptBrief(t3, nodes, regions, text);
         emon.Testport.assertText(t3, "P1:Date: 2025-01-02 Time: 10:30;L;K:Datum:;V:12.03.2025;K:Uhrzeit:;V:14:02;K:Bon-Nr.:;V:1234;", "a receipt's header fields; the line of two pairs is a paragraph");
     }
+    public static void testAMarkerCutOffAtItsGapGoesOnInItsText() {
+        // D1207: a bare marker the line builder cut off from the text beside it (`(2)` | `The amount of ...`) is one
+        // paragraph with it; a figure beside a quantity (`2` | `Coffee 3.50`) and a margin's line number (`65`) are not
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        StringBuilder t1 = emon.Testport.newText();
+        StringBuilder t2 = emon.Testport.newText();
+        StringBuilder t3 = emon.Testport.newText();
+        ptCline(wd, ln, et, emon.Testport.textBlob("(2)"), 1, 12600, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("The amount of any indebtedness to the company"), 1, 16200, 10000, 600, 1000);
+        emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "marker: well formed");
+        ptBrief(t1, nodes, regions, text);
+        emon.Testport.assertText(t1, "P1:(2) The amount of any indebtedness to the company;", "the marker and its text, one paragraph");
+        ptClear(wd, ln, et);
+        ptCline(wd, ln, et, emon.Testport.textBlob("2"), 1, 7200, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Coffee 3.50"), 1, 9000, 10000, 600, 1000);
+        emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "quantity: well formed");
+        ptBrief(t2, nodes, regions, text);
+        emon.Testport.assertText(t2, ";;", "a quantity and its product line stay apart (two rows of their own)");
+        ptClear(wd, ln, et);
+        ptCline(wd, ln, et, emon.Testport.textBlob("65"), 1, 7200, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("wherein a content of the repeating unit"), 1, 9600, 10000, 600, 1000);
+        emon.Testport.assertEq(ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "line number: well formed");
+        ptBrief(t3, nodes, regions, text);
+        emon.Testport.assertText(t3, "P1:65;P1:wherein a content of the repeating unit;", "a margin's line number stays apart");
+    }
     public static void testLeaderEntriesWithAscendingPagesAreATableOfContents() {
         // D1197 (P4.12): three or more lines that end a leader in a page, the pages never going down, are a `toc` of entries;
         // the title is the entry's text, its section number and page cut off. A wrapped title is one entry. Form rows that repeat

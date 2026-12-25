@@ -1851,6 +1851,39 @@ func TestLabelValueRowsAreADefinitionList(emonT *testing.T) {
 	port.AssertText(emonT, t3, "P1:Date: 2025-01-02 Time: 10:30;L;K:Datum:;V:12.03.2025;K:Uhrzeit:;V:14:02;K:Bon-Nr.:;V:1234;", "a receipt's header fields; the line of two pairs is a paragraph")
 }
 
+func TestAMarkerCutOffAtItsGapGoesOnInItsText(emonT *testing.T) {
+	// D1207: a bare marker the line builder cut off from the text beside it (`(2)` | `The amount of ...`) is one
+	// paragraph with it; a figure beside a quantity (`2` | `Coffee 3.50`) and a margin's line number (`65`) are not
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var st *port.Cells = port.NewCells()
+	var t1 *strings.Builder = port.NewText()
+	var t2 *strings.Builder = port.NewText()
+	var t3 *strings.Builder = port.NewText()
+	ptCline(wd, ln, et, port.TextBlob("(2)"), 1, 12600, 10000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("The amount of any indebtedness to the company"), 1, 16200, 10000, 600, 1000)
+	port.AssertEq(emonT, ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "marker: well formed")
+	ptBrief(t1, nodes, regions, text)
+	port.AssertText(emonT, t1, "P1:(2) The amount of any indebtedness to the company;", "the marker and its text, one paragraph")
+	ptClear(wd, ln, et)
+	ptCline(wd, ln, et, port.TextBlob("2"), 1, 7200, 10000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Coffee 3.50"), 1, 9000, 10000, 600, 1000)
+	port.AssertEq(emonT, ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "quantity: well formed")
+	ptBrief(t2, nodes, regions, text)
+	port.AssertText(emonT, t2, ";;", "a quantity and its product line stay apart (two rows of their own)")
+	ptClear(wd, ln, et)
+	ptCline(wd, ln, et, port.TextBlob("65"), 1, 7200, 10000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("wherein a content of the repeating unit"), 1, 9600, 10000, 600, 1000)
+	port.AssertEq(emonT, ptHrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "line number: well formed")
+	ptBrief(t3, nodes, regions, text)
+	port.AssertText(emonT, t3, "P1:65;P1:wherein a content of the repeating unit;", "a margin's line number stays apart")
+}
+
 func TestLeaderEntriesWithAscendingPagesAreATableOfContents(emonT *testing.T) {
 	// D1197 (P4.12): three or more lines that end a leader in a page, the pages never going down, are a `toc` of entries;
 	// the title is the entry's text, its section number and page cut off. A wrapped title is one entry. Form rows that repeat

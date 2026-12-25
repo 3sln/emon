@@ -1825,6 +1825,39 @@ fn test_label_value_rows_are_a_definition_list() {
     crate::testport::assert_text(t3, "P1:Date: 2025-01-02 Time: 10:30;L;K:Datum:;V:12.03.2025;K:Uhrzeit:;V:14:02;K:Bon-Nr.:;V:1234;", "a receipt's header fields; the line of two pairs is a paragraph");
 }
 #[test]
+fn test_a_marker_cut_off_at_its_gap_goes_on_in_its_text() {
+    // D1207: a bare marker the line builder cut off from the text beside it (`(2)` | `The amount of ...`) is one
+    // paragraph with it; a figure beside a quantity (`2` | `Coffee 3.50`) and a margin's line number (`65`) are not
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t1: &mut String = &mut crate::port::new_text();
+    let t2: &mut String = &mut crate::port::new_text();
+    let t3: &mut String = &mut crate::port::new_text();
+    pt_cline(wd, ln, et, &crate::testport::text_blob("(2)")[..], 1, 12600, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("The amount of any indebtedness to the company")[..], 1, 16200, 10000, 600, 1000);
+    crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "marker: well formed");
+    pt_brief(t1, nodes, regions, text);
+    crate::testport::assert_text(t1, "P1:(2) The amount of any indebtedness to the company;", "the marker and its text, one paragraph");
+    pt_clear(wd, ln, et);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("2")[..], 1, 7200, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Coffee 3.50")[..], 1, 9000, 10000, 600, 1000);
+    crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "quantity: well formed");
+    pt_brief(t2, nodes, regions, text);
+    crate::testport::assert_text(t2, ";;", "a quantity and its product line stay apart (two rows of their own)");
+    pt_clear(wd, ln, et);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("65")[..], 1, 7200, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("wherein a content of the repeating unit")[..], 1, 9600, 10000, 600, 1000);
+    crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "line number: well formed");
+    pt_brief(t3, nodes, regions, text);
+    crate::testport::assert_text(t3, "P1:65;P1:wherein a content of the repeating unit;", "a margin's line number stays apart");
+}
+#[test]
 fn test_leader_entries_with_ascending_pages_are_a_table_of_contents() {
     // D1197 (P4.12): three or more lines that end a leader in a page, the pages never going down, are a `toc` of entries;
     // the title is the entry's text, its section number and page cut off. A wrapped title is one entry. Form rows that repeat
