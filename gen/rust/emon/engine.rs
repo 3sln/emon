@@ -739,6 +739,9 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     if (receipt == 0) || (kind == 0) {
         nt_analyze(&mut d.fw, &mut s.lt, &mut d.et, &mut d.gl, &mut s.sf, &mut s.hsc, &mut m.pages, &mut s.hc, &mut s.nrf, &mut s.nnb, &mut s.nmk, &mut s.tw, &mut s.nix);
     }
+    if kind == 0 {
+        ls_pi_bullets(&mut d.fw, &mut s.lt, &mut d.et, &mut s.sf, &mut s.hc, &mut d.fnt, &mut s.lcd, &mut s.tw);
+    }
     ls_analyze(&mut d.fw, &mut s.lt, &mut d.et, &mut s.sf, &mut d.pa, &mut s.hc, &mut s.lcd, &mut s.lpi, &mut s.lws, &mut s.tw);
     if kind == 0 {
         il_analyze(&mut d.fw, &mut s.lt, &mut d.et, &mut d.gl, &mut d.ift, &mut s.sf, &mut d.an, &mut d.txt, &mut d.pg, &mut m.pages, np, &mut m.text, &mut s.hc, &mut s.isw);

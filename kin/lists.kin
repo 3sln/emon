@@ -3,6 +3,7 @@
 ;;   (ls-analyze wd ln et gl sf pa hc cd pi ws)   find the lines that start a list item and mark them
 ;;   (ls-split hc a b) (ls-hang hc a b) (ls-start hc l)    what the paragraph stage asks
 ;;   (ls-parse wd et w ws)                         the marker a word is, for the note and caption stages too
+;;   (ls-pi-bullets wd ln et sf hc fnt cd tw)      before `ls-analyze`: a pi font's bullet that reads as a letter is a bullet
 ;;
 ;; WHAT IT DOES is decide, BEFORE the paragraph stage, which lines begin an item, and tell that stage in the only
 ;; two ways that touch none of its signatures:
@@ -37,7 +38,8 @@
             [emon.evidence :refer [wd-get wd-set wd-count ln-get ln-set ln-count pa-get pa-count hd-line
                                    lf-src lh-page lh-x0 lh-y0 lh-x1 lh-y1 lh-by0 lh-rot lh-first lh-count
                                    hd-tstart hd-tlen hd-x0 hd-x1
-                                   pf-page pf-kind pf-x0 pf-y0 pf-x1 pf-y1 pf-flags pa-curve pa-rect]]
+                                   pf-page pf-kind pf-x0 pf-y0 pf-x1 pf-y1 pf-flags pa-curve pa-rect
+                                   fo-get fo-count fnf-flags fnf-enc wf-font]]
             [emon.style :refer [st-hget sfh-size st-get sfk-size sfk-below sfk-above sfk-gap-above sfk-gap-below sfk-upright sfk-height sfk-sibline sfk-nsib]]
             [emon.heading :refer [hd-level hd-rows-end]]
             [emon.profile :refer [ls-balanced-row]]
@@ -778,6 +780,112 @@
         (if (< w 0) (return 0))
         (if (== (ls-parse wd et w ws) 1) (return 1))
         (return 0)))))
+
+;; ------------------------------------------------------------------------- bullets in a pi font (D1190)
+
+(defn ^:pub ^I32 ls-font-symbolic [^Cells fnt ^I32 fi]
+  (comment "D1190: 1 when font row fi is a symbol or pi font: its descriptor's /Flags say Symbolic (4) and not Nonsymbolic")
+  (comment "(32), or its base encoding is the built-in one of Symbol or ZapfDingbats (3, 4); 0 for another font, -1 for no")
+  (comment "font row (an OCR word, a word whose font is not known).")
+  (if (or (< fi 0) (>= fi (fo-count fnt))) (return -1))
+  (let [^I32 fl (fo-get fnt fi (fnf-flags))
+        ^I32 en (fo-get fnt fi (fnf-enc))]
+    (if (or (== en 3) (== en 4)) (return 1))
+    (if (and (== (bit-and fl 4) 4) (== (bit-and fl 32) 0)) (return 1))
+    (return 0)))
+
+(defn ^:pub ^Bool ls-pi-letter [^I32 c]
+  (comment "A letter a pi font's code lands on: ASCII or Latin-1 (XyvisionPi's `v`, Wingdings' `l n q u v w` and `Ø ü`). Not a")
+  (comment "digit (a footnote's number) and not punctuation (a symbol font's own `( + =`).")
+  (comment "Only the letters pi and dingbat fonts put bullet shapes on (l n o q u v w, Ø ü): TeX's math symbol font sets")
+  (comment "its angle brackets on `h` and `i`, which are no bullets (pdfa-eng-wds_29).")
+  (return (or (== c 108) (or (== c 110) (or (== c 111) (or (== c 113) (or (== c 117) (or (== c 118)
+              (or (== c 119) (or (== c 216) (== c 252)))))))))))
+
+(defn ^I32 ls-pi-text [^Cells wd ^Cells et ^Cells fnt ^I32 w ^I32 fi]
+  (comment "1 when word w can be the text after a pi bullet in font fi: it has a font row, another font than fi, one that is")
+  (comment "not symbolic, and it starts with a letter. (TeX's text fonts say Symbolic too, so a math italic `x` before them is")
+  (comment "never read as a bullet.)")
+  (if (< w 0) (return 0))
+  (let [^I32 f2 (wd-get wd w (wf-font))]
+    (if (== f2 fi) (return 0))
+    (if (!= (ls-font-symbolic fnt f2) 0) (return 0))
+    (if (< (ls-wl wd w) 1) (return 0))
+    (let [^I32 c (ls-wc wd et w 0)]
+      (if (and (>= c 65) (<= c 90)) (return 1))
+      (if (and (>= c 97) (<= c 122)) (return 1))
+      (if (and (>= c 192) (and (<= c 8191) (and (!= c 215) (!= c 247)))) (return 1))
+      (if (>= c 12288) (return 1))
+      (return 0))))
+
+(defn ^I32 ls-pi-word [^Cells wd ^Cells ln ^Cells et ^Cells sf ^Cells hc ^Cells fnt ^I32 l]
+  (comment "D1190: the first word of line l when it may be a pi bullet: one code point, a letter (`ls-pi-letter`), in a symbolic")
+  (comment "font, and the word after it (on the line, or the first of the line beside it when the marker stands alone) in")
+  (comment "another font that is not symbolic (`ls-pi-text`). The lines `ls-collect` leaves out are left out. -1 when not.")
+  (if (not (ls-upright ln l)) (return -1))
+  (if (or (> (hd-level hc l) 0) (!= (ls-get hc l (ls-k-flags)) 0)) (return -1))
+  (if (== (ls-small wd ln sf l) 1) (return -1))
+  (let [^I32 w (ls-first-word wd ln l)]
+    (if (< w 0) (return -1))
+    (if (!= (ls-wl wd w) 1) (return -1))
+    (if (not (ls-pi-letter (ls-wc wd et w 0))) (return -1))
+    (let [^I32 fi (wd-get wd w (wf-font))
+          ^:mut ^I32 w2 (ls-second-word wd ln l)]
+      (if (!= (ls-font-symbolic fnt fi) 1) (return -1))
+      (if (< w2 0)
+        (do (let [^I32 pt (ls-partner wd ln sf hc l)]
+              (if (>= pt 0) (set w2 (ls-first-word wd ln pt))))))
+      (if (== (ls-pi-text wd et fnt w2 fi) 0) (return -1))
+      (return w))))
+
+(defn ^:pub ^I32 ls-pi-bullets [^:mut ^Cells wd ^Cells ln ^:mut ^Cells et ^Cells sf ^:mut ^Cells hc ^Cells fnt
+                                ^:mut ^Cells cd ^Cells tw]
+  (comment "D1190: a bullet drawn in a pi or symbol font whose code the text layer reads as a letter (`v` in IBM's XyvisionPiOne,")
+  (comment "`l n q` in Wingdings) is a bullet: its word's text becomes U+2022, which `ls-parse` reads as a strong bullet and")
+  (comment "`ls-analyze` confirms as it confirms any. The trigger is the FONT, never the letter: a `v` in a text font is untouched.")
+  (comment "And a SIBLING must confirm it here: another such word (`ls-pi-word`) of the same letter at the same x (LS_XTOL) on")
+  (comment "the same or an adjacent page, within LS_WIN of it; a lone one (a variable in a symbol font) keeps its letter. Run")
+  (comment "before `ls-analyze`, after the heading and notes stages; `cd` is scratch (left empty), `tw` the tables' words.")
+  (comment "Answers the words rewritten.")
+  (if (== (ls-open hc) 0) (return 0))
+  (ls-taint wd ln hc tw)
+  (let [^I32 n (ln-count ln)
+        ^:mut ^I32 l 0
+        ^:mut ^I32 nc 0
+        ^:mut ^I32 i 0
+        ^:mut ^I32 j 0
+        ^:mut ^I32 ok 0
+        ^:mut ^I32 done 0]
+    (cells-drop cd 0)
+    (comment "the candidates: word, page, x, letter")
+    (while (and (< l n) (< nc LS_MAXCAND))
+      (do (let [^I32 w (ls-pi-word wd ln et sf hc fnt l)]
+            (if (>= w 0)
+              (do (cells-push cd w)
+                  (cells-push cd (ln-get ln l (lh-page)))
+                  (cells-push cd (wd-get wd w (hd-x0)))
+                  (cells-push cd (ls-wc wd et w 0))
+                  (set nc (+ nc 1)))))
+          (set l (+ l 1))))
+    (comment "a sibling confirms each (the letters compared are the candidates' copies, so a rewrite does not hide one)")
+    (while (< i nc)
+      (do (set ok 0)
+          (set j (ls-max 0 (- i LS_WIN)))
+          (while (and (< j nc) (<= j (+ i LS_WIN)))
+            (do (if (and (!= j i)
+                         (<= (ls-abs (- (cells-at cd (+ (* j 4) 1)) (cells-at cd (+ (* i 4) 1)))) 1)
+                         (<= (ls-abs (- (cells-at cd (+ (* j 4) 2)) (cells-at cd (+ (* i 4) 2)))) LS_XTOL)
+                         (== (cells-at cd (+ (* j 4) 3)) (cells-at cd (+ (* i 4) 3))))
+                  (set ok 1))
+                (set j (+ j 1))))
+          (if (== ok 1)
+            (do (let [^I32 s (cells-len et)]
+                  (cells-push et 8226)
+                  (ls-wrap-set wd et (cells-at cd (* i 4)) s))
+                (set done (+ done 1))))
+          (set i (+ i 1))))
+    (cells-drop cd 0)
+    (return done)))
 
 (defn ^I32 ls-collect [^Cells wd ^Cells ln ^Cells et ^Cells sf ^Cells hc ^:mut ^Cells cd ^:mut ^Cells ws]
   (comment "One candidate row per line that starts with a marker, or with a bullet shape, in line order. Lines that are")

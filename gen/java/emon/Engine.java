@@ -696,6 +696,9 @@ public final class Engine {
         if ((receipt == 0) || (kind == 0)) {
             Notes.ntAnalyze(d.fw, s.lt, d.et, d.gl, s.sf, s.hsc, m.pages, s.hc, s.nrf, s.nnb, s.nmk, s.tw, s.nix);
         }
+        if (kind == 0) {
+            Lists.lsPiBullets(d.fw, s.lt, d.et, s.sf, s.hc, d.fnt, s.lcd, s.tw);
+        }
         Lists.lsAnalyze(d.fw, s.lt, d.et, s.sf, d.pa, s.hc, s.lcd, s.lpi, s.lws, s.tw);
         if (kind == 0) {
             Inline.ilAnalyze(d.fw, s.lt, d.et, d.gl, d.ift, s.sf, d.an, d.txt, d.pg, m.pages, np, m.text, s.hc, s.isw);

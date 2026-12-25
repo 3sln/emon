@@ -784,6 +784,9 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	if (receipt == 0) || (kind == 0) {
 		notes.NtAnalyze(d.Fw, s.Lt, d.Et, d.Gl, s.Sf, s.Hsc, m.Pages, s.Hc, s.Nrf, s.Nnb, s.Nmk, s.Tw, s.Nix)
 	}
+	if kind == 0 {
+		lists.LsPiBullets(d.Fw, s.Lt, d.Et, s.Sf, s.Hc, d.Fnt, s.Lcd, s.Tw)
+	}
 	lists.LsAnalyze(d.Fw, s.Lt, d.Et, s.Sf, d.Pa, s.Hc, s.Lcd, s.Lpi, s.Lws, s.Tw)
 	if kind == 0 {
 		inline.IlAnalyze(d.Fw, s.Lt, d.Et, d.Gl, d.Ift, s.Sf, d.An, d.Txt, d.Pg, m.Pages, np, m.Text, s.Hc, s.Isw)

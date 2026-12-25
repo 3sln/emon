@@ -20,11 +20,11 @@
                                 nk-text nk-break fk-box fk-marker fk-label fk-target fk-value fk-start fk-scheme fk-href]]
             [emon.evidence :refer [wd-new wd-set wd-count wd-get ln-new ln-set ln-count ln-get wf-size wf-font wf-style hd-tstart hd-tlen hd-by0 lh-by0
                                    wf-gfirst wf-gcount gl-new gl-set gf-size gf-by0
-                                   pa-new pa-set pf-flags pg-filled pa-curve pa-other]]
+                                   pa-new pa-set pf-flags pg-filled pa-curve pa-other fo-new fo-set fnf-flags]]
             [emon.style :refer [sfh-body]]
             [emon.heading :refer [hd-analyze]]
             [emon.para :refer [pa-pages pa-build]]
-            [emon.lists :refer [ls-parse ls-analyze ls-open ls-get ls-k-flags ls-f-item ls-f-cont ls-f-cap ls-f-note ls-s-item ls-start
+            [emon.lists :refer [ls-pi-letter ls-parse ls-analyze ls-pi-bullets ls-open ls-get ls-k-flags ls-f-item ls-f-cont ls-f-cap ls-f-note ls-s-item ls-start
                                 ls-sc-bullet ls-sc-decimal ls-sc-lower-alpha ls-sc-upper-alpha ls-sc-lower-roman
                                 ls-sc-upper-roman]]
             [emon.notes :refer [nt-keyword nt-number-body nt-analyze]]
@@ -306,6 +306,95 @@
     (cells-drop sc 0)
     (cells-drop hc 0)
     (assert-eq (lt-run-pa wd ln et sf sc hc pb) 2 "discs before them: a list of two")))
+
+(defn ^I32 lt-pi-fonts [^:mut ^Cells fnt ^I32 textflags]
+  (comment "Two font rows: 0 the text's, with /Flags `textflags`; 1 a pi font's, /Flags 6 (Symbolic and Serif, as IBM's XyvisionPiOne).")
+  (fo-new fnt 5 1)
+  (fo-set fnt 0 (fnf-flags) textflags)
+  (fo-new fnt 6 1)
+  (fo-set fnt 1 (fnf-flags) 6)
+  (return 0))
+
+(defn ^I32 lt-pi-line [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob rest ^I32 y]
+  (comment "A line at y whose marker `v` at x 7200 is set in the pi font (row 1) and whose text from x 9000 in the text font (row 0).")
+  (let [^I32 l (lt-line wd ln et (text-blob "v") rest 7200 9000 y)]
+    (comment "cell 11 of a line is its first word")
+    (wd-set wd (ln-get ln l 11) (wf-font) 1)
+    (return l)))
+
+(defn ^I32 lt-first-cp [^Cells wd ^Cells ln ^Cells et ^I32 l]
+  (comment "The first code point of line l's first word.")
+  (return (cells-at et (wd-get wd (ln-get ln l 11) (hd-tstart)))))
+
+(defn ^I32 lt-run-pi [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells sf ^:mut ^Cells sc ^:mut ^Cells hc ^Cells fnt ^:mut ^Cells out]
+  (comment "`lt-run` with the pi-bullet pass (D1190) between the heading and the list analysis. Answers the items found; pushes")
+  (comment "the words the pass rewrote, and the first code point of line 3 between the two stages, to `out`.")
+  (let [^Cells gl (new-cells) ^Cells ws (new-cells) ^Cells tmp (new-cells) ^Cells pr (new-cells) ^Cells ptxt (new-cells)
+        ^Cells pa (new-cells) ^Cells cd (new-cells) ^Cells pi (new-cells) ^Cells lws (new-cells) ^Cells tw (new-cells)]
+    (hd-analyze wd ln et gl sf sc hc ws tmp pr ptxt)
+    (cells-push out (ls-pi-bullets wd ln et sf hc fnt cd tw))
+    (cells-push out (lt-first-cp wd ln et 3))
+    (return (ls-analyze wd ln et sf pa hc cd pi lws tw))))
+
+(defn ^I32 lt-pi [^I32 c]
+  (if (ls-pi-letter c) (return 1))
+  (return 0))
+
+(deftest test-a-math-bracket-letter-is-no-pi-bullet
+  (assert-eq (lt-pi 118) 1 "v is a pi bullet's letter")
+  (assert-eq (lt-pi 108) 1 "so is Wingdings' l")
+  (assert-eq (lt-pi 104) 0 "h is TeX's angle bracket, no bullet")
+  (assert-eq (lt-pi 105) 0 "nor is i")
+  (assert-eq (lt-pi 65) 0 "nor a capital"))
+
+(deftest test-a-letter-in-a-pi-font-before-text-is-a-bullet
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
+        ^Cells sf (new-cells) ^Cells sc (new-cells) ^Cells hc (new-cells)
+        ^Cells fnt (new-cells) ^Cells out (new-cells)]
+    (comment "D1190 (IBM manuals, DocLayNet dln_00184): each item starts with `v` in XyvisionPiOne (/Flags 6, its glyph named `v`)")
+    (comment "and its text is in Palatino (/Flags 34, Nonsymbolic). Three such lines at one x are a list of bullets, and the")
+    (comment "marker is U+2022, not the letter the font's code maps to")
+    (lt-pi-fonts fnt 34)
+    (lt-body3 wd ln et)
+    (lt-pi-line wd ln et (text-blob "The file is a physical file") 10000)
+    (lt-pi-line wd ln et (text-blob "The file is not a source file") 11400)
+    (lt-pi-line wd ln et (text-blob "The record length is 80") 12800)
+    (assert-eq (lt-run-pi wd ln et sf sc hc fnt out) 3 "three items")
+    (assert-eq (cells-at out 0) 3 "the three pi glyphs read as bullets")
+    (assert-eq (cells-at out 1) 8226 "the marker is a bullet")
+    (assert-eq (ls-get hc 3 (ls-k-flags)) (ls-f-item) "line 3 starts an item")
+    (assert-eq (ls-get hc 5 (ls-k-flags)) (ls-f-item) "line 5 too")
+    (assert-eq (lt-first-cp wd ln et 3) (ls-s-item) "and its word begins with the item group")))
+
+(deftest test-a-letter-in-a-symbolic-font-before-symbolic-text-is-no-bullet
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
+        ^Cells sf (new-cells) ^Cells sc (new-cells) ^Cells hc (new-cells)
+        ^Cells fnt (new-cells) ^Cells out (new-cells)]
+    (comment "D1190: TeX's text fonts say Symbolic too (/Flags 4), so a math italic letter at the start of aligned lines before")
+    (comment "them is the text's own: no list, and the letter stays")
+    (lt-pi-fonts fnt 4)
+    (lt-body3 wd ln et)
+    (lt-pi-line wd ln et (text-blob "The file is a physical file") 10000)
+    (lt-pi-line wd ln et (text-blob "The file is not a source file") 11400)
+    (lt-pi-line wd ln et (text-blob "The record length is 80") 12800)
+    (assert-eq (lt-run-pi wd ln et sf sc hc fnt out) 0 "no items")
+    (assert-eq (cells-at out 0) 0 "nothing rewritten")
+    (assert-eq (cells-at out 1) 118 "the letter is still v")))
+
+(deftest test-a-lone-letter-in-a-pi-font-needs-a-sibling
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
+        ^Cells sf (new-cells) ^Cells sc (new-cells) ^Cells hc (new-cells)
+        ^Cells fnt (new-cells) ^Cells out (new-cells)]
+    (comment "D1190: one such line among prose (a variable set in a symbol font) has no sibling at its x: it keeps its letter and is")
+    (comment "no item")
+    (lt-pi-fonts fnt 34)
+    (lt-body3 wd ln et)
+    (lt-pi-line wd ln et (text-blob "The file is a physical file") 10000)
+    (lt-line wd ln et (text-blob "") (text-blob "lorem ipsum dolor sit amet consectetur") 0 7200 11400)
+    (lt-line wd ln et (text-blob "") (text-blob "lorem ipsum dolor sit amet consectetur") 0 7200 12800)
+    (assert-eq (lt-run-pi wd ln et sf sc hc fnt out) 0 "no items")
+    (assert-eq (cells-at out 0) 0 "nothing rewritten")
+    (assert-eq (cells-at out 1) 118 "the letter is still v")))
 
 (defn ^I32 lt-notes [^Cells wd ^Cells ln ^Cells et ^:mut ^Cells sf ^:mut ^Cells sc ^:mut ^Cells hc]
   (comment "The heading analysis and then the notes stage (captions, note bodies) of the evidence. Answers the captions plus note bodies found.")

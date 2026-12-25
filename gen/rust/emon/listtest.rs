@@ -325,6 +325,124 @@ fn test_arrow_heads_are_no_bullets_and_discs_are() {
     crate::port::cells_drop(hc, 0);
     crate::testport::assert_eq(lt_run_pa(wd, ln, et, sf, sc, hc, pb), 2, "discs before them: a list of two");
 }
+pub(crate) fn lt_pi_fonts(mut fnt: &mut crate::port::Cells, textflags: i32) -> i32 {
+    // Two font rows: 0 the text's, with /Flags `textflags`; 1 a pi font's, /Flags 6 (Symbolic and Serif, as IBM's XyvisionPiOne).
+    fo_new(fnt, 5, 1);
+    fo_set(fnt, 0, fnf_flags(), textflags);
+    fo_new(fnt, 6, 1);
+    fo_set(fnt, 1, fnf_flags(), 6);
+    return 0;
+}
+pub(crate) fn lt_pi_line(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, rest: &[u8], y: i32) -> i32 {
+    // A line at y whose marker `v` at x 7200 is set in the pi font (row 1) and whose text from x 9000 in the text font (row 0).
+    let l: i32 = lt_line(wd, ln, et, &crate::testport::text_blob("v")[..], rest, 7200, 9000, y);
+    // cell 11 of a line is its first word
+    wd_set(wd, ln_get(ln, l, 11), wf_font(), 1);
+    return l;
+}
+pub(crate) fn lt_first_cp(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> i32 {
+    // The first code point of line l's first word.
+    return crate::port::cells_at(et, wd_get(wd, ln_get(ln, l, 11), hd_tstart()));
+}
+pub(crate) fn lt_run_pi(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut sf: &mut crate::port::Cells, mut sc: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, fnt: &mut crate::port::Cells, mut out: &mut crate::port::Cells) -> i32 {
+    // `lt-run` with the pi-bullet pass (D1190) between the heading and the list analysis. Answers the items found; pushes
+    // the words the pass rewrote, and the first code point of line 3 between the two stages, to `out`.
+    let gl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ws: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ptxt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let cd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pi: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let lws: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    hd_analyze(wd, ln, et, gl, sf, sc, hc, ws, tmp, pr, ptxt);
+    crate::port::cells_push(out, ls_pi_bullets(wd, ln, et, sf, hc, fnt, cd, tw));
+    crate::port::cells_push(out, lt_first_cp(wd, ln, et, 3));
+    return ls_analyze(wd, ln, et, sf, pa, hc, cd, pi, lws, tw);
+}
+pub(crate) fn lt_pi(c: i32) -> i32 {
+    if ls_pi_letter(c) {
+        return 1;
+    }
+    return 0;
+}
+#[test]
+fn test_a_math_bracket_letter_is_no_pi_bullet() {
+    crate::testport::assert_eq(lt_pi(118), 1, "v is a pi bullet's letter");
+    crate::testport::assert_eq(lt_pi(108), 1, "so is Wingdings' l");
+    crate::testport::assert_eq(lt_pi(104), 0, "h is TeX's angle bracket, no bullet");
+    crate::testport::assert_eq(lt_pi(105), 0, "nor is i");
+    crate::testport::assert_eq(lt_pi(65), 0, "nor a capital");
+}
+#[test]
+fn test_a_letter_in_a_pi_font_before_text_is_a_bullet() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sf: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fnt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    // D1190 (IBM manuals, DocLayNet dln_00184): each item starts with `v` in XyvisionPiOne (/Flags 6, its glyph named `v`)
+    // and its text is in Palatino (/Flags 34, Nonsymbolic). Three such lines at one x are a list of bullets, and the
+    // marker is U+2022, not the letter the font's code maps to
+    lt_pi_fonts(fnt, 34);
+    lt_body3(wd, ln, et);
+    lt_pi_line(wd, ln, et, &crate::testport::text_blob("The file is a physical file")[..], 10000);
+    lt_pi_line(wd, ln, et, &crate::testport::text_blob("The file is not a source file")[..], 11400);
+    lt_pi_line(wd, ln, et, &crate::testport::text_blob("The record length is 80")[..], 12800);
+    crate::testport::assert_eq(lt_run_pi(wd, ln, et, sf, sc, hc, fnt, out), 3, "three items");
+    crate::testport::assert_eq(crate::port::cells_at(out, 0), 3, "the three pi glyphs read as bullets");
+    crate::testport::assert_eq(crate::port::cells_at(out, 1), 8226, "the marker is a bullet");
+    crate::testport::assert_eq(ls_get(hc, 3, ls_k_flags()), ls_f_item(), "line 3 starts an item");
+    crate::testport::assert_eq(ls_get(hc, 5, ls_k_flags()), ls_f_item(), "line 5 too");
+    crate::testport::assert_eq(lt_first_cp(wd, ln, et, 3), ls_s_item(), "and its word begins with the item group");
+}
+#[test]
+fn test_a_letter_in_a_symbolic_font_before_symbolic_text_is_no_bullet() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sf: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fnt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    // D1190: TeX's text fonts say Symbolic too (/Flags 4), so a math italic letter at the start of aligned lines before
+    // them is the text's own: no list, and the letter stays
+    lt_pi_fonts(fnt, 4);
+    lt_body3(wd, ln, et);
+    lt_pi_line(wd, ln, et, &crate::testport::text_blob("The file is a physical file")[..], 10000);
+    lt_pi_line(wd, ln, et, &crate::testport::text_blob("The file is not a source file")[..], 11400);
+    lt_pi_line(wd, ln, et, &crate::testport::text_blob("The record length is 80")[..], 12800);
+    crate::testport::assert_eq(lt_run_pi(wd, ln, et, sf, sc, hc, fnt, out), 0, "no items");
+    crate::testport::assert_eq(crate::port::cells_at(out, 0), 0, "nothing rewritten");
+    crate::testport::assert_eq(crate::port::cells_at(out, 1), 118, "the letter is still v");
+}
+#[test]
+fn test_a_lone_letter_in_a_pi_font_needs_a_sibling() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sf: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fnt: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    // D1190: one such line among prose (a variable set in a symbol font) has no sibling at its x: it keeps its letter and is
+    // no item
+    lt_pi_fonts(fnt, 34);
+    lt_body3(wd, ln, et);
+    lt_pi_line(wd, ln, et, &crate::testport::text_blob("The file is a physical file")[..], 10000);
+    lt_line(wd, ln, et, &crate::testport::text_blob("")[..], &crate::testport::text_blob("lorem ipsum dolor sit amet consectetur")[..], 0, 7200, 11400);
+    lt_line(wd, ln, et, &crate::testport::text_blob("")[..], &crate::testport::text_blob("lorem ipsum dolor sit amet consectetur")[..], 0, 7200, 12800);
+    crate::testport::assert_eq(lt_run_pi(wd, ln, et, sf, sc, hc, fnt, out), 0, "no items");
+    crate::testport::assert_eq(crate::port::cells_at(out, 0), 0, "nothing rewritten");
+    crate::testport::assert_eq(crate::port::cells_at(out, 1), 118, "the letter is still v");
+}
 pub(crate) fn lt_notes(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, mut sf: &mut crate::port::Cells, mut sc: &mut crate::port::Cells, mut hc: &mut crate::port::Cells) -> i32 {
     // The heading analysis and then the notes stage (captions, note bodies) of the evidence. Answers the captions plus note bodies found.
     let gl: &mut crate::port::Cells = &mut crate::port::Cells::new();

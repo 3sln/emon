@@ -696,6 +696,9 @@ public static class Engine {
         if ((receipt == 0) || (kind == 0)) {
             Notes.NtAnalyze(d.Fw, s.Lt, d.Et, d.Gl, s.Sf, s.Hsc, m.Pages, s.Hc, s.Nrf, s.Nnb, s.Nmk, s.Tw, s.Nix);
         }
+        if (kind == 0) {
+            Lists.LsPiBullets(d.Fw, s.Lt, d.Et, s.Sf, s.Hc, d.Fnt, s.Lcd, s.Tw);
+        }
         Lists.LsAnalyze(d.Fw, s.Lt, d.Et, s.Sf, d.Pa, s.Hc, s.Lcd, s.Lpi, s.Lws, s.Tw);
         if (kind == 0) {
             Inline.IlAnalyze(d.Fw, s.Lt, d.Et, d.Gl, d.Ift, s.Sf, d.An, d.Txt, d.Pg, m.Pages, np, m.Text, s.Hc, s.Isw);

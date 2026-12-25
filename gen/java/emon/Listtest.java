@@ -312,6 +312,120 @@ public final class Listtest {
         emon.Port.cellsDrop(hc, 0);
         emon.Testport.assertEq(ltRunPa(wd, ln, et, sf, sc, hc, pb), 2, "discs before them: a list of two");
     }
+    public static int ltPiFonts(emon.Port.Cells fnt, int textflags) {
+        // Two font rows: 0 the text's, with /Flags `textflags`; 1 a pi font's, /Flags 6 (Symbolic and Serif, as IBM's XyvisionPiOne).
+        Evidence.foNew(fnt, 5, 1);
+        Evidence.foSet(fnt, 0, Evidence.fnfFlags(), textflags);
+        Evidence.foNew(fnt, 6, 1);
+        Evidence.foSet(fnt, 1, Evidence.fnfFlags(), 6);
+        return 0;
+    }
+    public static int ltPiLine(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] rest, int y) {
+        // A line at y whose marker `v` at x 7200 is set in the pi font (row 1) and whose text from x 9000 in the text font (row 0).
+        int l = ltLine(wd, ln, et, emon.Testport.textBlob("v"), rest, 7200, 9000, y);
+        // cell 11 of a line is its first word
+        Evidence.wdSet(wd, Evidence.lnGet(ln, l, 11), Evidence.wfFont(), 1);
+        return l;
+    }
+    public static int ltFirstCp(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
+        // The first code point of line l's first word.
+        return emon.Port.cellsAt(et, Evidence.wdGet(wd, Evidence.lnGet(ln, l, 11), Evidence.hdTstart()));
+    }
+    public static int ltRunPi(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells sf, emon.Port.Cells sc, emon.Port.Cells hc, emon.Port.Cells fnt, emon.Port.Cells out) {
+        // `lt-run` with the pi-bullet pass (D1190) between the heading and the list analysis. Answers the items found; pushes
+        // the words the pass rewrote, and the first code point of line 3 between the two stages, to `out`.
+        emon.Port.Cells gl = emon.Port.newCells();
+        emon.Port.Cells ws = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells pr = emon.Port.newCells();
+        emon.Port.Cells ptxt = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        emon.Port.Cells cd = emon.Port.newCells();
+        emon.Port.Cells pi = emon.Port.newCells();
+        emon.Port.Cells lws = emon.Port.newCells();
+        emon.Port.Cells tw = emon.Port.newCells();
+        Heading.hdAnalyze(wd, ln, et, gl, sf, sc, hc, ws, tmp, pr, ptxt);
+        emon.Port.cellsPush(out, Lists.lsPiBullets(wd, ln, et, sf, hc, fnt, cd, tw));
+        emon.Port.cellsPush(out, ltFirstCp(wd, ln, et, 3));
+        return Lists.lsAnalyze(wd, ln, et, sf, pa, hc, cd, pi, lws, tw);
+    }
+    public static int ltPi(int c) {
+        if (Lists.lsPiLetter(c)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static void testAMathBracketLetterIsNoPiBullet() {
+        emon.Testport.assertEq(ltPi(118), 1, "v is a pi bullet's letter");
+        emon.Testport.assertEq(ltPi(108), 1, "so is Wingdings' l");
+        emon.Testport.assertEq(ltPi(104), 0, "h is TeX's angle bracket, no bullet");
+        emon.Testport.assertEq(ltPi(105), 0, "nor is i");
+        emon.Testport.assertEq(ltPi(65), 0, "nor a capital");
+    }
+    public static void testALetterInAPiFontBeforeTextIsABullet() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells sf = emon.Port.newCells();
+        emon.Port.Cells sc = emon.Port.newCells();
+        emon.Port.Cells hc = emon.Port.newCells();
+        emon.Port.Cells fnt = emon.Port.newCells();
+        emon.Port.Cells out = emon.Port.newCells();
+        // D1190 (IBM manuals, DocLayNet dln_00184): each item starts with `v` in XyvisionPiOne (/Flags 6, its glyph named `v`)
+        // and its text is in Palatino (/Flags 34, Nonsymbolic). Three such lines at one x are a list of bullets, and the
+        // marker is U+2022, not the letter the font's code maps to
+        ltPiFonts(fnt, 34);
+        ltBody3(wd, ln, et);
+        ltPiLine(wd, ln, et, emon.Testport.textBlob("The file is a physical file"), 10000);
+        ltPiLine(wd, ln, et, emon.Testport.textBlob("The file is not a source file"), 11400);
+        ltPiLine(wd, ln, et, emon.Testport.textBlob("The record length is 80"), 12800);
+        emon.Testport.assertEq(ltRunPi(wd, ln, et, sf, sc, hc, fnt, out), 3, "three items");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 0), 3, "the three pi glyphs read as bullets");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 1), 8226, "the marker is a bullet");
+        emon.Testport.assertEq(Lists.lsGet(hc, 3, Lists.lsKFlags()), Lists.lsFItem(), "line 3 starts an item");
+        emon.Testport.assertEq(Lists.lsGet(hc, 5, Lists.lsKFlags()), Lists.lsFItem(), "line 5 too");
+        emon.Testport.assertEq(ltFirstCp(wd, ln, et, 3), Lists.lsSItem(), "and its word begins with the item group");
+    }
+    public static void testALetterInASymbolicFontBeforeSymbolicTextIsNoBullet() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells sf = emon.Port.newCells();
+        emon.Port.Cells sc = emon.Port.newCells();
+        emon.Port.Cells hc = emon.Port.newCells();
+        emon.Port.Cells fnt = emon.Port.newCells();
+        emon.Port.Cells out = emon.Port.newCells();
+        // D1190: TeX's text fonts say Symbolic too (/Flags 4), so a math italic letter at the start of aligned lines before
+        // them is the text's own: no list, and the letter stays
+        ltPiFonts(fnt, 4);
+        ltBody3(wd, ln, et);
+        ltPiLine(wd, ln, et, emon.Testport.textBlob("The file is a physical file"), 10000);
+        ltPiLine(wd, ln, et, emon.Testport.textBlob("The file is not a source file"), 11400);
+        ltPiLine(wd, ln, et, emon.Testport.textBlob("The record length is 80"), 12800);
+        emon.Testport.assertEq(ltRunPi(wd, ln, et, sf, sc, hc, fnt, out), 0, "no items");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 0), 0, "nothing rewritten");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 1), 118, "the letter is still v");
+    }
+    public static void testALoneLetterInAPiFontNeedsASibling() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells sf = emon.Port.newCells();
+        emon.Port.Cells sc = emon.Port.newCells();
+        emon.Port.Cells hc = emon.Port.newCells();
+        emon.Port.Cells fnt = emon.Port.newCells();
+        emon.Port.Cells out = emon.Port.newCells();
+        // D1190: one such line among prose (a variable set in a symbol font) has no sibling at its x: it keeps its letter and is
+        // no item
+        ltPiFonts(fnt, 34);
+        ltBody3(wd, ln, et);
+        ltPiLine(wd, ln, et, emon.Testport.textBlob("The file is a physical file"), 10000);
+        ltLine(wd, ln, et, emon.Testport.textBlob(""), emon.Testport.textBlob("lorem ipsum dolor sit amet consectetur"), 0, 7200, 11400);
+        ltLine(wd, ln, et, emon.Testport.textBlob(""), emon.Testport.textBlob("lorem ipsum dolor sit amet consectetur"), 0, 7200, 12800);
+        emon.Testport.assertEq(ltRunPi(wd, ln, et, sf, sc, hc, fnt, out), 0, "no items");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 0), 0, "nothing rewritten");
+        emon.Testport.assertEq(emon.Port.cellsAt(out, 1), 118, "the letter is still v");
+    }
     public static int ltNotes(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells sf, emon.Port.Cells sc, emon.Port.Cells hc) {
         // The heading analysis and then the notes stage (captions, note bodies) of the evidence. Answers the captions plus note bodies found.
         emon.Port.Cells gl = emon.Port.newCells();

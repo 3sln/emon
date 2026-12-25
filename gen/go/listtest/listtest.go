@@ -342,6 +342,129 @@ func TestArrowHeadsAreNoBulletsAndDiscsAre(emonT *testing.T) {
 	port.AssertEq(emonT, ltRunPa(wd, ln, et, sf, sc, hc, pb), 2, "discs before them: a list of two")
 }
 
+func ltPiFonts(fnt *port.Cells, textflags int32) int32 {
+	// Two font rows: 0 the text's, with /Flags `textflags`; 1 a pi font's, /Flags 6 (Symbolic and Serif, as IBM's XyvisionPiOne).
+	evidence.FoNew(fnt, 5, 1)
+	evidence.FoSet(fnt, 0, evidence.FnfFlags(), textflags)
+	evidence.FoNew(fnt, 6, 1)
+	evidence.FoSet(fnt, 1, evidence.FnfFlags(), 6)
+	return 0
+}
+
+func ltPiLine(wd *port.Cells, ln *port.Cells, et *port.Cells, rest []byte, y int32) int32 {
+	// A line at y whose marker `v` at x 7200 is set in the pi font (row 1) and whose text from x 9000 in the text font (row 0).
+	var l int32 = ltLine(wd, ln, et, port.TextBlob("v"), rest, 7200, 9000, y)
+	// cell 11 of a line is its first word
+	evidence.WdSet(wd, evidence.LnGet(ln, l, 11), evidence.WfFont(), 1)
+	return l
+}
+
+func ltFirstCp(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) int32 {
+	// The first code point of line l's first word.
+	return port.CellsAt(et, evidence.WdGet(wd, evidence.LnGet(ln, l, 11), evidence.HdTstart()))
+}
+
+func ltRunPi(wd *port.Cells, ln *port.Cells, et *port.Cells, sf *port.Cells, sc *port.Cells, hc *port.Cells, fnt *port.Cells, out *port.Cells) int32 {
+	// `lt-run` with the pi-bullet pass (D1190) between the heading and the list analysis. Answers the items found; pushes
+	// the words the pass rewrote, and the first code point of line 3 between the two stages, to `out`.
+	var gl *port.Cells = port.NewCells()
+	var ws *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var pr *port.Cells = port.NewCells()
+	var ptxt *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var cd *port.Cells = port.NewCells()
+	var pi *port.Cells = port.NewCells()
+	var lws *port.Cells = port.NewCells()
+	var tw *port.Cells = port.NewCells()
+	heading.HdAnalyze(wd, ln, et, gl, sf, sc, hc, ws, tmp, pr, ptxt)
+	port.CellsPush(out, lists.LsPiBullets(wd, ln, et, sf, hc, fnt, cd, tw))
+	port.CellsPush(out, ltFirstCp(wd, ln, et, 3))
+	return lists.LsAnalyze(wd, ln, et, sf, pa, hc, cd, pi, lws, tw)
+}
+
+func ltPi(c int32) int32 {
+	if lists.LsPiLetter(c) {
+		return 1
+	}
+	return 0
+}
+
+func TestAMathBracketLetterIsNoPiBullet(emonT *testing.T) {
+	port.AssertEq(emonT, ltPi(118), 1, "v is a pi bullet's letter")
+	port.AssertEq(emonT, ltPi(108), 1, "so is Wingdings' l")
+	port.AssertEq(emonT, ltPi(104), 0, "h is TeX's angle bracket, no bullet")
+	port.AssertEq(emonT, ltPi(105), 0, "nor is i")
+	port.AssertEq(emonT, ltPi(65), 0, "nor a capital")
+}
+
+func TestALetterInAPiFontBeforeTextIsABullet(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var sf *port.Cells = port.NewCells()
+	var sc *port.Cells = port.NewCells()
+	var hc *port.Cells = port.NewCells()
+	var fnt *port.Cells = port.NewCells()
+	var out *port.Cells = port.NewCells()
+	// D1190 (IBM manuals, DocLayNet dln_00184): each item starts with `v` in XyvisionPiOne (/Flags 6, its glyph named `v`)
+	// and its text is in Palatino (/Flags 34, Nonsymbolic). Three such lines at one x are a list of bullets, and the
+	// marker is U+2022, not the letter the font's code maps to
+	ltPiFonts(fnt, 34)
+	ltBody3(wd, ln, et)
+	ltPiLine(wd, ln, et, port.TextBlob("The file is a physical file"), 10000)
+	ltPiLine(wd, ln, et, port.TextBlob("The file is not a source file"), 11400)
+	ltPiLine(wd, ln, et, port.TextBlob("The record length is 80"), 12800)
+	port.AssertEq(emonT, ltRunPi(wd, ln, et, sf, sc, hc, fnt, out), 3, "three items")
+	port.AssertEq(emonT, port.CellsAt(out, 0), 3, "the three pi glyphs read as bullets")
+	port.AssertEq(emonT, port.CellsAt(out, 1), 8226, "the marker is a bullet")
+	port.AssertEq(emonT, lists.LsGet(hc, 3, lists.LsKFlags()), lists.LsFItem(), "line 3 starts an item")
+	port.AssertEq(emonT, lists.LsGet(hc, 5, lists.LsKFlags()), lists.LsFItem(), "line 5 too")
+	port.AssertEq(emonT, ltFirstCp(wd, ln, et, 3), lists.LsSItem(), "and its word begins with the item group")
+}
+
+func TestALetterInASymbolicFontBeforeSymbolicTextIsNoBullet(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var sf *port.Cells = port.NewCells()
+	var sc *port.Cells = port.NewCells()
+	var hc *port.Cells = port.NewCells()
+	var fnt *port.Cells = port.NewCells()
+	var out *port.Cells = port.NewCells()
+	// D1190: TeX's text fonts say Symbolic too (/Flags 4), so a math italic letter at the start of aligned lines before
+	// them is the text's own: no list, and the letter stays
+	ltPiFonts(fnt, 4)
+	ltBody3(wd, ln, et)
+	ltPiLine(wd, ln, et, port.TextBlob("The file is a physical file"), 10000)
+	ltPiLine(wd, ln, et, port.TextBlob("The file is not a source file"), 11400)
+	ltPiLine(wd, ln, et, port.TextBlob("The record length is 80"), 12800)
+	port.AssertEq(emonT, ltRunPi(wd, ln, et, sf, sc, hc, fnt, out), 0, "no items")
+	port.AssertEq(emonT, port.CellsAt(out, 0), 0, "nothing rewritten")
+	port.AssertEq(emonT, port.CellsAt(out, 1), 118, "the letter is still v")
+}
+
+func TestALoneLetterInAPiFontNeedsASibling(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var sf *port.Cells = port.NewCells()
+	var sc *port.Cells = port.NewCells()
+	var hc *port.Cells = port.NewCells()
+	var fnt *port.Cells = port.NewCells()
+	var out *port.Cells = port.NewCells()
+	// D1190: one such line among prose (a variable set in a symbol font) has no sibling at its x: it keeps its letter and is
+	// no item
+	ltPiFonts(fnt, 34)
+	ltBody3(wd, ln, et)
+	ltPiLine(wd, ln, et, port.TextBlob("The file is a physical file"), 10000)
+	ltLine(wd, ln, et, port.TextBlob(""), port.TextBlob("lorem ipsum dolor sit amet consectetur"), 0, 7200, 11400)
+	ltLine(wd, ln, et, port.TextBlob(""), port.TextBlob("lorem ipsum dolor sit amet consectetur"), 0, 7200, 12800)
+	port.AssertEq(emonT, ltRunPi(wd, ln, et, sf, sc, hc, fnt, out), 0, "no items")
+	port.AssertEq(emonT, port.CellsAt(out, 0), 0, "nothing rewritten")
+	port.AssertEq(emonT, port.CellsAt(out, 1), 118, "the letter is still v")
+}
+
 func ltNotes(wd *port.Cells, ln *port.Cells, et *port.Cells, sf *port.Cells, sc *port.Cells, hc *port.Cells) int32 {
 	// The heading analysis and then the notes stage (captions, note bodies) of the evidence. Answers the captions plus note bodies found.
 	var gl *port.Cells = port.NewCells()

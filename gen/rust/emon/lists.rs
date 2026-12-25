@@ -1073,6 +1073,154 @@ pub(crate) fn ls_bullet_before(wd: &mut crate::port::Cells, ln: &mut crate::port
     }
     return 0;
 }
+pub fn ls_font_symbolic(fnt: &mut crate::port::Cells, fi: i32) -> i32 {
+    // D1190: 1 when font row fi is a symbol or pi font: its descriptor's /Flags say Symbolic (4) and not Nonsymbolic
+    // (32), or its base encoding is the built-in one of Symbol or ZapfDingbats (3, 4); 0 for another font, -1 for no
+    // font row (an OCR word, a word whose font is not known).
+    if (fi < 0) || (fi >= fo_count(fnt)) {
+        return -1;
+    }
+    let fl: i32 = fo_get(fnt, fi, fnf_flags());
+    let en: i32 = fo_get(fnt, fi, fnf_enc());
+    if (en == 3) || (en == 4) {
+        return 1;
+    }
+    if ((fl & 4) == 4) && ((fl & 32) == 0) {
+        return 1;
+    }
+    return 0;
+}
+pub fn ls_pi_letter(c: i32) -> bool {
+    // A letter a pi font's code lands on: ASCII or Latin-1 (XyvisionPi's `v`, Wingdings' `l n q u v w` and `Ø ü`). Not a
+    // digit (a footnote's number) and not punctuation (a symbol font's own `( + =`).
+    // Only the letters pi and dingbat fonts put bullet shapes on (l n o q u v w, Ø ü): TeX's math symbol font sets
+    // its angle brackets on `h` and `i`, which are no bullets (pdfa-eng-wds_29).
+    return (c == 108) || ((c == 110) || ((c == 111) || ((c == 113) || ((c == 117) || ((c == 118) || ((c == 119) || ((c == 216) || (c == 252))))))));
+}
+pub(crate) fn ls_pi_text(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, fnt: &mut crate::port::Cells, w: i32, fi: i32) -> i32 {
+    // 1 when word w can be the text after a pi bullet in font fi: it has a font row, another font than fi, one that is
+    // not symbolic, and it starts with a letter. (TeX's text fonts say Symbolic too, so a math italic `x` before them is
+    // never read as a bullet.)
+    if w < 0 {
+        return 0;
+    }
+    let f2: i32 = wd_get(wd, w, wf_font());
+    if f2 == fi {
+        return 0;
+    }
+    if ls_font_symbolic(fnt, f2) != 0 {
+        return 0;
+    }
+    if ls_wl(wd, w) < 1 {
+        return 0;
+    }
+    let c: i32 = ls_wc(wd, et, w, 0);
+    if (c >= 65) && (c <= 90) {
+        return 1;
+    }
+    if (c >= 97) && (c <= 122) {
+        return 1;
+    }
+    if (c >= 192) && ((c <= 8191) && ((c != 215) && (c != 247))) {
+        return 1;
+    }
+    if c >= 12288 {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn ls_pi_word(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, sf: &mut crate::port::Cells, hc: &mut crate::port::Cells, fnt: &mut crate::port::Cells, l: i32) -> i32 {
+    // D1190: the first word of line l when it may be a pi bullet: one code point, a letter (`ls-pi-letter`), in a symbolic
+    // font, and the word after it (on the line, or the first of the line beside it when the marker stands alone) in
+    // another font that is not symbolic (`ls-pi-text`). The lines `ls-collect` leaves out are left out. -1 when not.
+    if !ls_upright(ln, l) {
+        return -1;
+    }
+    if (hd_level(hc, l) > 0) || (ls_get(hc, l, ls_k_flags()) != 0) {
+        return -1;
+    }
+    if ls_small(wd, ln, sf, l) == 1 {
+        return -1;
+    }
+    let w: i32 = ls_first_word(wd, ln, l);
+    if w < 0 {
+        return -1;
+    }
+    if ls_wl(wd, w) != 1 {
+        return -1;
+    }
+    if !ls_pi_letter(ls_wc(wd, et, w, 0)) {
+        return -1;
+    }
+    let fi: i32 = wd_get(wd, w, wf_font());
+    let mut w2: i32 = ls_second_word(wd, ln, l);
+    if ls_font_symbolic(fnt, fi) != 1 {
+        return -1;
+    }
+    if w2 < 0 {
+        let pt: i32 = ls_partner(wd, ln, sf, hc, l);
+        if pt >= 0 {
+            w2 = ls_first_word(wd, ln, pt);
+        }
+    }
+    if ls_pi_text(wd, et, fnt, w2, fi) == 0 {
+        return -1;
+    }
+    return w;
+}
+pub fn ls_pi_bullets(mut wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, sf: &mut crate::port::Cells, mut hc: &mut crate::port::Cells, fnt: &mut crate::port::Cells, mut cd: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
+    // D1190: a bullet drawn in a pi or symbol font whose code the text layer reads as a letter (`v` in IBM's XyvisionPiOne,
+    // `l n q` in Wingdings) is a bullet: its word's text becomes U+2022, which `ls-parse` reads as a strong bullet and
+    // `ls-analyze` confirms as it confirms any. The trigger is the FONT, never the letter: a `v` in a text font is untouched.
+    // And a SIBLING must confirm it here: another such word (`ls-pi-word`) of the same letter at the same x (LS_XTOL) on
+    // the same or an adjacent page, within LS_WIN of it; a lone one (a variable in a symbol font) keeps its letter. Run
+    // before `ls-analyze`, after the heading and notes stages; `cd` is scratch (left empty), `tw` the tables' words.
+    // Answers the words rewritten.
+    if ls_open(hc) == 0 {
+        return 0;
+    }
+    ls_taint(wd, ln, hc, tw);
+    let n: i32 = ln_count(ln);
+    let mut l: i32 = 0;
+    let mut nc: i32 = 0;
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut ok: i32 = 0;
+    let mut done: i32 = 0;
+    crate::port::cells_drop(cd, 0);
+    // the candidates: word, page, x, letter
+    while (l < n) && (nc < LS_MAXCAND) {
+        let w: i32 = ls_pi_word(wd, ln, et, sf, hc, fnt, l);
+        if w >= 0 {
+            crate::port::cells_push(cd, w);
+            crate::port::cells_push(cd, ln_get(ln, l, lh_page()));
+            crate::port::cells_push(cd, wd_get(wd, w, hd_x0()));
+            crate::port::cells_push(cd, ls_wc(wd, et, w, 0));
+            nc += 1;
+        }
+        l += 1;
+    }
+    // a sibling confirms each (the letters compared are the candidates' copies, so a rewrite does not hide one)
+    while i < nc {
+        ok = 0;
+        j = ls_max(0, i - LS_WIN);
+        while (j < nc) && (j <= (i + LS_WIN)) {
+            if (j != i) && (ls_abs(crate::port::cells_at(cd, (j * 4) + 1) - crate::port::cells_at(cd, (i * 4) + 1)) <= 1) && (ls_abs(crate::port::cells_at(cd, (j * 4) + 2) - crate::port::cells_at(cd, (i * 4) + 2)) <= LS_XTOL) && (crate::port::cells_at(cd, (j * 4) + 3) == crate::port::cells_at(cd, (i * 4) + 3)) {
+                ok = 1;
+            }
+            j += 1;
+        }
+        if ok == 1 {
+            let s: i32 = crate::port::cells_len(et);
+            crate::port::cells_push(et, 8226);
+            ls_wrap_set(wd, et, crate::port::cells_at(cd, i * 4), s);
+            done += 1;
+        }
+        i += 1;
+    }
+    crate::port::cells_drop(cd, 0);
+    return done;
+}
 pub(crate) fn ls_collect(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, sf: &mut crate::port::Cells, hc: &mut crate::port::Cells, mut cd: &mut crate::port::Cells, mut ws: &mut crate::port::Cells) -> i32 {
     // One candidate row per line that starts with a marker, or with a bullet shape, in line order. Lines that are
     // headings, not upright, or already taken (a note, a caption) are left out; a line whose only word is the

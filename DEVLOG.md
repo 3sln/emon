@@ -20863,3 +20863,39 @@ paragraph. The drafted patch made three changes:
   - Another is that a band continuation never lends its item's text x to
     the line after it.
 - [ ] **Signed off** (maintainer)
+
+### D1190: bullets drawn in a pi font are bullets
+
+IBM's manuals draw their bullets in XyvisionPiOne, and the text layer
+reads each one as the letter `v`. So `v The file is a physical file`
+was a paragraph, and a run of such lines ran together as prose.
+
+- [x] `ls-pi-bullets` runs before `ls-analyze`. It rewrites a one-glyph
+  first word to U+2022 when all of the following hold:
+  - The word is set in a symbolic font: descriptor Flags Symbolic and
+    not Nonsymbolic, or a Symbol or ZapfDingbats base encoding.
+  - The next word is in another, non-symbolic font and starts with a
+    letter.
+  - A sibling confirms it: the same letter at the same x on this page
+    or an adjacent one.
+  - The trigger is the font, so a `v` in a text font is untouched.
+- [x] cc165 also turned TeX's math angle brackets, set on `h` in its
+  symbol font, into bullets on pdfa-eng-wds_29 (`h X̂ie=g`).
+  `ls-pi-letter` now accepts only the letters pi and dingbat fonts put
+  bullet shapes on: `l n o q u v w Ø ü`.
+- [x] Laws:
+  - `test-a-letter-in-a-pi-font-before-text-is-a-bullet`
+  - `test-a-letter-in-a-symbolic-font-before-symbolic-text-is-no-bullet`
+  - `test-a-lone-letter-in-a-pi-font-needs-a-sibling`
+  - `test-a-math-bracket-letter-is-no-pi-bullet`
+- [x] Results (cc166 against 162): exactly five layouts changed, all
+  IBM manual pages with each `v` paragraph becoming a list item.
+  - doclaynet-v1.2_13: 21 to 32 blocks.
+  - doclaynet-v1.2_21: four `The file is ...` items.
+  - doclaynet-v1.2_24: `you can specify to:` followed by three items.
+  - doclaynet-v1.2_42: four items.
+  - doclaynet-v1.2_55.
+  - No record and no field changed. All other checks passed: 136
+    replays, 1,863 laws, drift, SDK and engine.
+- [x] This is backlog item 5, drafted and reviewed by the D1182 swarm.
+- [ ] **Signed off** (maintainer)

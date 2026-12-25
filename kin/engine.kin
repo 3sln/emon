@@ -57,7 +57,7 @@
             [emon.initial :refer [in-detect]]
             [emon.heading :refer [hd-prior-outline hd-analyze hd-set-detail]]
             [emon.notes :refer [nt-analyze]]
-            [emon.lists :refer [ls-analyze]]
+            [emon.lists :refer [ls-analyze ls-pi-bullets]]
             [emon.inline :refer [il-analyze il-fonts il-underlines]]
             [emon.restruct :refer [rs-run]]
             [emon.fields :refer [fl-run fl-widget-count]]
@@ -613,6 +613,9 @@
     ;; captions, note bodies and their references (kin/notes.kin, P4.6), then lists (kin/lists.kin, P4.5)
     (if (or (== receipt 0) (== kind 0))
       (nt-analyze (fd d fw) (fd s lt) (fd d et) (fd d gl) (fd s sf) (fd s hsc) (fd m pages) (fd s hc) (fd s nrf) (fd s nnb) (fd s nmk) (fd s tw) (fd s nix)))
+    ;; D1190: a bullet in a pi or symbol font that the text layer reads as a letter (`v` in IBM manuals) reads as a bullet, when a sibling confirms it
+    (if (== kind 0)
+      (ls-pi-bullets (fd d fw) (fd s lt) (fd d et) (fd s sf) (fd s hc) (fd d fnt) (fd s lcd) (fd s tw)))
     (ls-analyze (fd d fw) (fd s lt) (fd d et) (fd s sf) (fd d pa) (fd s hc) (fd s lcd) (fd s lpi) (fd s lws) (fd s tw))
     ;; the style and the link of every character (kin/inline.kin, P4.7): a PDF's; an image has no font and no link annotation
     (if (== kind 0)

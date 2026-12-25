@@ -1071,6 +1071,154 @@ public static class Lists {
         }
         return 0;
     }
+    public static int LsFontSymbolic(emon.Port.Cells fnt, int fi) {
+        // D1190: 1 when font row fi is a symbol or pi font: its descriptor's /Flags say Symbolic (4) and not Nonsymbolic
+        // (32), or its base encoding is the built-in one of Symbol or ZapfDingbats (3, 4); 0 for another font, -1 for no
+        // font row (an OCR word, a word whose font is not known).
+        if ((fi < 0) || (fi >= Evidence.FoCount(fnt))) {
+            return -1;
+        }
+        int fl = Evidence.FoGet(fnt, fi, Evidence.FnfFlags());
+        int en = Evidence.FoGet(fnt, fi, Evidence.FnfEnc());
+        if ((en == 3) || (en == 4)) {
+            return 1;
+        }
+        if (((fl & 4) == 4) && ((fl & 32) == 0)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static bool LsPiLetter(int c) {
+        // A letter a pi font's code lands on: ASCII or Latin-1 (XyvisionPi's `v`, Wingdings' `l n q u v w` and `Ø ü`). Not a
+        // digit (a footnote's number) and not punctuation (a symbol font's own `( + =`).
+        // Only the letters pi and dingbat fonts put bullet shapes on (l n o q u v w, Ø ü): TeX's math symbol font sets
+        // its angle brackets on `h` and `i`, which are no bullets (pdfa-eng-wds_29).
+        return (c == 108) || ((c == 110) || ((c == 111) || ((c == 113) || ((c == 117) || ((c == 118) || ((c == 119) || ((c == 216) || (c == 252))))))));
+    }
+    internal static int LsPiText(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells fnt, int w, int fi) {
+        // 1 when word w can be the text after a pi bullet in font fi: it has a font row, another font than fi, one that is
+        // not symbolic, and it starts with a letter. (TeX's text fonts say Symbolic too, so a math italic `x` before them is
+        // never read as a bullet.)
+        if (w < 0) {
+            return 0;
+        }
+        int f2 = Evidence.WdGet(wd, w, Evidence.WfFont());
+        if (f2 == fi) {
+            return 0;
+        }
+        if (LsFontSymbolic(fnt, f2) != 0) {
+            return 0;
+        }
+        if (LsWl(wd, w) < 1) {
+            return 0;
+        }
+        int c = LsWc(wd, et, w, 0);
+        if ((c >= 65) && (c <= 90)) {
+            return 1;
+        }
+        if ((c >= 97) && (c <= 122)) {
+            return 1;
+        }
+        if ((c >= 192) && ((c <= 8191) && ((c != 215) && (c != 247)))) {
+            return 1;
+        }
+        if (c >= 12288) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int LsPiWord(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells sf, emon.Port.Cells hc, emon.Port.Cells fnt, int l) {
+        // D1190: the first word of line l when it may be a pi bullet: one code point, a letter (`ls-pi-letter`), in a symbolic
+        // font, and the word after it (on the line, or the first of the line beside it when the marker stands alone) in
+        // another font that is not symbolic (`ls-pi-text`). The lines `ls-collect` leaves out are left out. -1 when not.
+        if (!LsUpright(ln, l)) {
+            return -1;
+        }
+        if ((Heading.HdLevel(hc, l) > 0) || (LsGet(hc, l, LsKFlags()) != 0)) {
+            return -1;
+        }
+        if (LsSmall(wd, ln, sf, l) == 1) {
+            return -1;
+        }
+        int w = LsFirstWord(wd, ln, l);
+        if (w < 0) {
+            return -1;
+        }
+        if (LsWl(wd, w) != 1) {
+            return -1;
+        }
+        if (!LsPiLetter(LsWc(wd, et, w, 0))) {
+            return -1;
+        }
+        int fi = Evidence.WdGet(wd, w, Evidence.WfFont());
+        int w2 = LsSecondWord(wd, ln, l);
+        if (LsFontSymbolic(fnt, fi) != 1) {
+            return -1;
+        }
+        if (w2 < 0) {
+            int pt = LsPartner(wd, ln, sf, hc, l);
+            if (pt >= 0) {
+                w2 = LsFirstWord(wd, ln, pt);
+            }
+        }
+        if (LsPiText(wd, et, fnt, w2, fi) == 0) {
+            return -1;
+        }
+        return w;
+    }
+    public static int LsPiBullets(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells sf, emon.Port.Cells hc, emon.Port.Cells fnt, emon.Port.Cells cd, emon.Port.Cells tw) {
+        // D1190: a bullet drawn in a pi or symbol font whose code the text layer reads as a letter (`v` in IBM's XyvisionPiOne,
+        // `l n q` in Wingdings) is a bullet: its word's text becomes U+2022, which `ls-parse` reads as a strong bullet and
+        // `ls-analyze` confirms as it confirms any. The trigger is the FONT, never the letter: a `v` in a text font is untouched.
+        // And a SIBLING must confirm it here: another such word (`ls-pi-word`) of the same letter at the same x (LS_XTOL) on
+        // the same or an adjacent page, within LS_WIN of it; a lone one (a variable in a symbol font) keeps its letter. Run
+        // before `ls-analyze`, after the heading and notes stages; `cd` is scratch (left empty), `tw` the tables' words.
+        // Answers the words rewritten.
+        if (LsOpen(hc) == 0) {
+            return 0;
+        }
+        LsTaint(wd, ln, hc, tw);
+        int n = Evidence.LnCount(ln);
+        int l = 0;
+        int nc = 0;
+        int i = 0;
+        int j = 0;
+        int ok = 0;
+        int done = 0;
+        emon.Port.CellsDrop(cd, 0);
+        // the candidates: word, page, x, letter
+        while ((l < n) && (nc < LsMaxcand)) {
+            int w = LsPiWord(wd, ln, et, sf, hc, fnt, l);
+            if (w >= 0) {
+                emon.Port.CellsPush(cd, w);
+                emon.Port.CellsPush(cd, Evidence.LnGet(ln, l, Evidence.LhPage()));
+                emon.Port.CellsPush(cd, Evidence.WdGet(wd, w, Evidence.HdX0()));
+                emon.Port.CellsPush(cd, LsWc(wd, et, w, 0));
+                nc += 1;
+            }
+            l += 1;
+        }
+        // a sibling confirms each (the letters compared are the candidates' copies, so a rewrite does not hide one)
+        while (i < nc) {
+            ok = 0;
+            j = LsMax(0, i - LsWin);
+            while ((j < nc) && (j <= (i + LsWin))) {
+                if ((j != i) && (LsAbs(emon.Port.CellsAt(cd, (j * 4) + 1) - emon.Port.CellsAt(cd, (i * 4) + 1)) <= 1) && (LsAbs(emon.Port.CellsAt(cd, (j * 4) + 2) - emon.Port.CellsAt(cd, (i * 4) + 2)) <= LsXtol) && (emon.Port.CellsAt(cd, (j * 4) + 3) == emon.Port.CellsAt(cd, (i * 4) + 3))) {
+                    ok = 1;
+                }
+                j += 1;
+            }
+            if (ok == 1) {
+                int s = emon.Port.CellsLen(et);
+                emon.Port.CellsPush(et, 8226);
+                LsWrapSet(wd, et, emon.Port.CellsAt(cd, i * 4), s);
+                done += 1;
+            }
+            i += 1;
+        }
+        emon.Port.CellsDrop(cd, 0);
+        return done;
+    }
     internal static int LsCollect(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells sf, emon.Port.Cells hc, emon.Port.Cells cd, emon.Port.Cells ws) {
         // One candidate row per line that starts with a marker, or with a bullet shape, in line order. Lines that are
         // headings, not upright, or already taken (a note, a caption) are left out; a line whose only word is the

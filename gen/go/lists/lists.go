@@ -1162,6 +1162,159 @@ func lsBulletBefore(wd *port.Cells, ln *port.Cells, et *port.Cells, sf *port.Cel
 	return 0
 }
 
+func LsFontSymbolic(fnt *port.Cells, fi int32) int32 {
+	// D1190: 1 when font row fi is a symbol or pi font: its descriptor's /Flags say Symbolic (4) and not Nonsymbolic
+	// (32), or its base encoding is the built-in one of Symbol or ZapfDingbats (3, 4); 0 for another font, -1 for no
+	// font row (an OCR word, a word whose font is not known).
+	if (fi < 0) || (fi >= evidence.FoCount(fnt)) {
+		return -1
+	}
+	var fl int32 = evidence.FoGet(fnt, fi, evidence.FnfFlags())
+	var en int32 = evidence.FoGet(fnt, fi, evidence.FnfEnc())
+	if (en == 3) || (en == 4) {
+		return 1
+	}
+	if ((fl & 4) == 4) && ((fl & 32) == 0) {
+		return 1
+	}
+	return 0
+}
+
+func LsPiLetter(c int32) bool {
+	// A letter a pi font's code lands on: ASCII or Latin-1 (XyvisionPi's `v`, Wingdings' `l n q u v w` and `Ø ü`). Not a
+	// digit (a footnote's number) and not punctuation (a symbol font's own `( + =`).
+	// Only the letters pi and dingbat fonts put bullet shapes on (l n o q u v w, Ø ü): TeX's math symbol font sets
+	// its angle brackets on `h` and `i`, which are no bullets (pdfa-eng-wds_29).
+	return (c == 108) || ((c == 110) || ((c == 111) || ((c == 113) || ((c == 117) || ((c == 118) || ((c == 119) || ((c == 216) || (c == 252))))))))
+}
+
+func lsPiText(wd *port.Cells, et *port.Cells, fnt *port.Cells, w int32, fi int32) int32 {
+	// 1 when word w can be the text after a pi bullet in font fi: it has a font row, another font than fi, one that is
+	// not symbolic, and it starts with a letter. (TeX's text fonts say Symbolic too, so a math italic `x` before them is
+	// never read as a bullet.)
+	if w < 0 {
+		return 0
+	}
+	var f2 int32 = evidence.WdGet(wd, w, evidence.WfFont())
+	if f2 == fi {
+		return 0
+	}
+	if LsFontSymbolic(fnt, f2) != 0 {
+		return 0
+	}
+	if LsWl(wd, w) < 1 {
+		return 0
+	}
+	var c int32 = LsWc(wd, et, w, 0)
+	if (c >= 65) && (c <= 90) {
+		return 1
+	}
+	if (c >= 97) && (c <= 122) {
+		return 1
+	}
+	if (c >= 192) && ((c <= 8191) && ((c != 215) && (c != 247))) {
+		return 1
+	}
+	if c >= 12288 {
+		return 1
+	}
+	return 0
+}
+
+func lsPiWord(wd *port.Cells, ln *port.Cells, et *port.Cells, sf *port.Cells, hc *port.Cells, fnt *port.Cells, l int32) int32 {
+	// D1190: the first word of line l when it may be a pi bullet: one code point, a letter (`ls-pi-letter`), in a symbolic
+	// font, and the word after it (on the line, or the first of the line beside it when the marker stands alone) in
+	// another font that is not symbolic (`ls-pi-text`). The lines `ls-collect` leaves out are left out. -1 when not.
+	if !LsUpright(ln, l) {
+		return -1
+	}
+	if (heading.HdLevel(hc, l) > 0) || (LsGet(hc, l, LsKFlags()) != 0) {
+		return -1
+	}
+	if lsSmall(wd, ln, sf, l) == 1 {
+		return -1
+	}
+	var w int32 = LsFirstWord(wd, ln, l)
+	if w < 0 {
+		return -1
+	}
+	if LsWl(wd, w) != 1 {
+		return -1
+	}
+	if !LsPiLetter(LsWc(wd, et, w, 0)) {
+		return -1
+	}
+	var fi int32 = evidence.WdGet(wd, w, evidence.WfFont())
+	var w2 int32 = LsSecondWord(wd, ln, l)
+	if LsFontSymbolic(fnt, fi) != 1 {
+		return -1
+	}
+	if w2 < 0 {
+		var pt int32 = lsPartner(wd, ln, sf, hc, l)
+		if pt >= 0 {
+			w2 = LsFirstWord(wd, ln, pt)
+		}
+	}
+	if lsPiText(wd, et, fnt, w2, fi) == 0 {
+		return -1
+	}
+	return w
+}
+
+func LsPiBullets(wd *port.Cells, ln *port.Cells, et *port.Cells, sf *port.Cells, hc *port.Cells, fnt *port.Cells, cd *port.Cells, tw *port.Cells) int32 {
+	// D1190: a bullet drawn in a pi or symbol font whose code the text layer reads as a letter (`v` in IBM's XyvisionPiOne,
+	// `l n q` in Wingdings) is a bullet: its word's text becomes U+2022, which `ls-parse` reads as a strong bullet and
+	// `ls-analyze` confirms as it confirms any. The trigger is the FONT, never the letter: a `v` in a text font is untouched.
+	// And a SIBLING must confirm it here: another such word (`ls-pi-word`) of the same letter at the same x (LS_XTOL) on
+	// the same or an adjacent page, within LS_WIN of it; a lone one (a variable in a symbol font) keeps its letter. Run
+	// before `ls-analyze`, after the heading and notes stages; `cd` is scratch (left empty), `tw` the tables' words.
+	// Answers the words rewritten.
+	if LsOpen(hc) == 0 {
+		return 0
+	}
+	LsTaint(wd, ln, hc, tw)
+	var n int32 = evidence.LnCount(ln)
+	var l int32 = 0
+	var nc int32 = 0
+	var i int32 = 0
+	var j int32 = 0
+	var ok int32 = 0
+	var done int32 = 0
+	port.CellsDrop(cd, 0)
+	// the candidates: word, page, x, letter
+	for (l < n) && (nc < lsMaxcand) {
+		var w int32 = lsPiWord(wd, ln, et, sf, hc, fnt, l)
+		if w >= 0 {
+			port.CellsPush(cd, w)
+			port.CellsPush(cd, evidence.LnGet(ln, l, evidence.LhPage()))
+			port.CellsPush(cd, evidence.WdGet(wd, w, evidence.HdX0()))
+			port.CellsPush(cd, LsWc(wd, et, w, 0))
+			nc += 1
+		}
+		l += 1
+	}
+	// a sibling confirms each (the letters compared are the candidates' copies, so a rewrite does not hide one)
+	for i < nc {
+		ok = 0
+		j = LsMax(0, i-lsWin)
+		for (j < nc) && (j <= (i + lsWin)) {
+			if (j != i) && (LsAbs(port.CellsAt(cd, (j*4)+1)-port.CellsAt(cd, (i*4)+1)) <= 1) && (LsAbs(port.CellsAt(cd, (j*4)+2)-port.CellsAt(cd, (i*4)+2)) <= lsXtol) && (port.CellsAt(cd, (j*4)+3) == port.CellsAt(cd, (i*4)+3)) {
+				ok = 1
+			}
+			j += 1
+		}
+		if ok == 1 {
+			var s int32 = port.CellsLen(et)
+			port.CellsPush(et, 8226)
+			LsWrapSet(wd, et, port.CellsAt(cd, i*4), s)
+			done += 1
+		}
+		i += 1
+	}
+	port.CellsDrop(cd, 0)
+	return done
+}
+
 func lsCollect(wd *port.Cells, ln *port.Cells, et *port.Cells, sf *port.Cells, hc *port.Cells, cd *port.Cells, ws *port.Cells) int32 {
 	// One candidate row per line that starts with a marker, or with a bullet shape, in line order. Lines that are
 	// headings, not upright, or already taken (a note, a caption) are left out; a line whose only word is the
