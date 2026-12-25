@@ -21527,3 +21527,19 @@ was ever tagged.
   issues it found before the change (an ungenerated `marks_wasm.g.dart`
   and style infos), and none in the changed files.
 - [ ] **Signed off** (maintainer)
+
+### D1209: `restaurant tax` is a tax caption (backlog 16)
+
+cordtest_29 prints `SUB. TOTAL 132,636` / `RESTAURANT TAX 13,264` /
+`GRAND TOTAL`. No tax caption matched, so the tax was not read.
+
+- [x] `en receipt tax restaurant tax` in lexicons/financial.tsv. The
+  Rust host lexicons and the composed pack are regenerated.
+- [x] Results (cc188 against 187): two records changed, cordtest_29 and
+  its issue twin issue_49-blind2-id-029-single-mlkit. Both select
+  `tax = RESTAURANT TAX = 13,264`.
+  - CORD base tax goes from 71 to 72 correct and sourced.
+  - Complete records stay at 147/199: cordtest_29's total is still
+  missing (its `GRAND TOTAL` value is not in the OCR text).
+  - No other record changed. Every check passed.
+- [ ] **Signed off** (maintainer)
