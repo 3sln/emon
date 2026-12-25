@@ -243,6 +243,61 @@ fn test_offset_tender_pairs_cash_and_change_by_their_equation() {
     crate::testport::assert_eq(si_offset_tender(w, s, keys, idx, rows, raw, q, work, hits), 0, "the change amount displaced otherwise");
 }
 #[test]
+fn test_a_count_before_the_total_caption_is_the_item_count() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let items: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("4Total31.00031")[..]);
+    sit_box(w, 1032, 8448, 1824, 9672, 0, 1);
+    sit_box(w, 1944, 8472, 4584, 9744, 1, 5);
+    sit_box(w, 9672, 8376, 12792, 9816, 6, 6);
+    sit_box(w, 1032, 4000, 1824, 5000, 12, 1);
+    sit_box(w, 1032, 6000, 1824, 7000, 13, 1);
+    sit_row(rows, 1, 1, 2, 2);
+    crate::port::cells_set(rows, 8, 3100000);
+    crate::testport::assert_eq(si_count_before_total(w, s, rows, items), 0, "no items to corroborate");
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 3);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::testport::assert_eq(si_count_before_total(w, s, rows, items), 0, "three is not four");
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 4);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::port::cells_push(items, 0);
+    crate::testport::assert_eq(si_count_before_total(w, s, rows, items), 1, "the integer starting the total line, equal to the quantities");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 11), 8, "an item count");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 17), 0, "read from the integer");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 19), 400, "four items");
+    crate::testport::assert_eq(crate::port::cells_at(rows, 16), 0, "no caption of its own");
+    crate::testport::assert_eq(si_count_before_total(w, s, rows, items), 0, "one count only");
+    crate::port::cells_drop(rows, 11);
+    crate::port::cells_set(items, 13, -1);
+    crate::testport::assert_eq(si_count_before_total(w, s, rows, items), 0, "an item without a quantity");
+    crate::port::cells_set(items, 13, 4);
+    crate::port::cells_set(w, 77, 2500);
+    crate::port::cells_set(w, 79, 3292);
+    crate::testport::assert_eq(si_count_before_total(w, s, rows, items), 0, "a quantity outside the count's column");
+    crate::port::cells_set(w, 77, 1032);
+    crate::port::cells_set(w, 79, 1824);
+    crate::port::cells_set(w, 1, 2000);
+    crate::port::cells_set(w, 3, 2500);
+    crate::testport::assert_eq(si_count_before_total(w, s, rows, items), 0, "not left of the caption");
+}
+#[test]
 fn test_offset_tender_reads_a_two_word_cash_amount() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

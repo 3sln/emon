@@ -17054,6 +17054,53 @@ pub(crate) fn si_offset_cash(w: &mut crate::port::Cells, s: &mut crate::port::Ce
     }
     return 0;
 }
+pub fn si_count_before_total(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, items: &mut crate::port::Cells) -> i32 {
+    // A receipt can print its item count first on the total line: 14 Total 197.450. Take a bare integer that
+    // starts the line, directly left of a paired total caption, as the item count when no count was read and it
+    // equals the complete sum of the quantities in its column above (si-quantity-sum). Unlike si-footer-counts,
+    // the count need not touch the caption (D1182).
+    let mut i: i32 = 0;
+    let n: i32 = crate::port::cells_len(rows);
+    let mut label: i32 = 0;
+    let mut p: i32 = 0;
+    let mut v: i32 = 0;
+    let mut k: i32 = 0;
+    let mut taken: i32 = 0;
+    if crate::port::cells_len(items) == 0 {
+        return 0;
+    }
+    while k < n {
+        if crate::port::cells_at(rows, k) == si_count() {
+            return 0;
+        }
+        k += 11;
+    }
+    while i < n {
+        label = crate::port::cells_at(rows, i + 4);
+        p = label - 1;
+        if (crate::port::cells_at(rows, i) == si_total()) && (crate::port::cells_at(rows, i + 8) > 0) && (p >= 0) && (crate::port::cells_at(rows, i + 6) > label) {
+            v = si_digits(w, s, p, 3);
+            taken = 0;
+            k = 0;
+            while k < n {
+                if (crate::port::cells_at(rows, k + 6) <= p) && (crate::port::cells_at(rows, k + 10) > p) {
+                    taken = 1;
+                }
+                if (crate::port::cells_at(rows, k + 4) <= p) && (crate::port::cells_at(rows, k + 5) > p) {
+                    taken = 1;
+                }
+                k += 11;
+            }
+            if (v > 0) && (taken == 0) && (v == si_quantity_sum(w, s, items, 0, crate::port::cells_len(items), p)) && (rd_align(w, p, label) == 1) && (rd_get(w, p, hd_x1()) < rd_get(w, label, hd_x0())) && ((p < 1) || (rd_align(w, p - 1, p) == 0) || (rd_get(w, p - 1, hd_x0()) > rd_get(w, p, hd_x0()))) {
+                // The caption names the total, so the count stays an inferred, unlabelled row.
+                si_infer(rows, si_count(), p, p + 1, 1000, 0, v * 100);
+                return 1;
+            }
+        }
+        i += 11;
+    }
+    return 0;
+}
 pub fn si_offset_tender(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     // Below a paired total, the cash and change captions are the next two caption lines and their amounts the next
     // two in the amount column, displaced alike (within a caption height, doubled centres). A tilted amount column
@@ -22670,6 +22717,9 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
         trailing = si_trailing_basket(w, s, keys, idx, rows, votes, q, work, hits);
     }
     si_footer_counts(w, s, keys, idx, rows, votes, q, work, hits);
+    if (doc >= 0) && (genre != 2) {
+        si_count_before_total(w, s, rows, votes);
+    }
     crate::port::text_ascii(t, "{\"emon-interpretation\":2,\"genre\":");
     if genre == 1 {
         crate::port::text_ascii(t, "\"receipt\"");

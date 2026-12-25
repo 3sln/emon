@@ -9834,6 +9834,38 @@
           (set i (+ i 1))))
     (return 0)))
 
+(defn ^:pub ^I32 si-count-before-total [^Cells w ^Cells s ^:mut ^Cells rows ^Cells items]
+  (comment "A receipt can print its item count first on the total line: 14 Total 197.450. Take a bare integer that")
+  (comment "starts the line, directly left of a paired total caption, as the item count when no count was read and it")
+  (comment "equals the complete sum of the quantities in its column above (si-quantity-sum). Unlike si-footer-counts,")
+  (comment "the count need not touch the caption (D1182).")
+  (let [^:mut ^I32 i 0 ^I32 n (cells-len rows) ^:mut ^I32 label 0 ^:mut ^I32 p 0 ^:mut ^I32 v 0
+        ^:mut ^I32 k 0 ^:mut ^I32 taken 0]
+    (if (== (cells-len items) 0) (return 0))
+    (while (< k n)
+      (do (if (== (cells-at rows k) (si-count)) (return 0))
+          (set k (+ k 11))))
+    (while (< i n)
+      (do (set label (cells-at rows (+ i 4))) (set p (- label 1))
+          (if (and (== (cells-at rows i) (si-total)) (> (cells-at rows (+ i 8)) 0) (>= p 0)
+                   (> (cells-at rows (+ i 6)) label))
+            (do (set v (si-digits w s p 3))
+                (set taken 0) (set k 0)
+                (while (< k n)
+                  (do (if (and (<= (cells-at rows (+ k 6)) p) (> (cells-at rows (+ k 10)) p)) (set taken 1))
+                      (if (and (<= (cells-at rows (+ k 4)) p) (> (cells-at rows (+ k 5)) p)) (set taken 1))
+                      (set k (+ k 11))))
+                (if (and (> v 0) (== taken 0) (== v (si-quantity-sum w s items 0 (cells-len items) p))
+                         (== (rd-align w p label) 1)
+                         (< (rd-get w p (hd-x1)) (rd-get w label (hd-x0)))
+                         (or (< p 1) (== (rd-align w (- p 1) p) 0)
+                             (> (rd-get w (- p 1) (hd-x0)) (rd-get w p (hd-x0)))))
+                  (do (comment "The caption names the total, so the count stays an inferred, unlabelled row.")
+                      (si-infer rows (si-count) p (+ p 1) 1000 0 (* v 100))
+                      (return 1)))))
+          (set i (+ i 11))))
+    (return 0)))
+
 (defn ^:pub ^I32 si-offset-tender [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows
                                    ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (comment "Below a paired total, the cash and change captions are the next two caption lines and their amounts the next")
@@ -13190,6 +13222,7 @@
     (if (and (== genre 1) (== (si-cent-grid w s keys idx rows raw q work hits) 1))
       (set trailing (si-trailing-basket w s keys idx rows votes q work hits)))
     (si-footer-counts w s keys idx rows votes q work hits)
+    (if (and (>= doc 0) (!= genre 2)) (si-count-before-total w s rows votes))
     (emit-ascii t "{\"emon-interpretation\":2,\"genre\":")
     (if (== genre 1) (emit-ascii t "\"receipt\"")
       (if (== genre 2) (emit-ascii t "\"statement\"") (emit-ascii t "null")))

@@ -239,6 +239,61 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiOffsetTender(w, s, keys, idx, rows, raw, q, work, hits), 0, "the change amount displaced otherwise");
     }
     [Xunit.Fact]
+    public static void TestACountBeforeTheTotalCaptionIsTheItemCount() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells rows = emon.Port.NewCells();
+        emon.Port.Cells items = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("4Total31.00031"));
+        SitBox(w, 1032, 8448, 1824, 9672, 0, 1);
+        SitBox(w, 1944, 8472, 4584, 9744, 1, 5);
+        SitBox(w, 9672, 8376, 12792, 9816, 6, 6);
+        SitBox(w, 1032, 4000, 1824, 5000, 12, 1);
+        SitBox(w, 1032, 6000, 1824, 7000, 13, 1);
+        SitRow(rows, 1, 1, 2, 2);
+        emon.Port.CellsSet(rows, 8, 3100000);
+        emon.Testport.AssertEq(Semantic.SiCountBeforeTotal(w, s, rows, items), 0, "no items to corroborate");
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 3);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Testport.AssertEq(Semantic.SiCountBeforeTotal(w, s, rows, items), 0, "three is not four");
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 4);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Port.CellsPush(items, 0);
+        emon.Testport.AssertEq(Semantic.SiCountBeforeTotal(w, s, rows, items), 1, "the integer starting the total line, equal to the quantities");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 11), 8, "an item count");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 17), 0, "read from the integer");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 19), 400, "four items");
+        emon.Testport.AssertEq(emon.Port.CellsAt(rows, 16), 0, "no caption of its own");
+        emon.Testport.AssertEq(Semantic.SiCountBeforeTotal(w, s, rows, items), 0, "one count only");
+        emon.Port.CellsDrop(rows, 11);
+        emon.Port.CellsSet(items, 13, -1);
+        emon.Testport.AssertEq(Semantic.SiCountBeforeTotal(w, s, rows, items), 0, "an item without a quantity");
+        emon.Port.CellsSet(items, 13, 4);
+        emon.Port.CellsSet(w, 77, 2500);
+        emon.Port.CellsSet(w, 79, 3292);
+        emon.Testport.AssertEq(Semantic.SiCountBeforeTotal(w, s, rows, items), 0, "a quantity outside the count's column");
+        emon.Port.CellsSet(w, 77, 1032);
+        emon.Port.CellsSet(w, 79, 1824);
+        emon.Port.CellsSet(w, 1, 2000);
+        emon.Port.CellsSet(w, 3, 2500);
+        emon.Testport.AssertEq(Semantic.SiCountBeforeTotal(w, s, rows, items), 0, "not left of the caption");
+    }
+    [Xunit.Fact]
     public static void TestOffsetTenderReadsATwoWordCashAmount() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

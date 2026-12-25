@@ -17450,6 +17450,54 @@ func siOffsetCash(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cell
 	return 0
 }
 
+func SiCountBeforeTotal(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells) int32 {
+	// A receipt can print its item count first on the total line: 14 Total 197.450. Take a bare integer that
+	// starts the line, directly left of a paired total caption, as the item count when no count was read and it
+	// equals the complete sum of the quantities in its column above (si-quantity-sum). Unlike si-footer-counts,
+	// the count need not touch the caption (D1182).
+	var i int32 = 0
+	var n int32 = port.CellsLen(rows)
+	var label int32 = 0
+	var p int32 = 0
+	var v int32 = 0
+	var k int32 = 0
+	var taken int32 = 0
+	if port.CellsLen(items) == 0 {
+		return 0
+	}
+	for k < n {
+		if port.CellsAt(rows, k) == SiCount() {
+			return 0
+		}
+		k += 11
+	}
+	for i < n {
+		label = port.CellsAt(rows, i+4)
+		p = label - 1
+		if (port.CellsAt(rows, i) == SiTotal()) && (port.CellsAt(rows, i+8) > 0) && (p >= 0) && (port.CellsAt(rows, i+6) > label) {
+			v = siDigits(w, s, p, 3)
+			taken = 0
+			k = 0
+			for k < n {
+				if (port.CellsAt(rows, k+6) <= p) && (port.CellsAt(rows, k+10) > p) {
+					taken = 1
+				}
+				if (port.CellsAt(rows, k+4) <= p) && (port.CellsAt(rows, k+5) > p) {
+					taken = 1
+				}
+				k += 11
+			}
+			if (v > 0) && (taken == 0) && (v == siQuantitySum(w, s, items, 0, port.CellsLen(items), p)) && (physical.RdAlign(w, p, label) == 1) && (reading.RdGet(w, p, evidence.HdX1()) < reading.RdGet(w, label, evidence.HdX0())) && ((p < 1) || (physical.RdAlign(w, p-1, p) == 0) || (reading.RdGet(w, p-1, evidence.HdX0()) > reading.RdGet(w, p, evidence.HdX0()))) {
+				// The caption names the total, so the count stays an inferred, unlabelled row.
+				siInfer(rows, SiCount(), p, p+1, 1000, 0, v*100)
+				return 1
+			}
+		}
+		i += 11
+	}
+	return 0
+}
+
 func SiOffsetTender(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	// Below a paired total, the cash and change captions are the next two caption lines and their amounts the next
 	// two in the amount column, displaced alike (within a caption height, doubled centres). A tilted amount column
@@ -23160,6 +23208,9 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		trailing = siTrailingBasket(w, s, keys, idx, rows, votes, q, work, hits)
 	}
 	siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits)
+	if (doc >= 0) && (genre != 2) {
+		SiCountBeforeTotal(w, s, rows, votes)
+	}
 	port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":")
 	if genre == 1 {
 		port.TextAscii(t, "\"receipt\"")

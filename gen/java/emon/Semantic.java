@@ -17043,6 +17043,53 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siCountBeforeTotal(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items) {
+        // A receipt can print its item count first on the total line: 14 Total 197.450. Take a bare integer that
+        // starts the line, directly left of a paired total caption, as the item count when no count was read and it
+        // equals the complete sum of the quantities in its column above (si-quantity-sum). Unlike si-footer-counts,
+        // the count need not touch the caption (D1182).
+        int i = 0;
+        int n = emon.Port.cellsLen(rows);
+        int label = 0;
+        int p = 0;
+        int v = 0;
+        int k = 0;
+        int taken = 0;
+        if (emon.Port.cellsLen(items) == 0) {
+            return 0;
+        }
+        while (k < n) {
+            if (emon.Port.cellsAt(rows, k) == siCount()) {
+                return 0;
+            }
+            k += 11;
+        }
+        while (i < n) {
+            label = emon.Port.cellsAt(rows, i + 4);
+            p = label - 1;
+            if ((emon.Port.cellsAt(rows, i) == siTotal()) && (emon.Port.cellsAt(rows, i + 8) > 0) && (p >= 0) && (emon.Port.cellsAt(rows, i + 6) > label)) {
+                v = siDigits(w, s, p, 3);
+                taken = 0;
+                k = 0;
+                while (k < n) {
+                    if ((emon.Port.cellsAt(rows, k + 6) <= p) && (emon.Port.cellsAt(rows, k + 10) > p)) {
+                        taken = 1;
+                    }
+                    if ((emon.Port.cellsAt(rows, k + 4) <= p) && (emon.Port.cellsAt(rows, k + 5) > p)) {
+                        taken = 1;
+                    }
+                    k += 11;
+                }
+                if ((v > 0) && (taken == 0) && (v == siQuantitySum(w, s, items, 0, emon.Port.cellsLen(items), p)) && (Physical.rdAlign(w, p, label) == 1) && (Reading.rdGet(w, p, Evidence.hdX1()) < Reading.rdGet(w, label, Evidence.hdX0())) && ((p < 1) || (Physical.rdAlign(w, p - 1, p) == 0) || (Reading.rdGet(w, p - 1, Evidence.hdX0()) > Reading.rdGet(w, p, Evidence.hdX0())))) {
+                    // The caption names the total, so the count stays an inferred, unlabelled row.
+                    siInfer(rows, siCount(), p, p + 1, 1000, 0, v * 100);
+                    return 1;
+                }
+            }
+            i += 11;
+        }
+        return 0;
+    }
     public static int siOffsetTender(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         // Below a paired total, the cash and change captions are the next two caption lines and their amounts the next
         // two in the amount column, displaced alike (within a caption height, doubled centres). A tilted amount column
@@ -22659,6 +22706,9 @@ public final class Semantic {
             trailing = siTrailingBasket(w, s, keys, idx, rows, votes, q, work, hits);
         }
         siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits);
+        if ((doc >= 0) && (genre != 2)) {
+            siCountBeforeTotal(w, s, rows, votes);
+        }
         emon.Port.textAscii(t, "{\"emon-interpretation\":2,\"genre\":");
         if (genre == 1) {
             emon.Port.textAscii(t, "\"receipt\"");

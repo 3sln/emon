@@ -1,0 +1,89 @@
+# Opportunity backlog (2026-12-24 read-only swarm)
+
+Ranked by a 25-agent read-only review of release147 outputs against corpus gold (12 lanes, each with an adversarial verifier). Draft patches for the top items are kept outside the repo; each lands only after cc-run validation and the gates, with its own DEVLOG entry.
+
+
+I merged overlapping items into one row each (cord-summary, cord-extras, lexicon and issues covered several of the same cases). Each item is ranked by gain × confidence ÷ (effort × risk). I took the gains from the verifiers' corrected estimates.
+
+| # | Title | Doc type | Est. gain | Effort | Risk | Verdict |
+|---|---|---|---|---|---|---|
+| 1 | Set genre statement from a verified ledger, from opening + closing, or from period + balance; re-check after fill pass 2 | statements | 7 records get genre (the OCR'd agami scans follow) | S | low | confirmed |
+| 2 | A balance of 2M or more after `Rs.` is dropped | agami T1 | 15 closing_balance | S | low | confirmed |
+| 3 | List-item runover lines at the marker x or an in-between indent | layout | ~27 records, ~300 split lines | S | low-med | confirmed |
+| 4 | Negative balances get no amount | statements | 6 closing_balance | S | low | confirmed |
+| 5 | Bullets in pi or symbol fonts that map to `v` | layout (IBM manuals) | 13 records, ~60 items | S | low | confirmed |
+| 6 | A header cell used as a field value; identifier roles need a digit | statements, synth tables | 12 false rows, 9 records | S | low | confirmed |
+| 7 | An open first line is promoted to a heading (hd-continues) | layout | ~250 false headings, 38 records | M | med | confirmed |
+| 8 | Phantom columns that no body cell uses | ICDAR | 8-10 tables | S | low-med | confirmed |
+| 9 | Discount scorer compares unsigned and signed values | scorer | discount 4/10 to 7/10 (baseline only) | XS | none | confirmed |
+| 10 | si-match fuzzy guards: no non-glyph edits on short words; no edit inside a word that is an exact key of another role; add `cash payment` | all | ~21 false rows in 18 records, plus cordtest_16 | S | med | partly unverified |
+| 11 | Keyed identifier values and missing invoice-number captions | invoices, POs | ~7 fields | S | med-low | confirmed |
+| 12 | Missing statement captions, plus stripping qualifiers from captions (trailing currency, `in SGD`, date, `(n)`) | statements, taxi | ~6 records, 10+ fields | S | low | confirmed / weakened |
+| 13 | Summary-equation repairs: misread rate taken as the value, promote an alternative tax, column shifted up | CORD | ~8 fields | M | med | confirmed / weakened |
+| 14 | Tables swallow prose, captions and the next stacked table | ICDAR, arXiv | 6-8 docs, ~8-10 tables | M | low-med | confirmed |
+| 15 | Bind an unowned amount to the single leaf that covers its box | CORD, issues | 3 CORD totals sourced, plus ~4 issue records | S | low | confirmed |
+| 16 | `Total <component>` composition, plus `restaurant tax`, `total discount`, `serv` | receipts, statements | 6-8 fields | M | med | confirmed |
+| 17 | Leader-dot TOC lines are never heading candidates (interim P4.12) | layout | ~30 false headings, ~6 records | S | low | confirmed |
+| 18 | A bare marker beside a multi-line body is a list item, not a heading | layout | ~21 headings, 8 records | S | low | weakened |
+| 19 | Zero-priced and unpriced items with a count | CORD items | 5-6 items | M | med | confirmed |
+| 20 | Leading count versus a trailing digit in the name (same line) | CORD items | 3 names, 1 count | S | low-med | confirmed |
+| 21 | `DISC ITEM` / `AMOUNT` lines are glued onto product names | CORD items | ~3 items | S | low | confirmed |
+| 22 | Page numbers on one-page documents (npages==1, no trusted tree, years excluded) | DocLayNet | ~110-130 records, not scored | M | med-low | weakened |
+| 23 | Generalise the D1091 duplicate-stamp rule to captions | CORD DOM | 6-8 false seals | S-M | low | weakened |
+| 24 | Duplicate same-role rows: the widest grouped amount at the shared box wins | CORD, issues | 2-4 fields | S | low-med | weakened |
+| 25 | Period rows emit start and end; a `From D1 To D2` value becomes a range | agami | 200 records, not scored | M | low | confirmed |
+| 26 | Qty-above-name layout | CORD items | 4 items | M | low-med | confirmed |
+| 27 | Ruled bands holding several rows; rowspan stub split | ICDAR us-* | 4 docs, big recall gain | M | med | confirmed (probe first) |
+| 28 | Outdented group labels are merged into the stub above | ICDAR | ~15 rows, 4 docs | S-M | low | confirmed |
+| 29 | Measurement: textConflict, modifier matches, a balanced-basket flag | tooling | ratchets for 13, 15, 19 | S | none | confirmed / weakened |
+| 30 | Date roles must parse as dates; due-date captions; date fields from the temporal pass | invoices, issues | ~6 + 17 records | S | low | unverified |
+
+## Top 12
+
+**1. Statement genre from written evidence.** Set genre 2 when si-grid-ledger verifies a table, or when both opening and closing balances are selected, or when period start and end plus a balance are selected. Make the decision in kin, in si-process before genre is emitted, so every host agrees. The current si-statement-fields test runs on the neutral pass, so evaluate it again after pass 2. Validate on bsb-004, livebank_027d5cab33544e65, livebank_010962604aa11b7e, both arq-fictional records, financial_adfb6138a4772cac and financial_aed5c09e910f1eca. No non-statement record matches today. Diff the pass-2 rows.
+
+**2. `Rs.`-prefixed wide amounts.** In si-fill's "Adjacent headings" drop (semantic.kin ~737), accept the value when si-wide-amount reads it after the same currency-prefix skip that si-number uses. si-wide-amount must also skip that prefix when it writes the amount. Validate on the 15 T1 records (agami f5598e6881afa970, 564f609cd1a047bc, …), and check CORD `Rp.` totals.
+
+**3. List runover.** In ls-hang and ls-hang-col (lists.kin), when the item's sentence is open and the next line starts lower case (or the item ends in letter+hyphen), accept that line's x anywhere in [markx − tol, textx + tol]. Keep every gap, style and region boundary. Validate on irs_11, doclaynet-v1.2_10 and _6, and arxiv_3. Re-run the heading and list goldens.
+
+**4. Signed balances.** Allow a leading U+002D or U+2212 for opening, closing and available balance roles in si-number (also after the Rs. skip) and in si-wide-amount, and write the sign into the amount. Validate on agami 56f16c11dd467a65, b7d08a80a91c9eee and the other 4. Land this together with #2.
+
+**5. Pi-font bullets.** In ls-parse, ls-strong and ls-symbol, treat a one-glyph word at line start in a symbolic font (Symbolic flag or Symbol/ZapfDingbats encoding) as a strong bullet when the next word is in another font. A sibling at the same x must still confirm it. Validate on doclaynet-v1.2_21, _13, _61 and _72, and arXiv math pages.
+
+**6. Headings next to headings, and identifiers.** Widen D1179's si-has-digit drop to transaction_id and the numeric si-account-role identifiers. In si-fill, beside the Adjacent-headings check, drop a value that is a head-row cell, or an exact key of a column or amount concept (debit, credit, balance). Drop a caption that ends in a preposition (bsb-002 `Payments received by → 5`). Validate on the livebank pair, the six pdf_* `Region→Balance` records and bsb-002.
+
+**7. hd-continues.** Remove the sp<2 guard when the unit's last line is open (hd-line-closed==0) or ends in letter+hyphen, and the next line is tight, in the body class and starts lower case. Split a styled run-in lead out as an inline span. Validate on doclaynet-v1.2_0, irs_12, irs_11 and udhr_6. Run heading-check P/R and the h-* fixtures.
+
+**8. Phantom columns.** Next to the D744 cleanup (tb-prune-leading), merge any interior or edge column where no body row has a cell of its own. Exempt columns that have their own non-empty header cell, and widget columns. Validate on eu-004 table 9, us-035a, eu-014, and the bank-grid laws (an empty Credit column must stay).
+
+**9. Discount scorer.** In score-cord-payments.mjs, compare absolute values for the discount role only. Record the new baseline as a scorer change, not an engine gain. Affects cordvalidation_7, cordvalidation_96 and cordtest_0.
+
+**10. si-match fuzzy guards.** (a) Refuse a hit (d>0) when an edit is not a glyph-class substitution (lx-ocr-edit fails) and edits×4 ≥ query length. Gate the language-mismatch part on lang>0. (b) Refuse a multiword hit whose edited word is itself an exact key of another role. (c) Add `en receipt cash cash payment`. Validate on the pdf_* `Tape→tax` records, icdar2013_314b, issue_58-rb-2-105-pp and cordtest_16. Guard the CORD gains from misreads that still score above 750 (`tunat`, `kenbali`).
+
+**11. Keyed identifiers.** Add rd-keyed-id in physical.kin: after an exact identifier-role key, accept one same-line token with at least 3 digits, an optional letter prefix and `-`/`/` groups, that is not a key, date or amount. Add the captions rechnungsnummer, n° de facture, numéro de facture, nº de factura, 請求書番号 and n.º de orden. Leave `p.o. #` out until normalization keeps the `#`. Validate on the five deck invoices and syn-PO-02 and -07. The bsb and agami Customer Id fields must not change. No scorer covers this.
+
+**12. Statement captions and caption qualifiers.** Add multi-word statement-context keys (solde d'ouverture/de fermeture, starting balance, total incoming/outgoing, inflows/outflows, total deposit/withdrawal amount, 結餘/存入總額/提取總額/戶口號碼, payment(s), credits, purchases). Do not add bare deposit or withdrawal: agami description cells contain them. Generalise the qualifier strip in si-fill (trailing ISO code, `in XXX`, a colon, a date, `(n)`, a leading currency code), and apply it only when the head matches a role exactly. Add `total fare`. Validate on bsb-001 (carried forward), -002, -003, -004, -005, arq e089 (its gold is in references.json) and taxiticket-769.
+
+## Larger design items (multi-step)
+- Signed single-amount ledgers (opening + Σ = closing). Prerequisites: the si-grid-money space, `$` and en-dash parsing (bsb-005), the `531.56 0.00` cell split, and cross-page linking. The linking has several parts: a head row with a date and money cell counts as body, a one-row continuation linked by balance, and word-level footer removal.
+- Pairing key/value grids in OCR scans (rd-position OCR variant feeding si-align-fields), plus the Cr/Dr token split. The payoff covers all 200 agami scans once they are OCRed.
+- Full P4.12 TOC stage, with entries bottom-aligned (gov-reports_2).
+- Party markers (seller/buyer) and a context.title evidence field. Start with the narrow piece: exclude marked blocks when choosing the issuer (the lintvoice organisation). New types: a diverse-documents-v1 native dev family, PO total and shipping roles, a payslip equation, utility current_charges captions. Generator vocabulary is a bias risk.
+- Header-band fold (extend D1169), splitting ruled bands, and the small two-column tables (probe tb-score on us-033 first).
+- Text fidelity: a textAgrees flag first, then rewrites gated on D786 closure.
+- CORD genre-null receipts: gate each pass on a reconciled summary block. Do not flip genre.
+
+## Unverified (no verifier ran)
+- Summary column shifted up (cordtest_98, cordvalidation_94). It is folded into #13.
+- `N.00 ITEMS` as two words (cordtest_61).
+- Restoring unbound count and service values (cordtest_93, cordvalidation_45).
+- Lone `Debit` re-roled to card_payment on receipts.
+- Receipt summary rows merged in the DOM (28 CORD hits).
+- Separator spelling differs between the body and the field value.
+- Issue replays need property checks, not only byte pins.
+- Every invoice-lane item except invoice numbers: due dates, space-grouped lintvoice totals, VAT `%` taken as the quantity, non-item rows, VAT breakdown tables, parties.
+- `Brutto`, `Nettobetrag` and `total fare` keys.
+- Dates from the temporal pass becoming date fields.
+- The `apr` collision: only the rule that drops a non-percent interest_rate was checked.
+
+Several items are scored nowhere: page numbers, period ranges, invoice numbers, parties and the layout fixes. They need a scorer before any gain can be claimed.

@@ -20559,3 +20559,33 @@ MASTER`, `NON TUNAI` (non-cash), `BCA` (sometimes read in Cyrillic as
   allows 0.75), `MASTER 4607`, a caption fused to card digits, and
   `EDC CIME NIAGA` (`edc` is a key, but the caption runs on).
 - [ ] **Signed off** (maintainer)
+
+### D1182: an item count printed before TOTAL (not landed), and the opportunity backlog
+
+Five of the ten missing CORD item counts print the count first on the
+total line (`14 Total 197.450`, `4 Total`, `2 TOTAL`). `si-footer-counts`
+already reads such a count, but only when it equals the complete sum of
+the quantities in its column above (`si-quantity-sum`), and only when it
+touches the caption. The SDK law `test_competing_ocr_readings` pins both
+guards: a count of 4 over quantities summing to 3 is rejected, and so is
+a count shifted out of the quantity column.
+
+- [x] Tried `si-count-before-total`, a pass after the footer counts that
+  takes the integer starting a total line as an unlabelled count:
+  - Uncorroborated (cc149, cc150): six gains, but it breaks the SDK law.
+    It would also accept counts that the printed quantities contradict.
+  - With the quantity sum but not the column (cc151): two gains,
+    cordvalidation_18 and 53. It still fails the shifted-column law.
+  - With `si-quantity-sum` unchanged (cc152): no record changes.
+- [x] Decision: not landed. The guards are deliberate, and the remaining
+  misses fail on emon's item reading (a quantity missing or outside the
+  count's column), not on the count. That item-reading problem is the
+  thing to fix.
+- [x] `docs/opportunity-backlog.md`: a ranked backlog from a read-only
+  review of the release147 outputs against corpus gold. 25 agents worked
+  in 12 lanes, each lane checked by an adversarial verifier, with 87
+  findings kept. Draft patches with laws for the top ten were also
+  written and reviewed. They are kept outside the repo
+  (`.cache/audit/swarm`), and each lands only after cc-run and the
+  gates, with its own entry.
+- [ ] **Signed off** (maintainer)

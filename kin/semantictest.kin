@@ -6,7 +6,7 @@
             [emon.lexicon :refer [lx-build lx-clean lx-find]]
             [emon.temporal :refer [tm-value tm-next tm-stop tm-resume tm-read]]
             [emon.reading :refer [rd-crop-pass]]
-            [emon.semantic :refer [si-dated-balances si-has-digit si-offset-tender si-mark-misread si-tall-rival si-fragment si-wide-amount si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
+            [emon.semantic :refer [si-dated-balances si-has-digit si-offset-tender si-count-before-total si-mark-misread si-tall-rival si-fragment si-wide-amount si-caption-items si-integer-prices si-repeat-tender si-marked-price si-caption-choice si-decimal-counts si-contact-prices si-strip-counts si-basket si-numeric-suffix si-count-aliases si-distinct-counts si-detached-counts si-category-totals si-count-inside si-middle-number si-rounded-rate si-basket-fields si-id-fragment si-currency-caption si-price-witness si-payment-digits si-trailing-prices si-cent-grid si-cent-payments si-observed-cents si-cent-reading si-price-punctuation si-unlabelled-cash si-merged-price si-crop-payment-links si-name-break si-sloped-counts si-slope-price si-sloped-run si-overlay-items si-separated-payment si-stack-names si-single-wrap si-parenthesis-head si-continuation si-page-references si-caption-variant si-name-cell si-description-prefix si-basket-tail si-fused-total si-confused-count si-detached-quantity si-product-count si-paired-counts si-count-charges si-parenthesized-count si-currency-variant si-prefix-settlement si-prefix-amount si-prefixed-price si-contained-tax si-split-change si-number si-change-minus si-change-reading si-price-reading si-spaced-price si-net-caption si-price-stub si-select si-clipped-price si-tax-gap si-count-subtotal si-grouped-variant si-side-total si-printed-rate si-price-noise si-caption-rival si-collided-payment si-shifted-payment si-bind-tender-total si-printed si-total-fragment si-shared-tax-label si-price-pair si-percentage si-parent-end si-isolated-price si-before-tax si-charged-net si-priced-discount si-bulk-count si-marked-tax si-offset-row si-marked-tender si-grouped-summary si-split-value si-purchase-end si-owned-end si-rate-net si-wide-total si-parallel-count si-header-number si-filter-tip-options si-photo-overlap si-coded-items si-inline]]
             [emon.physical :refer [rd-hyphen-id rd-project-prices rd-scope]]
             [emon.money :refer [mn-compatible mn-default]]
             [kin.lang :refer [defn return let while do set if + * rem quot < == !=]]))
@@ -174,6 +174,39 @@
     (cells-set s 25 51)
     (cells-set w 97 17000) (cells-set w 99 17720)
     (assert-eq (si-offset-tender w s keys idx rows raw q work hits) 0 "the change amount displaced otherwise")))
+
+;; cordvalidation_82: the item count printed before the total caption, at the start of its line, equal to the quantities.
+(deftest test-a-count-before-the-total-caption-is-the-item-count
+  (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells items (new-cells)]
+    (sit-load s (text-blob "4Total31.00031"))
+    (sit-box w 1032 8448 1824 9672 0 1)
+    (sit-box w 1944 8472 4584 9744 1 5)
+    (sit-box w 9672 8376 12792 9816 6 6)
+    (sit-box w 1032 4000 1824 5000 12 1)
+    (sit-box w 1032 6000 1824 7000 13 1)
+    (sit-row rows 1 1 2 2)
+    (cells-set rows 8 3100000)
+    (assert-eq (si-count-before-total w s rows items) 0 "no items to corroborate")
+    (cells-push items 0) (cells-push items 0) (cells-push items 0) (cells-push items 3) (cells-push items 0)
+    (cells-push items 0) (cells-push items 0) (cells-push items 0) (cells-push items 0) (cells-push items 0)
+    (assert-eq (si-count-before-total w s rows items) 0 "three is not four")
+    (cells-push items 0) (cells-push items 0) (cells-push items 0) (cells-push items 4) (cells-push items 0)
+    (cells-push items 0) (cells-push items 0) (cells-push items 0) (cells-push items 0) (cells-push items 0)
+    (assert-eq (si-count-before-total w s rows items) 1 "the integer starting the total line, equal to the quantities")
+    (assert-eq (cells-at rows 11) 8 "an item count")
+    (assert-eq (cells-at rows 17) 0 "read from the integer")
+    (assert-eq (cells-at rows 19) 400 "four items")
+    (assert-eq (cells-at rows 16) 0 "no caption of its own")
+    (assert-eq (si-count-before-total w s rows items) 0 "one count only")
+    (cells-drop rows 11)
+    (cells-set items 13 -1)
+    (assert-eq (si-count-before-total w s rows items) 0 "an item without a quantity")
+    (cells-set items 13 4)
+    (cells-set w 77 2500) (cells-set w 79 3292)
+    (assert-eq (si-count-before-total w s rows items) 0 "a quantity outside the count's column")
+    (cells-set w 77 1032) (cells-set w 79 1824)
+    (cells-set w 1 2000) (cells-set w 3 2500)
+    (assert-eq (si-count-before-total w s rows items) 0 "not left of the caption")))
 
 ;; cordtest_45: a blank line under TOTAL, the cash amount in two words, displacements half a line apart.
 (deftest test-offset-tender-reads-a-two-word-cash-amount
