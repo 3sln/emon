@@ -1090,6 +1090,52 @@ fn test_contents_down_two_columns_are_one_toc() {
     crate::testport::assert_text(t1, "C;E:Introduction;E:Filing Requirements;E:Income;E:Sign Your Return;E:Assemble Your Return;E:Tax Table;E:Index;", "seven entries, one toc");
 }
 #[test]
+fn test_columns_three_points_apart_are_two_columns() {
+    // D1216 (#61): an OpenOffice export sets its two columns 3 pt apart, narrower than gutter-min (6 pt here). The
+    // lines are evidence lines of their own and prose: the left column is read whole, then the right.
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ord: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t1: &mut String = &mut crate::port::new_text();
+    pt_cline(wd, ln, et, &crate::testport::text_blob("l0a l0b l0c l0d l0e")[..], 1, 7200, 10000, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("r0a r0b r0c r0d r0e")[..], 1, 13200, 10000, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("l1a l1b l1c l1d l1e")[..], 1, 7200, 11500, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("r1a r1b r1c r1d r1e")[..], 1, 13200, 11500, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("l2a l2b l2c l2d l2e")[..], 1, 7200, 13000, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("r2a r2b r2c r2d r2e")[..], 1, 13200, 13000, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("l3a l3b l3c l3d l3e")[..], 1, 7200, 14500, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("r3a r3b r3c r3d r3e")[..], 1, 13200, 14500, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("l4a l4b l4c l4d l4e")[..], 1, 7200, 16000, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("r4a r4b r4c r4d r4e")[..], 1, 13200, 16000, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("l5a l5b l5c l5d l5e")[..], 1, 7200, 17500, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("r5a r5b r5c r5d r5e")[..], 1, 13200, 17500, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("l6a l6b l6c l6d l6e")[..], 1, 7200, 19000, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("r6a r6b r6c r6d r6e")[..], 1, 13200, 19000, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("l7a l7b l7c l7d l7e")[..], 1, 7200, 20500, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("r7a r7b r7c r7d r7e")[..], 1, 13200, 20500, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("l8a l8b l8c l8d l8e")[..], 1, 7200, 22000, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("r8a r8b r8c r8d r8e")[..], 1, 13200, 22000, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("l9a l9b l9c l9d l9e.")[..], 1, 7200, 23500, 1200, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("r9a r9b r9c r9d r9e.")[..], 1, 13200, 23500, 1200, 1000);
+    crate::testport::assert_eq(pt_run(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "narrow columns: well formed");
+    pt_brief(t1, nodes, regions, text);
+    crate::testport::assert_text(t1, "P2:l0a l0b l0c l0d l0e l1a l1b l1c l1d l1e l2a l2b l2c l2d l2e l3a l3b l3c l3d l3e l4a l4b l4c l4d l4e l5a l5b l5c l5d l5e l6a l6b l6c l6d l6e l7a l7b l7c l7d l7e l8a l8b l8c l8d l8e l9a l9b l9c l9d l9e. r0a r0b r0c r0d r0e r1a r1b r1c r1d r1e r2a r2b r2c r2d r2e r3a r3b r3c r3d r3e r4a r4b r4c r4d r4e r5a r5b r5c r5d r5e r6a r6b r6c r6d r6e r7a r7b r7c r7d r7e r8a r8b r8c r8d r8e r9a r9b r9c r9d r9e.;", "the left column whole, then the right");
+    crate::testport::assert_eq(page_layout_count(pages, 0), 2, "two cells");
+}
+#[test]
 fn test_columns_are_read_one_after_the_other_and_joined_by_their_signals() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

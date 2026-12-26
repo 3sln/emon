@@ -9,6 +9,7 @@ public final class Columns {
     public static final int LC_GUT_NUM = 3;
     public static final int LC_GUT_DEN = 5;
     public static final int LC_WORDS = 3;
+    public static final int LC_NARROW_ROWS = 8;
     public static final int LC_HOLE = 3;
     public static final int LC_GAP_NUM = 5;
     public static final int LC_GAP_DEN = 2;
@@ -55,8 +56,8 @@ public final class Columns {
     public static int lcCfStride() {
         return 13;
     }
-    public static final int IT_STRIDE = 7;
-    public static final int GU_STRIDE = 12;
+    public static final int IT_STRIDE = 8;
+    public static final int GU_STRIDE = 14;
     public static final int GU_TOP = 2;
     public static final int GU_BOT = 3;
     public static final int GU_ROWS = 4;
@@ -67,6 +68,8 @@ public final class Columns {
     public static final int GU_FLAG = 9;
     public static final int GU_PBOT = 10;
     public static final int GU_ONE = 11;
+    public static final int GU_NARROW = 12;
+    public static final int GU_PROSE = 13;
     public static int lcMin(int a, int b) {
         if (a < b) {
             return a;
@@ -856,12 +859,51 @@ public final class Columns {
         }
         return 0;
     }
-    public static int lcItems(emon.Port.Cells wd, emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells it, emon.Port.Cells io) {
+    public static int lcProseLine(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, int l) {
+        // D1216: 1 when line l has 4 words or more and most of them hold two letters (a column of prose, not figures).
+        int w0 = Evidence.lnGet(lt, l, Evidence.lhFirst());
+        int wn = Evidence.lnGet(lt, l, Evidence.lhCount());
+        int k = 0;
+        int j = 0;
+        int n = 0;
+        int c = 0;
+        int lw = 0;
+        int ts = 0;
+        int tl = 0;
+        if (wn < 4) {
+            return 0;
+        }
+        while (k < wn) {
+            ts = Evidence.wdGet(wd, w0 + k, Evidence.hdTstart());
+            tl = Evidence.wdGet(wd, w0 + k, Evidence.hdTlen());
+            n = 0;
+            j = 0;
+            if (ts >= 0) {
+                while (j < tl) {
+                    c = emon.Port.cellsAt(et, ts + j);
+                    if (((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) || (c >= 192)) {
+                        n += 1;
+                    }
+                    j += 1;
+                }
+            }
+            if (n >= 2) {
+                lw += 1;
+            }
+            k += 1;
+        }
+        if ((lw * 2) > wn) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int lcItems(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, emon.Port.Cells ls, emon.Port.Cells it, emon.Port.Cells io) {
         // The ink: one item per word of the lines in `ls` (x0 x1 baseline-mid-times-2 size line y0 y1), and
         // their indices in `io`.
         int n = emon.Port.cellsLen(ls);
         int i = 0;
         int k = 0;
+        int prose = 0;
         emon.Port.cellsDrop(it, 0);
         emon.Port.cellsDrop(io, 0);
         while (i < n) {
@@ -869,6 +911,7 @@ public final class Columns {
             int w0 = Evidence.lnGet(lt, l, Evidence.lhFirst());
             int wn = Evidence.lnGet(lt, l, Evidence.lhCount());
             k = 0;
+            prose = lcProseLine(wd, et, lt, l);
             while (k < wn) {
                 int w = w0 + k;
                 emon.Port.cellsPush(it, Evidence.wdGet(wd, w, Evidence.hdX0()));
@@ -878,11 +921,22 @@ public final class Columns {
                 emon.Port.cellsPush(it, l);
                 emon.Port.cellsPush(it, Evidence.wdGet(wd, w, Evidence.hdY0()));
                 emon.Port.cellsPush(it, Evidence.wdGet(wd, w, Evidence.hdY1()));
+                emon.Port.cellsPush(it, prose);
                 int ni = (emon.Port.cellsLen(it) / IT_STRIDE) - 1;
                 emon.Port.cellsPush(io, ni);
                 k += 1;
             }
             i += 1;
+        }
+        return 0;
+    }
+    public static int lcQualifies(emon.Port.Cells ac, int a) {
+        // D1216: 1 when the active interval a would be a gutter by the plain rule (gutter-rows, gutter-words) if it ended now.
+        int base = a * GU_STRIDE;
+        int lrows = emon.Port.cellsAt(ac, base + GU_LROWS);
+        int rrows = emon.Port.cellsAt(ac, base + GU_RROWS);
+        if ((emon.Port.cellsAt(ac, base + GU_ROWS) >= LC_ROWS) && (lrows >= LC_ROWS) && (rrows >= LC_ROWS) && (emon.Port.cellsAt(ac, base + GU_LSUM) >= (lrows * LC_WORDS)) && (emon.Port.cellsAt(ac, base + GU_RSUM) >= (rrows * LC_WORDS))) {
+            return 1;
         }
         return 0;
     }
@@ -902,6 +956,10 @@ public final class Columns {
         int f = 0;
         if ((rows >= LC_ROWS) && ((lrows >= LC_ROWS) && (rrows >= LC_ROWS)) && ((lsum >= (lrows * LC_WORDS)) && (rsum >= (rrows * LC_WORDS)))) {
             ok = 1;
+        }
+        // D1216: a narrow gutter needs prose down both sides: 8 rows with a line of 4 words or more on each
+        if ((emon.Port.cellsAt(ac, base + GU_NARROW) == 1) && (emon.Port.cellsAt(ac, base + GU_PROSE) < LC_NARROW_ROWS)) {
+            ok = 0;
         }
         if ((gw >= LC_WIDE) && ((lrows >= LC_WIDE_ROWS) && (rrows >= LC_WIDE_ROWS)) && ((lsum >= (lrows * LC_WIDE_WORDS)) && (rsum >= (rrows * LC_WIDE_WORDS))) && (((lrows * 10) >= (rows * 6)) && ((rrows * 10) >= (rows * 6)))) {
             ok = 1;
@@ -971,6 +1029,80 @@ public final class Columns {
         }
         emon.Port.cellsDrop(ac, wi * GU_STRIDE);
         return 0;
+    }
+    public static int lcLineCrosses(emon.Port.Cells it, emon.Port.Cells io, int s, int e, int p0, int p1) {
+        // D1216: 1 when one evidence line has items of the row io[s..e) both left of p0 and right of p1.
+        int a = s;
+        int b = s;
+        int ia = 0;
+        int ib = 0;
+        while (a < e) {
+            ia = emon.Port.cellsAt(io, a);
+            if (emon.Port.cellsAt(it, (ia * IT_STRIDE) + 1) <= p0) {
+                b = s;
+                while (b < e) {
+                    ib = emon.Port.cellsAt(io, b);
+                    if ((emon.Port.cellsAt(it, ib * IT_STRIDE) >= p1) && (emon.Port.cellsAt(it, (ib * IT_STRIDE) + 4) == emon.Port.cellsAt(it, (ia * IT_STRIDE) + 4))) {
+                        return 1;
+                    }
+                    b += 1;
+                }
+            }
+            a += 1;
+        }
+        return 0;
+    }
+    public static int lcRowWords(emon.Port.Cells it, emon.Port.Cells io, int s, int e, int line) {
+        // D1216: the items of the row io[s..e) on evidence line `line`.
+        int k = s;
+        int n = 0;
+        while (k < e) {
+            if (emon.Port.cellsAt(it, (emon.Port.cellsAt(io, k) * IT_STRIDE) + 4) == line) {
+                n += 1;
+            }
+            k += 1;
+        }
+        return n;
+    }
+    public static int lcNarrowOk(emon.Port.Cells it, emon.Port.Cells io, int s, int e, int p0, int p1) {
+        // D1216: the free piece [p0, p1] of the row io[s..e) can be a narrow gutter: no line crosses it, and the line
+        // nearest it on one side at least is prose (`lc-prose-line`: not a table's figures)
+        int k = s;
+        int ix = 0;
+        int lx = -1000000000;
+        int rx = 1000000000;
+        int ll = -1;
+        int rl = -1;
+        int lp = 0;
+        int rp = 0;
+        if (lcLineCrosses(it, io, s, e, p0, p1) == 1) {
+            return 0;
+        }
+        while (k < e) {
+            ix = emon.Port.cellsAt(io, k);
+            if ((emon.Port.cellsAt(it, (ix * IT_STRIDE) + 1) <= p0) && (emon.Port.cellsAt(it, (ix * IT_STRIDE) + 1) > lx)) {
+                lx = emon.Port.cellsAt(it, (ix * IT_STRIDE) + 1);
+                ll = emon.Port.cellsAt(it, (ix * IT_STRIDE) + 4);
+                lp = emon.Port.cellsAt(it, (ix * IT_STRIDE) + 7);
+            }
+            if ((emon.Port.cellsAt(it, ix * IT_STRIDE) >= p1) && (emon.Port.cellsAt(it, ix * IT_STRIDE) < rx)) {
+                rx = emon.Port.cellsAt(it, ix * IT_STRIDE);
+                rl = emon.Port.cellsAt(it, (ix * IT_STRIDE) + 4);
+                rp = emon.Port.cellsAt(it, (ix * IT_STRIDE) + 7);
+            }
+            k += 1;
+        }
+        if ((lp == 0) && (rp == 0)) {
+            return 0;
+        }
+        // and the other side is no lone word (a list marker set as a line of its own beside its text, udhr_16)
+        if ((ll >= 0) && (lcRowWords(it, io, s, e, ll) < 2)) {
+            return 0;
+        }
+        if ((rl >= 0) && (lcRowWords(it, io, s, e, rl) < 2)) {
+            return 0;
+        }
+        return 1;
     }
     public static int lcBestPiece(emon.Port.Cells it, emon.Port.Cells io, int s, int e, int ax0, int ax1, emon.Port.Cells tm) {
         // The widest part of [ax0, ax1] that no item of the row io[s..e) (sorted by x) touches: its ends are
@@ -1082,6 +1214,7 @@ public final class Columns {
         int tab = 0;
         int rx0 = 0;
         int rx1 = 0;
+        int rl = 0;
         emon.Port.cellsDrop(rw, 0);
         while (k < e) {
             int ix = emon.Port.cellsAt(io, k);
@@ -1128,6 +1261,8 @@ public final class Columns {
             emon.Port.cellsPush(gu, 2);
             emon.Port.cellsPush(gu, 0);
             emon.Port.cellsPush(gu, 0);
+            emon.Port.cellsPush(gu, 0);
+            emon.Port.cellsPush(gu, 0);
             lcCloseWithin(gu, ac, rx0, rx1);
         }
         int na = emon.Port.cellsLen(ac) / GU_STRIDE;
@@ -1135,9 +1270,18 @@ public final class Columns {
         while (a < na) {
             int ab = a * GU_STRIDE;
             bw = lcBestPiece(it, io, s, e, emon.Port.cellsAt(ac, ab), emon.Port.cellsAt(ac, ab + 1), tm);
-            if (bw >= ((size * LC_GUT_NUM) / LC_GUT_DEN)) {
+            // D1216: an interval cut down below gutter-min goes on, narrow, while it is a fifth of the size wide
+            // and no line crosses it (the ink either side is two evidence lines)
+            // one that is a gutter already ends there, as before (its extent is unchanged)
+            if ((bw < ((size * LC_GUT_NUM) / LC_GUT_DEN)) && (bw >= (size / 5)) && (lcQualifies(ac, a) == 0) && (lcNarrowOk(it, io, s, e, emon.Port.cellsAt(tm, 0), emon.Port.cellsAt(tm, 1)) == 1)) {
+                emon.Port.cellsSet(ac, ab + GU_NARROW, 1);
+            }
+            if ((bw >= ((size * LC_GUT_NUM) / LC_GUT_DEN)) || ((emon.Port.cellsAt(ac, ab + GU_NARROW) == 1) && (bw >= (size / 5)) && (lcLineCrosses(it, io, s, e, emon.Port.cellsAt(tm, 0), emon.Port.cellsAt(tm, 1)) == 0))) {
                 int p0 = emon.Port.cellsAt(tm, 0);
                 int p1 = emon.Port.cellsAt(tm, 1);
+                if ((emon.Port.cellsAt(ac, ab + GU_NARROW) == 1) && (hasclass == 1) && (lcNarrowOk(it, io, s, e, p0, p1) == 1)) {
+                    emon.Port.cellsSet(ac, ab + GU_PROSE, emon.Port.cellsAt(ac, ab + GU_PROSE) + 1);
+                }
                 emon.Port.cellsSet(ac, ab, p0);
                 emon.Port.cellsSet(ac, ab + 1, p1);
                 if (hasclass == 1) {
@@ -1180,11 +1324,18 @@ public final class Columns {
         emon.Port.cellsDrop(ac, wi * GU_STRIDE);
         if ((hasclass == 1) && (tab == 0)) {
             reach = emon.Port.cellsAt(it, (emon.Port.cellsAt(io, s) * IT_STRIDE) + 1);
+            rl = emon.Port.cellsAt(it, (emon.Port.cellsAt(io, s) * IT_STRIDE) + 4);
             k = s + 1;
             while (k < e) {
                 int ix = emon.Port.cellsAt(io, k);
                 int x0 = emon.Port.cellsAt(it, ix * IT_STRIDE);
-                if ((x0 - reach) >= gmin) {
+                int narrow = 0;
+                if (((x0 - reach) < gmin) && ((x0 - reach) >= (size / 5)) && (emon.Port.cellsAt(it, (ix * IT_STRIDE) + 4) != rl) && (lcNarrowOk(it, io, s, e, reach, x0) == 1)) {
+                    narrow = 1;
+                }
+                // D1216 (#61): a gap narrower than gutter-min between two evidence lines (an OpenOffice export
+                // sets its columns 3 pt apart) begins a narrow interval
+                if (((x0 - reach) >= gmin) || (narrow == 1)) {
                     hit = 0;
                     a = 0;
                     while (a < (emon.Port.cellsLen(ac) / GU_STRIDE)) {
@@ -1206,7 +1357,12 @@ public final class Columns {
                         emon.Port.cellsPush(ac, 0);
                         emon.Port.cellsPush(ac, ry0);
                         emon.Port.cellsPush(ac, 0);
+                        emon.Port.cellsPush(ac, narrow);
+                        emon.Port.cellsPush(ac, narrow);
                     }
+                }
+                if (emon.Port.cellsAt(it, (ix * IT_STRIDE) + 1) > reach) {
+                    rl = emon.Port.cellsAt(it, (ix * IT_STRIDE) + 4);
                 }
                 reach = lcMax(reach, emon.Port.cellsAt(it, (ix * IT_STRIDE) + 1));
                 k += 1;
@@ -1214,7 +1370,7 @@ public final class Columns {
         }
         return 0;
     }
-    public static int lcSweep(emon.Port.Cells wd, emon.Port.Cells lt, emon.Port.Cells ls, int dom, emon.Port.Cells it, emon.Port.Cells io, emon.Port.Cells rw, emon.Port.Cells gu, emon.Port.Cells ac, emon.Port.Cells tm) {
+    public static int lcSweep(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells lt, emon.Port.Cells ls, int dom, emon.Port.Cells it, emon.Port.Cells io, emon.Port.Cells rw, emon.Port.Cells gu, emon.Port.Cells ac, emon.Port.Cells tm) {
         // The gutters of the words of the lines in `ls`: ink rows top to bottom (SPEC 10.1.1 step 1). A row
         // is the words whose baselines are within half a size of the first's.
         int s = 0;
@@ -1230,7 +1386,7 @@ public final class Columns {
         emon.Port.cellsDrop(tm, 0);
         emon.Port.cellsPush(tm, 0);
         emon.Port.cellsPush(tm, 0);
-        lcItems(wd, lt, ls, it, io);
+        lcItems(wd, et, lt, ls, it, io);
         int m = emon.Port.cellsLen(io);
         if (m == 0) {
             return 0;
@@ -1376,6 +1532,8 @@ public final class Columns {
                         emon.Port.cellsPush(gu, nr * 2);
                         emon.Port.cellsPush(gu, 0);
                         emon.Port.cellsPush(gu, bot);
+                        emon.Port.cellsPush(gu, 0);
+                        emon.Port.cellsPush(gu, 0);
                         emon.Port.cellsPush(gu, 0);
                         added += 1;
                     }
@@ -1854,6 +2012,8 @@ public final class Columns {
             emon.Port.cellsPush(gu, cut);
             emon.Port.cellsPush(gu, emon.Port.cellsAt(pr, PR_Y2MIN) / 2);
             emon.Port.cellsPush(gu, emon.Port.cellsAt(pr, PR_Y1MAX));
+            emon.Port.cellsPush(gu, 0);
+            emon.Port.cellsPush(gu, 0);
             emon.Port.cellsPush(gu, 0);
             emon.Port.cellsPush(gu, 0);
             emon.Port.cellsPush(gu, 0);
@@ -2447,7 +2607,7 @@ public final class Columns {
             lcKeepReceiptPriceLane(wd, et, lt, ls, sd);
         }
         clearCut = lcClearCut(wd, lt, ls, dom, tm, pr);
-        lcSweep(wd, lt, ls, dom, it, io, rw, gu, ac, tm);
+        lcSweep(wd, et, lt, ls, dom, it, io, rw, gu, ac, tm);
         lcOcrLineGutters(wd, lt, ls, dom, gu);
         lcMerge(gu, dom);
         lcSortGu(gu);

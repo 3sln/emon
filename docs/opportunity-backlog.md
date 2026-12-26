@@ -66,8 +66,8 @@ I merged overlapping items into one row each (cord-summary, cord-extras, lexicon
 
 ## GitHub issues (queued 2026-12-25)
 
-- **#61. A two-column tagged PDF (OpenOffice export) interleaves its
-  columns.** WCAG PDF3 example 1, `reading-order-2cols-oo.pdf`. The
+- **#61 (done, D1216). A two-column tagged PDF (OpenOffice export)
+  interleaves its columns.** WCAG PDF3 example 1, `reading-order-2cols-oo.pdf`. The
   Word export of the same page passes and is the control.
   - The right column's continuation comes before the title.
   - The title splits into two headings.

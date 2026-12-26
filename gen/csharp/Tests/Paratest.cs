@@ -1081,6 +1081,52 @@ public static class Paratest {
         emon.Testport.AssertText(t1, "C;E:Introduction;E:Filing Requirements;E:Income;E:Sign Your Return;E:Assemble Your Return;E:Tax Table;E:Index;", "seven entries, one toc");
     }
     [Xunit.Fact]
+    public static void TestColumnsThreePointsApartAreTwoColumns() {
+        // D1216 (#61): an OpenOffice export sets its two columns 3 pt apart, narrower than gutter-min (6 pt here). The
+        // lines are evidence lines of their own and prose: the left column is read whole, then the right.
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells ord = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        emon.Port.Cells fr = emon.Port.NewCells();
+        emon.Port.Cells gp = emon.Port.NewCells();
+        emon.Port.Cells st = emon.Port.NewCells();
+        System.Text.StringBuilder t1 = emon.Testport.NewText();
+        PtCline(wd, ln, et, emon.Testport.TextBlob("l0a l0b l0c l0d l0e"), 1, 7200, 10000, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("r0a r0b r0c r0d r0e"), 1, 13200, 10000, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("l1a l1b l1c l1d l1e"), 1, 7200, 11500, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("r1a r1b r1c r1d r1e"), 1, 13200, 11500, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("l2a l2b l2c l2d l2e"), 1, 7200, 13000, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("r2a r2b r2c r2d r2e"), 1, 13200, 13000, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("l3a l3b l3c l3d l3e"), 1, 7200, 14500, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("r3a r3b r3c r3d r3e"), 1, 13200, 14500, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("l4a l4b l4c l4d l4e"), 1, 7200, 16000, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("r4a r4b r4c r4d r4e"), 1, 13200, 16000, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("l5a l5b l5c l5d l5e"), 1, 7200, 17500, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("r5a r5b r5c r5d r5e"), 1, 13200, 17500, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("l6a l6b l6c l6d l6e"), 1, 7200, 19000, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("r6a r6b r6c r6d r6e"), 1, 13200, 19000, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("l7a l7b l7c l7d l7e"), 1, 7200, 20500, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("r7a r7b r7c r7d r7e"), 1, 13200, 20500, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("l8a l8b l8c l8d l8e"), 1, 7200, 22000, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("r8a r8b r8c r8d r8e"), 1, 13200, 22000, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("l9a l9b l9c l9d l9e."), 1, 7200, 23500, 1200, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("r9a r9b r9c r9d r9e."), 1, 13200, 23500, 1200, 1000);
+        emon.Testport.AssertEq(PtRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "narrow columns: well formed");
+        PtBrief(t1, nodes, regions, text);
+        emon.Testport.AssertText(t1, "P2:l0a l0b l0c l0d l0e l1a l1b l1c l1d l1e l2a l2b l2c l2d l2e l3a l3b l3c l3d l3e l4a l4b l4c l4d l4e l5a l5b l5c l5d l5e l6a l6b l6c l6d l6e l7a l7b l7c l7d l7e l8a l8b l8c l8d l8e l9a l9b l9c l9d l9e. r0a r0b r0c r0d r0e r1a r1b r1c r1d r1e r2a r2b r2c r2d r2e r3a r3b r3c r3d r3e r4a r4b r4c r4d r4e r5a r5b r5c r5d r5e r6a r6b r6c r6d r6e r7a r7b r7c r7d r7e r8a r8b r8c r8d r8e r9a r9b r9c r9d r9e.;", "the left column whole, then the right");
+        emon.Testport.AssertEq(Model.PageLayoutCount(pages, 0), 2, "two cells");
+    }
+    [Xunit.Fact]
     public static void TestColumnsAreReadOneAfterTheOtherAndJoinedByTheirSignals() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

@@ -1058,6 +1058,51 @@ public final class Paratest {
         ptBrief(t1, nodes, regions, text);
         emon.Testport.assertText(t1, "C;E:Introduction;E:Filing Requirements;E:Income;E:Sign Your Return;E:Assemble Your Return;E:Tax Table;E:Index;", "seven entries, one toc");
     }
+    public static void testColumnsThreePointsApartAreTwoColumns() {
+        // D1216 (#61): an OpenOffice export sets its two columns 3 pt apart, narrower than gutter-min (6 pt here). The
+        // lines are evidence lines of their own and prose: the left column is read whole, then the right.
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells ord = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells fr = emon.Port.newCells();
+        emon.Port.Cells gp = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        StringBuilder t1 = emon.Testport.newText();
+        ptCline(wd, ln, et, emon.Testport.textBlob("l0a l0b l0c l0d l0e"), 1, 7200, 10000, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("r0a r0b r0c r0d r0e"), 1, 13200, 10000, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("l1a l1b l1c l1d l1e"), 1, 7200, 11500, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("r1a r1b r1c r1d r1e"), 1, 13200, 11500, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("l2a l2b l2c l2d l2e"), 1, 7200, 13000, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("r2a r2b r2c r2d r2e"), 1, 13200, 13000, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("l3a l3b l3c l3d l3e"), 1, 7200, 14500, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("r3a r3b r3c r3d r3e"), 1, 13200, 14500, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("l4a l4b l4c l4d l4e"), 1, 7200, 16000, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("r4a r4b r4c r4d r4e"), 1, 13200, 16000, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("l5a l5b l5c l5d l5e"), 1, 7200, 17500, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("r5a r5b r5c r5d r5e"), 1, 13200, 17500, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("l6a l6b l6c l6d l6e"), 1, 7200, 19000, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("r6a r6b r6c r6d r6e"), 1, 13200, 19000, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("l7a l7b l7c l7d l7e"), 1, 7200, 20500, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("r7a r7b r7c r7d r7e"), 1, 13200, 20500, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("l8a l8b l8c l8d l8e"), 1, 7200, 22000, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("r8a r8b r8c r8d r8e"), 1, 13200, 22000, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("l9a l9b l9c l9d l9e."), 1, 7200, 23500, 1200, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("r9a r9b r9c r9d r9e."), 1, 13200, 23500, 1200, 1000);
+        emon.Testport.assertEq(ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "narrow columns: well formed");
+        ptBrief(t1, nodes, regions, text);
+        emon.Testport.assertText(t1, "P2:l0a l0b l0c l0d l0e l1a l1b l1c l1d l1e l2a l2b l2c l2d l2e l3a l3b l3c l3d l3e l4a l4b l4c l4d l4e l5a l5b l5c l5d l5e l6a l6b l6c l6d l6e l7a l7b l7c l7d l7e l8a l8b l8c l8d l8e l9a l9b l9c l9d l9e. r0a r0b r0c r0d r0e r1a r1b r1c r1d r1e r2a r2b r2c r2d r2e r3a r3b r3c r3d r3e r4a r4b r4c r4d r4e r5a r5b r5c r5d r5e r6a r6b r6c r6d r6e r7a r7b r7c r7d r7e r8a r8b r8c r8d r8e r9a r9b r9c r9d r9e.;", "the left column whole, then the right");
+        emon.Testport.assertEq(Model.pageLayoutCount(pages, 0), 2, "two cells");
+    }
     public static void testColumnsAreReadOneAfterTheOtherAndJoinedByTheirSignals() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

@@ -21,6 +21,8 @@ const lcGutDen int32 = 5
 
 const lcWords int32 = 3
 
+const lcNarrowRows int32 = 8
+
 const lcHole int32 = 3
 
 const lcGapNum int32 = 5
@@ -111,9 +113,9 @@ func LcCfStride() int32 {
 	return 13
 }
 
-const itStride int32 = 7
+const itStride int32 = 8
 
-const guStride int32 = 12
+const guStride int32 = 14
 
 const guTop int32 = 2
 
@@ -134,6 +136,10 @@ const guFlag int32 = 9
 const guPbot int32 = 10
 
 const guOne int32 = 11
+
+const guNarrow int32 = 12
+
+const guProse int32 = 13
 
 func lcMin(a int32, b int32) int32 {
 	if a < b {
@@ -956,12 +962,52 @@ func lcSortItems(it *port.Cells, io *port.Cells, from int32, to int32, mode int3
 	return 0
 }
 
-func lcItems(wd *port.Cells, lt *port.Cells, ls *port.Cells, it *port.Cells, io *port.Cells) int32 {
+func lcProseLine(wd *port.Cells, et *port.Cells, lt *port.Cells, l int32) int32 {
+	// D1216: 1 when line l has 4 words or more and most of them hold two letters (a column of prose, not figures).
+	var w0 int32 = evidence.LnGet(lt, l, evidence.LhFirst())
+	var wn int32 = evidence.LnGet(lt, l, evidence.LhCount())
+	var k int32 = 0
+	var j int32 = 0
+	var n int32 = 0
+	var c int32 = 0
+	var lw int32 = 0
+	var ts int32 = 0
+	var tl int32 = 0
+	if wn < 4 {
+		return 0
+	}
+	for k < wn {
+		ts = evidence.WdGet(wd, w0+k, evidence.HdTstart())
+		tl = evidence.WdGet(wd, w0+k, evidence.HdTlen())
+		n = 0
+		j = 0
+		if ts >= 0 {
+			for j < tl {
+				c = port.CellsAt(et, ts+j)
+				if ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) || (c >= 192) {
+					n += 1
+				}
+				j += 1
+			}
+		}
+		if n >= 2 {
+			lw += 1
+		}
+		k += 1
+	}
+	if (lw * 2) > wn {
+		return 1
+	}
+	return 0
+}
+
+func lcItems(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, it *port.Cells, io *port.Cells) int32 {
 	// The ink: one item per word of the lines in `ls` (x0 x1 baseline-mid-times-2 size line y0 y1), and
 	// their indices in `io`.
 	var n int32 = port.CellsLen(ls)
 	var i int32 = 0
 	var k int32 = 0
+	var prose int32 = 0
 	port.CellsDrop(it, 0)
 	port.CellsDrop(io, 0)
 	for i < n {
@@ -969,6 +1015,7 @@ func lcItems(wd *port.Cells, lt *port.Cells, ls *port.Cells, it *port.Cells, io 
 		var w0 int32 = evidence.LnGet(lt, l, evidence.LhFirst())
 		var wn int32 = evidence.LnGet(lt, l, evidence.LhCount())
 		k = 0
+		prose = lcProseLine(wd, et, lt, l)
 		for k < wn {
 			var w int32 = w0 + k
 			port.CellsPush(it, evidence.WdGet(wd, w, evidence.HdX0()))
@@ -978,11 +1025,23 @@ func lcItems(wd *port.Cells, lt *port.Cells, ls *port.Cells, it *port.Cells, io 
 			port.CellsPush(it, l)
 			port.CellsPush(it, evidence.WdGet(wd, w, evidence.HdY0()))
 			port.CellsPush(it, evidence.WdGet(wd, w, evidence.HdY1()))
+			port.CellsPush(it, prose)
 			var ni int32 = (port.CellsLen(it) / itStride) - 1
 			port.CellsPush(io, ni)
 			k += 1
 		}
 		i += 1
+	}
+	return 0
+}
+
+func lcQualifies(ac *port.Cells, a int32) int32 {
+	// D1216: 1 when the active interval a would be a gutter by the plain rule (gutter-rows, gutter-words) if it ended now.
+	var base int32 = a * guStride
+	var lrows int32 = port.CellsAt(ac, base+guLrows)
+	var rrows int32 = port.CellsAt(ac, base+guRrows)
+	if (port.CellsAt(ac, base+guRows) >= lcRows) && (lrows >= lcRows) && (rrows >= lcRows) && (port.CellsAt(ac, base+guLsum) >= (lrows * lcWords)) && (port.CellsAt(ac, base+guRsum) >= (rrows * lcWords)) {
+		return 1
 	}
 	return 0
 }
@@ -1003,6 +1062,10 @@ func lcClose(gu *port.Cells, ac *port.Cells, a int32) int32 {
 	var f int32 = 0
 	if (rows >= lcRows) && ((lrows >= lcRows) && (rrows >= lcRows)) && ((lsum >= (lrows * lcWords)) && (rsum >= (rrows * lcWords))) {
 		ok = 1
+	}
+	// D1216: a narrow gutter needs prose down both sides: 8 rows with a line of 4 words or more on each
+	if (port.CellsAt(ac, base+guNarrow) == 1) && (port.CellsAt(ac, base+guProse) < lcNarrowRows) {
+		ok = 0
 	}
 	if (gw >= lcWide) && ((lrows >= lcWideRows) && (rrows >= lcWideRows)) && ((lsum >= (lrows * lcWideWords)) && (rsum >= (rrows * lcWideWords))) && (((lrows * 10) >= (rows * 6)) && ((rrows * 10) >= (rows * 6))) {
 		ok = 1
@@ -1076,6 +1139,83 @@ func lcCloseWithin(gu *port.Cells, ac *port.Cells, rx0 int32, rx1 int32) int32 {
 	}
 	port.CellsDrop(ac, wi*guStride)
 	return 0
+}
+
+func lcLineCrosses(it *port.Cells, io *port.Cells, s int32, e int32, p0 int32, p1 int32) int32 {
+	// D1216: 1 when one evidence line has items of the row io[s..e) both left of p0 and right of p1.
+	var a int32 = s
+	var b int32 = s
+	var ia int32 = 0
+	var ib int32 = 0
+	for a < e {
+		ia = port.CellsAt(io, a)
+		if port.CellsAt(it, (ia*itStride)+1) <= p0 {
+			b = s
+			for b < e {
+				ib = port.CellsAt(io, b)
+				if (port.CellsAt(it, ib*itStride) >= p1) && (port.CellsAt(it, (ib*itStride)+4) == port.CellsAt(it, (ia*itStride)+4)) {
+					return 1
+				}
+				b += 1
+			}
+		}
+		a += 1
+	}
+	return 0
+}
+
+func lcRowWords(it *port.Cells, io *port.Cells, s int32, e int32, line int32) int32 {
+	// D1216: the items of the row io[s..e) on evidence line `line`.
+	var k int32 = s
+	var n int32 = 0
+	for k < e {
+		if port.CellsAt(it, (port.CellsAt(io, k)*itStride)+4) == line {
+			n += 1
+		}
+		k += 1
+	}
+	return n
+}
+
+func lcNarrowOk(it *port.Cells, io *port.Cells, s int32, e int32, p0 int32, p1 int32) int32 {
+	// D1216: the free piece [p0, p1] of the row io[s..e) can be a narrow gutter: no line crosses it, and the line
+	// nearest it on one side at least is prose (`lc-prose-line`: not a table's figures)
+	var k int32 = s
+	var ix int32 = 0
+	var lx int32 = -1000000000
+	var rx int32 = 1000000000
+	var ll int32 = -1
+	var rl int32 = -1
+	var lp int32 = 0
+	var rp int32 = 0
+	if lcLineCrosses(it, io, s, e, p0, p1) == 1 {
+		return 0
+	}
+	for k < e {
+		ix = port.CellsAt(io, k)
+		if (port.CellsAt(it, (ix*itStride)+1) <= p0) && (port.CellsAt(it, (ix*itStride)+1) > lx) {
+			lx = port.CellsAt(it, (ix*itStride)+1)
+			ll = port.CellsAt(it, (ix*itStride)+4)
+			lp = port.CellsAt(it, (ix*itStride)+7)
+		}
+		if (port.CellsAt(it, ix*itStride) >= p1) && (port.CellsAt(it, ix*itStride) < rx) {
+			rx = port.CellsAt(it, ix*itStride)
+			rl = port.CellsAt(it, (ix*itStride)+4)
+			rp = port.CellsAt(it, (ix*itStride)+7)
+		}
+		k += 1
+	}
+	if (lp == 0) && (rp == 0) {
+		return 0
+	}
+	// and the other side is no lone word (a list marker set as a line of its own beside its text, udhr_16)
+	if (ll >= 0) && (lcRowWords(it, io, s, e, ll) < 2) {
+		return 0
+	}
+	if (rl >= 0) && (lcRowWords(it, io, s, e, rl) < 2) {
+		return 0
+	}
+	return 1
 }
 
 func lcBestPiece(it *port.Cells, io *port.Cells, s int32, e int32, ax0 int32, ax1 int32, tm *port.Cells) int32 {
@@ -1191,6 +1331,7 @@ func lcRow(it *port.Cells, io *port.Cells, s int32, e int32, size int32, ry0 int
 	var tab int32 = 0
 	var rx0 int32 = 0
 	var rx1 int32 = 0
+	var rl int32 = 0
 	port.CellsDrop(rw, 0)
 	for k < e {
 		var ix int32 = port.CellsAt(io, k)
@@ -1237,6 +1378,8 @@ func lcRow(it *port.Cells, io *port.Cells, s int32, e int32, size int32, ry0 int
 		port.CellsPush(gu, 2)
 		port.CellsPush(gu, 0)
 		port.CellsPush(gu, 0)
+		port.CellsPush(gu, 0)
+		port.CellsPush(gu, 0)
 		lcCloseWithin(gu, ac, rx0, rx1)
 	}
 	var na int32 = port.CellsLen(ac) / guStride
@@ -1244,9 +1387,18 @@ func lcRow(it *port.Cells, io *port.Cells, s int32, e int32, size int32, ry0 int
 	for a < na {
 		var ab int32 = a * guStride
 		bw = lcBestPiece(it, io, s, e, port.CellsAt(ac, ab), port.CellsAt(ac, ab+1), tm)
-		if bw >= ((size * lcGutNum) / lcGutDen) {
+		// D1216: an interval cut down below gutter-min goes on, narrow, while it is a fifth of the size wide
+		// and no line crosses it (the ink either side is two evidence lines)
+		// one that is a gutter already ends there, as before (its extent is unchanged)
+		if (bw < ((size * lcGutNum) / lcGutDen)) && (bw >= (size / 5)) && (lcQualifies(ac, a) == 0) && (lcNarrowOk(it, io, s, e, port.CellsAt(tm, 0), port.CellsAt(tm, 1)) == 1) {
+			port.CellsSet(ac, ab+guNarrow, 1)
+		}
+		if (bw >= ((size * lcGutNum) / lcGutDen)) || ((port.CellsAt(ac, ab+guNarrow) == 1) && (bw >= (size / 5)) && (lcLineCrosses(it, io, s, e, port.CellsAt(tm, 0), port.CellsAt(tm, 1)) == 0)) {
 			var p0 int32 = port.CellsAt(tm, 0)
 			var p1 int32 = port.CellsAt(tm, 1)
+			if (port.CellsAt(ac, ab+guNarrow) == 1) && (hasclass == 1) && (lcNarrowOk(it, io, s, e, p0, p1) == 1) {
+				port.CellsSet(ac, ab+guProse, port.CellsAt(ac, ab+guProse)+1)
+			}
 			port.CellsSet(ac, ab, p0)
 			port.CellsSet(ac, ab+1, p1)
 			if hasclass == 1 {
@@ -1289,11 +1441,18 @@ func lcRow(it *port.Cells, io *port.Cells, s int32, e int32, size int32, ry0 int
 	port.CellsDrop(ac, wi*guStride)
 	if (hasclass == 1) && (tab == 0) {
 		reach = port.CellsAt(it, (port.CellsAt(io, s)*itStride)+1)
+		rl = port.CellsAt(it, (port.CellsAt(io, s)*itStride)+4)
 		k = s + 1
 		for k < e {
 			var ix int32 = port.CellsAt(io, k)
 			var x0 int32 = port.CellsAt(it, ix*itStride)
-			if (x0 - reach) >= gmin {
+			var narrow int32 = 0
+			if ((x0 - reach) < gmin) && ((x0 - reach) >= (size / 5)) && (port.CellsAt(it, (ix*itStride)+4) != rl) && (lcNarrowOk(it, io, s, e, reach, x0) == 1) {
+				narrow = 1
+			}
+			// D1216 (#61): a gap narrower than gutter-min between two evidence lines (an OpenOffice export
+			// sets its columns 3 pt apart) begins a narrow interval
+			if ((x0 - reach) >= gmin) || (narrow == 1) {
 				hit = 0
 				a = 0
 				for a < (port.CellsLen(ac) / guStride) {
@@ -1315,7 +1474,12 @@ func lcRow(it *port.Cells, io *port.Cells, s int32, e int32, size int32, ry0 int
 					port.CellsPush(ac, 0)
 					port.CellsPush(ac, ry0)
 					port.CellsPush(ac, 0)
+					port.CellsPush(ac, narrow)
+					port.CellsPush(ac, narrow)
 				}
+			}
+			if port.CellsAt(it, (ix*itStride)+1) > reach {
+				rl = port.CellsAt(it, (ix*itStride)+4)
 			}
 			reach = lcMax(reach, port.CellsAt(it, (ix*itStride)+1))
 			k += 1
@@ -1324,7 +1488,7 @@ func lcRow(it *port.Cells, io *port.Cells, s int32, e int32, size int32, ry0 int
 	return 0
 }
 
-func lcSweep(wd *port.Cells, lt *port.Cells, ls *port.Cells, dom int32, it *port.Cells, io *port.Cells, rw *port.Cells, gu *port.Cells, ac *port.Cells, tm *port.Cells) int32 {
+func lcSweep(wd *port.Cells, et *port.Cells, lt *port.Cells, ls *port.Cells, dom int32, it *port.Cells, io *port.Cells, rw *port.Cells, gu *port.Cells, ac *port.Cells, tm *port.Cells) int32 {
 	// The gutters of the words of the lines in `ls`: ink rows top to bottom (SPEC 10.1.1 step 1). A row
 	// is the words whose baselines are within half a size of the first's.
 	var s int32 = 0
@@ -1340,7 +1504,7 @@ func lcSweep(wd *port.Cells, lt *port.Cells, ls *port.Cells, dom int32, it *port
 	port.CellsDrop(tm, 0)
 	port.CellsPush(tm, 0)
 	port.CellsPush(tm, 0)
-	lcItems(wd, lt, ls, it, io)
+	lcItems(wd, et, lt, ls, it, io)
 	var m int32 = port.CellsLen(io)
 	if m == 0 {
 		return 0
@@ -1487,6 +1651,8 @@ func lcOcrLineGutters(wd *port.Cells, lt *port.Cells, ls *port.Cells, dom int32,
 					port.CellsPush(gu, nr*2)
 					port.CellsPush(gu, 0)
 					port.CellsPush(gu, bot)
+					port.CellsPush(gu, 0)
+					port.CellsPush(gu, 0)
 					port.CellsPush(gu, 0)
 					added += 1
 				}
@@ -1992,6 +2158,8 @@ func lcAddClearCut(lt *port.Cells, ls *port.Cells, gu *port.Cells, pr *port.Cell
 		port.CellsPush(gu, cut)
 		port.CellsPush(gu, port.CellsAt(pr, prY2min)/2)
 		port.CellsPush(gu, port.CellsAt(pr, prY1max))
+		port.CellsPush(gu, 0)
+		port.CellsPush(gu, 0)
 		port.CellsPush(gu, 0)
 		port.CellsPush(gu, 0)
 		port.CellsPush(gu, 0)
@@ -2607,7 +2775,7 @@ func LcPage(wd *port.Cells, et *port.Cells, lt *port.Cells, page int32, ls *port
 		lcKeepReceiptPriceLane(wd, et, lt, ls, sd)
 	}
 	clearCut = lcClearCut(wd, lt, ls, dom, tm, pr)
-	lcSweep(wd, lt, ls, dom, it, io, rw, gu, ac, tm)
+	lcSweep(wd, et, lt, ls, dom, it, io, rw, gu, ac, tm)
 	lcOcrLineGutters(wd, lt, ls, dom, gu)
 	lcMerge(gu, dom)
 	lcSortGu(gu)

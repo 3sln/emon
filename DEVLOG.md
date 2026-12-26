@@ -21706,3 +21706,49 @@ the word, so the field went on the document node as `unbound`.
     _64, _73);
   - the unlinked changes (cordtest_9, cordvalidation_56).
 - [ ] **Signed off** (maintainer)
+
+### D1216: narrow gutters between evidence lines of prose (#61)
+
+#61: the OpenOffice export of WCAG PDF3 example 1 was read row by row
+across its two columns, with the title split into two headings. The
+Word export of the same page passes. OpenOffice sets the columns 3 pt
+apart: the left lines end as far right as x 303, and the right ones
+start at x 306. gutter-min is 3/5 of the size (about 7 pt here), so no
+gutter was found.
+
+- [x] `lc-row` (columns.kin) takes a narrow interval, below gutter-min
+  and at least a fifth of the size wide, where:
+  - no evidence line crosses it;
+  - the line nearest it on one side is prose (`lc-prose-line`: 4
+    words or more, most of them holding two letters);
+  - the line on the other side has two words in the row at least.
+  - Such an interval starts there, or a wide interval cut down to
+    that width turns narrow. A wide one that is a gutter already
+    (`lc-qualifies`) ends where it narrows, as before, so existing
+    gutters keep their extents.
+  - A narrow interval goes on while no line crosses it.
+  - It is a gutter only after 8 prose rows (`GU_PROSE`).
+  - The gutter rows gain two fields (stride 14), and the items one
+    (`prose`, stride 8).
+- [x] What the guards are for (the first version changed 17 layouts
+  and 12 records, cc197):
+  - tax tables, whose lines of figures are 3 pt apart (irs_11): no
+    prose;
+  - numbered paragraphs whose marker is a line of its own beside the
+    text (udhr_16): a lone word;
+  - forms and arXiv pages whose gutters already existed: their
+    extents.
+- [x] New law `test-columns-three-points-apart-are-two-columns`. It
+  fails without the narrow gutter.
+- [x] Results (cc198 against 196):
+  - #61: two column fragments, `Application for this and that` one
+    heading, `Header One` before `Another list`, both lists keeping
+    their 3 and 4 items. The Word export is unchanged.
+  - udhr_13, p. 35: the text column is no longer interleaved with the
+    photo caption beside it.
+  - doclaynet_131 (a Perl listing): each line of code is followed by
+    its own comment, where all the code came before all the comments.
+  - One ICDAR record changed its page-3 layout cells only; its
+    document tree is the same.
+  - No record lost or gained. Every other check passed.
+- [ ] **Signed off** (maintainer)

@@ -12,6 +12,7 @@ pub(crate) const LC_ROWS: i32 = 3;
 pub(crate) const LC_GUT_NUM: i32 = 3;
 pub(crate) const LC_GUT_DEN: i32 = 5;
 pub(crate) const LC_WORDS: i32 = 3;
+pub(crate) const LC_NARROW_ROWS: i32 = 8;
 pub(crate) const LC_HOLE: i32 = 3;
 pub(crate) const LC_GAP_NUM: i32 = 5;
 pub(crate) const LC_GAP_DEN: i32 = 2;
@@ -58,8 +59,8 @@ pub(crate) const CF_REF: i32 = 12;
 pub fn lc_cf_stride() -> i32 {
     return 13;
 }
-pub(crate) const IT_STRIDE: i32 = 7;
-pub(crate) const GU_STRIDE: i32 = 12;
+pub(crate) const IT_STRIDE: i32 = 8;
+pub(crate) const GU_STRIDE: i32 = 14;
 pub(crate) const GU_TOP: i32 = 2;
 pub(crate) const GU_BOT: i32 = 3;
 pub(crate) const GU_ROWS: i32 = 4;
@@ -70,6 +71,8 @@ pub(crate) const GU_RSUM: i32 = 8;
 pub(crate) const GU_FLAG: i32 = 9;
 pub(crate) const GU_PBOT: i32 = 10;
 pub(crate) const GU_ONE: i32 = 11;
+pub(crate) const GU_NARROW: i32 = 12;
+pub(crate) const GU_PROSE: i32 = 13;
 pub(crate) fn lc_min(a: i32, b: i32) -> i32 {
     if a < b {
         return a;
@@ -859,12 +862,51 @@ pub(crate) fn lc_sort_items(it: &mut crate::port::Cells, mut io: &mut crate::por
     }
     return 0;
 }
-pub(crate) fn lc_items(wd: &mut crate::port::Cells, lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, mut it: &mut crate::port::Cells, mut io: &mut crate::port::Cells) -> i32 {
+pub(crate) fn lc_prose_line(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, lt: &mut crate::port::Cells, l: i32) -> i32 {
+    // D1216: 1 when line l has 4 words or more and most of them hold two letters (a column of prose, not figures).
+    let w0: i32 = ln_get(lt, l, lh_first());
+    let wn: i32 = ln_get(lt, l, lh_count());
+    let mut k: i32 = 0;
+    let mut j: i32 = 0;
+    let mut n: i32 = 0;
+    let mut c: i32 = 0;
+    let mut lw: i32 = 0;
+    let mut ts: i32 = 0;
+    let mut tl: i32 = 0;
+    if wn < 4 {
+        return 0;
+    }
+    while k < wn {
+        ts = wd_get(wd, w0 + k, hd_tstart());
+        tl = wd_get(wd, w0 + k, hd_tlen());
+        n = 0;
+        j = 0;
+        if ts >= 0 {
+            while j < tl {
+                c = crate::port::cells_at(et, ts + j);
+                if ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) || (c >= 192) {
+                    n += 1;
+                }
+                j += 1;
+            }
+        }
+        if n >= 2 {
+            lw += 1;
+        }
+        k += 1;
+    }
+    if (lw * 2) > wn {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn lc_items(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, mut it: &mut crate::port::Cells, mut io: &mut crate::port::Cells) -> i32 {
     // The ink: one item per word of the lines in `ls` (x0 x1 baseline-mid-times-2 size line y0 y1), and
     // their indices in `io`.
     let n: i32 = crate::port::cells_len(ls);
     let mut i: i32 = 0;
     let mut k: i32 = 0;
+    let mut prose: i32 = 0;
     crate::port::cells_drop(it, 0);
     crate::port::cells_drop(io, 0);
     while i < n {
@@ -872,6 +914,7 @@ pub(crate) fn lc_items(wd: &mut crate::port::Cells, lt: &mut crate::port::Cells,
         let w0: i32 = ln_get(lt, l, lh_first());
         let wn: i32 = ln_get(lt, l, lh_count());
         k = 0;
+        prose = lc_prose_line(wd, et, lt, l);
         while k < wn {
             let w: i32 = w0 + k;
             crate::port::cells_push(it, wd_get(wd, w, hd_x0()));
@@ -881,11 +924,22 @@ pub(crate) fn lc_items(wd: &mut crate::port::Cells, lt: &mut crate::port::Cells,
             crate::port::cells_push(it, l);
             crate::port::cells_push(it, wd_get(wd, w, hd_y0()));
             crate::port::cells_push(it, wd_get(wd, w, hd_y1()));
+            crate::port::cells_push(it, prose);
             let ni: i32 = (crate::port::cells_len(it) / IT_STRIDE) - 1;
             crate::port::cells_push(io, ni);
             k += 1;
         }
         i += 1;
+    }
+    return 0;
+}
+pub(crate) fn lc_qualifies(ac: &mut crate::port::Cells, a: i32) -> i32 {
+    // D1216: 1 when the active interval a would be a gutter by the plain rule (gutter-rows, gutter-words) if it ended now.
+    let base: i32 = a * GU_STRIDE;
+    let lrows: i32 = crate::port::cells_at(ac, base + GU_LROWS);
+    let rrows: i32 = crate::port::cells_at(ac, base + GU_RROWS);
+    if (crate::port::cells_at(ac, base + GU_ROWS) >= LC_ROWS) && (lrows >= LC_ROWS) && (rrows >= LC_ROWS) && (crate::port::cells_at(ac, base + GU_LSUM) >= (lrows * LC_WORDS)) && (crate::port::cells_at(ac, base + GU_RSUM) >= (rrows * LC_WORDS)) {
+        return 1;
     }
     return 0;
 }
@@ -905,6 +959,10 @@ pub(crate) fn lc_close(mut gu: &mut crate::port::Cells, ac: &mut crate::port::Ce
     let mut f: i32 = 0;
     if (rows >= LC_ROWS) && ((lrows >= LC_ROWS) && (rrows >= LC_ROWS)) && ((lsum >= (lrows * LC_WORDS)) && (rsum >= (rrows * LC_WORDS))) {
         ok = 1;
+    }
+    // D1216: a narrow gutter needs prose down both sides: 8 rows with a line of 4 words or more on each
+    if (crate::port::cells_at(ac, base + GU_NARROW) == 1) && (crate::port::cells_at(ac, base + GU_PROSE) < LC_NARROW_ROWS) {
+        ok = 0;
     }
     if (gw >= LC_WIDE) && ((lrows >= LC_WIDE_ROWS) && (rrows >= LC_WIDE_ROWS)) && ((lsum >= (lrows * LC_WIDE_WORDS)) && (rsum >= (rrows * LC_WIDE_WORDS))) && (((lrows * 10) >= (rows * 6)) && ((rrows * 10) >= (rows * 6))) {
         ok = 1;
@@ -974,6 +1032,80 @@ pub(crate) fn lc_close_within(mut gu: &mut crate::port::Cells, mut ac: &mut crat
     }
     crate::port::cells_drop(ac, wi * GU_STRIDE);
     return 0;
+}
+pub(crate) fn lc_line_crosses(it: &mut crate::port::Cells, io: &mut crate::port::Cells, s: i32, e: i32, p0: i32, p1: i32) -> i32 {
+    // D1216: 1 when one evidence line has items of the row io[s..e) both left of p0 and right of p1.
+    let mut a: i32 = s;
+    let mut b: i32 = s;
+    let mut ia: i32 = 0;
+    let mut ib: i32 = 0;
+    while a < e {
+        ia = crate::port::cells_at(io, a);
+        if crate::port::cells_at(it, (ia * IT_STRIDE) + 1) <= p0 {
+            b = s;
+            while b < e {
+                ib = crate::port::cells_at(io, b);
+                if (crate::port::cells_at(it, ib * IT_STRIDE) >= p1) && (crate::port::cells_at(it, (ib * IT_STRIDE) + 4) == crate::port::cells_at(it, (ia * IT_STRIDE) + 4)) {
+                    return 1;
+                }
+                b += 1;
+            }
+        }
+        a += 1;
+    }
+    return 0;
+}
+pub(crate) fn lc_row_words(it: &mut crate::port::Cells, io: &mut crate::port::Cells, s: i32, e: i32, line: i32) -> i32 {
+    // D1216: the items of the row io[s..e) on evidence line `line`.
+    let mut k: i32 = s;
+    let mut n: i32 = 0;
+    while k < e {
+        if crate::port::cells_at(it, (crate::port::cells_at(io, k) * IT_STRIDE) + 4) == line {
+            n += 1;
+        }
+        k += 1;
+    }
+    return n;
+}
+pub(crate) fn lc_narrow_ok(it: &mut crate::port::Cells, io: &mut crate::port::Cells, s: i32, e: i32, p0: i32, p1: i32) -> i32 {
+    // D1216: the free piece [p0, p1] of the row io[s..e) can be a narrow gutter: no line crosses it, and the line
+    // nearest it on one side at least is prose (`lc-prose-line`: not a table's figures)
+    let mut k: i32 = s;
+    let mut ix: i32 = 0;
+    let mut lx: i32 = -1000000000;
+    let mut rx: i32 = 1000000000;
+    let mut ll: i32 = -1;
+    let mut rl: i32 = -1;
+    let mut lp: i32 = 0;
+    let mut rp: i32 = 0;
+    if lc_line_crosses(it, io, s, e, p0, p1) == 1 {
+        return 0;
+    }
+    while k < e {
+        ix = crate::port::cells_at(io, k);
+        if (crate::port::cells_at(it, (ix * IT_STRIDE) + 1) <= p0) && (crate::port::cells_at(it, (ix * IT_STRIDE) + 1) > lx) {
+            lx = crate::port::cells_at(it, (ix * IT_STRIDE) + 1);
+            ll = crate::port::cells_at(it, (ix * IT_STRIDE) + 4);
+            lp = crate::port::cells_at(it, (ix * IT_STRIDE) + 7);
+        }
+        if (crate::port::cells_at(it, ix * IT_STRIDE) >= p1) && (crate::port::cells_at(it, ix * IT_STRIDE) < rx) {
+            rx = crate::port::cells_at(it, ix * IT_STRIDE);
+            rl = crate::port::cells_at(it, (ix * IT_STRIDE) + 4);
+            rp = crate::port::cells_at(it, (ix * IT_STRIDE) + 7);
+        }
+        k += 1;
+    }
+    if (lp == 0) && (rp == 0) {
+        return 0;
+    }
+    // and the other side is no lone word (a list marker set as a line of its own beside its text, udhr_16)
+    if (ll >= 0) && (lc_row_words(it, io, s, e, ll) < 2) {
+        return 0;
+    }
+    if (rl >= 0) && (lc_row_words(it, io, s, e, rl) < 2) {
+        return 0;
+    }
+    return 1;
 }
 pub(crate) fn lc_best_piece(it: &mut crate::port::Cells, io: &mut crate::port::Cells, s: i32, e: i32, ax0: i32, ax1: i32, mut tm: &mut crate::port::Cells) -> i32 {
     // The widest part of [ax0, ax1] that no item of the row io[s..e) (sorted by x) touches: its ends are
@@ -1085,6 +1217,7 @@ pub(crate) fn lc_row(it: &mut crate::port::Cells, io: &mut crate::port::Cells, s
     let mut tab: i32 = 0;
     let mut rx0: i32 = 0;
     let mut rx1: i32 = 0;
+    let mut rl: i32 = 0;
     crate::port::cells_drop(rw, 0);
     while k < e {
         let ix: i32 = crate::port::cells_at(io, k);
@@ -1131,6 +1264,8 @@ pub(crate) fn lc_row(it: &mut crate::port::Cells, io: &mut crate::port::Cells, s
         crate::port::cells_push(gu, 2);
         crate::port::cells_push(gu, 0);
         crate::port::cells_push(gu, 0);
+        crate::port::cells_push(gu, 0);
+        crate::port::cells_push(gu, 0);
         lc_close_within(gu, ac, rx0, rx1);
     }
     let na: i32 = crate::port::cells_len(ac) / GU_STRIDE;
@@ -1138,9 +1273,18 @@ pub(crate) fn lc_row(it: &mut crate::port::Cells, io: &mut crate::port::Cells, s
     while a < na {
         let ab: i32 = a * GU_STRIDE;
         bw = lc_best_piece(it, io, s, e, crate::port::cells_at(ac, ab), crate::port::cells_at(ac, ab + 1), tm);
-        if bw >= ((size * LC_GUT_NUM) / LC_GUT_DEN) {
+        // D1216: an interval cut down below gutter-min goes on, narrow, while it is a fifth of the size wide
+        // and no line crosses it (the ink either side is two evidence lines)
+        // one that is a gutter already ends there, as before (its extent is unchanged)
+        if (bw < ((size * LC_GUT_NUM) / LC_GUT_DEN)) && (bw >= (size / 5)) && (lc_qualifies(ac, a) == 0) && (lc_narrow_ok(it, io, s, e, crate::port::cells_at(tm, 0), crate::port::cells_at(tm, 1)) == 1) {
+            crate::port::cells_set(ac, ab + GU_NARROW, 1);
+        }
+        if (bw >= ((size * LC_GUT_NUM) / LC_GUT_DEN)) || ((crate::port::cells_at(ac, ab + GU_NARROW) == 1) && (bw >= (size / 5)) && (lc_line_crosses(it, io, s, e, crate::port::cells_at(tm, 0), crate::port::cells_at(tm, 1)) == 0)) {
             let p0: i32 = crate::port::cells_at(tm, 0);
             let p1: i32 = crate::port::cells_at(tm, 1);
+            if (crate::port::cells_at(ac, ab + GU_NARROW) == 1) && (hasclass == 1) && (lc_narrow_ok(it, io, s, e, p0, p1) == 1) {
+                crate::port::cells_set(ac, ab + GU_PROSE, crate::port::cells_at(ac, ab + GU_PROSE) + 1);
+            }
             crate::port::cells_set(ac, ab, p0);
             crate::port::cells_set(ac, ab + 1, p1);
             if hasclass == 1 {
@@ -1183,11 +1327,18 @@ pub(crate) fn lc_row(it: &mut crate::port::Cells, io: &mut crate::port::Cells, s
     crate::port::cells_drop(ac, wi * GU_STRIDE);
     if (hasclass == 1) && (tab == 0) {
         reach = crate::port::cells_at(it, (crate::port::cells_at(io, s) * IT_STRIDE) + 1);
+        rl = crate::port::cells_at(it, (crate::port::cells_at(io, s) * IT_STRIDE) + 4);
         k = s + 1;
         while k < e {
             let ix: i32 = crate::port::cells_at(io, k);
             let x0: i32 = crate::port::cells_at(it, ix * IT_STRIDE);
-            if (x0 - reach) >= gmin {
+            let mut narrow: i32 = 0;
+            if ((x0 - reach) < gmin) && ((x0 - reach) >= (size / 5)) && (crate::port::cells_at(it, (ix * IT_STRIDE) + 4) != rl) && (lc_narrow_ok(it, io, s, e, reach, x0) == 1) {
+                narrow = 1;
+            }
+            // D1216 (#61): a gap narrower than gutter-min between two evidence lines (an OpenOffice export
+            // sets its columns 3 pt apart) begins a narrow interval
+            if ((x0 - reach) >= gmin) || (narrow == 1) {
                 hit = 0;
                 a = 0;
                 while a < (crate::port::cells_len(ac) / GU_STRIDE) {
@@ -1209,7 +1360,12 @@ pub(crate) fn lc_row(it: &mut crate::port::Cells, io: &mut crate::port::Cells, s
                     crate::port::cells_push(ac, 0);
                     crate::port::cells_push(ac, ry0);
                     crate::port::cells_push(ac, 0);
+                    crate::port::cells_push(ac, narrow);
+                    crate::port::cells_push(ac, narrow);
                 }
+            }
+            if crate::port::cells_at(it, (ix * IT_STRIDE) + 1) > reach {
+                rl = crate::port::cells_at(it, (ix * IT_STRIDE) + 4);
             }
             reach = lc_max(reach, crate::port::cells_at(it, (ix * IT_STRIDE) + 1));
             k += 1;
@@ -1217,7 +1373,7 @@ pub(crate) fn lc_row(it: &mut crate::port::Cells, io: &mut crate::port::Cells, s
     }
     return 0;
 }
-pub(crate) fn lc_sweep(wd: &mut crate::port::Cells, lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, dom: i32, mut it: &mut crate::port::Cells, mut io: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut gu: &mut crate::port::Cells, mut ac: &mut crate::port::Cells, mut tm: &mut crate::port::Cells) -> i32 {
+pub(crate) fn lc_sweep(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, lt: &mut crate::port::Cells, ls: &mut crate::port::Cells, dom: i32, mut it: &mut crate::port::Cells, mut io: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut gu: &mut crate::port::Cells, mut ac: &mut crate::port::Cells, mut tm: &mut crate::port::Cells) -> i32 {
     // The gutters of the words of the lines in `ls`: ink rows top to bottom (SPEC 10.1.1 step 1). A row
     // is the words whose baselines are within half a size of the first's.
     let mut s: i32 = 0;
@@ -1233,7 +1389,7 @@ pub(crate) fn lc_sweep(wd: &mut crate::port::Cells, lt: &mut crate::port::Cells,
     crate::port::cells_drop(tm, 0);
     crate::port::cells_push(tm, 0);
     crate::port::cells_push(tm, 0);
-    lc_items(wd, lt, ls, it, io);
+    lc_items(wd, et, lt, ls, it, io);
     let m: i32 = crate::port::cells_len(io);
     if m == 0 {
         return 0;
@@ -1379,6 +1535,8 @@ pub(crate) fn lc_ocr_line_gutters(wd: &mut crate::port::Cells, lt: &mut crate::p
                     crate::port::cells_push(gu, nr * 2);
                     crate::port::cells_push(gu, 0);
                     crate::port::cells_push(gu, bot);
+                    crate::port::cells_push(gu, 0);
+                    crate::port::cells_push(gu, 0);
                     crate::port::cells_push(gu, 0);
                     added += 1;
                 }
@@ -1857,6 +2015,8 @@ pub(crate) fn lc_add_clear_cut(lt: &mut crate::port::Cells, ls: &mut crate::port
         crate::port::cells_push(gu, cut);
         crate::port::cells_push(gu, crate::port::cells_at(pr, PR_Y2MIN) / 2);
         crate::port::cells_push(gu, crate::port::cells_at(pr, PR_Y1MAX));
+        crate::port::cells_push(gu, 0);
+        crate::port::cells_push(gu, 0);
         crate::port::cells_push(gu, 0);
         crate::port::cells_push(gu, 0);
         crate::port::cells_push(gu, 0);
@@ -2450,7 +2610,7 @@ pub fn lc_page(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut lt:
         lc_keep_receipt_price_lane(wd, et, lt, ls, sd);
     }
     clear_cut = lc_clear_cut(wd, lt, ls, dom, tm, pr);
-    lc_sweep(wd, lt, ls, dom, it, io, rw, gu, ac, tm);
+    lc_sweep(wd, et, lt, ls, dom, it, io, rw, gu, ac, tm);
     lc_ocr_line_gutters(wd, lt, ls, dom, gu);
     lc_merge(gu, dom);
     lc_sort_gu(gu);

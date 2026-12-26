@@ -53,7 +53,8 @@
 (defconst ^I32 LC_ROWS 3)          ;; gutter-rows: rows a gutter must persist
 (defconst ^I32 LC_GUT_NUM 3)       ;; gutter-min is 3/5 of the row's size, or 1.5 times its median word gap
 (defconst ^I32 LC_GUT_DEN 5)
-(defconst ^I32 LC_WORDS 3)         ;; gutter-words: the mean words of the smaller side of a gutter, per row
+(defconst ^I32 LC_WORDS 3)
+(defconst ^I32 LC_NARROW_ROWS 8)   ;; D1216: rows of a narrow gutter with a prose line (4 words) on each side         ;; gutter-words: the mean words of the smaller side of a gutter, per row
 (defconst ^I32 LC_HOLE 3)          ;; hole: a gap of more than 3 sizes between rows of body type ends a gutter
 (defconst ^I32 LC_GAP_NUM 5)        ;; a full-width gap is more than 5/2 sizes: a story break, not a paragraph gap
 (defconst ^I32 LC_GAP_DEN 2)
@@ -104,11 +105,11 @@
 
 (defn ^:pub ^I32 lc-cf-stride [] (return 13))
 
-;; items (`it`, stride 7): x0 x1 ymid2 size line y0 y1
-(defconst ^I32 IT_STRIDE 7)
+;; items (`it`, stride 8): x0 x1 ymid2 size line y0 y1 prose (D1216: the line has 4 words, most of them words of letters)
+(defconst ^I32 IT_STRIDE 8)
 
 ;; gutters (`gu`) and active intervals (`ac`), stride 10
-(defconst ^I32 GU_STRIDE 12)
+(defconst ^I32 GU_STRIDE 14)
 (defconst ^I32 GU_TOP 2)
 (defconst ^I32 GU_BOT 3)
 (defconst ^I32 GU_ROWS 4)      ;; rows of body-size type it was seen in
@@ -119,6 +120,8 @@
 (defconst ^I32 GU_FLAG 9)
 (defconst ^I32 GU_PBOT 10)     ;; the bottom before the last row it was seen in
 (defconst ^I32 GU_ONE 11)      ;; ... and that last row had words on one side of it only
+(defconst ^I32 GU_NARROW 12)   ;; D1216: 1 when it is narrower than gutter-min, between two evidence lines
+(defconst ^I32 GU_PROSE 13)    ;; ... and the rows it was seen in with prose lines on both sides
 
 ;; ------------------------------------------------------------------ small things
 
@@ -724,12 +727,31 @@
           (set h (quot (- h 1) 3))))
     (return 0)))
 
-(defn ^I32 lc-items [^Cells wd ^Cells lt ^Cells ls ^:mut ^Cells it ^:mut ^Cells io]
+(defn ^I32 lc-prose-line [^Cells wd ^Cells et ^Cells lt ^I32 l]
+  (comment "D1216: 1 when line l has 4 words or more and most of them hold two letters (a column of prose, not figures).")
+  (let [^I32 w0 (ln-get lt l (lh-first)) ^I32 wn (ln-get lt l (lh-count))
+        ^:mut ^I32 k 0 ^:mut ^I32 j 0 ^:mut ^I32 n 0 ^:mut ^I32 c 0 ^:mut ^I32 lw 0 ^:mut ^I32 ts 0 ^:mut ^I32 tl 0]
+    (if (< wn 4) (return 0))
+    (while (< k wn)
+      (do (set ts (wd-get wd (+ w0 k) (hd-tstart))) (set tl (wd-get wd (+ w0 k) (hd-tlen)))
+          (set n 0) (set j 0)
+          (if (>= ts 0)
+            (while (< j tl)
+              (do (set c (cells-at et (+ ts j)))
+                  (if (or (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122)) (>= c 192)) (set n (+ n 1)))
+                  (set j (+ j 1)))))
+          (if (>= n 2) (set lw (+ lw 1)))
+          (set k (+ k 1))))
+    (if (> (* lw 2) wn) (return 1))
+    (return 0)))
+
+(defn ^I32 lc-items [^Cells wd ^Cells et ^Cells lt ^Cells ls ^:mut ^Cells it ^:mut ^Cells io]
   (comment "The ink: one item per word of the lines in `ls` (x0 x1 baseline-mid-times-2 size line y0 y1), and")
   (comment "their indices in `io`.")
   (let [^I32 n (cells-len ls)
         ^:mut ^I32 i 0
-        ^:mut ^I32 k 0]
+        ^:mut ^I32 k 0
+        ^:mut ^I32 prose 0]
     (cells-drop it 0)
     (cells-drop io 0)
     (while (< i n)
@@ -737,6 +759,7 @@
                 ^I32 w0 (ln-get lt l (lh-first))
                 ^I32 wn (ln-get lt l (lh-count))]
             (set k 0)
+            (set prose (lc-prose-line wd et lt l))
             (while (< k wn)
               (do (let [^I32 w (+ w0 k)]
                     (cells-push it (wd-get wd w (hd-x0)))
@@ -746,10 +769,21 @@
                     (cells-push it l)
                     (cells-push it (wd-get wd w (hd-y0)))
                     (cells-push it (wd-get wd w (hd-y1)))
+                    (cells-push it prose)
                     (let [^I32 ni (- (quot (cells-len it) IT_STRIDE) 1)]
                       (cells-push io ni)))
                   (set k (+ k 1)))))
           (set i (+ i 1))))
+    (return 0)))
+
+(defn ^I32 lc-qualifies [^Cells ac ^I32 a]
+  (comment "D1216: 1 when the active interval a would be a gutter by the plain rule (gutter-rows, gutter-words) if it ended now.")
+  (let [^I32 base (* a GU_STRIDE)
+        ^I32 lrows (cells-at ac (+ base GU_LROWS))
+        ^I32 rrows (cells-at ac (+ base GU_RROWS))]
+    (if (and (>= (cells-at ac (+ base GU_ROWS)) LC_ROWS) (>= lrows LC_ROWS) (>= rrows LC_ROWS)
+             (>= (cells-at ac (+ base GU_LSUM)) (* lrows LC_WORDS)) (>= (cells-at ac (+ base GU_RSUM)) (* rrows LC_WORDS)))
+      (return 1))
     (return 0)))
 
 (defn ^I32 lc-close [^:mut ^Cells gu ^Cells ac ^I32 a]
@@ -770,6 +804,10 @@
              (and (>= lrows LC_ROWS) (>= rrows LC_ROWS))
              (and (>= lsum (* lrows LC_WORDS)) (>= rsum (* rrows LC_WORDS))))
       (set ok 1))
+    (comment "D1216: a narrow gutter needs prose down both sides: 8 rows with a line of 4 words or more on each")
+    (if (and (== (cells-at ac (+ base GU_NARROW)) 1)
+             (< (cells-at ac (+ base GU_PROSE)) LC_NARROW_ROWS))
+      (set ok 0))
     (if (and (>= gw LC_WIDE) (and (>= lrows LC_WIDE_ROWS) (>= rrows LC_WIDE_ROWS))
              (and (>= lsum (* lrows LC_WIDE_WORDS)) (>= rsum (* rrows LC_WIDE_WORDS)))
              (and (>= (* lrows 10) (* rows 6)) (>= (* rrows 10) (* rows 6))))
@@ -830,6 +868,51 @@
           (set a (+ a 1))))
     (cells-drop ac (* wi GU_STRIDE))
     (return 0)))
+
+(defn ^I32 lc-line-crosses [^Cells it ^Cells io ^I32 s ^I32 e ^I32 p0 ^I32 p1]
+  (comment "D1216: 1 when one evidence line has items of the row io[s..e) both left of p0 and right of p1.")
+  (let [^:mut ^I32 a s ^:mut ^I32 b s ^:mut ^I32 ia 0 ^:mut ^I32 ib 0]
+    (while (< a e)
+      (do (set ia (cells-at io a))
+          (if (<= (cells-at it (+ (* ia IT_STRIDE) 1)) p0)
+            (do (set b s)
+                (while (< b e)
+                  (do (set ib (cells-at io b))
+                      (if (and (>= (cells-at it (* ib IT_STRIDE)) p1)
+                               (== (cells-at it (+ (* ib IT_STRIDE) 4)) (cells-at it (+ (* ia IT_STRIDE) 4))))
+                        (return 1))
+                      (set b (+ b 1))))))
+          (set a (+ a 1))))
+    (return 0)))
+
+(defn ^I32 lc-row-words [^Cells it ^Cells io ^I32 s ^I32 e ^I32 line]
+  (comment "D1216: the items of the row io[s..e) on evidence line `line`.")
+  (let [^:mut ^I32 k s ^:mut ^I32 n 0]
+    (while (< k e)
+      (do (if (== (cells-at it (+ (* (cells-at io k) IT_STRIDE) 4)) line) (set n (+ n 1)))
+          (set k (+ k 1))))
+    (return n)))
+
+(defn ^I32 lc-narrow-ok [^Cells it ^Cells io ^I32 s ^I32 e ^I32 p0 ^I32 p1]
+  (comment "D1216: the free piece [p0, p1] of the row io[s..e) can be a narrow gutter: no line crosses it, and the line")
+  (comment "nearest it on one side at least is prose (`lc-prose-line`: not a table's figures)")
+  (let [^:mut ^I32 k s ^:mut ^I32 ix 0 ^:mut ^I32 lx -1000000000 ^:mut ^I32 rx 1000000000 ^:mut ^I32 ll -1 ^:mut ^I32 rl -1
+        ^:mut ^I32 lp 0 ^:mut ^I32 rp 0]
+    (if (== (lc-line-crosses it io s e p0 p1) 1) (return 0))
+    (while (< k e)
+      (do (set ix (cells-at io k))
+          (if (and (<= (cells-at it (+ (* ix IT_STRIDE) 1)) p0) (> (cells-at it (+ (* ix IT_STRIDE) 1)) lx))
+            (do (set lx (cells-at it (+ (* ix IT_STRIDE) 1))) (set ll (cells-at it (+ (* ix IT_STRIDE) 4)))
+                (set lp (cells-at it (+ (* ix IT_STRIDE) 7)))))
+          (if (and (>= (cells-at it (* ix IT_STRIDE)) p1) (< (cells-at it (* ix IT_STRIDE)) rx))
+            (do (set rx (cells-at it (* ix IT_STRIDE))) (set rl (cells-at it (+ (* ix IT_STRIDE) 4)))
+                (set rp (cells-at it (+ (* ix IT_STRIDE) 7)))))
+          (set k (+ k 1))))
+    (if (and (== lp 0) (== rp 0)) (return 0))
+    (comment "and the other side is no lone word (a list marker set as a line of its own beside its text, udhr_16)")
+    (if (and (>= ll 0) (< (lc-row-words it io s e ll) 2)) (return 0))
+    (if (and (>= rl 0) (< (lc-row-words it io s e rl) 2)) (return 0))
+    (return 1)))
 
 (defn ^I32 lc-best-piece [^Cells it ^Cells io ^I32 s ^I32 e ^I32 ax0 ^I32 ax1 ^:mut ^Cells tm]
   (comment "The widest part of [ax0, ax1] that no item of the row io[s..e) (sorted by x) touches: its ends are")
@@ -923,7 +1006,8 @@
         ^:mut ^I32 maxrun 1
         ^:mut ^I32 tab 0
         ^:mut ^I32 rx0 0
-        ^:mut ^I32 rx1 0]
+        ^:mut ^I32 rx1 0
+        ^:mut ^I32 rl 0]
     (cells-drop rw 0)
     (while (< k e)
       (do (let [^I32 ix (cells-at io k)
@@ -953,7 +1037,7 @@
           (set rx0 (cells-at it (* (cells-at io s) IT_STRIDE)))
           (set rx1 reach)
           (cells-push gu rx0) (cells-push gu rx1) (cells-push gu ry0) (cells-push gu ry1) (cells-push gu 0)
-          (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 2) (cells-push gu 0) (cells-push gu 0)
+          (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 2) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0)
           (lc-close-within gu ac rx0 rx1)))
     ;; the active intervals, cut down by this row's ink
     (let [^I32 na (quot (cells-len ac) GU_STRIDE)]
@@ -961,9 +1045,21 @@
       (while (< a na)
         (do (let [^I32 ab (* a GU_STRIDE)]
               (set bw (lc-best-piece it io s e (cells-at ac ab) (cells-at ac (+ ab 1)) tm))
-              (if (>= bw (quot (* size LC_GUT_NUM) LC_GUT_DEN))
+              (comment "D1216: an interval cut down below gutter-min goes on, narrow, while it is a fifth of the size wide")
+              (comment "and no line crosses it (the ink either side is two evidence lines)")
+              (comment "one that is a gutter already ends there, as before (its extent is unchanged)")
+              (if (and (< bw (quot (* size LC_GUT_NUM) LC_GUT_DEN)) (>= bw (quot size 5))
+                       (== (lc-qualifies ac a) 0)
+                       (== (lc-narrow-ok it io s e (cells-at tm 0) (cells-at tm 1)) 1))
+                (cells-set ac (+ ab GU_NARROW) 1))
+              (if (or (>= bw (quot (* size LC_GUT_NUM) LC_GUT_DEN))
+                      (and (== (cells-at ac (+ ab GU_NARROW)) 1) (>= bw (quot size 5))
+                           (== (lc-line-crosses it io s e (cells-at tm 0) (cells-at tm 1)) 0)))
                 (do (let [^I32 p0 (cells-at tm 0)
                           ^I32 p1 (cells-at tm 1)]
+                      (if (and (== (cells-at ac (+ ab GU_NARROW)) 1) (== hasclass 1)
+                               (== (lc-narrow-ok it io s e p0 p1) 1))
+                        (cells-set ac (+ ab GU_PROSE) (+ (cells-at ac (+ ab GU_PROSE)) 1)))
                       (cells-set ac ab p0)
                       (cells-set ac (+ ab 1) p1)
                       (if (== hasclass 1)
@@ -999,11 +1095,19 @@
     ;; the gaps no active interval touches begin new ones
     (if (and (== hasclass 1) (== tab 0))
       (do (set reach (cells-at it (+ (* (cells-at io s) IT_STRIDE) 1)))
+          (set rl (cells-at it (+ (* (cells-at io s) IT_STRIDE) 4)))
           (set k (+ s 1))
           (while (< k e)
             (do (let [^I32 ix (cells-at io k)
-                      ^I32 x0 (cells-at it (* ix IT_STRIDE))]
-                  (if (>= (- x0 reach) gmin)
+                      ^I32 x0 (cells-at it (* ix IT_STRIDE))
+                      ^:mut ^I32 narrow 0]
+                  (if (and (< (- x0 reach) gmin) (>= (- x0 reach) (quot size 5))
+                           (!= (cells-at it (+ (* ix IT_STRIDE) 4)) rl)
+                           (== (lc-narrow-ok it io s e reach x0) 1))
+                    (set narrow 1))
+                  (comment "D1216 (#61): a gap narrower than gutter-min between two evidence lines (an OpenOffice export")
+                  (comment "sets its columns 3 pt apart) begins a narrow interval")
+                  (if (or (>= (- x0 reach) gmin) (== narrow 1))
                     (do (set hit 0)
                         (set a 0)
                         (while (< a (quot (cells-len ac) GU_STRIDE))
@@ -1023,12 +1127,15 @@
                               (cells-push ac (lc-count-right it io s e x0 gmin))
                               (cells-push ac 0)
                               (cells-push ac ry0)
-                              (cells-push ac 0)))))
+                              (cells-push ac 0)
+                              (cells-push ac narrow)
+                              (cells-push ac narrow)))))
+                  (if (> (cells-at it (+ (* ix IT_STRIDE) 1)) reach) (set rl (cells-at it (+ (* ix IT_STRIDE) 4))))
                   (set reach (lc-max reach (cells-at it (+ (* ix IT_STRIDE) 1)))))
                 (set k (+ k 1))))))
     (return 0)))
 
-(defn ^I32 lc-sweep [^Cells wd ^Cells lt ^Cells ls ^I32 dom
+(defn ^I32 lc-sweep [^Cells wd ^Cells et ^Cells lt ^Cells ls ^I32 dom
                      ^:mut ^Cells it ^:mut ^Cells io ^:mut ^Cells rw ^:mut ^Cells gu ^:mut ^Cells ac
                      ^:mut ^Cells tm]
   (comment "The gutters of the words of the lines in `ls`: ink rows top to bottom (SPEC 10.1.1 step 1). A row")
@@ -1046,7 +1153,7 @@
     (cells-drop tm 0)
     (cells-push tm 0)
     (cells-push tm 0)
-    (lc-items wd lt ls it io)
+    (lc-items wd et lt ls it io)
     (let [^I32 m (cells-len io)]
       (if (== m 0) (return 0))
       (lc-sort-items it io 0 m 0)
@@ -1140,7 +1247,7 @@
                         (do (cells-push gu gx0) (cells-push gu gx1) (cells-push gu top) (cells-push gu bot)
                             (cells-push gu (lc-min nl nr)) (cells-push gu nl) (cells-push gu nr)
                             (cells-push gu (* nl 2)) (cells-push gu (* nr 2)) (cells-push gu 0)
-                            (cells-push gu bot) (cells-push gu 0) (set added (+ added 1))))))))
+                            (cells-push gu bot) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (set added (+ added 1))))))))
           (set i (+ i 1))))
     (return added)))
 
@@ -1538,7 +1645,7 @@
           (cells-push gu (quot (cells-at pr PR_Y2MIN) 2))
           (cells-push gu (cells-at pr PR_Y1MAX))
           (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0)
-          (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0))))
+          (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0) (cells-push gu 0))))
   (return 0))
 
 (defn ^Bool lc-relevant [^Cells lt ^Cells ls ^Cells gu ^I32 g ^I32 a ^I32 b ^Cells pr]
@@ -2034,7 +2141,7 @@
       (lc-side wd et lt ls sd pr dom)
       (if receipt (lc-keep-receipt-price-lane wd et lt ls sd)))
     (set clear-cut (lc-clear-cut wd lt ls dom tm pr))
-    (lc-sweep wd lt ls dom it io rw gu ac tm)
+    (lc-sweep wd et lt ls dom it io rw gu ac tm)
     (lc-ocr-line-gutters wd lt ls dom gu)
     (lc-merge gu dom)
     (lc-sort-gu gu)
