@@ -558,6 +558,7 @@ func TestAnUnownedValueBindsToTheOneCellThatHoldsItsDigits(emonT *testing.T) {
 	var raw *port.Cells = port.NewCells()
 	var locator *port.Cells = port.NewCells()
 	var cell int32 = 0
+	var at int32 = 0
 	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
 	model.PageNew(m.Pages, 1, 200, 200, 0, 1)
 	model.TextAppendUtf8(m.Text, port.TextBlob("63, 0.00"), 0, 8)
@@ -586,6 +587,10 @@ func TestAnUnownedValueBindsToTheOneCellThatHoldsItsDigits(emonT *testing.T) {
 	port.AssertEq(emonT, recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the cell that holds the value's digits")
 	port.CellsSet(m.Text, 4, 49)
 	port.AssertEq(emonT, recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), 0, "other digits: unbound")
+	at = port.CellsLen(m.Text)
+	model.TextAppendUtf8(m.Text, port.TextBlob("~63,000"), 0, 7)
+	cell = rctLeaf(m, model.NkParagraph(), 0, at, 7, 70, 10, 33)
+	port.AssertEq(emonT, recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the paragraph that holds the value's digits")
 }
 
 func rctPair(m *enctx.Arenas, refs *port.Cells, merged int32, enabled int32) int32 {

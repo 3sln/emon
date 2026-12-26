@@ -545,6 +545,7 @@ public static class Recoverytest {
         emon.Port.Cells raw = emon.Port.NewCells();
         emon.Port.Cells locator = emon.Port.NewCells();
         int cell = 0;
+        int at = 0;
         Model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout);
         Model.PageNew(m.Pages, 1, 200, 200, 0, 1);
         Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("63, 0.00"), 0, 8);
@@ -573,6 +574,10 @@ public static class Recoverytest {
         emon.Testport.AssertEq(Recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the cell that holds the value's digits");
         emon.Port.CellsSet(m.Text, 4, 49);
         emon.Testport.AssertEq(Recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), 0, "other digits: unbound");
+        at = emon.Port.CellsLen(m.Text);
+        Model.TextAppendUtf8(m.Text, emon.Testport.TextBlob("~63,000"), 0, 7);
+        cell = RctLeaf(m, Model.NkParagraph(), 0, at, 7, 70, 10, 33);
+        emon.Testport.AssertEq(Recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the paragraph that holds the value's digits");
     }
     internal static int RctPair(emon.Enctx.Arenas m, emon.Port.Cells refs, int merged, int enabled) {
         emon.Port.Cells w = emon.Port.NewCells();

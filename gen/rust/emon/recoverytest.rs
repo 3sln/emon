@@ -549,6 +549,7 @@ fn test_an_unowned_value_binds_to_the_one_cell_that_holds_its_digits() {
     let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let locator: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut cell: i32 = 0;
+    let mut at: i32 = 0;
     model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
     page_new(&mut m.pages, 1, 200, 200, 0, 1);
     text_append_utf8(&mut m.text, &crate::testport::text_blob("63, 0.00")[..], 0, 8);
@@ -577,6 +578,10 @@ fn test_an_unowned_value_binds_to_the_one_cell_that_holds_its_digits() {
     crate::testport::assert_eq(rc_field_group(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the cell that holds the value's digits");
     crate::port::cells_set(&mut m.text, 4, 49);
     crate::testport::assert_eq(rc_field_group(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), 0, "other digits: unbound");
+    at = crate::port::cells_len(&mut m.text);
+    text_append_utf8(&mut m.text, &crate::testport::text_blob("~63,000")[..], 0, 7);
+    cell = rct_leaf(m, nk_paragraph(), 0, at, 7, 70, 10, 33);
+    crate::testport::assert_eq(rc_field_group(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the paragraph that holds the value's digits");
 }
 pub(crate) fn rct_pair(m: &mut crate::emon::enctx::Arenas, mut refs: &mut crate::port::Cells, merged: i32, enabled: i32) -> i32 {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();

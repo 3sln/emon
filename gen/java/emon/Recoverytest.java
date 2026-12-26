@@ -534,6 +534,7 @@ public final class Recoverytest {
         emon.Port.Cells raw = emon.Port.newCells();
         emon.Port.Cells locator = emon.Port.newCells();
         int cell = 0;
+        int at = 0;
         Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
         Model.pageNew(m.pages, 1, 200, 200, 0, 1);
         Model.textAppendUtf8(m.text, emon.Testport.textBlob("63, 0.00"), 0, 8);
@@ -562,6 +563,10 @@ public final class Recoverytest {
         emon.Testport.assertEq(Recovery.rcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the cell that holds the value's digits");
         emon.Port.cellsSet(m.text, 4, 49);
         emon.Testport.assertEq(Recovery.rcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), 0, "other digits: unbound");
+        at = emon.Port.cellsLen(m.text);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("~63,000"), 0, 7);
+        cell = rctLeaf(m, Model.nkParagraph(), 0, at, 7, 70, 10, 33);
+        emon.Testport.assertEq(Recovery.rcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the paragraph that holds the value's digits");
     }
     public static int rctPair(emon.Enctx.Arenas m, emon.Port.Cells refs, int merged, int enabled) {
         emon.Port.Cells w = emon.Port.newCells();

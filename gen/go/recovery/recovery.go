@@ -1832,7 +1832,7 @@ func rcCoveringCell(m *enctx.Arenas, refs *port.Cells, w *port.Cells, s *port.Ce
 	y = (reading.RdGet(w, first, evidence.HdY0()) / 2) + (reading.RdGet(w, first, evidence.HdY1()) / 2)
 	for c < count {
 		h = model.NodeRegionHead(m.Nodes, c)
-		if (model.NodeKind(m.Nodes, c) == model.NkCell()) && (h >= 0) && (model.NodeTextLen(m.Nodes, c) > 0) && (model.RegionPage(m.Regions, h) == reading.RdGet(w, first, evidence.HdPage())) && (x > model.RegionX0(m.Regions, h)) && (x < model.RegionX1(m.Regions, h)) && (y > model.RegionY0(m.Regions, h)) && (y < model.RegionY1(m.Regions, h)) && (rcDigitsEqual(s, reading.RdGet(w, first, evidence.HdTstart()), reading.RdGet(w, first, evidence.HdTlen()), m.Text, model.NodeTextStart(m.Nodes, c), model.NodeTextLen(m.Nodes, c)) == 1) {
+		if ((model.NodeKind(m.Nodes, c) == model.NkCell()) || (model.NodeKind(m.Nodes, c) == model.NkParagraph())) && (h >= 0) && (model.NodeTextLen(m.Nodes, c) > 0) && (model.RegionPage(m.Regions, h) == reading.RdGet(w, first, evidence.HdPage())) && (x > model.RegionX0(m.Regions, h)) && (x < model.RegionX1(m.Regions, h)) && (y > model.RegionY0(m.Regions, h)) && (y < model.RegionY1(m.Regions, h)) && (rcDigitsEqual(s, reading.RdGet(w, first, evidence.HdTstart()), reading.RdGet(w, first, evidence.HdTlen()), m.Text, model.NodeTextStart(m.Nodes, c), model.NodeTextLen(m.Nodes, c)) == 1) {
 			if hit >= 0 {
 				return -1
 			}

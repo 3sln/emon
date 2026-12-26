@@ -1755,7 +1755,7 @@ pub(crate) fn rc_covering_cell(m: &mut crate::emon::enctx::Arenas, refs: &mut cr
     y = (rd_get(w, first, hd_y0()) / 2) + (rd_get(w, first, hd_y1()) / 2);
     while c < count {
         h = node_region_head(&mut m.nodes, c);
-        if (node_kind(&mut m.nodes, c) == nk_cell()) && (h >= 0) && (node_text_len(&mut m.nodes, c) > 0) && (region_page(&mut m.regions, h) == rd_get(w, first, hd_page())) && (x > region_x0(&mut m.regions, h)) && (x < region_x1(&mut m.regions, h)) && (y > region_y0(&mut m.regions, h)) && (y < region_y1(&mut m.regions, h)) && (rc_digits_equal(s, rd_get(w, first, hd_tstart()), rd_get(w, first, hd_tlen()), &mut m.text, node_text_start(&mut m.nodes, c), node_text_len(&mut m.nodes, c)) == 1) {
+        if ((node_kind(&mut m.nodes, c) == nk_cell()) || (node_kind(&mut m.nodes, c) == nk_paragraph())) && (h >= 0) && (node_text_len(&mut m.nodes, c) > 0) && (region_page(&mut m.regions, h) == rd_get(w, first, hd_page())) && (x > region_x0(&mut m.regions, h)) && (x < region_x1(&mut m.regions, h)) && (y > region_y0(&mut m.regions, h)) && (y < region_y1(&mut m.regions, h)) && (rc_digits_equal(s, rd_get(w, first, hd_tstart()), rd_get(w, first, hd_tlen()), &mut m.text, node_text_start(&mut m.nodes, c), node_text_len(&mut m.nodes, c)) == 1) {
             if hit >= 0 {
                 return -1;
             }

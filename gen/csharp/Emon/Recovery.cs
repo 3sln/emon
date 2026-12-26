@@ -1745,7 +1745,7 @@ public static class Recovery {
         y = (Reading.RdGet(w, first, Evidence.HdY0()) / 2) + (Reading.RdGet(w, first, Evidence.HdY1()) / 2);
         while (c < count) {
             h = Model.NodeRegionHead(m.Nodes, c);
-            if ((Model.NodeKind(m.Nodes, c) == Model.NkCell()) && (h >= 0) && (Model.NodeTextLen(m.Nodes, c) > 0) && (Model.RegionPage(m.Regions, h) == Reading.RdGet(w, first, Evidence.HdPage())) && (x > Model.RegionX0(m.Regions, h)) && (x < Model.RegionX1(m.Regions, h)) && (y > Model.RegionY0(m.Regions, h)) && (y < Model.RegionY1(m.Regions, h)) && (RcDigitsEqual(s, Reading.RdGet(w, first, Evidence.HdTstart()), Reading.RdGet(w, first, Evidence.HdTlen()), m.Text, Model.NodeTextStart(m.Nodes, c), Model.NodeTextLen(m.Nodes, c)) == 1)) {
+            if (((Model.NodeKind(m.Nodes, c) == Model.NkCell()) || (Model.NodeKind(m.Nodes, c) == Model.NkParagraph())) && (h >= 0) && (Model.NodeTextLen(m.Nodes, c) > 0) && (Model.RegionPage(m.Regions, h) == Reading.RdGet(w, first, Evidence.HdPage())) && (x > Model.RegionX0(m.Regions, h)) && (x < Model.RegionX1(m.Regions, h)) && (y > Model.RegionY0(m.Regions, h)) && (y < Model.RegionY1(m.Regions, h)) && (RcDigitsEqual(s, Reading.RdGet(w, first, Evidence.HdTstart()), Reading.RdGet(w, first, Evidence.HdTlen()), m.Text, Model.NodeTextStart(m.Nodes, c), Model.NodeTextLen(m.Nodes, c)) == 1)) {
                 if (hit >= 0) {
                     return -1;
                 }

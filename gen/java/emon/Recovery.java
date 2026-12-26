@@ -1745,7 +1745,7 @@ public final class Recovery {
         y = (Reading.rdGet(w, first, Evidence.hdY0()) / 2) + (Reading.rdGet(w, first, Evidence.hdY1()) / 2);
         while (c < count) {
             h = Model.nodeRegionHead(m.nodes, c);
-            if ((Model.nodeKind(m.nodes, c) == Model.nkCell()) && (h >= 0) && (Model.nodeTextLen(m.nodes, c) > 0) && (Model.regionPage(m.regions, h) == Reading.rdGet(w, first, Evidence.hdPage())) && (x > Model.regionX0(m.regions, h)) && (x < Model.regionX1(m.regions, h)) && (y > Model.regionY0(m.regions, h)) && (y < Model.regionY1(m.regions, h)) && (rcDigitsEqual(s, Reading.rdGet(w, first, Evidence.hdTstart()), Reading.rdGet(w, first, Evidence.hdTlen()), m.text, Model.nodeTextStart(m.nodes, c), Model.nodeTextLen(m.nodes, c)) == 1)) {
+            if (((Model.nodeKind(m.nodes, c) == Model.nkCell()) || (Model.nodeKind(m.nodes, c) == Model.nkParagraph())) && (h >= 0) && (Model.nodeTextLen(m.nodes, c) > 0) && (Model.regionPage(m.regions, h) == Reading.rdGet(w, first, Evidence.hdPage())) && (x > Model.regionX0(m.regions, h)) && (x < Model.regionX1(m.regions, h)) && (y > Model.regionY0(m.regions, h)) && (y < Model.regionY1(m.regions, h)) && (rcDigitsEqual(s, Reading.rdGet(w, first, Evidence.hdTstart()), Reading.rdGet(w, first, Evidence.hdTlen()), m.text, Model.nodeTextStart(m.nodes, c), Model.nodeTextLen(m.nodes, c)) == 1)) {
                 if (hit >= 0) {
                     return -1;
                 }

@@ -21752,3 +21752,43 @@ gutter was found.
     document tree is the same.
   - No record lost or gained. Every other check passed.
 - [ ] **Signed off** (maintainer)
+
+### D1217: issue 62, investigated (not landed)
+
+BLS Table A-15's `Seasonally adjusted` spans 2 of its 6 columns. The
+corpus edition of the report (`bls-empsit.pdf`, page 26) shows the same
+3+2 header. The findings are in docs/opportunity-backlog.md. In short:
+
+- A-15 is a partial grid fitted to two proved rows (`tb-text-grid`,
+  `ext 3`). Its header end `hb` is computed only for `ext 0`, so the
+  issue-60 group-label rule never runs on it.
+- That rule also starts only from a label inside one column.
+- With both relaxed, a synthetic A-15 spans six columns. The real page
+  does not: under `ext 3` the label's column indices and the row words'
+  do not agree, and the gutters are not the columns' extents.
+- A rule spanning the empty run around a centred label broke A-13.
+- Everything reverted. The `ext 3` path needs a study first.
+- [ ] **Signed off** (maintainer)
+
+### D1218: an unowned value binds to a paragraph that holds its digits (backlog 15)
+
+D1215 bound an unowned value to a table cell only.
+cordvalidation_73's total `20.000` is in the paragraph `•20,000`, and
+cordvalidation_64's `20,000` is in the paragraph `20,0.00`.
+
+- [x] `rc-covering-cell` takes a paragraph as well as a cell. The
+  node's digits must still be the value's, all of them, and there must
+  be one such node only.
+- [x] The D1215 law gains a paragraph case. Without the change it
+  fails.
+- [x] Results (cc199 against 198):
+  - CORD total sourced goes from 173 to 175 (cordvalidation_64, _73).
+  - Five issue replay records bind a value they left unbound: a
+    balance `0.0` (`O.00`), totals `223.267` and `$96.47`, an item
+    count, a subtotal `$39.84`.
+  - The complete counts are unchanged (147, 72, 6). Every other check
+    passed.
+- [ ] Open: cordtest_58 (total and change), cordtest_9 (change). No
+  leaf node holds their value words. cordvalidation_56's change lies
+  in a seal.
+- [ ] **Signed off** (maintainer)

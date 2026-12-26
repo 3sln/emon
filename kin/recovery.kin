@@ -1043,6 +1043,8 @@
 ;; the cell's text apart: cordtest_23's `63,000` in a cell `63, 0.00`)
 ;; belongs to the one cell whose box holds the words' middle and whose
 ;; digits are the value's digits. Any word owned, or two such cells: none.
+;; D1218: a paragraph too (cordvalidation_73's `20.000` in `•20,000`): its
+;; digits must be the value's, all of them.
 (defn ^I32 rc-digits-equal [^Cells a ^I32 as ^I32 al ^Cells b ^I32 bs ^I32 bl]
   (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 n 0 ^:mut ^I32 c 0]
     (while (< i al)
@@ -1067,7 +1069,8 @@
     (set y (+ (quot (rd-get w first (hd-y0)) 2) (quot (rd-get w first (hd-y1)) 2)))
     (while (< c count)
       (do (set h (node-region-head (fd m nodes) c))
-          (if (and (== (node-kind (fd m nodes) c) (nk-cell)) (>= h 0) (> (node-text-len (fd m nodes) c) 0)
+          (if (and (or (== (node-kind (fd m nodes) c) (nk-cell)) (== (node-kind (fd m nodes) c) (nk-paragraph)))
+                   (>= h 0) (> (node-text-len (fd m nodes) c) 0)
                    (== (region-page (fd m regions) h) (rd-get w first (hd-page)))
                    (> x (region-x0 (fd m regions) h)) (< x (region-x1 (fd m regions) h))
                    (> y (region-y0 (fd m regions) h)) (< y (region-y1 (fd m regions) h))

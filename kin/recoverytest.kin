@@ -382,7 +382,7 @@
 ;; Backlog 15 (D1215): cordtest_23's `63,000`, a word no node owns, inside a cell an OCR pass read `63, 0.00`.
   (let [^Arenas m (new-ctx Arenas) ^Cells counts (new-cells) ^Cells refs (new-cells)
         ^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells groups (new-cells)
-        ^Cells raw (new-cells) ^Cells locator (new-cells) ^:mut ^I32 cell 0]
+        ^Cells raw (new-cells) ^Cells locator (new-cells) ^:mut ^I32 cell 0 ^:mut ^I32 at 0]
     (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
     (page-new (fd m pages) 1 200 200 0 1)
     (text-append-utf8 (fd m text) (text-blob "63, 0.00") 0 8)
@@ -401,7 +401,12 @@
     (assert-eq (rc-field-group m counts refs w s rows groups 0 -1 raw locator) cell "the cell that holds the value's digits")
     ;; a cell whose digits are not the value's: unbound, on the root
     (cells-set (fd m text) 4 49)
-    (assert-eq (rc-field-group m counts refs w s rows groups 0 -1 raw locator) 0 "other digits: unbound")))
+    (assert-eq (rc-field-group m counts refs w s rows groups 0 -1 raw locator) 0 "other digits: unbound")
+    ;; D1218: a paragraph whose digits are the value's (cordvalidation_73's `20.000` in `•20,000`)
+    (set at (cells-len (fd m text)))
+    (text-append-utf8 (fd m text) (text-blob "~63,000") 0 7)
+    (set cell (rct-leaf m (nk-paragraph) 0 at 7 70 10 33))
+    (assert-eq (rc-field-group m counts refs w s rows groups 0 -1 raw locator) cell "the paragraph that holds the value's digits")))
 
 (defn ^I32 rct-pair [^Arenas m ^:mut ^Cells refs ^I32 merged ^I32 enabled]
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells)
