@@ -107,8 +107,13 @@ I merged overlapping items into one row each (cord-summary, cord-extras, lexicon
       columns' extents.
     - A rule spanning the empty run around a centred label broke A-13
       (`Employed` merged with `Occupation`).
-    - Next: centre against the columns' own extents (the header's month
-      and year words, or the grid's cell boxes), not `ch`.
+    - Tried next: centring against the ink of the rows' words in the
+      label's columns (`tb-col-of ch` per word). Under `ext 3` no row
+      word maps to the columns either side of May and June. The
+      label's column indices and the words' do not agree in that grid,
+      so the `ext 3` path (`tb-text-grid` from line ~4821, two proved
+      rows) needs a study of how its `ch` relates to the final cells
+      before any span rule can rely on it.
   - Fixture: bls.gov answers automated downloads with 403. The corpus
     holds an earlier edition, `corpus/tables/gov-reports/bls-empsit.pdf`
     (SHA-256 `3307e36f...`, not the issue's `7e727c82...`). Its A-15 may
