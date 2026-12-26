@@ -778,6 +778,27 @@
 (defn ^I32 pt-two-columns [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^Blob last-l ^Blob first-r]
   (return (pt-two-columns-dir wd ln et last-l first-r 0)))
 
+(deftest test-contents-down-two-columns-are-one-toc
+  (comment "D1214 (P4.12): the entry at the foot of the left column and the one at the top of the right are two entries, not")
+  (comment "one paragraph across the column break (irs_11 `Sign Your Return . . . 65` / `Assemble Your Return . . . 67`). A guard:")
+  (comment "this page does not reproduce irs_11's join, which needs more of that page than these lines.")
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells)
+        ^Cells pages (new-cells) ^Cells ledger (new-cells) ^Cells layout (new-cells)
+        ^Cells ord (new-cells) ^Cells raw (new-cells) ^Cells tmp (new-cells) ^Cells fr (new-cells)
+        ^Cells gp (new-cells) ^Cells st (new-cells)
+        ^Text t1 (new-text)]
+    (pt-cline wd ln et (text-blob "Introduction . . . . . . . . . . . . . . . 1") 1 7200 10000 600 1000)
+    (pt-cline wd ln et (text-blob "Filing Requirements . . . . . . . . . . 4") 1 7200 11500 600 1000)
+    (pt-cline wd ln et (text-blob "Income . . . . . . . . . . . . . . . . . . . . 9") 1 7200 13000 600 1000)
+    (pt-cline wd ln et (text-blob "Sign Your Return . . . . . . . . . . . 12") 1 7200 14500 600 1000)
+    (pt-cline wd ln et (text-blob "Assemble Your Return . . . . . . . . 13") 1 31860 10000 600 1000)
+    (pt-cline wd ln et (text-blob "Tax Table . . . . . . . . . . . . . . . . . 15") 1 31860 11500 600 1000)
+    (pt-cline wd ln et (text-blob "Index . . . . . . . . . . . . . . . . . . . . . 20") 1 31860 13000 600 1000)
+    (assert-eq (pt-run wd ln et 1 nodes attrs regions text pages ledger layout ord raw tmp fr gp st) 0 "contents: well formed")
+    (pt-brief t1 nodes regions text)
+    (assert-text t1 "C;E:Introduction;E:Filing Requirements;E:Income;E:Sign Your Return;E:Assemble Your Return;E:Tax Table;E:Index;" "seven entries, one toc")))
+
 (deftest test-columns-are-read-one-after-the-other-and-joined-by-their-signals
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
         ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells)

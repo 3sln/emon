@@ -1048,6 +1048,39 @@ public static class Paratest {
         return PtTwoColumnsDir(wd, ln, et, lastL, firstR, 0);
     }
     [Xunit.Fact]
+    public static void TestContentsDownTwoColumnsAreOneToc() {
+        // D1214 (P4.12): the entry at the foot of the left column and the one at the top of the right are two entries, not
+        // one paragraph across the column break (irs_11 `Sign Your Return . . . 65` / `Assemble Your Return . . . 67`). A guard:
+        // this page does not reproduce irs_11's join, which needs more of that page than these lines.
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells nodes = emon.Port.NewCells();
+        emon.Port.Cells attrs = emon.Port.NewCells();
+        emon.Port.Cells regions = emon.Port.NewCells();
+        emon.Port.Cells text = emon.Port.NewCells();
+        emon.Port.Cells pages = emon.Port.NewCells();
+        emon.Port.Cells ledger = emon.Port.NewCells();
+        emon.Port.Cells layout = emon.Port.NewCells();
+        emon.Port.Cells ord = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells tmp = emon.Port.NewCells();
+        emon.Port.Cells fr = emon.Port.NewCells();
+        emon.Port.Cells gp = emon.Port.NewCells();
+        emon.Port.Cells st = emon.Port.NewCells();
+        System.Text.StringBuilder t1 = emon.Testport.NewText();
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Introduction . . . . . . . . . . . . . . . 1"), 1, 7200, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Filing Requirements . . . . . . . . . . 4"), 1, 7200, 11500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Income . . . . . . . . . . . . . . . . . . . . 9"), 1, 7200, 13000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Sign Your Return . . . . . . . . . . . 12"), 1, 7200, 14500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Assemble Your Return . . . . . . . . 13"), 1, 31860, 10000, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Tax Table . . . . . . . . . . . . . . . . . 15"), 1, 31860, 11500, 600, 1000);
+        PtCline(wd, ln, et, emon.Testport.TextBlob("Index . . . . . . . . . . . . . . . . . . . . . 20"), 1, 31860, 13000, 600, 1000);
+        emon.Testport.AssertEq(PtRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "contents: well formed");
+        PtBrief(t1, nodes, regions, text);
+        emon.Testport.AssertText(t1, "C;E:Introduction;E:Filing Requirements;E:Income;E:Sign Your Return;E:Assemble Your Return;E:Tax Table;E:Index;", "seven entries, one toc");
+    }
+    [Xunit.Fact]
     public static void TestColumnsAreReadOneAfterTheOtherAndJoinedByTheirSignals() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

@@ -21653,3 +21653,24 @@ as item `17.` and the contents split in two (20 and 3 entries).
   - The first build wrote `(return (if ...))`, which the Go arm cannot
     emit. Rewritten as two statements (cc193).
 - [ ] **Signed off** (maintainer)
+
+### D1214: a contents entry does not go on in the next column (P4.12)
+
+D1211's second open item. irs_11's left column ends `Sign Your Return
+. . . 65`, and its right column starts `Assemble Your Return . . .
+67`. `pa-join-score` joined the two as one paragraph across the
+column break. That kept both lines out of the contents and split them
+into two runs (15 and 12 entries).
+
+- [x] `pa-join-score` gives no join when either line is a contents
+  line (`PA_TOC_LINE`).
+- [x] Results (cc194 against 193): only irs_11 changed. Its contents
+  are one `toc` of 29 entries. No record changed. Every other check
+  passed.
+- [x] New law `test-contents-down-two-columns-are-one-toc`: two
+  columns of entries read as one `toc` of seven entries.
+  - It is a guard only. It passes with and without the veto, also
+    with the page's `Contents`/`Page` caption added: I did not find
+    what in irs_11 makes the join score high enough.
+- [ ] Open: find that, and pin it in the law.
+- [ ] **Signed off** (maintainer)

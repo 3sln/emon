@@ -2363,6 +2363,11 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     if pa_line_flag(ln, b, PA_DEF_LINE) {
         return -100;
     }
+    // D1214 (P4.12): a contents entry, a leader and its page, does not go on in the next column (irs_11 `Sign Your
+    // Return . . . 65` at a column's foot, `Assemble Your Return . . . 67` at the next one's top)
+    if pa_line_flag(ln, a, PA_TOC_LINE) || pa_line_flag(ln, b, PA_TOC_LINE) {
+        return -100;
+    }
     if pa_line_flag(ln, a, PA_ADDRESS_LAST) || pa_line_flag(ln, b, PA_ADDRESS_FIRST) {
         return -100;
     }

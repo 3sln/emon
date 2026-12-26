@@ -1057,6 +1057,39 @@ pub(crate) fn pt_two_columns(mut wd: &mut crate::port::Cells, mut ln: &mut crate
     return pt_two_columns_dir(wd, ln, et, last_l, first_r, 0);
 }
 #[test]
+fn test_contents_down_two_columns_are_one_toc() {
+    // D1214 (P4.12): the entry at the foot of the left column and the one at the top of the right are two entries, not
+    // one paragraph across the column break (irs_11 `Sign Your Return . . . 65` / `Assemble Your Return . . . 67`). A guard:
+    // this page does not reproduce irs_11's join, which needs more of that page than these lines.
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ledger: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let layout: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ord: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tmp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gp: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let st: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t1: &mut String = &mut crate::port::new_text();
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Introduction . . . . . . . . . . . . . . . 1")[..], 1, 7200, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Filing Requirements . . . . . . . . . . 4")[..], 1, 7200, 11500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Income . . . . . . . . . . . . . . . . . . . . 9")[..], 1, 7200, 13000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Sign Your Return . . . . . . . . . . . 12")[..], 1, 7200, 14500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Assemble Your Return . . . . . . . . 13")[..], 1, 31860, 10000, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Tax Table . . . . . . . . . . . . . . . . . 15")[..], 1, 31860, 11500, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Index . . . . . . . . . . . . . . . . . . . . . 20")[..], 1, 31860, 13000, 600, 1000);
+    crate::testport::assert_eq(pt_run(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "contents: well formed");
+    pt_brief(t1, nodes, regions, text);
+    crate::testport::assert_text(t1, "C;E:Introduction;E:Filing Requirements;E:Income;E:Sign Your Return;E:Assemble Your Return;E:Tax Table;E:Index;", "seven entries, one toc");
+}
+#[test]
 fn test_columns_are_read_one_after_the_other_and_joined_by_their_signals() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

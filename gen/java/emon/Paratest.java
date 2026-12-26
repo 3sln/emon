@@ -1026,6 +1026,38 @@ public final class Paratest {
     public static int ptTwoColumns(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, byte[] lastL, byte[] firstR) {
         return ptTwoColumnsDir(wd, ln, et, lastL, firstR, 0);
     }
+    public static void testContentsDownTwoColumnsAreOneToc() {
+        // D1214 (P4.12): the entry at the foot of the left column and the one at the top of the right are two entries, not
+        // one paragraph across the column break (irs_11 `Sign Your Return . . . 65` / `Assemble Your Return . . . 67`). A guard:
+        // this page does not reproduce irs_11's join, which needs more of that page than these lines.
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        emon.Port.Cells ledger = emon.Port.newCells();
+        emon.Port.Cells layout = emon.Port.newCells();
+        emon.Port.Cells ord = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells tmp = emon.Port.newCells();
+        emon.Port.Cells fr = emon.Port.newCells();
+        emon.Port.Cells gp = emon.Port.newCells();
+        emon.Port.Cells st = emon.Port.newCells();
+        StringBuilder t1 = emon.Testport.newText();
+        ptCline(wd, ln, et, emon.Testport.textBlob("Introduction . . . . . . . . . . . . . . . 1"), 1, 7200, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Filing Requirements . . . . . . . . . . 4"), 1, 7200, 11500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Income . . . . . . . . . . . . . . . . . . . . 9"), 1, 7200, 13000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Sign Your Return . . . . . . . . . . . 12"), 1, 7200, 14500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Assemble Your Return . . . . . . . . 13"), 1, 31860, 10000, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Tax Table . . . . . . . . . . . . . . . . . 15"), 1, 31860, 11500, 600, 1000);
+        ptCline(wd, ln, et, emon.Testport.textBlob("Index . . . . . . . . . . . . . . . . . . . . . 20"), 1, 31860, 13000, 600, 1000);
+        emon.Testport.assertEq(ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "contents: well formed");
+        ptBrief(t1, nodes, regions, text);
+        emon.Testport.assertText(t1, "C;E:Introduction;E:Filing Requirements;E:Income;E:Sign Your Return;E:Assemble Your Return;E:Tax Table;E:Index;", "seven entries, one toc");
+    }
     public static void testColumnsAreReadOneAfterTheOtherAndJoinedByTheirSignals() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

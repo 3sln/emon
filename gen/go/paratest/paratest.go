@@ -1080,6 +1080,39 @@ func ptTwoColumns(wd *port.Cells, ln *port.Cells, et *port.Cells, lastL []byte, 
 	return ptTwoColumnsDir(wd, ln, et, lastL, firstR, 0)
 }
 
+func TestContentsDownTwoColumnsAreOneToc(emonT *testing.T) {
+	// D1214 (P4.12): the entry at the foot of the left column and the one at the top of the right are two entries, not
+	// one paragraph across the column break (irs_11 `Sign Your Return . . . 65` / `Assemble Your Return . . . 67`). A guard:
+	// this page does not reproduce irs_11's join, which needs more of that page than these lines.
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var nodes *port.Cells = port.NewCells()
+	var attrs *port.Cells = port.NewCells()
+	var regions *port.Cells = port.NewCells()
+	var text *port.Cells = port.NewCells()
+	var pages *port.Cells = port.NewCells()
+	var ledger *port.Cells = port.NewCells()
+	var layout *port.Cells = port.NewCells()
+	var ord *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var tmp *port.Cells = port.NewCells()
+	var fr *port.Cells = port.NewCells()
+	var gp *port.Cells = port.NewCells()
+	var st *port.Cells = port.NewCells()
+	var t1 *strings.Builder = port.NewText()
+	ptCline(wd, ln, et, port.TextBlob("Introduction . . . . . . . . . . . . . . . 1"), 1, 7200, 10000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Filing Requirements . . . . . . . . . . 4"), 1, 7200, 11500, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Income . . . . . . . . . . . . . . . . . . . . 9"), 1, 7200, 13000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Sign Your Return . . . . . . . . . . . 12"), 1, 7200, 14500, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Assemble Your Return . . . . . . . . 13"), 1, 31860, 10000, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Tax Table . . . . . . . . . . . . . . . . . 15"), 1, 31860, 11500, 600, 1000)
+	ptCline(wd, ln, et, port.TextBlob("Index . . . . . . . . . . . . . . . . . . . . . 20"), 1, 31860, 13000, 600, 1000)
+	port.AssertEq(emonT, ptRun(wd, ln, et, 1, nodes, attrs, regions, text, pages, ledger, layout, ord, raw, tmp, fr, gp, st), 0, "contents: well formed")
+	ptBrief(t1, nodes, regions, text)
+	port.AssertText(emonT, t1, "C;E:Introduction;E:Filing Requirements;E:Income;E:Sign Your Return;E:Assemble Your Return;E:Tax Table;E:Index;", "seven entries, one toc")
+}
+
 func TestColumnsAreReadOneAfterTheOtherAndJoinedByTheirSignals(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

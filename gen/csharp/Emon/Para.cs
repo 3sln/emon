@@ -2351,6 +2351,11 @@ public static class Para {
         if (PaLineFlag(ln, b, PaDefLine)) {
             return -100;
         }
+        // D1214 (P4.12): a contents entry, a leader and its page, does not go on in the next column (irs_11 `Sign Your
+        // Return . . . 65` at a column's foot, `Assemble Your Return . . . 67` at the next one's top)
+        if (PaLineFlag(ln, a, PaTocLine) || PaLineFlag(ln, b, PaTocLine)) {
+            return -100;
+        }
         if (PaLineFlag(ln, a, PaAddressLast) || PaLineFlag(ln, b, PaAddressFirst)) {
             return -100;
         }
