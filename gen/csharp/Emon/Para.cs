@@ -3093,6 +3093,27 @@ public static class Para {
         }
         return bad;
     }
+    internal static int PaTocWrap(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells lo, int from, int end, int least, int l) {
+        // D1212, D1213: 1 when, from lo[from], at most four lines with no page, each within a size of the one before,
+        // end in a leader entry whose page is at least `least` (irs_12's `17. Federal Agency Certifying ...` wraps five lines)
+        int size = PaSize(wd, ln, l);
+        int i = from;
+        int pg = 0;
+        while ((i < end) && (i < (from + 5))) {
+            pg = PaTocPage(wd, ln, et, emon.Port.CellsAt(lo, i));
+            if (pg >= least) {
+                return 1;
+            }
+            if (pg >= 0) {
+                return 0;
+            }
+            if ((i > from) && (PaGap(ln, emon.Port.CellsAt(lo, i - 1), emon.Port.CellsAt(lo, i)) > size)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 0;
+    }
     internal static int PaMarkToclines(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells cf, emon.Port.Cells lo) {
         // D1197 (P4.12): mark the lines of the contents entries of each body fragment. An entry is a line that ends a leader in a
         // page reference (`pa-toc-page`), and the line above it when that one has no leader, sits close above it and starts at
@@ -3135,7 +3156,7 @@ public static class Para {
                         if (pg >= 0) {
                             leaders += 1;
                         }
-                        // D1212: a title wraps over at most two lines before its leader line (irs_11 `Dependents, Qualifying
+                        // D1212, D1213: a title wraps over at most five lines before its leader line (irs_11 `Dependents, Qualifying
                         // Child for Child Tax Credit,` / `and Credit for Other Dependents . . . 17`)
                         // D1200: a chapter line and its page as two lines (`3 Results` / `10`), one entry
                         if ((pg < 0) && ((k + 1) < end)) {
@@ -3159,7 +3180,7 @@ public static class Para {
                             } else {
                                 ok = 0;
                             }
-                        } else if (((k + 1) < end) && (entries > 0) && ((PaTocPage(wd, ln, et, emon.Port.CellsAt(lo, k + 1)) >= PaMaxi(last, 0)) || (((k + 2) < end) && (PaTocPage(wd, ln, et, emon.Port.CellsAt(lo, k + 1)) < 0) && (PaTocPage(wd, ln, et, emon.Port.CellsAt(lo, k + 2)) >= PaMaxi(last, 0)) && (PaGap(ln, emon.Port.CellsAt(lo, k + 1), emon.Port.CellsAt(lo, k + 2)) <= PaSize(wd, ln, l)))) && (PaGap(ln, l, emon.Port.CellsAt(lo, k + 1)) <= PaSize(wd, ln, l)) && (Evidence.LnGet(ln, l, Evidence.LhX0()) <= (Evidence.LnGet(ln, emon.Port.CellsAt(lo, k + 1), Evidence.LhX0()) + PaSize(wd, ln, l)))) {
+                        } else if (((k + 1) < end) && (entries > 0) && (PaTocWrap(wd, ln, et, lo, k + 1, end, PaMaxi(last, 0), l) == 1) && (PaGap(ln, l, emon.Port.CellsAt(lo, k + 1)) <= PaSize(wd, ln, l)) && (Evidence.LnGet(ln, l, Evidence.LhX0()) <= (Evidence.LnGet(ln, emon.Port.CellsAt(lo, k + 1), Evidence.LhX0()) + PaSize(wd, ln, l)))) {
                             k += 1;
                         } else {
                             ok = 0;

@@ -21630,3 +21630,26 @@ for Child Tax Credit,` / `and Credit for Other Dependents` / `. . .
   list item `17.` (the page of the line before), so it still splits
   that contents.
 - [ ] **Signed off** (maintainer)
+
+### D1213: a contents title wrapped over five lines (P4.12)
+
+D1212's open item. irs_12's `17. Federal Agency Certifying
+Requirements of` wraps over five lines before its leader (`American
+Samoa, the CNMI, and Guam . . . 54`). D1212 took at most two lines of
+title before the leader line, so the list stage read the first line
+as item `17.` and the contents split in two (20 and 3 entries).
+
+- [x] `pa-toc-wrap` generalises D1212's rule. A title line without a
+  page goes on when, from the next line, at most four lines with no
+  page end in a leader entry whose page has not gone down. Each line
+  must be within a size of the one before.
+- [x] The contents law gains a title wrapped over five lines, read as
+  one entry. With the limit back at two lines, the law fails.
+- [x] Results (cc192 against 191, cc193 the same): only irs_12
+  changed. Its contents are one `toc` of 23 entries, the long title
+  one entry, page 54. No record changed. Every other check passed.
+    `bb rederive` re-pins the `irs-pub15-excerpt` digests (that sample is
+    this contents page).
+  - The first build wrote `(return (if ...))`, which the Go arm cannot
+    emit. Rewritten as two statements (cc193).
+- [ ] **Signed off** (maintainer)
