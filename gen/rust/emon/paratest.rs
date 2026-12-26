@@ -1880,9 +1880,14 @@ fn test_leader_entries_with_ascending_pages_are_a_table_of_contents() {
     pt_cline(wd, ln, et, &crate::testport::text_blob("2.1 Installing the tools on a machine that")[..], 1, 7200, 14500, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("has no network . . . . . . . . . . . . 5")[..], 1, 7200, 15600, 600, 1000);
     pt_cline(wd, ln, et, &crate::testport::text_blob("3 Reference . . . . . . . . . . . . . 12")[..], 1, 7200, 17100, 600, 1000);
+    // D1212: a title wrapped over three lines, the leader on the last
+    pt_cline(wd, ln, et, &crate::testport::text_blob("3.1 Dependents, Qualifying Child for")[..], 1, 7200, 18600, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Child Tax Credit, and Credit for")[..], 1, 7200, 19700, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("Other Dependents . . . . . . . . . 17")[..], 1, 7200, 20800, 600, 1000);
+    pt_cline(wd, ln, et, &crate::testport::text_blob("4 Index . . . . . . . . . . . . . . . 20")[..], 1, 7200, 22300, 600, 1000);
     crate::testport::assert_eq(pt_hrun(wd, ln, et, nodes, attrs, regions, text, st), 0, "contents: well formed");
     pt_brief(t1, nodes, regions, text);
-    crate::testport::assert_text(t1, "P1:Contents;C;E:Introduction;E:Getting started;E:Installing the tools on a machine that has no network;E:Reference;", "four entries under one toc after the caption, the wrapped title one entry");
+    crate::testport::assert_text(t1, "P1:Contents;C;E:Introduction;E:Getting started;E:Installing the tools on a machine that has no network;E:Reference;E:Dependents, Qualifying Child for Child Tax Credit, and Credit for Other Dependents;E:Index;", "six entries under one toc after the caption, each wrapped title one entry");
     // D1200: a chapter line with its page as a line of its own at its baseline, among leader entries, is an entry
     pt_clear(wd, ln, et);
     pt_cline(wd, ln, et, &crate::testport::text_blob("1 Introduction")[..], 1, 7200, 10000, 600, 1000);

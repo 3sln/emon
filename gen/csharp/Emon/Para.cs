@@ -3135,6 +3135,8 @@ public static class Para {
                         if (pg >= 0) {
                             leaders += 1;
                         }
+                        // D1212: a title wraps over at most two lines before its leader line (irs_11 `Dependents, Qualifying
+                        // Child for Child Tax Credit,` / `and Credit for Other Dependents . . . 17`)
                         // D1200: a chapter line and its page as two lines (`3 Results` / `10`), one entry
                         if ((pg < 0) && ((k + 1) < end)) {
                             pp = PaTocPageline(wd, ln, et, l, emon.Port.CellsAt(lo, k + 1));
@@ -3157,7 +3159,7 @@ public static class Para {
                             } else {
                                 ok = 0;
                             }
-                        } else if (((k + 1) < end) && (entries > 0) && (PaTocPage(wd, ln, et, emon.Port.CellsAt(lo, k + 1)) >= PaMaxi(last, 0)) && (PaGap(ln, l, emon.Port.CellsAt(lo, k + 1)) <= PaSize(wd, ln, l)) && (Evidence.LnGet(ln, l, Evidence.LhX0()) <= (Evidence.LnGet(ln, emon.Port.CellsAt(lo, k + 1), Evidence.LhX0()) + PaSize(wd, ln, l)))) {
+                        } else if (((k + 1) < end) && (entries > 0) && ((PaTocPage(wd, ln, et, emon.Port.CellsAt(lo, k + 1)) >= PaMaxi(last, 0)) || (((k + 2) < end) && (PaTocPage(wd, ln, et, emon.Port.CellsAt(lo, k + 1)) < 0) && (PaTocPage(wd, ln, et, emon.Port.CellsAt(lo, k + 2)) >= PaMaxi(last, 0)) && (PaGap(ln, emon.Port.CellsAt(lo, k + 1), emon.Port.CellsAt(lo, k + 2)) <= PaSize(wd, ln, l)))) && (PaGap(ln, l, emon.Port.CellsAt(lo, k + 1)) <= PaSize(wd, ln, l)) && (Evidence.LnGet(ln, l, Evidence.LhX0()) <= (Evidence.LnGet(ln, emon.Port.CellsAt(lo, k + 1), Evidence.LhX0()) + PaSize(wd, ln, l)))) {
                             k += 1;
                         } else {
                             ok = 0;

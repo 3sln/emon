@@ -3337,6 +3337,8 @@ func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cel
 					if pg >= 0 {
 						leaders += 1
 					}
+					// D1212: a title wraps over at most two lines before its leader line (irs_11 `Dependents, Qualifying
+					// Child for Child Tax Credit,` / `and Credit for Other Dependents . . . 17`)
 					// D1200: a chapter line and its page as two lines (`3 Results` / `10`), one entry
 					if (pg < 0) && ((k + 1) < end) {
 						pp = paTocPageline(wd, ln, et, l, port.CellsAt(lo, k+1))
@@ -3359,7 +3361,7 @@ func paMarkToclines(wd *port.Cells, ln *port.Cells, et *port.Cells, cf *port.Cel
 						} else {
 							ok = 0
 						}
-					} else if ((k + 1) < end) && (entries > 0) && (paTocPage(wd, ln, et, port.CellsAt(lo, k+1)) >= paMaxi(last, 0)) && (paGap(ln, l, port.CellsAt(lo, k+1)) <= paSize(wd, ln, l)) && (evidence.LnGet(ln, l, evidence.LhX0()) <= (evidence.LnGet(ln, port.CellsAt(lo, k+1), evidence.LhX0()) + paSize(wd, ln, l))) {
+					} else if ((k + 1) < end) && (entries > 0) && ((paTocPage(wd, ln, et, port.CellsAt(lo, k+1)) >= paMaxi(last, 0)) || (((k + 2) < end) && (paTocPage(wd, ln, et, port.CellsAt(lo, k+1)) < 0) && (paTocPage(wd, ln, et, port.CellsAt(lo, k+2)) >= paMaxi(last, 0)) && (paGap(ln, port.CellsAt(lo, k+1), port.CellsAt(lo, k+2)) <= paSize(wd, ln, l)))) && (paGap(ln, l, port.CellsAt(lo, k+1)) <= paSize(wd, ln, l)) && (evidence.LnGet(ln, l, evidence.LhX0()) <= (evidence.LnGet(ln, port.CellsAt(lo, k+1), evidence.LhX0()) + paSize(wd, ln, l))) {
 						k += 1
 					} else {
 						ok = 0

@@ -21608,3 +21608,25 @@ splits every contents line at it.
     right one (`Sign Your Return . . . 65 Assemble Your Return . . .
     67`).
 - [ ] **Signed off** (maintainer)
+
+### D1212: a contents title wrapped over three lines (P4.12)
+
+D1211's first open item. `pa-mark-toclines` took one wrapped title
+line before a leader entry. irs_11's `Dependents, Qualifying Child
+for Child Tax Credit,` / `and Credit for Other Dependents` / `. . .
+17` wraps over three lines, so its first line ended the run.
+
+- [x] A title line with no page now also goes on when the line after
+  it has no page either, the one after that is a leader entry, and the
+  two lines are within a size of each other. At most two wrapped
+  lines.
+- [x] The contents law gains a title wrapped over three lines, read
+  as one entry. Without the rule the law fails; with it the law
+  passes.
+- [x] Results (cc191 against 190): only irs_11 changed. Its first
+  two contents runs are now one (8 + 7 + 12 entries became 15 + 12).
+  No record changed. Every other check passed.
+- [ ] Open: irs_12's `Federal Agency Certifying ...` is read as
+  list item `17.` (the page of the line before), so it still splits
+  that contents.
+- [ ] **Signed off** (maintainer)

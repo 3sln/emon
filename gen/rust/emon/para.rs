@@ -3147,6 +3147,8 @@ pub(crate) fn pa_mark_toclines(wd: &mut crate::port::Cells, mut ln: &mut crate::
                     if pg >= 0 {
                         leaders += 1;
                     }
+                    // D1212: a title wraps over at most two lines before its leader line (irs_11 `Dependents, Qualifying
+                    // Child for Child Tax Credit,` / `and Credit for Other Dependents . . . 17`)
                     // D1200: a chapter line and its page as two lines (`3 Results` / `10`), one entry
                     if (pg < 0) && ((k + 1) < end) {
                         pp = pa_toc_pageline(wd, ln, et, l, crate::port::cells_at(lo, k + 1));
@@ -3169,7 +3171,7 @@ pub(crate) fn pa_mark_toclines(wd: &mut crate::port::Cells, mut ln: &mut crate::
                         } else {
                             ok = 0;
                         }
-                    } else if ((k + 1) < end) && (entries > 0) && (pa_toc_page(wd, ln, et, crate::port::cells_at(lo, k + 1)) >= pa_maxi(last, 0)) && (pa_gap(ln, l, crate::port::cells_at(lo, k + 1)) <= pa_size(wd, ln, l)) && (ln_get(ln, l, lh_x0()) <= (ln_get(ln, crate::port::cells_at(lo, k + 1), lh_x0()) + pa_size(wd, ln, l))) {
+                    } else if ((k + 1) < end) && (entries > 0) && ((pa_toc_page(wd, ln, et, crate::port::cells_at(lo, k + 1)) >= pa_maxi(last, 0)) || (((k + 2) < end) && (pa_toc_page(wd, ln, et, crate::port::cells_at(lo, k + 1)) < 0) && (pa_toc_page(wd, ln, et, crate::port::cells_at(lo, k + 2)) >= pa_maxi(last, 0)) && (pa_gap(ln, crate::port::cells_at(lo, k + 1), crate::port::cells_at(lo, k + 2)) <= pa_size(wd, ln, l)))) && (pa_gap(ln, l, crate::port::cells_at(lo, k + 1)) <= pa_size(wd, ln, l)) && (ln_get(ln, l, lh_x0()) <= (ln_get(ln, crate::port::cells_at(lo, k + 1), lh_x0()) + pa_size(wd, ln, l))) {
                         k += 1;
                     } else {
                         ok = 0;
