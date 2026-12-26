@@ -89,6 +89,26 @@ I merged overlapping items into one row each (cord-summary, cord-extras, lexicon
     six columns' extents, and the empty header cells).
   - Done when: the group is `colspan=6`, and U-3 and U-6 resolve all 18
     associations.
+  - Findings (2026-12-26, nothing landed). The corpus edition shows
+    the same 3+2 header, page 26.
+    - The label's words are over May and June, centred on the gutter
+      between them (x 454.5).
+    - A-15 is a partial grid fitted to two proved rows (`tb-text-grid`
+      with `ext 3`). `hb`, the end of the header, is computed only for
+      `ext 0`, so the issue-60 label rule never runs for A-15.
+    - That rule also starts only from a label inside one column
+      (`(== a b)`).
+    - With both relaxed, a synthetic A-15 (new law, centred label over
+      two of six columns) spans 6. The real page still spans 2.
+      Probes showed that with `ext 3` the label's centre lies 1-2 pt
+      outside the nearest gutter. The centre of the six columns,
+      computed from those gutters, is 5 pt or more off as well.
+      `ext 3`'s gutters come from the proved rows' ink and are not the
+      columns' extents.
+    - A rule spanning the empty run around a centred label broke A-13
+      (`Employed` merged with `Occupation`).
+    - Next: centre against the columns' own extents (the header's month
+      and year words, or the grid's cell boxes), not `ch`.
   - Fixture: bls.gov answers automated downloads with 403. The corpus
     holds an earlier edition, `corpus/tables/gov-reports/bls-empsit.pdf`
     (SHA-256 `3307e36f...`, not the issue's `7e727c82...`). Its A-15 may
