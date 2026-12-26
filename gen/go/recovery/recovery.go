@@ -1784,9 +1784,70 @@ func RcContinuedLabel(m *enctx.Arenas, w *port.Cells, s *port.Cells, word int32,
 	return hit
 }
 
+func rcDigitsEqual(a *port.Cells, as int32, al int32, b *port.Cells, bs int32, bl int32) int32 {
+	var i int32 = 0
+	var j int32 = 0
+	var n int32 = 0
+	var c int32 = 0
+	for i < al {
+		c = port.CellsAt(a, as+i)
+		if (c >= 48) && (c <= 57) {
+			for (j < bl) && ((port.CellsAt(b, bs+j) < 48) || (port.CellsAt(b, bs+j) > 57)) {
+				j += 1
+			}
+			if (j >= bl) || (port.CellsAt(b, bs+j) != c) {
+				return 0
+			}
+			j += 1
+			n += 1
+		}
+		i += 1
+	}
+	for j < bl {
+		if (port.CellsAt(b, bs+j) >= 48) && (port.CellsAt(b, bs+j) <= 57) {
+			return 0
+		}
+		j += 1
+	}
+	if n < 2 {
+		return 0
+	}
+	return 1
+}
+
+func rcCoveringCell(m *enctx.Arenas, refs *port.Cells, w *port.Cells, s *port.Cells, first int32, end int32) int32 {
+	var c int32 = 0
+	var h int32 = 0
+	var hit int32 = -1
+	var x int32 = 0
+	var y int32 = 0
+	var count int32 = model.NodeCount(m.Nodes)
+	if (first < 0) || (end != (first + 1)) || (first >= reading.RdCount(w)) || (first >= port.CellsLen(refs)) {
+		return -1
+	}
+	if port.CellsAt(refs, first) >= 0 {
+		return -1
+	}
+	x = (reading.RdGet(w, first, evidence.HdX0()) / 2) + (reading.RdGet(w, first, evidence.HdX1()) / 2)
+	y = (reading.RdGet(w, first, evidence.HdY0()) / 2) + (reading.RdGet(w, first, evidence.HdY1()) / 2)
+	for c < count {
+		h = model.NodeRegionHead(m.Nodes, c)
+		if (model.NodeKind(m.Nodes, c) == model.NkCell()) && (h >= 0) && (model.NodeTextLen(m.Nodes, c) > 0) && (model.RegionPage(m.Regions, h) == reading.RdGet(w, first, evidence.HdPage())) && (x > model.RegionX0(m.Regions, h)) && (x < model.RegionX1(m.Regions, h)) && (y > model.RegionY0(m.Regions, h)) && (y < model.RegionY1(m.Regions, h)) && (rcDigitsEqual(s, reading.RdGet(w, first, evidence.HdTstart()), reading.RdGet(w, first, evidence.HdTlen()), m.Text, model.NodeTextStart(m.Nodes, c), model.NodeTextLen(m.Nodes, c)) == 1) {
+			if hit >= 0 {
+				return -1
+			}
+			hit = c
+		}
+		c += 1
+	}
+	return hit
+}
+
 func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, chosen int32, facet int32, raw *port.Cells, locator *port.Cells) int32 {
 	var id int32 = chosen / 11
-	var n int32 = rcMax(0, rcFieldOwner(refs, rows, chosen, 1))
+	var owner int32 = rcFieldOwner(refs, rows, chosen, 1)
+	var cover int32 = rcCoveringCell(m, refs, w, s, port.CellsAt(rows, chosen+6), port.CellsAt(rows, chosen+10))
+	var n int32 = rcMax(0, rcMax(owner, cover))
 	var i int32 = chosen
 	var g int32 = 0
 	var role int32 = 0
@@ -1807,6 +1868,9 @@ func RcFieldGroup(m *enctx.Arenas, counts *port.Cells, refs *port.Cells, w *port
 		first = port.CellsAt(rows, i+6)
 		end = port.CellsAt(rows, i+10)
 		source = rcFieldOwner(refs, rows, i, 0)
+		if (i == chosen) && (source < 0) && (cover > 0) {
+			source = cover
+		}
 		label = rcOwner(refs, port.CellsAt(rows, i+4), port.CellsAt(rows, i+5), 0)
 		if (label < 0) && (source > 0) && (port.CellsAt(rows, i+4) >= 0) && (port.CellsAt(rows, i+5) == (port.CellsAt(rows, i+4) + 1)) && (port.CellsAt(rows, i+5) <= reading.RdCount(w)) {
 			label = RcContinuedLabel(m, w, s, port.CellsAt(rows, i+4), source)

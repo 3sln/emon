@@ -537,6 +537,47 @@ pub(crate) fn rct_leaf(m: &mut crate::emon::enctx::Arenas, kind: i32, parent: i3
     node_add_region(&mut m.nodes, &mut m.regions, n, 1, x, y, x + 30, end);
     return n;
 }
+#[test]
+fn test_an_unowned_value_binds_to_the_one_cell_that_holds_its_digits() {
+    let m: &mut crate::emon::enctx::Arenas = &mut crate::emon::enctx::Arenas::new();
+    let counts: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let refs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let rows: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let groups: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let locator: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut cell: i32 = 0;
+    model_init(&mut m.nodes, &mut m.attrs, &mut m.regions, &mut m.text, &mut m.pages, &mut m.ledger, &mut m.layout);
+    page_new(&mut m.pages, 1, 200, 200, 0, 1);
+    text_append_utf8(&mut m.text, &crate::testport::text_blob("63, 0.00")[..], 0, 8);
+    node_new(&mut m.nodes, nk_table(), 0);
+    node_new(&mut m.nodes, nk_rowgroup(), 1);
+    node_set_sub(&mut m.nodes, 2, rl_body());
+    node_new(&mut m.nodes, nk_row(), 2);
+    cell = rct_leaf(m, nk_cell(), 3, 0, 8, 70, 10, 33);
+    crate::port::cells_grow(counts, 6, 0);
+    crate::port::cells_push(refs, -1);
+    crate::port::cells_push(refs, -1);
+    text_append_utf8(s, &crate::testport::text_blob("TOTAL63,000")[..], 0, 11);
+    rct_word(w, 19, 10, 12, 40, 30, 0, 5);
+    rct_word(w, 19, 72, 12, 98, 30, 5, 6);
+    crate::port::cells_grow(rows, 11, 0);
+    crate::port::cells_grow(groups, 5, 0);
+    crate::port::cells_set(rows, 0, si_total());
+    crate::port::cells_set(rows, 4, 0);
+    crate::port::cells_set(rows, 5, 1);
+    crate::port::cells_set(rows, 6, 1);
+    crate::port::cells_set(rows, 8, 6300000);
+    crate::port::cells_set(rows, 10, 2);
+    crate::port::cells_set(groups, 1, -1);
+    crate::port::cells_set(groups, 2, -1);
+    crate::port::cells_set(groups, 3, -1);
+    crate::testport::assert_eq(rc_field_group(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the cell that holds the value's digits");
+    crate::port::cells_set(&mut m.text, 4, 49);
+    crate::testport::assert_eq(rc_field_group(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), 0, "other digits: unbound");
+}
 pub(crate) fn rct_pair(m: &mut crate::emon::enctx::Arenas, mut refs: &mut crate::port::Cells, merged: i32, enabled: i32) -> i32 {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

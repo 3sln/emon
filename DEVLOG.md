@@ -21674,3 +21674,35 @@ into two runs (15 and 12 entries).
     what in irs_11 makes the join score high enough.
 - [ ] Open: find that, and pin it in the law.
 - [ ] **Signed off** (maintainer)
+
+### D1215: an unowned value binds to the one cell that holds its digits (backlog 15)
+
+cordtest_23's total `63,000` is OCR word 11. The table cell over it
+reads `63, 0.00`: another OCR pass read the cell apart. No node owns
+the word, so the field went on the document node as `unbound`.
+
+- [x] `rc-covering-cell` (recovery.kin): a one-word value that no node
+  owns belongs to the one table cell on its page whose box holds the
+  word's middle, and whose digits are the value's digits (two at
+  least). Two such cells: none.
+- [x] `rc-field-group` binds the chosen reading to it when the words'
+  own owner is missing. Alternatives keep their own owners.
+  - A value with some words owned is untouched. The existing law
+    "partial evidence stays unbound" still holds.
+- [x] New law `test-an-unowned-value-binds-to-the-one-cell-that-holds-its-digits`:
+  the cell, and unbound when the cell's digits differ. With the binding
+  disabled, the law fails.
+- [x] Results (cc195 against 194, cc196 the same):
+  - cordtest_23's total and cordtest_3's item count are bound.
+  - CORD total sourced goes from 172 to 173.
+  - irs_11's resolved output has 13 unbound fields, down from 16. Its
+    layout is unchanged.
+  - The complete counts are unchanged (147, 72, 6). Every other check
+    passed.
+  - The first build left an unused local, which Go refuses. Removed
+    (cc196).
+- [ ] Open, the rest of backlog 15:
+  - the other unlinked totals (cordtest_56, _58, cordvalidation_41,
+    _64, _73);
+  - the unlinked changes (cordtest_9, cordvalidation_56).
+- [ ] **Signed off** (maintainer)

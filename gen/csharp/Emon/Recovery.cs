@@ -1698,9 +1698,68 @@ public static class Recovery {
         }
         return hit;
     }
+    internal static int RcDigitsEqual(emon.Port.Cells a, int @as, int al, emon.Port.Cells b, int bs, int bl) {
+        int i = 0;
+        int j = 0;
+        int n = 0;
+        int c = 0;
+        while (i < al) {
+            c = emon.Port.CellsAt(a, @as + i);
+            if ((c >= 48) && (c <= 57)) {
+                while ((j < bl) && ((emon.Port.CellsAt(b, bs + j) < 48) || (emon.Port.CellsAt(b, bs + j) > 57))) {
+                    j += 1;
+                }
+                if ((j >= bl) || (emon.Port.CellsAt(b, bs + j) != c)) {
+                    return 0;
+                }
+                j += 1;
+                n += 1;
+            }
+            i += 1;
+        }
+        while (j < bl) {
+            if ((emon.Port.CellsAt(b, bs + j) >= 48) && (emon.Port.CellsAt(b, bs + j) <= 57)) {
+                return 0;
+            }
+            j += 1;
+        }
+        if (n < 2) {
+            return 0;
+        }
+        return 1;
+    }
+    internal static int RcCoveringCell(emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, int first, int end) {
+        int c = 0;
+        int h = 0;
+        int hit = -1;
+        int x = 0;
+        int y = 0;
+        int count = Model.NodeCount(m.Nodes);
+        if ((first < 0) || (end != (first + 1)) || (first >= Reading.RdCount(w)) || (first >= emon.Port.CellsLen(refs))) {
+            return -1;
+        }
+        if (emon.Port.CellsAt(refs, first) >= 0) {
+            return -1;
+        }
+        x = (Reading.RdGet(w, first, Evidence.HdX0()) / 2) + (Reading.RdGet(w, first, Evidence.HdX1()) / 2);
+        y = (Reading.RdGet(w, first, Evidence.HdY0()) / 2) + (Reading.RdGet(w, first, Evidence.HdY1()) / 2);
+        while (c < count) {
+            h = Model.NodeRegionHead(m.Nodes, c);
+            if ((Model.NodeKind(m.Nodes, c) == Model.NkCell()) && (h >= 0) && (Model.NodeTextLen(m.Nodes, c) > 0) && (Model.RegionPage(m.Regions, h) == Reading.RdGet(w, first, Evidence.HdPage())) && (x > Model.RegionX0(m.Regions, h)) && (x < Model.RegionX1(m.Regions, h)) && (y > Model.RegionY0(m.Regions, h)) && (y < Model.RegionY1(m.Regions, h)) && (RcDigitsEqual(s, Reading.RdGet(w, first, Evidence.HdTstart()), Reading.RdGet(w, first, Evidence.HdTlen()), m.Text, Model.NodeTextStart(m.Nodes, c), Model.NodeTextLen(m.Nodes, c)) == 1)) {
+                if (hit >= 0) {
+                    return -1;
+                }
+                hit = c;
+            }
+            c += 1;
+        }
+        return hit;
+    }
     public static int RcFieldGroup(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int chosen, int facet, emon.Port.Cells raw, emon.Port.Cells locator) {
         int id = chosen / 11;
-        int n = RcMax(0, RcFieldOwner(refs, rows, chosen, 1));
+        int owner = RcFieldOwner(refs, rows, chosen, 1);
+        int cover = RcCoveringCell(m, refs, w, s, emon.Port.CellsAt(rows, chosen + 6), emon.Port.CellsAt(rows, chosen + 10));
+        int n = RcMax(0, RcMax(owner, cover));
         int i = chosen;
         int g = 0;
         int role = 0;
@@ -1721,6 +1780,9 @@ public static class Recovery {
             first = emon.Port.CellsAt(rows, i + 6);
             end = emon.Port.CellsAt(rows, i + 10);
             source = RcFieldOwner(refs, rows, i, 0);
+            if ((i == chosen) && (source < 0) && (cover > 0)) {
+                source = cover;
+            }
             label = RcOwner(refs, emon.Port.CellsAt(rows, i + 4), emon.Port.CellsAt(rows, i + 5), 0);
             if ((label < 0) && (source > 0) && (emon.Port.CellsAt(rows, i + 4) >= 0) && (emon.Port.CellsAt(rows, i + 5) == (emon.Port.CellsAt(rows, i + 4) + 1)) && (emon.Port.CellsAt(rows, i + 5) <= Reading.RdCount(w))) {
                 label = RcContinuedLabel(m, w, s, emon.Port.CellsAt(rows, i + 4), source);

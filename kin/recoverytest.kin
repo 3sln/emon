@@ -378,6 +378,31 @@
     (node-add-region (fd m nodes) (fd m regions) n 1 x y (+ x 30) end)
     (return n)))
 
+(deftest test-an-unowned-value-binds-to-the-one-cell-that-holds-its-digits
+;; Backlog 15 (D1215): cordtest_23's `63,000`, a word no node owns, inside a cell an OCR pass read `63, 0.00`.
+  (let [^Arenas m (new-ctx Arenas) ^Cells counts (new-cells) ^Cells refs (new-cells)
+        ^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells) ^Cells groups (new-cells)
+        ^Cells raw (new-cells) ^Cells locator (new-cells) ^:mut ^I32 cell 0]
+    (model-init (fd m nodes) (fd m attrs) (fd m regions) (fd m text) (fd m pages) (fd m ledger) (fd m layout))
+    (page-new (fd m pages) 1 200 200 0 1)
+    (text-append-utf8 (fd m text) (text-blob "63, 0.00") 0 8)
+    (node-new (fd m nodes) (nk-table) 0)
+    (node-new (fd m nodes) (nk-rowgroup) 1) (node-set-sub (fd m nodes) 2 (rl-body))
+    (node-new (fd m nodes) (nk-row) 2)
+    (set cell (rct-leaf m (nk-cell) 3 0 8 70 10 33))
+    (cells-grow counts 6 0)
+    (cells-push refs -1) (cells-push refs -1)
+    (text-append-utf8 s (text-blob "TOTAL63,000") 0 11)
+    (rct-word w 19 10 12 40 30 0 5) (rct-word w 19 72 12 98 30 5 6)
+    (cells-grow rows 11 0) (cells-grow groups 5 0)
+    (cells-set rows 0 (si-total)) (cells-set rows 4 0) (cells-set rows 5 1) (cells-set rows 6 1)
+    (cells-set rows 8 6300000) (cells-set rows 10 2)
+    (cells-set groups 1 -1) (cells-set groups 2 -1) (cells-set groups 3 -1)
+    (assert-eq (rc-field-group m counts refs w s rows groups 0 -1 raw locator) cell "the cell that holds the value's digits")
+    ;; a cell whose digits are not the value's: unbound, on the root
+    (cells-set (fd m text) 4 49)
+    (assert-eq (rc-field-group m counts refs w s rows groups 0 -1 raw locator) 0 "other digits: unbound")))
+
 (defn ^I32 rct-pair [^Arenas m ^:mut ^Cells refs ^I32 merged ^I32 enabled]
   (let [^Cells w (new-cells) ^Cells s (new-cells) ^Cells rows (new-cells)
         ^Cells parts (new-cells) ^Cells items (new-cells) ^Cells raw (new-cells) ^Cells keys (new-cells) ^Cells idx (new-cells)]

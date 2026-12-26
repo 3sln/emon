@@ -1698,9 +1698,68 @@ public final class Recovery {
         }
         return hit;
     }
+    public static int rcDigitsEqual(emon.Port.Cells a, int as, int al, emon.Port.Cells b, int bs, int bl) {
+        int i = 0;
+        int j = 0;
+        int n = 0;
+        int c = 0;
+        while (i < al) {
+            c = emon.Port.cellsAt(a, as + i);
+            if ((c >= 48) && (c <= 57)) {
+                while ((j < bl) && ((emon.Port.cellsAt(b, bs + j) < 48) || (emon.Port.cellsAt(b, bs + j) > 57))) {
+                    j += 1;
+                }
+                if ((j >= bl) || (emon.Port.cellsAt(b, bs + j) != c)) {
+                    return 0;
+                }
+                j += 1;
+                n += 1;
+            }
+            i += 1;
+        }
+        while (j < bl) {
+            if ((emon.Port.cellsAt(b, bs + j) >= 48) && (emon.Port.cellsAt(b, bs + j) <= 57)) {
+                return 0;
+            }
+            j += 1;
+        }
+        if (n < 2) {
+            return 0;
+        }
+        return 1;
+    }
+    public static int rcCoveringCell(emon.Enctx.Arenas m, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, int first, int end) {
+        int c = 0;
+        int h = 0;
+        int hit = -1;
+        int x = 0;
+        int y = 0;
+        int count = Model.nodeCount(m.nodes);
+        if ((first < 0) || (end != (first + 1)) || (first >= Reading.rdCount(w)) || (first >= emon.Port.cellsLen(refs))) {
+            return -1;
+        }
+        if (emon.Port.cellsAt(refs, first) >= 0) {
+            return -1;
+        }
+        x = (Reading.rdGet(w, first, Evidence.hdX0()) / 2) + (Reading.rdGet(w, first, Evidence.hdX1()) / 2);
+        y = (Reading.rdGet(w, first, Evidence.hdY0()) / 2) + (Reading.rdGet(w, first, Evidence.hdY1()) / 2);
+        while (c < count) {
+            h = Model.nodeRegionHead(m.nodes, c);
+            if ((Model.nodeKind(m.nodes, c) == Model.nkCell()) && (h >= 0) && (Model.nodeTextLen(m.nodes, c) > 0) && (Model.regionPage(m.regions, h) == Reading.rdGet(w, first, Evidence.hdPage())) && (x > Model.regionX0(m.regions, h)) && (x < Model.regionX1(m.regions, h)) && (y > Model.regionY0(m.regions, h)) && (y < Model.regionY1(m.regions, h)) && (rcDigitsEqual(s, Reading.rdGet(w, first, Evidence.hdTstart()), Reading.rdGet(w, first, Evidence.hdTlen()), m.text, Model.nodeTextStart(m.nodes, c), Model.nodeTextLen(m.nodes, c)) == 1)) {
+                if (hit >= 0) {
+                    return -1;
+                }
+                hit = c;
+            }
+            c += 1;
+        }
+        return hit;
+    }
     public static int rcFieldGroup(emon.Enctx.Arenas m, emon.Port.Cells counts, emon.Port.Cells refs, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int chosen, int facet, emon.Port.Cells raw, emon.Port.Cells locator) {
         int id = chosen / 11;
-        int n = rcMax(0, rcFieldOwner(refs, rows, chosen, 1));
+        int owner = rcFieldOwner(refs, rows, chosen, 1);
+        int cover = rcCoveringCell(m, refs, w, s, emon.Port.cellsAt(rows, chosen + 6), emon.Port.cellsAt(rows, chosen + 10));
+        int n = rcMax(0, rcMax(owner, cover));
         int i = chosen;
         int g = 0;
         int role = 0;
@@ -1721,6 +1780,9 @@ public final class Recovery {
             first = emon.Port.cellsAt(rows, i + 6);
             end = emon.Port.cellsAt(rows, i + 10);
             source = rcFieldOwner(refs, rows, i, 0);
+            if ((i == chosen) && (source < 0) && (cover > 0)) {
+                source = cover;
+            }
             label = rcOwner(refs, emon.Port.cellsAt(rows, i + 4), emon.Port.cellsAt(rows, i + 5), 0);
             if ((label < 0) && (source > 0) && (emon.Port.cellsAt(rows, i + 4) >= 0) && (emon.Port.cellsAt(rows, i + 5) == (emon.Port.cellsAt(rows, i + 4) + 1)) && (emon.Port.cellsAt(rows, i + 5) <= Reading.rdCount(w))) {
                 label = rcContinuedLabel(m, w, s, emon.Port.cellsAt(rows, i + 4), source);

@@ -547,6 +547,47 @@ func rctLeaf(m *enctx.Arenas, kind int32, parent int32, at int32, size int32, x 
 	return n
 }
 
+func TestAnUnownedValueBindsToTheOneCellThatHoldsItsDigits(emonT *testing.T) {
+	var m *enctx.Arenas = enctx.NewArenas()
+	var counts *port.Cells = port.NewCells()
+	var refs *port.Cells = port.NewCells()
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var rows *port.Cells = port.NewCells()
+	var groups *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	var locator *port.Cells = port.NewCells()
+	var cell int32 = 0
+	model.ModelInit(m.Nodes, m.Attrs, m.Regions, m.Text, m.Pages, m.Ledger, m.Layout)
+	model.PageNew(m.Pages, 1, 200, 200, 0, 1)
+	model.TextAppendUtf8(m.Text, port.TextBlob("63, 0.00"), 0, 8)
+	model.NodeNew(m.Nodes, model.NkTable(), 0)
+	model.NodeNew(m.Nodes, model.NkRowgroup(), 1)
+	model.NodeSetSub(m.Nodes, 2, model.RlBody())
+	model.NodeNew(m.Nodes, model.NkRow(), 2)
+	cell = rctLeaf(m, model.NkCell(), 3, 0, 8, 70, 10, 33)
+	port.CellsGrow(counts, 6, 0)
+	port.CellsPush(refs, -1)
+	port.CellsPush(refs, -1)
+	model.TextAppendUtf8(s, port.TextBlob("TOTAL63,000"), 0, 11)
+	rctWord(w, 19, 10, 12, 40, 30, 0, 5)
+	rctWord(w, 19, 72, 12, 98, 30, 5, 6)
+	port.CellsGrow(rows, 11, 0)
+	port.CellsGrow(groups, 5, 0)
+	port.CellsSet(rows, 0, semantic.SiTotal())
+	port.CellsSet(rows, 4, 0)
+	port.CellsSet(rows, 5, 1)
+	port.CellsSet(rows, 6, 1)
+	port.CellsSet(rows, 8, 6300000)
+	port.CellsSet(rows, 10, 2)
+	port.CellsSet(groups, 1, -1)
+	port.CellsSet(groups, 2, -1)
+	port.CellsSet(groups, 3, -1)
+	port.AssertEq(emonT, recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the cell that holds the value's digits")
+	port.CellsSet(m.Text, 4, 49)
+	port.AssertEq(emonT, recovery.RcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), 0, "other digits: unbound")
+}
+
 func rctPair(m *enctx.Arenas, refs *port.Cells, merged int32, enabled int32) int32 {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

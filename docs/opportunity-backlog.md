@@ -64,6 +64,38 @@ I merged overlapping items into one row each (cord-summary, cord-extras, lexicon
 
 **12. Statement captions and caption qualifiers.** Add multi-word statement-context keys (solde d'ouverture/de fermeture, starting balance, total incoming/outgoing, inflows/outflows, total deposit/withdrawal amount, 結餘/存入總額/提取總額/戶口號碼, payment(s), credits, purchases). Do not add bare deposit or withdrawal: agami description cells contain them. Generalise the qualifier strip in si-fill (trailing ISO code, `in XXX`, a colon, a date, `(n)`, a leading currency code), and apply it only when the head matches a role exactly. Add `total fare`. Validate on bsb-001 (carried forward), -002, -003, -004, -005, arq e089 (its gold is in references.json) and taxiticket-769.
 
+## GitHub issues (queued 2026-12-25)
+
+- **#61. A two-column tagged PDF (OpenOffice export) interleaves its
+  columns.** WCAG PDF3 example 1, `reading-order-2cols-oo.pdf`. The
+  Word export of the same page passes and is the control.
+  - The right column's continuation comes before the title.
+  - The title splits into two headings.
+  - The first line of the left-column section joins the right column's
+    list introduction.
+  - The tagged structure gives the order. Start by comparing the
+    StructTree / MCID order the two exports give.
+  - Done when: `Header One` comes before `Another list`, the title is
+    one heading, and both lists keep 3 and 4 items.
+- **#62. BLS A-15: `Seasonally adjusted` spans 2 of its 6 columns.**
+  `empsit_10022026.pdf`, page 26. The same report as #60 (D1169).
+  - Table 5810 is a measure column plus 3 not seasonally adjusted and 6
+    seasonally adjusted columns. Cell 5817 gets `colspan=2`, with two
+    empty header cells on each side.
+  - A-13 in the same report passes since D1169. This is a different
+    case, present in preview.17 as well.
+  - Start at the D1169 group-label fold: find why A-15's label row
+    claims only the central two columns (the label's box against the
+    six columns' extents, and the empty header cells).
+  - Done when: the group is `colspan=6`, and U-3 and U-6 resolve all 18
+    associations.
+  - Fixture: bls.gov answers automated downloads with 403. The corpus
+    holds an earlier edition, `corpus/tables/gov-reports/bls-empsit.pdf`
+    (SHA-256 `3307e36f...`, not the issue's `7e727c82...`). Its A-15 may
+    show the same layout. The issue's exact file needs a manual download.
+- Fixtures for #61 are in `.cache/issues/61/` (`oo.pdf`, `word.pdf`).
+  Their hashes match the issue.
+
 ## Larger design items (multi-step)
 - Signed single-amount ledgers (opening + Σ = closing). Prerequisites: the si-grid-money space, `$` and en-dash parsing (bsb-005), the `531.56 0.00` cell split, and cross-page linking. The linking has several parts: a head row with a date and money cell counts as body, a one-row continuation linked by balance, and word-level footer removal.
 - Pairing key/value grids in OCR scans (rd-position OCR variant feeding si-align-fields), plus the Cr/Dr token split. The payoff covers all 200 agami scans once they are OCRed.

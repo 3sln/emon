@@ -1039,13 +1039,53 @@
           (set i (+ i 1))))
     (return hit)))
 
+;; Backlog 15 (D1215): a value whose words no node owns (an OCR pass read
+;; the cell's text apart: cordtest_23's `63,000` in a cell `63, 0.00`)
+;; belongs to the one cell whose box holds the words' middle and whose
+;; digits are the value's digits. Any word owned, or two such cells: none.
+(defn ^I32 rc-digits-equal [^Cells a ^I32 as ^I32 al ^Cells b ^I32 bs ^I32 bl]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 n 0 ^:mut ^I32 c 0]
+    (while (< i al)
+      (do (set c (cells-at a (+ as i)))
+          (if (and (>= c 48) (<= c 57))
+            (do (while (and (< j bl) (or (< (cells-at b (+ bs j)) 48) (> (cells-at b (+ bs j)) 57))) (set j (+ j 1)))
+                (if (or (>= j bl) (!= (cells-at b (+ bs j)) c)) (return 0))
+                (set j (+ j 1)) (set n (+ n 1))))
+          (set i (+ i 1))))
+    (while (< j bl)
+      (do (if (and (>= (cells-at b (+ bs j)) 48) (<= (cells-at b (+ bs j)) 57)) (return 0))
+          (set j (+ j 1))))
+    (if (< n 2) (return 0))
+    (return 1)))
+
+(defn ^I32 rc-covering-cell [^Arenas m ^Cells refs ^Cells w ^Cells s ^I32 first ^I32 end]
+  (let [^:mut ^I32 c 0 ^:mut ^I32 h 0 ^:mut ^I32 hit -1 ^:mut ^I32 x 0 ^:mut ^I32 y 0
+        ^I32 count (node-count (fd m nodes))]
+    (if (or (< first 0) (!= end (+ first 1)) (>= first (rd-count w)) (>= first (cells-len refs))) (return -1))
+    (if (>= (cells-at refs first) 0) (return -1))
+    (set x (+ (quot (rd-get w first (hd-x0)) 2) (quot (rd-get w first (hd-x1)) 2)))
+    (set y (+ (quot (rd-get w first (hd-y0)) 2) (quot (rd-get w first (hd-y1)) 2)))
+    (while (< c count)
+      (do (set h (node-region-head (fd m nodes) c))
+          (if (and (== (node-kind (fd m nodes) c) (nk-cell)) (>= h 0) (> (node-text-len (fd m nodes) c) 0)
+                   (== (region-page (fd m regions) h) (rd-get w first (hd-page)))
+                   (> x (region-x0 (fd m regions) h)) (< x (region-x1 (fd m regions) h))
+                   (> y (region-y0 (fd m regions) h)) (< y (region-y1 (fd m regions) h))
+                   (== (rc-digits-equal s (rd-get w first (hd-tstart)) (rd-get w first (hd-tlen))
+                                        (fd m text) (node-text-start (fd m nodes) c) (node-text-len (fd m nodes) c)) 1))
+            (do (if (>= hit 0) (return -1)) (set hit c)))
+          (set c (+ c 1))))
+    (return hit)))
+
 ;; Bind one selected row and its alternatives to the same anchor. Missing
 ;; ownership stays explicit on the root. The returned node's metadata
 ;; offset is recorded before any continuation or alternative records.
 (defn ^:pub ^I32 rc-field-group [^Arenas m ^:mut ^Cells counts ^Cells refs ^Cells w ^Cells s ^Cells rows ^Cells groups
                                  ^I32 chosen ^I32 facet ^:mut ^Cells raw ^:mut ^Cells locator]
   (let [^I32 id (quot chosen 11)
-        ^I32 n (rc-max 0 (rc-field-owner refs rows chosen 1))
+        ^I32 owner (rc-field-owner refs rows chosen 1)
+        ^I32 cover (rc-covering-cell m refs w s (cells-at rows (+ chosen 6)) (cells-at rows (+ chosen 10)))
+        ^I32 n (rc-max 0 (rc-max owner cover))
         ^:mut ^I32 i chosen ^:mut ^I32 g 0 ^:mut ^I32 role 0 ^:mut ^I32 first 0 ^:mut ^I32 end 0
         ^:mut ^I32 start 0 ^:mut ^I32 source 0 ^:mut ^I32 label 0 ^:mut ^I32 part 0 ^:mut ^I32 next 0]
     (cells-drop locator 0)
@@ -1054,6 +1094,7 @@
       (do (set start (cells-len (fd m text))) (set role (cells-at rows i)) (set g (* 5 (quot i 11)))
           (set first (cells-at rows (+ i 6))) (set end (cells-at rows (+ i 10)))
           (set source (rc-field-owner refs rows i 0))
+          (if (and (== i chosen) (< source 0) (> cover 0)) (set source cover))
           (set label (rc-owner refs (cells-at rows (+ i 4)) (cells-at rows (+ i 5)) 0))
           (if (and (< label 0) (> source 0) (>= (cells-at rows (+ i 4)) 0)
                    (== (cells-at rows (+ i 5)) (+ (cells-at rows (+ i 4)) 1))

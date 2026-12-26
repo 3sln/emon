@@ -1708,9 +1708,68 @@ pub fn rc_continued_label(m: &mut crate::emon::enctx::Arenas, w: &mut crate::por
     }
     return hit;
 }
+pub(crate) fn rc_digits_equal(a: &mut crate::port::Cells, r#as: i32, al: i32, b: &mut crate::port::Cells, bs: i32, bl: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut n: i32 = 0;
+    let mut c: i32 = 0;
+    while i < al {
+        c = crate::port::cells_at(a, r#as + i);
+        if (c >= 48) && (c <= 57) {
+            while (j < bl) && ((crate::port::cells_at(b, bs + j) < 48) || (crate::port::cells_at(b, bs + j) > 57)) {
+                j += 1;
+            }
+            if (j >= bl) || (crate::port::cells_at(b, bs + j) != c) {
+                return 0;
+            }
+            j += 1;
+            n += 1;
+        }
+        i += 1;
+    }
+    while j < bl {
+        if (crate::port::cells_at(b, bs + j) >= 48) && (crate::port::cells_at(b, bs + j) <= 57) {
+            return 0;
+        }
+        j += 1;
+    }
+    if n < 2 {
+        return 0;
+    }
+    return 1;
+}
+pub(crate) fn rc_covering_cell(m: &mut crate::emon::enctx::Arenas, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32) -> i32 {
+    let mut c: i32 = 0;
+    let mut h: i32 = 0;
+    let mut hit: i32 = -1;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    let count: i32 = node_count(&mut m.nodes);
+    if (first < 0) || (end != (first + 1)) || (first >= rd_count(w)) || (first >= crate::port::cells_len(refs)) {
+        return -1;
+    }
+    if crate::port::cells_at(refs, first) >= 0 {
+        return -1;
+    }
+    x = (rd_get(w, first, hd_x0()) / 2) + (rd_get(w, first, hd_x1()) / 2);
+    y = (rd_get(w, first, hd_y0()) / 2) + (rd_get(w, first, hd_y1()) / 2);
+    while c < count {
+        h = node_region_head(&mut m.nodes, c);
+        if (node_kind(&mut m.nodes, c) == nk_cell()) && (h >= 0) && (node_text_len(&mut m.nodes, c) > 0) && (region_page(&mut m.regions, h) == rd_get(w, first, hd_page())) && (x > region_x0(&mut m.regions, h)) && (x < region_x1(&mut m.regions, h)) && (y > region_y0(&mut m.regions, h)) && (y < region_y1(&mut m.regions, h)) && (rc_digits_equal(s, rd_get(w, first, hd_tstart()), rd_get(w, first, hd_tlen()), &mut m.text, node_text_start(&mut m.nodes, c), node_text_len(&mut m.nodes, c)) == 1) {
+            if hit >= 0 {
+                return -1;
+            }
+            hit = c;
+        }
+        c += 1;
+    }
+    return hit;
+}
 pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate::port::Cells, refs: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, chosen: i32, facet: i32, mut raw: &mut crate::port::Cells, mut locator: &mut crate::port::Cells) -> i32 {
     let id: i32 = chosen / 11;
-    let n: i32 = rc_max(0, rc_field_owner(refs, rows, chosen, 1));
+    let owner: i32 = rc_field_owner(refs, rows, chosen, 1);
+    let cover: i32 = rc_covering_cell(m, refs, w, s, crate::port::cells_at(rows, chosen + 6), crate::port::cells_at(rows, chosen + 10));
+    let n: i32 = rc_max(0, rc_max(owner, cover));
     let mut i: i32 = chosen;
     let mut g: i32 = 0;
     let mut role: i32 = 0;
@@ -1731,6 +1790,9 @@ pub fn rc_field_group(m: &mut crate::emon::enctx::Arenas, mut counts: &mut crate
         first = crate::port::cells_at(rows, i + 6);
         end = crate::port::cells_at(rows, i + 10);
         source = rc_field_owner(refs, rows, i, 0);
+        if (i == chosen) && (source < 0) && (cover > 0) {
+            source = cover;
+        }
         label = rc_owner(refs, crate::port::cells_at(rows, i + 4), crate::port::cells_at(rows, i + 5), 0);
         if (label < 0) && (source > 0) && (crate::port::cells_at(rows, i + 4) >= 0) && (crate::port::cells_at(rows, i + 5) == (crate::port::cells_at(rows, i + 4) + 1)) && (crate::port::cells_at(rows, i + 5) <= rd_count(w)) {
             label = rc_continued_label(m, w, s, crate::port::cells_at(rows, i + 4), source);

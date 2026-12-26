@@ -523,6 +523,46 @@ public final class Recoverytest {
         Model.nodeAddRegion(m.nodes, m.regions, n, 1, x, y, x + 30, end);
         return n;
     }
+    public static void testAnUnownedValueBindsToTheOneCellThatHoldsItsDigits() {
+        emon.Enctx.Arenas m = new emon.Enctx.Arenas();
+        emon.Port.Cells counts = emon.Port.newCells();
+        emon.Port.Cells refs = emon.Port.newCells();
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells rows = emon.Port.newCells();
+        emon.Port.Cells groups = emon.Port.newCells();
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells locator = emon.Port.newCells();
+        int cell = 0;
+        Model.modelInit(m.nodes, m.attrs, m.regions, m.text, m.pages, m.ledger, m.layout);
+        Model.pageNew(m.pages, 1, 200, 200, 0, 1);
+        Model.textAppendUtf8(m.text, emon.Testport.textBlob("63, 0.00"), 0, 8);
+        Model.nodeNew(m.nodes, Model.nkTable(), 0);
+        Model.nodeNew(m.nodes, Model.nkRowgroup(), 1);
+        Model.nodeSetSub(m.nodes, 2, Model.rlBody());
+        Model.nodeNew(m.nodes, Model.nkRow(), 2);
+        cell = rctLeaf(m, Model.nkCell(), 3, 0, 8, 70, 10, 33);
+        emon.Port.cellsGrow(counts, 6, 0);
+        emon.Port.cellsPush(refs, -1);
+        emon.Port.cellsPush(refs, -1);
+        Model.textAppendUtf8(s, emon.Testport.textBlob("TOTAL63,000"), 0, 11);
+        rctWord(w, 19, 10, 12, 40, 30, 0, 5);
+        rctWord(w, 19, 72, 12, 98, 30, 5, 6);
+        emon.Port.cellsGrow(rows, 11, 0);
+        emon.Port.cellsGrow(groups, 5, 0);
+        emon.Port.cellsSet(rows, 0, Semantic.siTotal());
+        emon.Port.cellsSet(rows, 4, 0);
+        emon.Port.cellsSet(rows, 5, 1);
+        emon.Port.cellsSet(rows, 6, 1);
+        emon.Port.cellsSet(rows, 8, 6300000);
+        emon.Port.cellsSet(rows, 10, 2);
+        emon.Port.cellsSet(groups, 1, -1);
+        emon.Port.cellsSet(groups, 2, -1);
+        emon.Port.cellsSet(groups, 3, -1);
+        emon.Testport.assertEq(Recovery.rcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), cell, "the cell that holds the value's digits");
+        emon.Port.cellsSet(m.text, 4, 49);
+        emon.Testport.assertEq(Recovery.rcFieldGroup(m, counts, refs, w, s, rows, groups, 0, -1, raw, locator), 0, "other digits: unbound");
+    }
     public static int rctPair(emon.Enctx.Arenas m, emon.Port.Cells refs, int merged, int enabled) {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();
