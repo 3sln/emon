@@ -591,6 +591,39 @@ fn test_a_wrapped_heading_over_a_booktabs_table_is_one_cell() {
     crate::testport::assert_text(t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row");
 }
 #[test]
+fn test_the_rows_over_a_booktabs_mid_rule_are_its_header() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut r: i32 = 0;
+    // D1234 (ICDAR us-020, us-021): a table read from its rules has its top rule, two header lines with no figure, a mid rule
+    // cut at the column gaps and rows of figures under it. The lines over the mid rule are the header, both of them.
+    tt_rule(pa, 7200, 9950, 47200, 10050);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Percent")[..], 17600, 10300, 22000, 11100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Weighted")[..], 27600, 10300, 32600, 11100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Student")[..], 37600, 10300, 42000, 11100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("System")[..], 7600, 11200, 11600, 12000, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Covered")[..], 17600, 11200, 22000, 12000, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Rate")[..], 27600, 11200, 30400, 12000, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Rate")[..], 37600, 11200, 40400, 12000, 0);
+    tt_rule(pa, 7200, 12350, 16800, 12450);
+    tt_rule(pa, 17200, 12350, 26800, 12450);
+    tt_rule(pa, 27200, 12350, 36800, 12450);
+    tt_rule(pa, 37200, 12350, 47200, 12450);
+    while r < 5 {
+        tt_word(wd, ln, et, &crate::testport::text_blob("Ohio")[..], 7600, 12800 + (r * 1100), 10200, 13600 + (r * 1100), 0);
+        tt_word(wd, ln, et, &crate::testport::text_blob("100")[..], 17600, 12800 + (r * 1100), 19800, 13600 + (r * 1100), 0);
+        tt_word(wd, ln, et, &crate::testport::text_blob("96")[..], 27600, 12800 + (r * 1100), 29200, 13600 + (r * 1100), 0);
+        tt_word(wd, ln, et, &crate::testport::text_blob("94")[..], 37600, 12800 + (r * 1100), 39200, 13600 + (r * 1100), 0);
+        r += 1;
+    }
+    tt_rule(pa, 7200, 18450, 47200, 18550);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "mid rule header: well formed");
+    crate::testport::assert_text(t, "T4p;Gh;R;Ch[];Ch[Percent];Ch[Weighted];Ch[Student];R;Ch[System];Ch[Covered];Ch[Rate];Ch[Rate];Gb;R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];", "the two lines over the mid rule are the header");
+}
+#[test]
 fn test_a_fully_ruled_grid_of_justified_text_is_a_table() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

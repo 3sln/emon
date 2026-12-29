@@ -4768,6 +4768,48 @@
           (set i (+ i 1))))
     (return (>= count minimum))))
 
+(defn ^I32 tb-mid-rule-y [^Cells rm ^I32 ex0 ^I32 ex1 ^I32 ya ^I32 yb]
+  (comment "D1234: the first horizontal rule strictly between the top rule ya and the bottom rule yb that, its pieces at one height taken together")
+  (comment "(a mid rule cut at the column gaps), covers eight tenths of the extent ex0..ex1: booktabs' rule under the header. -1 when none does.")
+  (let [^I32 n (tb-rows-of rm RLS) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 y 0 ^:mut ^I32 cov 0
+        ^:mut ^I32 lo 0 ^:mut ^I32 hi 0 ^:mut ^I32 best -1]
+    (while (< i n)
+      (do (set y (cells-at rm (+ (* i RLS) 1)))
+          (if (and (== (cells-at rm (* i RLS)) 0) (and (> y (+ ya 200)) (and (< y (- yb 200)) (or (< best 0) (< y best)))))
+            (do (set cov 0) (set j 0)
+                (while (< j n)
+                  (do (if (and (== (cells-at rm (* j RLS)) 0) (<= (tb-abs (- (cells-at rm (+ (* j RLS) 1)) y)) 100))
+                        (do (set lo (tb-max ex0 (cells-at rm (+ (* j RLS) 2))))
+                            (set hi (tb-min ex1 (cells-at rm (+ (* j RLS) 3))))
+                            (if (> hi lo) (set cov (+ cov (- hi lo))))))
+                      (set j (+ j 1))))
+                (if (>= (* cov 10) (* (- ex1 ex0) 8)) (set best y))))
+          (set i (+ i 1))))
+    (return best)))
+
+(defn ^I32 tb-mid-head [^Cells tb ^I32 t ^Cells tc ^Cells tw ^Cells wd ^Cells et ^I32 ymid]
+  (comment "D1234 (ICDAR us-020): the rows of table t over the mid rule at ymid (`tb-mid-rule-y`): the rows no cell of which has its centre")
+  (comment "below the rule. They are the header when there are one to six of them, at most half of the rows, with three rows under them, no cell of theirs has a figure")
+  (comment "(`tb-cell-numeric`) and one of the first row under the rule does: a rule over more header lines (cmidrules under `Hyperparams` and")
+  (comment "`Dev Set Accuracy`, BERT) or between records (a Form 990's officers) is not the rule under the header. Answers their count, or 0.")
+  (let [^I32 b (* t TBS) ^I32 nrows (cells-at tb (+ b 7)) ^I32 cfirst (cells-at tb (+ b 9))
+        ^I32 cend (+ (cells-at tb (+ b 9)) (cells-at tb (+ b 10)))
+        ^:mut ^I32 h nrows ^:mut ^I32 c cfirst ^:mut ^I32 num 0]
+    (while (< c cend)
+      (do (if (and (> (cells-at tc (+ (* c TCS) 9)) 0)
+                   (> (quot (+ (cells-at tc (+ (* c TCS) 5)) (cells-at tc (+ (* c TCS) 7))) 2) ymid))
+            (if (< (cells-at tc (* c TCS)) h) (set h (cells-at tc (* c TCS)))))
+          (set c (+ c 1))))
+    (if (or (< h 1) (> h 6) (> (* h 2) nrows) (< (- nrows h) 3)) (return 0))
+    (set c cfirst)
+    (while (< c cend)
+      (do (if (== (tb-cell-numeric wd et tw tc c) 1)
+            (do (if (< (cells-at tc (* c TCS)) h) (return 0))
+                (if (== (cells-at tc (* c TCS)) h) (set num 1))))
+          (set c (+ c 1))))
+    (if (== num 0) (return 0))
+    (return h)))
+
 (defn ^I32 tb-partial-build [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 page ^I32 ex0 ^I32 ex1 ^I32 ya ^I32 yb ^I32 align ^Cells rm ^:mut ^Cells kc
                              ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                              ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
@@ -4805,6 +4847,11 @@
                           (comment "Rows taken for the header by alignment alone are the header (the table rows they make: a wrapped label is one).")
                           (if (and (< ra rb) (== (tb-first-forced rw nr ya ra) 1))
                             (cells-set tb (+ (* t TBS) 22) (+ (cells-at rmap (- (- rb 1) ra)) 1)))
+                          (if (and (== (cells-at tb (+ (* t TBS) 22)) 0) (== ra rb))
+                            (let [^I32 ym (tb-mid-rule-y rm ex0 ex1 ya bottom)
+                                  ^:mut ^I32 mh 0]
+                              (if (>= ym 0) (set mh (tb-mid-head tb t tc tw wd et ym)))
+                              (if (> mh 0) (cells-set tb (+ (* t TBS) 22) mh))))
                           (return t)))))))))
     (return -1)))
 

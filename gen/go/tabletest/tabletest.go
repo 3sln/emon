@@ -613,6 +613,39 @@ func TestAWrappedHeadingOverABooktabsTableIsOneCell(emonT *testing.T) {
 	port.AssertText(emonT, t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row")
 }
 
+func TestTheRowsOverABooktabsMidRuleAreItsHeader(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	var r int32 = 0
+	// D1234 (ICDAR us-020, us-021): a table read from its rules has its top rule, two header lines with no figure, a mid rule
+	// cut at the column gaps and rows of figures under it. The lines over the mid rule are the header, both of them.
+	ttRule(pa, 7200, 9950, 47200, 10050)
+	ttWord(wd, ln, et, port.TextBlob("Percent"), 17600, 10300, 22000, 11100, 0)
+	ttWord(wd, ln, et, port.TextBlob("Weighted"), 27600, 10300, 32600, 11100, 0)
+	ttWord(wd, ln, et, port.TextBlob("Student"), 37600, 10300, 42000, 11100, 0)
+	ttWord(wd, ln, et, port.TextBlob("System"), 7600, 11200, 11600, 12000, 0)
+	ttWord(wd, ln, et, port.TextBlob("Covered"), 17600, 11200, 22000, 12000, 0)
+	ttWord(wd, ln, et, port.TextBlob("Rate"), 27600, 11200, 30400, 12000, 0)
+	ttWord(wd, ln, et, port.TextBlob("Rate"), 37600, 11200, 40400, 12000, 0)
+	ttRule(pa, 7200, 12350, 16800, 12450)
+	ttRule(pa, 17200, 12350, 26800, 12450)
+	ttRule(pa, 27200, 12350, 36800, 12450)
+	ttRule(pa, 37200, 12350, 47200, 12450)
+	for r < 5 {
+		ttWord(wd, ln, et, port.TextBlob("Ohio"), 7600, 12800+(r*1100), 10200, 13600+(r*1100), 0)
+		ttWord(wd, ln, et, port.TextBlob("100"), 17600, 12800+(r*1100), 19800, 13600+(r*1100), 0)
+		ttWord(wd, ln, et, port.TextBlob("96"), 27600, 12800+(r*1100), 29200, 13600+(r*1100), 0)
+		ttWord(wd, ln, et, port.TextBlob("94"), 37600, 12800+(r*1100), 39200, 13600+(r*1100), 0)
+		r += 1
+	}
+	ttRule(pa, 7200, 18450, 47200, 18550)
+	port.AssertEq(emonT, ttRun(wd, ln, et, pa, t), 0, "mid rule header: well formed")
+	port.AssertText(emonT, t, "T4p;Gh;R;Ch[];Ch[Percent];Ch[Weighted];Ch[Student];R;Ch[System];Ch[Covered];Ch[Rate];Ch[Rate];Gb;R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];", "the two lines over the mid rule are the header")
+}
+
 func TestAFullyRuledGridOfJustifiedTextIsATable(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

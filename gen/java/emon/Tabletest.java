@@ -571,6 +571,38 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "wrapped heading: well formed");
         emon.Testport.assertText(t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row");
     }
+    public static void testTheRowsOverABooktabsMidRuleAreItsHeader() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        int r = 0;
+        // D1234 (ICDAR us-020, us-021): a table read from its rules has its top rule, two header lines with no figure, a mid rule
+        // cut at the column gaps and rows of figures under it. The lines over the mid rule are the header, both of them.
+        ttRule(pa, 7200, 9950, 47200, 10050);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Percent"), 17600, 10300, 22000, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Weighted"), 27600, 10300, 32600, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Student"), 37600, 10300, 42000, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("System"), 7600, 11200, 11600, 12000, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Covered"), 17600, 11200, 22000, 12000, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Rate"), 27600, 11200, 30400, 12000, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Rate"), 37600, 11200, 40400, 12000, 0);
+        ttRule(pa, 7200, 12350, 16800, 12450);
+        ttRule(pa, 17200, 12350, 26800, 12450);
+        ttRule(pa, 27200, 12350, 36800, 12450);
+        ttRule(pa, 37200, 12350, 47200, 12450);
+        while (r < 5) {
+            ttWord(wd, ln, et, emon.Testport.textBlob("Ohio"), 7600, 12800 + (r * 1100), 10200, 13600 + (r * 1100), 0);
+            ttWord(wd, ln, et, emon.Testport.textBlob("100"), 17600, 12800 + (r * 1100), 19800, 13600 + (r * 1100), 0);
+            ttWord(wd, ln, et, emon.Testport.textBlob("96"), 27600, 12800 + (r * 1100), 29200, 13600 + (r * 1100), 0);
+            ttWord(wd, ln, et, emon.Testport.textBlob("94"), 37600, 12800 + (r * 1100), 39200, 13600 + (r * 1100), 0);
+            r += 1;
+        }
+        ttRule(pa, 7200, 18450, 47200, 18550);
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "mid rule header: well formed");
+        emon.Testport.assertText(t, "T4p;Gh;R;Ch[];Ch[Percent];Ch[Weighted];Ch[Student];R;Ch[System];Ch[Covered];Ch[Rate];Ch[Rate];Gb;R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];", "the two lines over the mid rule are the header");
+    }
     public static void testAFullyRuledGridOfJustifiedTextIsATable() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

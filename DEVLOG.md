@@ -22225,3 +22225,34 @@ were told, already stayed two tables.
 - [x] cc221 against 219: 1 corpus record changed (no gain or loss); no
   general layout changed; every check passed.
 - [ ] **Signed off** (maintainer)
+
+### D1234: the rows over a booktabs mid rule are its header
+
+A table read from its rules (PF_PARTIAL) had its header rows told only
+when the rows above its top rule lined up with the body
+(`tb-first-forced`), or by the bold and formatted-amount tests of
+`tb-head-rows`. A booktabs header sits between the top rule and the mid
+rule and is often in the body's type, so ICDAR us-020's five header
+lines, us-021's and many arxiv tables' were body rows.
+
+- [x] `tb-mid-rule-y`: the first horizontal rule between the top and
+  bottom rules that covers eight tenths of the extent, its pieces at one
+  height taken together (a mid rule cut at the column gaps).
+- [x] `tb-mid-head`: the rows over it are the header (field 22) when
+  there are one to six of them, at most half of the rows, with three
+  rows under them. No cell of theirs may have a figure, and one in the
+  first row under the rule must.
+  - The figure tests keep out cmidrules over more header lines (BERT's
+    `Hyperparams` / `Dev Set Accuracy`) and rules between records (a
+    Form 990's officers).
+  - The three-row test keeps law
+    `test-a-rule-cuts-only-the-rows-it-runs-along`'s 3-row table
+    headless.
+- [x] Law `test-the-rows-over-a-booktabs-mid-rule-are-its-header`: before
+  the change only the first of the two header lines was the header.
+- [x] Table pins: us-021 false relations 20 to 13. GPT-3 and BERT gain
+  their headers (`Setting`, `Dataset`, `Dev Set`); re-pinned.
+- [x] cc222 against 221: 9 corpus records changed (no gain or loss);
+  general layouts arxiv_2, 3, 4 and 7 changed, each a header now told;
+  every other check passed.
+- [ ] **Signed off** (maintainer)

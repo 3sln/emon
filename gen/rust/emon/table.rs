@@ -6097,6 +6097,80 @@ pub(crate) fn tb_short_summary(wd: &mut crate::port::Cells, et: &mut crate::port
     }
     return count >= minimum;
 }
+pub(crate) fn tb_mid_rule_y(rm: &mut crate::port::Cells, ex0: i32, ex1: i32, ya: i32, yb: i32) -> i32 {
+    // D1234: the first horizontal rule strictly between the top rule ya and the bottom rule yb that, its pieces at one height taken together
+    // (a mid rule cut at the column gaps), covers eight tenths of the extent ex0..ex1: booktabs' rule under the header. -1 when none does.
+    let n: i32 = tb_rows_of(rm, RLS);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut y: i32 = 0;
+    let mut cov: i32 = 0;
+    let mut lo: i32 = 0;
+    let mut hi: i32 = 0;
+    let mut best: i32 = -1;
+    while i < n {
+        y = crate::port::cells_at(rm, (i * RLS) + 1);
+        if (crate::port::cells_at(rm, i * RLS) == 0) && ((y > (ya + 200)) && ((y < (yb - 200)) && ((best < 0) || (y < best)))) {
+            cov = 0;
+            j = 0;
+            while j < n {
+                if (crate::port::cells_at(rm, j * RLS) == 0) && (tb_abs(crate::port::cells_at(rm, (j * RLS) + 1) - y) <= 100) {
+                    lo = tb_max(ex0, crate::port::cells_at(rm, (j * RLS) + 2));
+                    hi = tb_min(ex1, crate::port::cells_at(rm, (j * RLS) + 3));
+                    if hi > lo {
+                        cov += hi - lo;
+                    }
+                }
+                j += 1;
+            }
+            if (cov * 10) >= ((ex1 - ex0) * 8) {
+                best = y;
+            }
+        }
+        i += 1;
+    }
+    return best;
+}
+pub(crate) fn tb_mid_head(tb: &mut crate::port::Cells, t: i32, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, ymid: i32) -> i32 {
+    // D1234 (ICDAR us-020): the rows of table t over the mid rule at ymid (`tb-mid-rule-y`): the rows no cell of which has its centre
+    // below the rule. They are the header when there are one to six of them, at most half of the rows, with three rows under them, no cell of theirs has a figure
+    // (`tb-cell-numeric`) and one of the first row under the rule does: a rule over more header lines (cmidrules under `Hyperparams` and
+    // `Dev Set Accuracy`, BERT) or between records (a Form 990's officers) is not the rule under the header. Answers their count, or 0.
+    let b: i32 = t * TBS;
+    let nrows: i32 = crate::port::cells_at(tb, b + 7);
+    let cfirst: i32 = crate::port::cells_at(tb, b + 9);
+    let cend: i32 = crate::port::cells_at(tb, b + 9) + crate::port::cells_at(tb, b + 10);
+    let mut h: i32 = nrows;
+    let mut c: i32 = cfirst;
+    let mut num: i32 = 0;
+    while c < cend {
+        if (crate::port::cells_at(tc, (c * TCS) + 9) > 0) && (((crate::port::cells_at(tc, (c * TCS) + 5) + crate::port::cells_at(tc, (c * TCS) + 7)) / 2) > ymid) {
+            if crate::port::cells_at(tc, c * TCS) < h {
+                h = crate::port::cells_at(tc, c * TCS);
+            }
+        }
+        c += 1;
+    }
+    if (h < 1) || (h > 6) || ((h * 2) > nrows) || ((nrows - h) < 3) {
+        return 0;
+    }
+    c = cfirst;
+    while c < cend {
+        if tb_cell_numeric(wd, et, tw, tc, c) == 1 {
+            if crate::port::cells_at(tc, c * TCS) < h {
+                return 0;
+            }
+            if crate::port::cells_at(tc, c * TCS) == h {
+                num = 1;
+            }
+        }
+        c += 1;
+    }
+    if num == 0 {
+        return 0;
+    }
+    return h;
+}
 pub(crate) fn tb_partial_build(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, page: i32, ex0: i32, ex1: i32, ya: i32, yb: i32, align: i32, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
     // One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
     // columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).
@@ -6132,6 +6206,16 @@ pub(crate) fn tb_partial_build(wd: &mut crate::port::Cells, et: &mut crate::port
                 // Rows taken for the header by alignment alone are the header (the table rows they make: a wrapped label is one).
                 if (ra < rb) && (tb_first_forced(rw, nr, ya, ra) == 1) {
                     crate::port::cells_set(tb, (t * TBS) + 22, crate::port::cells_at(rmap, (rb - 1) - ra) + 1);
+                }
+                if (crate::port::cells_at(tb, (t * TBS) + 22) == 0) && (ra == rb) {
+                    let ym: i32 = tb_mid_rule_y(rm, ex0, ex1, ya, bottom);
+                    let mut mh: i32 = 0;
+                    if ym >= 0 {
+                        mh = tb_mid_head(tb, t, tc, tw, wd, et, ym);
+                    }
+                    if mh > 0 {
+                        crate::port::cells_set(tb, (t * TBS) + 22, mh);
+                    }
                 }
                 return t;
             }

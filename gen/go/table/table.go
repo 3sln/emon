@@ -6355,6 +6355,82 @@ func tbShortSummary(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cel
 	return count >= minimum
 }
 
+func tbMidRuleY(rm *port.Cells, ex0 int32, ex1 int32, ya int32, yb int32) int32 {
+	// D1234: the first horizontal rule strictly between the top rule ya and the bottom rule yb that, its pieces at one height taken together
+	// (a mid rule cut at the column gaps), covers eight tenths of the extent ex0..ex1: booktabs' rule under the header. -1 when none does.
+	var n int32 = tbRowsOf(rm, rls)
+	var i int32 = 0
+	var j int32 = 0
+	var y int32 = 0
+	var cov int32 = 0
+	var lo int32 = 0
+	var hi int32 = 0
+	var best int32 = -1
+	for i < n {
+		y = port.CellsAt(rm, (i*rls)+1)
+		if (port.CellsAt(rm, i*rls) == 0) && ((y > (ya + 200)) && ((y < (yb - 200)) && ((best < 0) || (y < best)))) {
+			cov = 0
+			j = 0
+			for j < n {
+				if (port.CellsAt(rm, j*rls) == 0) && (tbAbs(port.CellsAt(rm, (j*rls)+1)-y) <= 100) {
+					lo = tbMax(ex0, port.CellsAt(rm, (j*rls)+2))
+					hi = tbMin(ex1, port.CellsAt(rm, (j*rls)+3))
+					if hi > lo {
+						cov += hi - lo
+					}
+				}
+				j += 1
+			}
+			if (cov * 10) >= ((ex1 - ex0) * 8) {
+				best = y
+			}
+		}
+		i += 1
+	}
+	return best
+}
+
+func tbMidHead(tb *port.Cells, t int32, tc *port.Cells, tw *port.Cells, wd *port.Cells, et *port.Cells, ymid int32) int32 {
+	// D1234 (ICDAR us-020): the rows of table t over the mid rule at ymid (`tb-mid-rule-y`): the rows no cell of which has its centre
+	// below the rule. They are the header when there are one to six of them, at most half of the rows, with three rows under them, no cell of theirs has a figure
+	// (`tb-cell-numeric`) and one of the first row under the rule does: a rule over more header lines (cmidrules under `Hyperparams` and
+	// `Dev Set Accuracy`, BERT) or between records (a Form 990's officers) is not the rule under the header. Answers their count, or 0.
+	var b int32 = t * tagtable.Tbs
+	var nrows int32 = port.CellsAt(tb, b+7)
+	var cfirst int32 = port.CellsAt(tb, b+9)
+	var cend int32 = port.CellsAt(tb, b+9) + port.CellsAt(tb, b+10)
+	var h int32 = nrows
+	var c int32 = cfirst
+	var num int32 = 0
+	for c < cend {
+		if (port.CellsAt(tc, (c*tcs)+9) > 0) && (((port.CellsAt(tc, (c*tcs)+5) + port.CellsAt(tc, (c*tcs)+7)) / 2) > ymid) {
+			if port.CellsAt(tc, c*tcs) < h {
+				h = port.CellsAt(tc, c*tcs)
+			}
+		}
+		c += 1
+	}
+	if (h < 1) || (h > 6) || ((h * 2) > nrows) || ((nrows - h) < 3) {
+		return 0
+	}
+	c = cfirst
+	for c < cend {
+		if tbCellNumeric(wd, et, tw, tc, c) == 1 {
+			if port.CellsAt(tc, c*tcs) < h {
+				return 0
+			}
+			if port.CellsAt(tc, c*tcs) == h {
+				num = 1
+			}
+		}
+		c += 1
+	}
+	if num == 0 {
+		return 0
+	}
+	return h
+}
+
 func tbPartialBuild(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32, ex0 int32, ex1 int32, ya int32, yb int32, align int32, rm *port.Cells, kc *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
 	// One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
 	// columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).
@@ -6390,6 +6466,16 @@ func tbPartialBuild(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int
 				// Rows taken for the header by alignment alone are the header (the table rows they make: a wrapped label is one).
 				if (ra < rb) && (tbFirstForced(rw, nr, ya, ra) == 1) {
 					port.CellsSet(tb, (t*tagtable.Tbs)+22, port.CellsAt(rmap, (rb-1)-ra)+1)
+				}
+				if (port.CellsAt(tb, (t*tagtable.Tbs)+22) == 0) && (ra == rb) {
+					var ym int32 = tbMidRuleY(rm, ex0, ex1, ya, bottom)
+					var mh int32 = 0
+					if ym >= 0 {
+						mh = tbMidHead(tb, t, tc, tw, wd, et, ym)
+					}
+					if mh > 0 {
+						port.CellsSet(tb, (t*tagtable.Tbs)+22, mh)
+					}
 				}
 				return t
 			}

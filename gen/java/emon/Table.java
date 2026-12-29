@@ -6089,6 +6089,80 @@ public final class Table {
         }
         return count >= minimum;
     }
+    public static int tbMidRuleY(emon.Port.Cells rm, int ex0, int ex1, int ya, int yb) {
+        // D1234: the first horizontal rule strictly between the top rule ya and the bottom rule yb that, its pieces at one height taken together
+        // (a mid rule cut at the column gaps), covers eight tenths of the extent ex0..ex1: booktabs' rule under the header. -1 when none does.
+        int n = tbRowsOf(rm, RLS);
+        int i = 0;
+        int j = 0;
+        int y = 0;
+        int cov = 0;
+        int lo = 0;
+        int hi = 0;
+        int best = -1;
+        while (i < n) {
+            y = emon.Port.cellsAt(rm, (i * RLS) + 1);
+            if ((emon.Port.cellsAt(rm, i * RLS) == 0) && ((y > (ya + 200)) && ((y < (yb - 200)) && ((best < 0) || (y < best))))) {
+                cov = 0;
+                j = 0;
+                while (j < n) {
+                    if ((emon.Port.cellsAt(rm, j * RLS) == 0) && (tbAbs(emon.Port.cellsAt(rm, (j * RLS) + 1) - y) <= 100)) {
+                        lo = tbMax(ex0, emon.Port.cellsAt(rm, (j * RLS) + 2));
+                        hi = tbMin(ex1, emon.Port.cellsAt(rm, (j * RLS) + 3));
+                        if (hi > lo) {
+                            cov += hi - lo;
+                        }
+                    }
+                    j += 1;
+                }
+                if ((cov * 10) >= ((ex1 - ex0) * 8)) {
+                    best = y;
+                }
+            }
+            i += 1;
+        }
+        return best;
+    }
+    public static int tbMidHead(emon.Port.Cells tb, int t, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells et, int ymid) {
+        // D1234 (ICDAR us-020): the rows of table t over the mid rule at ymid (`tb-mid-rule-y`): the rows no cell of which has its centre
+        // below the rule. They are the header when there are one to six of them, at most half of the rows, with three rows under them, no cell of theirs has a figure
+        // (`tb-cell-numeric`) and one of the first row under the rule does: a rule over more header lines (cmidrules under `Hyperparams` and
+        // `Dev Set Accuracy`, BERT) or between records (a Form 990's officers) is not the rule under the header. Answers their count, or 0.
+        int b = t * Tagtable.TBS;
+        int nrows = emon.Port.cellsAt(tb, b + 7);
+        int cfirst = emon.Port.cellsAt(tb, b + 9);
+        int cend = emon.Port.cellsAt(tb, b + 9) + emon.Port.cellsAt(tb, b + 10);
+        int h = nrows;
+        int c = cfirst;
+        int num = 0;
+        while (c < cend) {
+            if ((emon.Port.cellsAt(tc, (c * TCS) + 9) > 0) && (((emon.Port.cellsAt(tc, (c * TCS) + 5) + emon.Port.cellsAt(tc, (c * TCS) + 7)) / 2) > ymid)) {
+                if (emon.Port.cellsAt(tc, c * TCS) < h) {
+                    h = emon.Port.cellsAt(tc, c * TCS);
+                }
+            }
+            c += 1;
+        }
+        if ((h < 1) || (h > 6) || ((h * 2) > nrows) || ((nrows - h) < 3)) {
+            return 0;
+        }
+        c = cfirst;
+        while (c < cend) {
+            if (tbCellNumeric(wd, et, tw, tc, c) == 1) {
+                if (emon.Port.cellsAt(tc, c * TCS) < h) {
+                    return 0;
+                }
+                if (emon.Port.cellsAt(tc, c * TCS) == h) {
+                    num = 1;
+                }
+            }
+            c += 1;
+        }
+        if (num == 0) {
+            return 0;
+        }
+        return h;
+    }
     public static int tbPartialBuild(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int page, int ex0, int ex1, int ya, int yb, int align, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         // One partial candidate over the extent ex0..ex1: the words between the rules at ya and yb (and the rows directly above ya, the header),
         // columns from their channels; kept when it scores. The rows are left in `wl rw sg`. Answers the candidate, or -1 (nothing is left of it).
@@ -6124,6 +6198,16 @@ public final class Table {
                     // Rows taken for the header by alignment alone are the header (the table rows they make: a wrapped label is one).
                     if ((ra < rb) && (tbFirstForced(rw, nr, ya, ra) == 1)) {
                         emon.Port.cellsSet(tb, (t * Tagtable.TBS) + 22, emon.Port.cellsAt(rmap, (rb - 1) - ra) + 1);
+                    }
+                    if ((emon.Port.cellsAt(tb, (t * Tagtable.TBS) + 22) == 0) && (ra == rb)) {
+                        int ym = tbMidRuleY(rm, ex0, ex1, ya, bottom);
+                        int mh = 0;
+                        if (ym >= 0) {
+                            mh = tbMidHead(tb, t, tc, tw, wd, et, ym);
+                        }
+                        if (mh > 0) {
+                            emon.Port.cellsSet(tb, (t * Tagtable.TBS) + 22, mh);
+                        }
                     }
                     return t;
                 }
