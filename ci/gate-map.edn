@@ -272,6 +272,7 @@
   {:glob "test/content/**" :gates ["unit" "slice"] :why "content-interpreter fixtures and their goldens"}
   {:glob "test/corpus/{DATASETS.md,shards.json,korean-kogl-tables.edn,shards-fetch/**}" :gates [] :why "public dataset documentation, external shard registry, the Korean control shard spec (D936) and fetch recipes"}
   {:glob "test/corpus/issue-replays.json" :gates ["issue-replays"] :why "exact issue input and output pins"}
+  {:glob "test/corpus/table-pins.json" :gates [] :why "the resolved table cases of `bb table-pins` (ICDAR 2013 adjacency counts, shape digests); it needs the corpus, so it is not a public CI gate"}
   {:glob "test/corpus/synth/**" :gates ["unit" "slice" "identity" "repeat" "accuracy" "ocr" "fusion"] :why "the synthetic corpus: the scoreboard's documents and the conversions every gate holds"}
   {:glob "test/driver/**" :gates ["slice" "identity"] :why "the browser driver and the host driver stubs"}
   {:glob "test/driver/go/live_*.go" :gates ["slice" "identity" "render"] :hosts ["go"] :why "the Go driver's live `--pdfium` flag (live_pdfium.go, tag pdfium) and its no-op stub (live_none.go), which every gate build compiles"}

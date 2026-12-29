@@ -22143,3 +22143,33 @@ figures then shifted one column left, under the wrong heads.
   Schedule A, gains two ruled tables of question lines with their entries
   (pages 5 and 18, read as page 19's already were) and loses none.
 - [ ] **Signed off** (maintainer)
+
+### D1231: resolved table cases are pinned
+
+The table fixes D1222 to D1230 were measured with a scratch ICDAR scorer
+and by comparing general layouts run to run. Nothing held them once the
+next change landed. At the maintainer's request, the resolved cases are
+now pinned in the repository.
+
+- [x] `bb table-pins` (`tools/table/pins.clj`, babashka) checks
+  `test/corpus/table-pins.json`, 79 cases:
+  - every ICDAR 2013 document with a PDF (67), scored by adjacency
+    relations against its `-str.xml` gold. Fewer true relations or more
+    false ones than pinned fails; a gain passes and is reported.
+  - 12 named documents with no gold (arXiv, udhr, pdfa-eng-wds, IRS
+    forms), pinned by the SHA-256 of their tables' shapes (page, profile,
+    each row's cells and spans). Any change fails until it is reviewed.
+  - each input's SHA-256.
+  - the cases a DEVLOG entry resolved say which one (`resolved`).
+- [x] `--write [ID...]` re-pins after a reviewed change. Against the
+  cc216 driver (before D1230) it fails, on exactly us-009 (187 to 145
+  true relations) and the Schedule A shape (87 to 85 tables).
+- [x] The port fixes two faults of the scratch scorer: gold cells at row
+  -1 (us-019) were read as row 0, and gold text was not unescaped
+  (`&amp;`, us-009). It also keeps the region increments of D1229.
+  bb has no NFKC: text is NFC with the Latin ligatures and no-break spaces
+  taken apart. US F1 on the pins is 0.9456, EU 0.9801.
+- [x] `table-pins` needs the corpus, so it is listed in `not_gates`
+  (`kin/scripts/gates`, committed with D1230) beside `tables-ab`. The
+  local validation run (`cc-run.sh`) runs it after the issue replays.
+- [ ] **Signed off** (maintainer)
