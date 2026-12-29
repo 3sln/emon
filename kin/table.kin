@@ -825,6 +825,60 @@
           (set i (+ i 1))))
     (return (== 1 1))))
 
+(defn ^I32 tb-band-words [^Cells wd ^I32 w0 ^I32 w1 ^I32 x0 ^I32 x1 ^I32 y0 ^I32 y1 ^I32 y]
+  (comment "D1230: 1 when a word crosses y in x0..x1 (its box runs over y by more than a fifth of its height each way); else 2 when words")
+  (comment "centred in x0..x1 lie both in y0..y and in y..y1; else 0.")
+  (let [^:mut ^I32 w w0 ^:mut ^I32 up 0 ^:mut ^I32 dn 0 ^:mut ^I32 cx 0 ^:mut ^I32 cy 0 ^:mut ^I32 h 0]
+    (while (< w w1)
+      (do (if (> (wd-get wd w (hd-tlen)) 0)
+            (do (set cx (quot (+ (wd-get wd w (hd-x0)) (wd-get wd w (hd-x1))) 2))
+                (set cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2))
+                (set h (quot (- (wd-get wd w (hd-y1)) (wd-get wd w (hd-y0))) 5))
+                (if (and (> cx x0) (< cx x1))
+                  (do (if (and (< (+ (wd-get wd w (hd-y0)) h) y) (> (- (wd-get wd w (hd-y1)) h) y)) (return 1))
+                      (if (and (> cy y0) (< cy y)) (set up 1))
+                      (if (and (> cy y) (< cy y1)) (set dn 1))))))
+          (set w (+ w 1))))
+    (if (and (== up 1) (== dn 1)) (return 2))
+    (return 0)))
+
+(defn ^Bool tb-band-wide [^Cells wd ^I32 w0 ^I32 w1 ^I32 x0 ^I32 x1 ^I32 y0 ^I32 y1]
+  (comment "D1230: a word centred in x0..x1 and y0..y1 whose next word to its right on its baseline (as `tb-wide-cells` pairs them: the")
+  (comment "bottoms within a third of the size), in the same box, is further than SEG_NUM/SEG_DEN of its size: cut into rows there, the")
+  (comment "column's cells would be wide ones, and the lattice no table (a form's line number and its text, IRS f1040s1, Schedule A).")
+  (let [^:mut ^I32 a w0 ^:mut ^I32 b 0 ^:mut ^I32 g 0 ^:mut ^I32 best 0 ^:mut ^I32 sz 0 ^:mut ^I32 cx 0 ^:mut ^I32 cy 0]
+    (while (< a w1)
+      (do (set cx (quot (+ (wd-get wd a (hd-x0)) (wd-get wd a (hd-x1))) 2))
+          (set cy (quot (+ (wd-get wd a (hd-y0)) (wd-get wd a (hd-y1))) 2))
+          (if (and (> (wd-get wd a (hd-tlen)) 0) (> cx x0) (< cx x1) (> cy y0) (< cy y1))
+            (do (set sz (tb-max 1 (wd-get wd a (wf-size))))
+                (set best -1)
+                (set b w0)
+                (while (< b w1)
+                  (do (if (and (!= b a) (> (wd-get wd b (hd-tlen)) 0)
+                               (< (quot (+ (wd-get wd b (hd-x0)) (wd-get wd b (hd-x1))) 2) x1)
+                               (>= (wd-get wd b (hd-x0)) (wd-get wd a (hd-x1)))
+                               (<= (tb-abs (- (wd-get wd a (hd-by1)) (wd-get wd b (hd-by1)))) (quot sz 3)))
+                        (do (set g (- (wd-get wd b (hd-x0)) (wd-get wd a (hd-x1))))
+                            (if (or (< best 0) (< g best)) (set best g))))
+                      (set b (+ b 1))))
+                (if (and (>= best 0) (> (* best SEG_DEN) (* sz SEG_NUM))) (return (== 1 1)))))
+          (set a (+ a 1))))
+    (return (== 0 1))))
+
+(defn ^Bool tb-label-cut [^Cells rm ^I32 root ^Cells wd ^I32 w0 ^I32 w1 ^Cells xs ^Cells ys ^I32 nc ^I32 r ^I32 c]
+  (comment "D1230 (ICDAR us-009): the edge at ys[r] under column c is cut though no rule draws it, when c is the first column, open on")
+  (comment "its outer side (no rule at xs[0] there: the row labels of a table whose rules begin at its first column of figures), the rule at")
+  (comment "ys[r] is drawn across the next column, and the labels have a line on each side of it that no word crosses. A box whose labels")
+  (comment "are one open cell (a form's, D583) has its outer side drawn. And the next column has a word on each side too: a form's empty")
+  (comment "amount boxes beside its lines' text (IRS f1040s1, f1120) are no rows of figures.")
+  (if (or (!= c 0) (< nc 2) (<= r 0) (>= (+ r 1) (cells-len ys))) (return (== 0 1)))
+  (if (tb-closed rm root 1 (cells-at xs 0) (cells-at ys (- r 1)) (cells-at ys (+ r 1))) (return (== 0 1)))
+  (if (not (tb-closed rm root 0 (cells-at ys r) (cells-at xs 1) (cells-at xs 2))) (return (== 0 1)))
+  (return (and (== (tb-band-words wd w0 w1 (cells-at xs 0) (cells-at xs 1) (cells-at ys (- r 1)) (cells-at ys (+ r 1)) (cells-at ys r)) 2)
+               (== (tb-band-words wd w0 w1 (cells-at xs 1) (cells-at xs 2) (cells-at ys (- r 1)) (cells-at ys (+ r 1)) (cells-at ys r)) 2)
+               (not (tb-band-wide wd w0 w1 (cells-at xs 0) (cells-at xs 1) (cells-at ys (- r 1)) (cells-at ys (+ r 1)))))))
+
 (defn ^I32 tb-lattice [^Cells rm ^I32 root ^Cells xs ^:mut ^Cells ys ^I32 page ^:mut ^Cells gm
                        ^:mut ^Cells tb ^:mut ^Cells tc ^Cells wd ^Cells et ^I32 w0 ^I32 w1
                        ^:mut ^Cells pr ^:mut ^Cells so ^:mut ^Cells tw ^:mut ^Cells tx
@@ -879,7 +933,8 @@
                             (while (and (== ok 1) (< cc (+ c cs)))
                               (do (if (== (cells-at gm (+ (* (+ r rs) nc) cc)) -1)
                                     (if (or (tb-cut-here so (cells-at ys (+ r rs)))
-                                            (tb-closed rm root 0 (cells-at ys (+ r rs)) (cells-at xs cc) (cells-at xs (+ cc 1))))
+                                            (tb-closed rm root 0 (cells-at ys (+ r rs)) (cells-at xs cc) (cells-at xs (+ cc 1)))
+                                            (tb-label-cut rm root wd w0 w1 xs ys nc (+ r rs) cc))
                                       (set ok 0))
                                     (set ok 0))
                                   (if (and (== ok 1) (> cc c))

@@ -522,6 +522,45 @@ fn test_a_lattice_is_a_table_and_a_missing_rule_is_a_span() {
     crate::testport::assert_text(t, "P[Intro];T3r;Gh;R;Ch[Item];Ch[Qty];Ch[Price];Gb;R;C[Bolt];C[10];C[2.50];R;C[Total];Cc2[12.50];P[Outro];", "a 3 x 3 lattice with its last row's two cells joined: header, body, and the paragraphs around it");
 }
 #[test]
+fn test_the_row_labels_beside_a_ruled_block_are_cut_at_its_rules() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut i: i32 = 0;
+    // D1230 (ICDAR us-009): the rules of a cost table draw its figures' cells, and its row labels stand to their left with no rule
+    // of their own but the head's. The labels' column was one cell down the whole body; each label is its row's.
+    tt_rule(pa, 7200, 9950, 47200, 10050);
+    tt_rule(pa, 7200, 11950, 47200, 12050);
+    while i <= 3 {
+        tt_rule(pa, (17200 + (i * 10000)) - 50, 10000, (17200 + (i * 10000)) + 50, 20000);
+        i += 1;
+    }
+    i = 0;
+    while i <= 3 {
+        tt_rule(pa, 17200, (14000 + (i * 2000)) - 50, 47200, (14000 + (i * 2000)) + 50);
+        i += 1;
+    }
+    tt_at(wd, ln, et, &crate::testport::text_blob("Category")[..], 7600, 10600, 1, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Total")[..], 17600, 10600, 1, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Direct")[..], 27600, 10600, 1, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Federal")[..], 37600, 10600, 1, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Salaries")[..], 7600, 12600, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Travel")[..], 7600, 14600, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Rent")[..], 7600, 16600, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Postage")[..], 7600, 18600, 0, 0);
+    i = 0;
+    while i < 4 {
+        tt_at(wd, ln, et, &crate::testport::text_blob("94,000")[..], 17600, 12600 + (i * 2000), 0, 0);
+        tt_at(wd, ln, et, &crate::testport::text_blob("74,000")[..], 27600, 12600 + (i * 2000), 0, 0);
+        tt_at(wd, ln, et, &crate::testport::text_blob("11,100")[..], 37600, 12600 + (i * 2000), 0, 0);
+        i += 1;
+    }
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "row labels: well formed");
+    crate::testport::assert_text(t, "T4r;Gh;R;Ch[Category];Ch[Total];Ch[Direct];Ch[Federal];Gb;R;Cs[Salaries];C[94,000];C[74,000];C[11,100];R;Cs[Travel];C[94,000];C[74,000];C[11,100];R;Cs[Rent];C[94,000];C[74,000];C[11,100];R;Cs[Postage];C[94,000];C[74,000];C[11,100];", "each row label is its own row's cell");
+}
+#[test]
 fn test_a_fully_ruled_grid_of_justified_text_is_a_table() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

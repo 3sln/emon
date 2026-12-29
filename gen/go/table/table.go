@@ -1026,6 +1026,94 @@ func tbClosedResponseGrid(rm *port.Cells, root int32, xs *port.Cells, ys *port.C
 	return 1 == 1
 }
 
+func tbBandWords(wd *port.Cells, w0 int32, w1 int32, x0 int32, x1 int32, y0 int32, y1 int32, y int32) int32 {
+	// D1230: 1 when a word crosses y in x0..x1 (its box runs over y by more than a fifth of its height each way); else 2 when words
+	// centred in x0..x1 lie both in y0..y and in y..y1; else 0.
+	var w int32 = w0
+	var up int32 = 0
+	var dn int32 = 0
+	var cx int32 = 0
+	var cy int32 = 0
+	var h int32 = 0
+	for w < w1 {
+		if evidence.WdGet(wd, w, evidence.HdTlen()) > 0 {
+			cx = (evidence.WdGet(wd, w, evidence.HdX0()) + evidence.WdGet(wd, w, evidence.HdX1())) / 2
+			cy = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
+			h = (evidence.WdGet(wd, w, evidence.HdY1()) - evidence.WdGet(wd, w, evidence.HdY0())) / 5
+			if (cx > x0) && (cx < x1) {
+				if ((evidence.WdGet(wd, w, evidence.HdY0()) + h) < y) && ((evidence.WdGet(wd, w, evidence.HdY1()) - h) > y) {
+					return 1
+				}
+				if (cy > y0) && (cy < y) {
+					up = 1
+				}
+				if (cy > y) && (cy < y1) {
+					dn = 1
+				}
+			}
+		}
+		w += 1
+	}
+	if (up == 1) && (dn == 1) {
+		return 2
+	}
+	return 0
+}
+
+func tbBandWide(wd *port.Cells, w0 int32, w1 int32, x0 int32, x1 int32, y0 int32, y1 int32) bool {
+	// D1230: a word centred in x0..x1 and y0..y1 whose next word to its right on its baseline (as `tb-wide-cells` pairs them: the
+	// bottoms within a third of the size), in the same box, is further than SEG_NUM/SEG_DEN of its size: cut into rows there, the
+	// column's cells would be wide ones, and the lattice no table (a form's line number and its text, IRS f1040s1, Schedule A).
+	var a int32 = w0
+	var b int32 = 0
+	var g int32 = 0
+	var best int32 = 0
+	var sz int32 = 0
+	var cx int32 = 0
+	var cy int32 = 0
+	for a < w1 {
+		cx = (evidence.WdGet(wd, a, evidence.HdX0()) + evidence.WdGet(wd, a, evidence.HdX1())) / 2
+		cy = (evidence.WdGet(wd, a, evidence.HdY0()) + evidence.WdGet(wd, a, evidence.HdY1())) / 2
+		if (evidence.WdGet(wd, a, evidence.HdTlen()) > 0) && (cx > x0) && (cx < x1) && (cy > y0) && (cy < y1) {
+			sz = tbMax(1, evidence.WdGet(wd, a, evidence.WfSize()))
+			best = -1
+			b = w0
+			for b < w1 {
+				if (b != a) && (evidence.WdGet(wd, b, evidence.HdTlen()) > 0) && (((evidence.WdGet(wd, b, evidence.HdX0()) + evidence.WdGet(wd, b, evidence.HdX1())) / 2) < x1) && (evidence.WdGet(wd, b, evidence.HdX0()) >= evidence.WdGet(wd, a, evidence.HdX1())) && (tbAbs(evidence.WdGet(wd, a, evidence.HdBy1())-evidence.WdGet(wd, b, evidence.HdBy1())) <= (sz / 3)) {
+					g = evidence.WdGet(wd, b, evidence.HdX0()) - evidence.WdGet(wd, a, evidence.HdX1())
+					if (best < 0) || (g < best) {
+						best = g
+					}
+				}
+				b += 1
+			}
+			if (best >= 0) && ((best * segDen) > (sz * segNum)) {
+				return 1 == 1
+			}
+		}
+		a += 1
+	}
+	return 0 == 1
+}
+
+func tbLabelCut(rm *port.Cells, root int32, wd *port.Cells, w0 int32, w1 int32, xs *port.Cells, ys *port.Cells, nc int32, r int32, c int32) bool {
+	// D1230 (ICDAR us-009): the edge at ys[r] under column c is cut though no rule draws it, when c is the first column, open on
+	// its outer side (no rule at xs[0] there: the row labels of a table whose rules begin at its first column of figures), the rule at
+	// ys[r] is drawn across the next column, and the labels have a line on each side of it that no word crosses. A box whose labels
+	// are one open cell (a form's, D583) has its outer side drawn. And the next column has a word on each side too: a form's empty
+	// amount boxes beside its lines' text (IRS f1040s1, f1120) are no rows of figures.
+	if (c != 0) || (nc < 2) || (r <= 0) || ((r + 1) >= port.CellsLen(ys)) {
+		return 0 == 1
+	}
+	if tbClosed(rm, root, 1, port.CellsAt(xs, 0), port.CellsAt(ys, r-1), port.CellsAt(ys, r+1)) {
+		return 0 == 1
+	}
+	if !tbClosed(rm, root, 0, port.CellsAt(ys, r), port.CellsAt(xs, 1), port.CellsAt(xs, 2)) {
+		return 0 == 1
+	}
+	return (tbBandWords(wd, w0, w1, port.CellsAt(xs, 0), port.CellsAt(xs, 1), port.CellsAt(ys, r-1), port.CellsAt(ys, r+1), port.CellsAt(ys, r)) == 2) && (tbBandWords(wd, w0, w1, port.CellsAt(xs, 1), port.CellsAt(xs, 2), port.CellsAt(ys, r-1), port.CellsAt(ys, r+1), port.CellsAt(ys, r)) == 2) && !tbBandWide(wd, w0, w1, port.CellsAt(xs, 0), port.CellsAt(xs, 1), port.CellsAt(ys, r-1), port.CellsAt(ys, r+1))
+}
+
 func tbLattice(rm *port.Cells, root int32, xs *port.Cells, ys *port.Cells, page int32, gm *port.Cells, tb *port.Cells, tc *port.Cells, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, pr *port.Cells, so *port.Cells, tw *port.Cells, tx *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, rmap *port.Cells, bd *port.Cells, an *port.Cells, pw int32, ph int32) int32 {
 	// The cells of one component's lattice, their words, and the candidate table. Answers its index, -1
 	// when it is not a table. P12.2: a band between two rules that holds the rows of a table with no rule between them is cut into
@@ -1082,7 +1170,7 @@ func tbLattice(rm *port.Cells, root int32, xs *port.Cells, ys *port.Cells, page 
 					cc = c
 					for (ok == 1) && (cc < (c + cs)) {
 						if port.CellsAt(gm, ((r+rs)*nc)+cc) == -1 {
-							if tbCutHere(so, port.CellsAt(ys, r+rs)) || tbClosed(rm, root, 0, port.CellsAt(ys, r+rs), port.CellsAt(xs, cc), port.CellsAt(xs, cc+1)) {
+							if tbCutHere(so, port.CellsAt(ys, r+rs)) || tbClosed(rm, root, 0, port.CellsAt(ys, r+rs), port.CellsAt(xs, cc), port.CellsAt(xs, cc+1)) || tbLabelCut(rm, root, wd, w0, w1, xs, ys, nc, r+rs, cc) {
 								ok = 0
 							}
 						} else {

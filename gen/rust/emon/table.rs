@@ -931,6 +931,91 @@ pub(crate) fn tb_closed_response_grid(rm: &mut crate::port::Cells, root: i32, xs
     }
     return 1 == 1;
 }
+pub(crate) fn tb_band_words(wd: &mut crate::port::Cells, w0: i32, w1: i32, x0: i32, x1: i32, y0: i32, y1: i32, y: i32) -> i32 {
+    // D1230: 1 when a word crosses y in x0..x1 (its box runs over y by more than a fifth of its height each way); else 2 when words
+    // centred in x0..x1 lie both in y0..y and in y..y1; else 0.
+    let mut w: i32 = w0;
+    let mut up: i32 = 0;
+    let mut dn: i32 = 0;
+    let mut cx: i32 = 0;
+    let mut cy: i32 = 0;
+    let mut h: i32 = 0;
+    while w < w1 {
+        if wd_get(wd, w, hd_tlen()) > 0 {
+            cx = (wd_get(wd, w, hd_x0()) + wd_get(wd, w, hd_x1())) / 2;
+            cy = (wd_get(wd, w, hd_y0()) + wd_get(wd, w, hd_y1())) / 2;
+            h = (wd_get(wd, w, hd_y1()) - wd_get(wd, w, hd_y0())) / 5;
+            if (cx > x0) && (cx < x1) {
+                if ((wd_get(wd, w, hd_y0()) + h) < y) && ((wd_get(wd, w, hd_y1()) - h) > y) {
+                    return 1;
+                }
+                if (cy > y0) && (cy < y) {
+                    up = 1;
+                }
+                if (cy > y) && (cy < y1) {
+                    dn = 1;
+                }
+            }
+        }
+        w += 1;
+    }
+    if (up == 1) && (dn == 1) {
+        return 2;
+    }
+    return 0;
+}
+pub(crate) fn tb_band_wide(wd: &mut crate::port::Cells, w0: i32, w1: i32, x0: i32, x1: i32, y0: i32, y1: i32) -> bool {
+    // D1230: a word centred in x0..x1 and y0..y1 whose next word to its right on its baseline (as `tb-wide-cells` pairs them: the
+    // bottoms within a third of the size), in the same box, is further than SEG_NUM/SEG_DEN of its size: cut into rows there, the
+    // column's cells would be wide ones, and the lattice no table (a form's line number and its text, IRS f1040s1, Schedule A).
+    let mut a: i32 = w0;
+    let mut b: i32 = 0;
+    let mut g: i32 = 0;
+    let mut best: i32 = 0;
+    let mut sz: i32 = 0;
+    let mut cx: i32 = 0;
+    let mut cy: i32 = 0;
+    while a < w1 {
+        cx = (wd_get(wd, a, hd_x0()) + wd_get(wd, a, hd_x1())) / 2;
+        cy = (wd_get(wd, a, hd_y0()) + wd_get(wd, a, hd_y1())) / 2;
+        if (wd_get(wd, a, hd_tlen()) > 0) && (cx > x0) && (cx < x1) && (cy > y0) && (cy < y1) {
+            sz = tb_max(1, wd_get(wd, a, wf_size()));
+            best = -1;
+            b = w0;
+            while b < w1 {
+                if (b != a) && (wd_get(wd, b, hd_tlen()) > 0) && (((wd_get(wd, b, hd_x0()) + wd_get(wd, b, hd_x1())) / 2) < x1) && (wd_get(wd, b, hd_x0()) >= wd_get(wd, a, hd_x1())) && (tb_abs(wd_get(wd, a, hd_by1()) - wd_get(wd, b, hd_by1())) <= (sz / 3)) {
+                    g = wd_get(wd, b, hd_x0()) - wd_get(wd, a, hd_x1());
+                    if (best < 0) || (g < best) {
+                        best = g;
+                    }
+                }
+                b += 1;
+            }
+            if (best >= 0) && ((best * SEG_DEN) > (sz * SEG_NUM)) {
+                return 1 == 1;
+            }
+        }
+        a += 1;
+    }
+    return 0 == 1;
+}
+pub(crate) fn tb_label_cut(rm: &mut crate::port::Cells, root: i32, wd: &mut crate::port::Cells, w0: i32, w1: i32, xs: &mut crate::port::Cells, ys: &mut crate::port::Cells, nc: i32, r: i32, c: i32) -> bool {
+    // D1230 (ICDAR us-009): the edge at ys[r] under column c is cut though no rule draws it, when c is the first column, open on
+    // its outer side (no rule at xs[0] there: the row labels of a table whose rules begin at its first column of figures), the rule at
+    // ys[r] is drawn across the next column, and the labels have a line on each side of it that no word crosses. A box whose labels
+    // are one open cell (a form's, D583) has its outer side drawn. And the next column has a word on each side too: a form's empty
+    // amount boxes beside its lines' text (IRS f1040s1, f1120) are no rows of figures.
+    if (c != 0) || (nc < 2) || (r <= 0) || ((r + 1) >= crate::port::cells_len(ys)) {
+        return 0 == 1;
+    }
+    if tb_closed(rm, root, 1, crate::port::cells_at(xs, 0), crate::port::cells_at(ys, r - 1), crate::port::cells_at(ys, r + 1)) {
+        return 0 == 1;
+    }
+    if !tb_closed(rm, root, 0, crate::port::cells_at(ys, r), crate::port::cells_at(xs, 1), crate::port::cells_at(xs, 2)) {
+        return 0 == 1;
+    }
+    return (tb_band_words(wd, w0, w1, crate::port::cells_at(xs, 0), crate::port::cells_at(xs, 1), crate::port::cells_at(ys, r - 1), crate::port::cells_at(ys, r + 1), crate::port::cells_at(ys, r)) == 2) && (tb_band_words(wd, w0, w1, crate::port::cells_at(xs, 1), crate::port::cells_at(xs, 2), crate::port::cells_at(ys, r - 1), crate::port::cells_at(ys, r + 1), crate::port::cells_at(ys, r)) == 2) && !tb_band_wide(wd, w0, w1, crate::port::cells_at(xs, 0), crate::port::cells_at(xs, 1), crate::port::cells_at(ys, r - 1), crate::port::cells_at(ys, r + 1));
+}
 pub(crate) fn tb_lattice(rm: &mut crate::port::Cells, root: i32, xs: &mut crate::port::Cells, mut ys: &mut crate::port::Cells, page: i32, mut gm: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut bd: &mut crate::port::Cells, an: &mut crate::port::Cells, pw: i32, ph: i32) -> i32 {
     // The cells of one component's lattice, their words, and the candidate table. Answers its index, -1
     // when it is not a table. P12.2: a band between two rules that holds the rows of a table with no rule between them is cut into
@@ -987,7 +1072,7 @@ pub(crate) fn tb_lattice(rm: &mut crate::port::Cells, root: i32, xs: &mut crate:
                     cc = c;
                     while (ok == 1) && (cc < (c + cs)) {
                         if crate::port::cells_at(gm, ((r + rs) * nc) + cc) == -1 {
-                            if tb_cut_here(so, crate::port::cells_at(ys, r + rs)) || tb_closed(rm, root, 0, crate::port::cells_at(ys, r + rs), crate::port::cells_at(xs, cc), crate::port::cells_at(xs, cc + 1)) {
+                            if tb_cut_here(so, crate::port::cells_at(ys, r + rs)) || tb_closed(rm, root, 0, crate::port::cells_at(ys, r + rs), crate::port::cells_at(xs, cc), crate::port::cells_at(xs, cc + 1)) || tb_label_cut(rm, root, wd, w0, w1, xs, ys, nc, r + rs, cc) {
                                 ok = 0;
                             }
                         } else {

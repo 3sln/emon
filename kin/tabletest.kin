@@ -334,6 +334,37 @@
     (assert-text t "P[Intro];T3r;Gh;R;Ch[Item];Ch[Qty];Ch[Price];Gb;R;C[Bolt];C[10];C[2.50];R;C[Total];Cc2[12.50];P[Outro];"
                  "a 3 x 3 lattice with its last row's two cells joined: header, body, and the paragraphs around it")))
 
+(deftest test-the-row-labels-beside-a-ruled-block-are-cut-at-its-rules
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text t (new-text) ^:mut ^I32 i 0]
+    (comment "D1230 (ICDAR us-009): the rules of a cost table draw its figures' cells, and its row labels stand to their left with no rule")
+    (comment "of their own but the head's. The labels' column was one cell down the whole body; each label is its row's.")
+    (tt-rule pa 7200 9950 47200 10050)
+    (tt-rule pa 7200 11950 47200 12050)
+    (while (<= i 3)
+      (do (tt-rule pa (- (+ 17200 (* i 10000)) 50) 10000 (+ (+ 17200 (* i 10000)) 50) 20000)
+          (set i (+ i 1))))
+    (set i 0)
+    (while (<= i 3)
+      (do (tt-rule pa 17200 (- (+ 14000 (* i 2000)) 50) 47200 (+ (+ 14000 (* i 2000)) 50))
+          (set i (+ i 1))))
+    (tt-at wd ln et (text-blob "Category") 7600 10600 1 0)
+    (tt-at wd ln et (text-blob "Total") 17600 10600 1 0)
+    (tt-at wd ln et (text-blob "Direct") 27600 10600 1 0)
+    (tt-at wd ln et (text-blob "Federal") 37600 10600 1 0)
+    (tt-at wd ln et (text-blob "Salaries") 7600 12600 0 0)
+    (tt-at wd ln et (text-blob "Travel") 7600 14600 0 0)
+    (tt-at wd ln et (text-blob "Rent") 7600 16600 0 0)
+    (tt-at wd ln et (text-blob "Postage") 7600 18600 0 0)
+    (set i 0)
+    (while (< i 4)
+      (do (tt-at wd ln et (text-blob "94,000") 17600 (+ 12600 (* i 2000)) 0 0)
+          (tt-at wd ln et (text-blob "74,000") 27600 (+ 12600 (* i 2000)) 0 0)
+          (tt-at wd ln et (text-blob "11,100") 37600 (+ 12600 (* i 2000)) 0 0)
+          (set i (+ i 1))))
+    (assert-eq (tt-run wd ln et pa t) 0 "row labels: well formed")
+    (assert-text t "T4r;Gh;R;Ch[Category];Ch[Total];Ch[Direct];Ch[Federal];Gb;R;Cs[Salaries];C[94,000];C[74,000];C[11,100];R;Cs[Travel];C[94,000];C[74,000];C[11,100];R;Cs[Rent];C[94,000];C[74,000];C[11,100];R;Cs[Postage];C[94,000];C[74,000];C[11,100];" "each row label is its own row's cell")))
+
 (deftest test-a-fully-ruled-grid-of-justified-text-is-a-table
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
         ^Text t (new-text) ^:mut ^I32 i 0 ^:mut ^I32 x 0]

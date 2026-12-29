@@ -504,6 +504,44 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "lattice: well formed");
         emon.Testport.assertText(t, "P[Intro];T3r;Gh;R;Ch[Item];Ch[Qty];Ch[Price];Gb;R;C[Bolt];C[10];C[2.50];R;C[Total];Cc2[12.50];P[Outro];", "a 3 x 3 lattice with its last row's two cells joined: header, body, and the paragraphs around it");
     }
+    public static void testTheRowLabelsBesideARuledBlockAreCutAtItsRules() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        int i = 0;
+        // D1230 (ICDAR us-009): the rules of a cost table draw its figures' cells, and its row labels stand to their left with no rule
+        // of their own but the head's. The labels' column was one cell down the whole body; each label is its row's.
+        ttRule(pa, 7200, 9950, 47200, 10050);
+        ttRule(pa, 7200, 11950, 47200, 12050);
+        while (i <= 3) {
+            ttRule(pa, (17200 + (i * 10000)) - 50, 10000, (17200 + (i * 10000)) + 50, 20000);
+            i += 1;
+        }
+        i = 0;
+        while (i <= 3) {
+            ttRule(pa, 17200, (14000 + (i * 2000)) - 50, 47200, (14000 + (i * 2000)) + 50);
+            i += 1;
+        }
+        ttAt(wd, ln, et, emon.Testport.textBlob("Category"), 7600, 10600, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Total"), 17600, 10600, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Direct"), 27600, 10600, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Federal"), 37600, 10600, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Salaries"), 7600, 12600, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Travel"), 7600, 14600, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Rent"), 7600, 16600, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Postage"), 7600, 18600, 0, 0);
+        i = 0;
+        while (i < 4) {
+            ttAt(wd, ln, et, emon.Testport.textBlob("94,000"), 17600, 12600 + (i * 2000), 0, 0);
+            ttAt(wd, ln, et, emon.Testport.textBlob("74,000"), 27600, 12600 + (i * 2000), 0, 0);
+            ttAt(wd, ln, et, emon.Testport.textBlob("11,100"), 37600, 12600 + (i * 2000), 0, 0);
+            i += 1;
+        }
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "row labels: well formed");
+        emon.Testport.assertText(t, "T4r;Gh;R;Ch[Category];Ch[Total];Ch[Direct];Ch[Federal];Gb;R;Cs[Salaries];C[94,000];C[74,000];C[11,100];R;Cs[Travel];C[94,000];C[74,000];C[11,100];R;Cs[Rent];C[94,000];C[74,000];C[11,100];R;Cs[Postage];C[94,000];C[74,000];C[11,100];", "each row label is its own row's cell");
+    }
     public static void testAFullyRuledGridOfJustifiedTextIsATable() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

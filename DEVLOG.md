@@ -22109,3 +22109,37 @@ cell's width (`loans      and`, a 27pt gap), so most cells counted.
 - [x] cc216 against 214: 1 corpus record changed (1 gain, no loss); no
   general layout changed; every check passed.
 - [ ] **Signed off** (maintainer)
+
+### D1230: row labels beside a ruled block are cut at its rules
+
+ICDAR us-009 is a cost table whose rules draw only its figures' cells.
+Its row labels stand to their left, with no rule of their own below the
+head and none at their outer side. `tb-lattice` saw no edge between the
+labels' rows, so it made them one cell down all 21 rows. Every row's
+figures then shifted one column left, under the wrong heads.
+
+- [x] `tb-label-cut`: an undrawn edge under the first column is cut when
+  all of these hold:
+  - the column is open on its outer side;
+  - the rule at that y is drawn across the next column;
+  - both the labels and the next column have a word on each side of it
+    (`tb-band-words`), and no word crosses it;
+  - no label there is a line with a wide gap on its baseline
+    (`tb-band-wide`).
+- [x] Why each test is needed:
+  - A form whose labels are one open cell (D583's fixture) has its
+    outer side drawn.
+  - IRS forms (f1040s1, f1040sc, f1120, f990) have empty amount boxes
+    beside their line text.
+  - Their lines have a line number, then a gap, then text and dot
+    leaders. Cut into rows, those cells are wide ones (`tb-wide-cells`),
+    and the whole ruled lattice fell; the first cc217 lost them so.
+- [x] Law `test-the-row-labels-beside-a-ruled-block-are-cut-at-its-rules`.
+  Before the change it read the labels as one `Cr4` cell.
+- [x] ICDAR us-009 142 to 181 of 187 relations; US F1 0.9436 to 0.9447; no
+  other document changes.
+- [x] cc218 against 216: 1 corpus record changed (no gain or loss); every
+  check passed. One general layout differs: pdfa-eng-wds_28, an IRS
+  Schedule A, gains two ruled tables of question lines with their entries
+  (pages 5 and 18, read as page 19's already were) and loses none.
+- [ ] **Signed off** (maintainer)

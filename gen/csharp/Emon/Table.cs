@@ -923,6 +923,91 @@ public static class Table {
         }
         return 1 == 1;
     }
+    internal static int TbBandWords(emon.Port.Cells wd, int w0, int w1, int x0, int x1, int y0, int y1, int y) {
+        // D1230: 1 when a word crosses y in x0..x1 (its box runs over y by more than a fifth of its height each way); else 2 when words
+        // centred in x0..x1 lie both in y0..y and in y..y1; else 0.
+        int w = w0;
+        int up = 0;
+        int dn = 0;
+        int cx = 0;
+        int cy = 0;
+        int h = 0;
+        while (w < w1) {
+            if (Evidence.WdGet(wd, w, Evidence.HdTlen()) > 0) {
+                cx = (Evidence.WdGet(wd, w, Evidence.HdX0()) + Evidence.WdGet(wd, w, Evidence.HdX1())) / 2;
+                cy = (Evidence.WdGet(wd, w, Evidence.HdY0()) + Evidence.WdGet(wd, w, Evidence.HdY1())) / 2;
+                h = (Evidence.WdGet(wd, w, Evidence.HdY1()) - Evidence.WdGet(wd, w, Evidence.HdY0())) / 5;
+                if ((cx > x0) && (cx < x1)) {
+                    if (((Evidence.WdGet(wd, w, Evidence.HdY0()) + h) < y) && ((Evidence.WdGet(wd, w, Evidence.HdY1()) - h) > y)) {
+                        return 1;
+                    }
+                    if ((cy > y0) && (cy < y)) {
+                        up = 1;
+                    }
+                    if ((cy > y) && (cy < y1)) {
+                        dn = 1;
+                    }
+                }
+            }
+            w += 1;
+        }
+        if ((up == 1) && (dn == 1)) {
+            return 2;
+        }
+        return 0;
+    }
+    internal static bool TbBandWide(emon.Port.Cells wd, int w0, int w1, int x0, int x1, int y0, int y1) {
+        // D1230: a word centred in x0..x1 and y0..y1 whose next word to its right on its baseline (as `tb-wide-cells` pairs them: the
+        // bottoms within a third of the size), in the same box, is further than SEG_NUM/SEG_DEN of its size: cut into rows there, the
+        // column's cells would be wide ones, and the lattice no table (a form's line number and its text, IRS f1040s1, Schedule A).
+        int a = w0;
+        int b = 0;
+        int g = 0;
+        int best = 0;
+        int sz = 0;
+        int cx = 0;
+        int cy = 0;
+        while (a < w1) {
+            cx = (Evidence.WdGet(wd, a, Evidence.HdX0()) + Evidence.WdGet(wd, a, Evidence.HdX1())) / 2;
+            cy = (Evidence.WdGet(wd, a, Evidence.HdY0()) + Evidence.WdGet(wd, a, Evidence.HdY1())) / 2;
+            if ((Evidence.WdGet(wd, a, Evidence.HdTlen()) > 0) && (cx > x0) && (cx < x1) && (cy > y0) && (cy < y1)) {
+                sz = TbMax(1, Evidence.WdGet(wd, a, Evidence.WfSize()));
+                best = -1;
+                b = w0;
+                while (b < w1) {
+                    if ((b != a) && (Evidence.WdGet(wd, b, Evidence.HdTlen()) > 0) && (((Evidence.WdGet(wd, b, Evidence.HdX0()) + Evidence.WdGet(wd, b, Evidence.HdX1())) / 2) < x1) && (Evidence.WdGet(wd, b, Evidence.HdX0()) >= Evidence.WdGet(wd, a, Evidence.HdX1())) && (TbAbs(Evidence.WdGet(wd, a, Evidence.HdBy1()) - Evidence.WdGet(wd, b, Evidence.HdBy1())) <= (sz / 3))) {
+                        g = Evidence.WdGet(wd, b, Evidence.HdX0()) - Evidence.WdGet(wd, a, Evidence.HdX1());
+                        if ((best < 0) || (g < best)) {
+                            best = g;
+                        }
+                    }
+                    b += 1;
+                }
+                if ((best >= 0) && ((best * SegDen) > (sz * SegNum))) {
+                    return 1 == 1;
+                }
+            }
+            a += 1;
+        }
+        return 0 == 1;
+    }
+    internal static bool TbLabelCut(emon.Port.Cells rm, int root, emon.Port.Cells wd, int w0, int w1, emon.Port.Cells xs, emon.Port.Cells ys, int nc, int r, int c) {
+        // D1230 (ICDAR us-009): the edge at ys[r] under column c is cut though no rule draws it, when c is the first column, open on
+        // its outer side (no rule at xs[0] there: the row labels of a table whose rules begin at its first column of figures), the rule at
+        // ys[r] is drawn across the next column, and the labels have a line on each side of it that no word crosses. A box whose labels
+        // are one open cell (a form's, D583) has its outer side drawn. And the next column has a word on each side too: a form's empty
+        // amount boxes beside its lines' text (IRS f1040s1, f1120) are no rows of figures.
+        if ((c != 0) || (nc < 2) || (r <= 0) || ((r + 1) >= emon.Port.CellsLen(ys))) {
+            return 0 == 1;
+        }
+        if (TbClosed(rm, root, 1, emon.Port.CellsAt(xs, 0), emon.Port.CellsAt(ys, r - 1), emon.Port.CellsAt(ys, r + 1))) {
+            return 0 == 1;
+        }
+        if (!TbClosed(rm, root, 0, emon.Port.CellsAt(ys, r), emon.Port.CellsAt(xs, 1), emon.Port.CellsAt(xs, 2))) {
+            return 0 == 1;
+        }
+        return (TbBandWords(wd, w0, w1, emon.Port.CellsAt(xs, 0), emon.Port.CellsAt(xs, 1), emon.Port.CellsAt(ys, r - 1), emon.Port.CellsAt(ys, r + 1), emon.Port.CellsAt(ys, r)) == 2) && (TbBandWords(wd, w0, w1, emon.Port.CellsAt(xs, 1), emon.Port.CellsAt(xs, 2), emon.Port.CellsAt(ys, r - 1), emon.Port.CellsAt(ys, r + 1), emon.Port.CellsAt(ys, r)) == 2) && !TbBandWide(wd, w0, w1, emon.Port.CellsAt(xs, 0), emon.Port.CellsAt(xs, 1), emon.Port.CellsAt(ys, r - 1), emon.Port.CellsAt(ys, r + 1));
+    }
     internal static int TbLattice(emon.Port.Cells rm, int root, emon.Port.Cells xs, emon.Port.Cells ys, int page, emon.Port.Cells gm, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tw, emon.Port.Cells tx, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells rmap, emon.Port.Cells bd, emon.Port.Cells an, int pw, int ph) {
         // The cells of one component's lattice, their words, and the candidate table. Answers its index, -1
         // when it is not a table. P12.2: a band between two rules that holds the rows of a table with no rule between them is cut into
@@ -979,7 +1064,7 @@ public static class Table {
                         cc = c;
                         while ((ok == 1) && (cc < (c + cs))) {
                             if (emon.Port.CellsAt(gm, ((r + rs) * nc) + cc) == -1) {
-                                if (TbCutHere(so, emon.Port.CellsAt(ys, r + rs)) || TbClosed(rm, root, 0, emon.Port.CellsAt(ys, r + rs), emon.Port.CellsAt(xs, cc), emon.Port.CellsAt(xs, cc + 1))) {
+                                if (TbCutHere(so, emon.Port.CellsAt(ys, r + rs)) || TbClosed(rm, root, 0, emon.Port.CellsAt(ys, r + rs), emon.Port.CellsAt(xs, cc), emon.Port.CellsAt(xs, cc + 1)) || TbLabelCut(rm, root, wd, w0, w1, xs, ys, nc, r + rs, cc)) {
                                     ok = 0;
                                 }
                             } else {
