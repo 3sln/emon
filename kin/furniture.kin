@@ -2051,6 +2051,53 @@
           (set i j)))
     (return 0)))
 
+(defn ^I32 fu-top-line [^Cells ln ^I32 page]
+  (comment "D1221: the topmost upright line of `page` (its least y0), -1 when the page has none.")
+  (let [^I32 nl (ln-count ln) ^:mut ^I32 l 0 ^:mut ^I32 best -1 ^:mut ^I32 rot 0]
+    (while (< l nl)
+      (do (set rot (ln-get ln l (lh-rot)))
+          (if (and (== (ln-get ln l (lh-page)) page) (or (< rot 100) (> rot 35900))
+                   (or (< best 0) (< (ln-get ln l (lh-y0)) (ln-get ln best (lh-y0)))))
+            (set best l))
+          (set l (+ l 1))))
+    (return best)))
+
+(defn ^I32 fu-self-labels [^Cells wd ^:mut ^Cells ln ^Cells et ^I32 npages ^:mut ^Cells tx
+                           ^:mut ^Cells fo ^:mut ^Cells ft ^:mut ^Cells pl]
+  (comment "Issue 63 (D1221, H.R. 3100): a page's first line that is the first page's first line, letters and digits compared,")
+  (comment "and then a dash and that page's own number (`H. R. 3100—2` under page 1's `H.R.3100`) is a running label even when")
+  (comment "the document is too short for its recurrence to count and the line sits below the top zone: its number is the page's")
+  (comment "label and the line leaves the flow (a `page-number` ledger row). Answers how many lines it took.")
+  (let [^I32 f (fu-top-line ln 1) ^:mut ^I32 p 2 ^:mut ^I32 t 0 ^:mut ^I32 ts 0 ^:mut ^I32 tl 0
+        ^:mut ^I32 fs 0 ^:mut ^I32 fl 0 ^:mut ^I32 e 0 ^:mut ^I32 v 0 ^:mut ^I32 nd 0 ^:mut ^I32 m 1
+        ^:mut ^I32 c 0 ^:mut ^I32 n 0 ^:mut ^I32 at 0]
+    (if (or (< npages 2) (< f 0)) (return 0))
+    (set fs (cells-len tx))
+    (set fl (fu-line-text wd ln et tx f))
+    (if (< (fu-norm-len tx fs fl) 4) (return 0))
+    (while (<= p npages)
+      (do (set t (fu-top-line ln p))
+          (if (>= t 0)
+            (do (set ts (cells-len tx))
+                (set tl (fu-line-text wd ln et tx t))
+                (set e (- (+ ts tl) 1)) (set v 0) (set nd 0) (set m 1)
+                (while (and (>= e ts) (< nd 4) (== (fu-digit (cells-at tx e)) 1))
+                  (do (set v (+ v (* m (- (cells-at tx e) 48)))) (set m (* m 10)) (set nd (+ nd 1)) (set e (- e 1))))
+                (if (and (> nd 0) (== v p) (> e ts))
+                  (do (set c (cells-at tx e))
+                      (if (and (or (== c 45) (== c 8211) (== c 8212) (== c 8722))
+                               (== (fu-norm-len tx ts (- e ts)) (fu-norm-len tx fs fl))
+                               (== (fu-hash-cells tx ts (- e ts)) (fu-hash-cells tx fs fl)))
+                        (do (set at (fu-copy tx (+ e 1) nd ft))
+                            (fu-label pl p 900 at nd)
+                            (fu-out-ledger fo (dr-page-number) p (ln-get ln t (lh-x0)) (ln-get ln t (lh-y0))
+                                           (ln-get ln t (lh-x1)) (ln-get ln t (lh-y1)) 900 (+ (sr-text) (sr-infer))
+                                           (fu-copy tx ts tl ft) tl)
+                            (ln-set ln t (lh-page) -7)
+                            (set n (+ n 1))))))))
+          (set p (+ p 1))))
+    (return n)))
+
 (defn ^I32 fu-compact [^:mut ^Cells ln ^Cells cd ^I32 ncd]
   (comment "Take the lines of every candidate that was taken (cd 15 not 0) out of `ln`, keeping the order of the rest.")
   (let [^:mut ^I32 r 0
@@ -2161,6 +2208,7 @@
       (fu-style-pass wd ln et txt md cd n sl gr ord tx bh fo fp ft pl pages npages trust bsz mode))
     (fu-watermarks wd ln et npages bsz fo ft ord bh)
     (if (== mode 0) (fu-stamps wd ln et pages npages cd n fo fp ft))
+    (if (== mode 0) (fu-self-labels wd ln et npages tx fo ft pl))
     (fu-merge-furniture fo fp ft ord)
     (fu-compact ln cd n)
     (return (- before (ln-count ln)))))

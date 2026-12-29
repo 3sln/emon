@@ -24,6 +24,7 @@ public final class Para {
     public static final int JS_STREAM = 1;
     public static final int JS_WIDTH = -3;
     public static final int JS_BOTTOM = 1;
+    public static final int JS_QUOTE = 6;
     public static final int JOIN_MIN = 4;
     public static final int PA_EDGE_PCT = 15;
     public static final int CF_STRIDE = 13;
@@ -538,6 +539,32 @@ public final class Para {
         }
         return !paFinalMark(c);
     }
+    public static boolean paItemRunover(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, emon.Port.Cells hc, int a, int b) {
+        // Issue 63 (D1220): a bill sets an item's marker one step in and runs its text over a step out, to the parent's
+        // indent (H.R. 3100 `(A) by inserting ... after ''is employed` / `by'';`). A short runover then stands wholly left of
+        // the item's line. Line a an item (or the line of one going on) that ends open; b, not an item, starts left of it by at
+        // most three of its sizes, on the same page, and ends right of a's start less those sizes.
+        int fa = Lists.lsGet(hc, a, Lists.lsKFlags());
+        int size = paSize(wd, ln, a);
+        int ax = Evidence.lnGet(ln, a, Evidence.lhX0());
+        int bx = Evidence.lnGet(ln, b, Evidence.lhX0());
+        if ((fa & 3) == 0) {
+            return 0 == 1;
+        }
+        if (Lists.lsStart(hc, b) != 0) {
+            return 0 == 1;
+        }
+        if (Evidence.lnGet(ln, a, Evidence.lhPage()) != Evidence.lnGet(ln, b, Evidence.lhPage())) {
+            return 0 == 1;
+        }
+        if (!paOpenEnd(wd, ln, et, a)) {
+            return 0 == 1;
+        }
+        if ((bx >= ax) || ((ax - bx) > (3 * size))) {
+            return 0 == 1;
+        }
+        return 1 == 1;
+    }
     public static boolean paUnfinished(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int l) {
         // D581 (smoke B I-18): does line l end inside a sentence of a script set without spaces (Han, kana): its last character
         // is one of them and no mark that closes a sentence, with or without a closing bracket or quotation mark after the mark.
@@ -937,7 +964,7 @@ public final class Para {
         if (!paBelow(ln, a, b)) {
             return 1 == 1;
         }
-        if (!paOverlaps(ln, a, b)) {
+        if (!paOverlaps(ln, a, b) && !paItemRunover(wd, ln, et, hc, a, b)) {
             return 1 == 1;
         }
         if (paLineFlag(ln, b, PA_CENTER_BREAK) || (paLineFlag(ln, a, PA_CENTER_LINE) != paLineFlag(ln, b, PA_CENTER_LINE))) {
@@ -2335,6 +2362,7 @@ public final class Para {
         int n = emon.Port.cellsLen(raw);
         int sa = paSize(wd, ln, a);
         int sb = paSize(wd, ln, b);
+        int quote = 0;
         int pts = 0;
         if (n < 1) {
             return -100;
@@ -2371,6 +2399,13 @@ public final class Para {
         if ((note == 1) && ((paAbs(sa - sb) * PA_SIZE_DIV) > sa)) {
             return -100;
         }
+        // D1221 (issue 63, H.R. 3100): a lead-in ending in a colon (`by adding at the end the following:` at a page's foot)
+        // and a next line that opens a quotation (`''(iv) is licensed ...` at the next page's head): the quoted matter goes
+        // on, as it does on one page. Its indent and the lead-in's short line are what such a quotation looks like.
+        int f = paFirstCp(wd, ln, et, b);
+        if ((emon.Port.cellsAt(raw, n - 1) == 58) && ((f == 8216) || (f == 8220))) {
+            quote = 1;
+        }
         int last = emon.Port.cellsAt(raw, n - 1);
         if (((last == 45) || (last == 173)) && (n >= 2)) {
             if (paLetter(emon.Port.cellsAt(raw, n - 2))) {
@@ -2381,7 +2416,7 @@ public final class Para {
             if (((colx1 - Evidence.lnGet(ln, a, Evidence.lhX1())) * 100) <= (PA_EDGE_PCT * (colx1 - colx0))) {
                 pts += JS_EDGE;
             }
-            if (((colx1 - Evidence.lnGet(ln, a, Evidence.lhX1())) * 5) > (colx1 - colx0)) {
+            if ((quote == 0) && (((colx1 - Evidence.lnGet(ln, a, Evidence.lhX1())) * 5) > (colx1 - colx0))) {
                 pts += JS_SHORT;
             }
         }
@@ -2391,7 +2426,7 @@ public final class Para {
         if (paLower(paFirstCp(wd, ln, et, b))) {
             pts += JS_LOWER;
         }
-        if ((indents == 1) && (((paStart(ln, b) - bmargin) * PA_INDENT_DIV) > sb) && (Lists.lsHangCol(hc, ln, a, b, colx0, bmargin) == 0)) {
+        if ((quote == 0) && (indents == 1) && (((paStart(ln, b) - bmargin) * PA_INDENT_DIV) > sb) && (Lists.lsHangCol(hc, ln, a, b, colx0, bmargin) == 0)) {
             pts += JS_INDENT;
         }
         if (paMarker(wd, ln, et, b)) {
@@ -2408,6 +2443,9 @@ public final class Para {
         }
         if ((ncol >= 3) && (bn >= 3) && ((paAbs((colx1 - colx0) - (bx1 - bx0)) * 4) > (paMaxi(colx1 - colx0, bx1 - bx0) - 0))) {
             pts += JS_WIDTH;
+        }
+        if (quote == 1) {
+            pts += JS_QUOTE;
         }
         return pts;
     }

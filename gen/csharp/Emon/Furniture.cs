@@ -2656,6 +2656,78 @@ public static class Furniture {
         }
         return 0;
     }
+    internal static int FuTopLine(emon.Port.Cells ln, int page) {
+        // D1221: the topmost upright line of `page` (its least y0), -1 when the page has none.
+        int nl = Evidence.LnCount(ln);
+        int l = 0;
+        int best = -1;
+        int rot = 0;
+        while (l < nl) {
+            rot = Evidence.LnGet(ln, l, Evidence.LhRot());
+            if ((Evidence.LnGet(ln, l, Evidence.LhPage()) == page) && ((rot < 100) || (rot > 35900)) && ((best < 0) || (Evidence.LnGet(ln, l, Evidence.LhY0()) < Evidence.LnGet(ln, best, Evidence.LhY0())))) {
+                best = l;
+            }
+            l += 1;
+        }
+        return best;
+    }
+    internal static int FuSelfLabels(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int npages, emon.Port.Cells tx, emon.Port.Cells fo, emon.Port.Cells ft, emon.Port.Cells pl) {
+        // Issue 63 (D1221, H.R. 3100): a page's first line that is the first page's first line, letters and digits compared,
+        // and then a dash and that page's own number (`H. R. 3100—2` under page 1's `H.R.3100`) is a running label even when
+        // the document is too short for its recurrence to count and the line sits below the top zone: its number is the page's
+        // label and the line leaves the flow (a `page-number` ledger row). Answers how many lines it took.
+        int f = FuTopLine(ln, 1);
+        int p = 2;
+        int t = 0;
+        int ts = 0;
+        int tl = 0;
+        int fs = 0;
+        int fl = 0;
+        int e = 0;
+        int v = 0;
+        int nd = 0;
+        int m = 1;
+        int c = 0;
+        int n = 0;
+        int at = 0;
+        if ((npages < 2) || (f < 0)) {
+            return 0;
+        }
+        fs = emon.Port.CellsLen(tx);
+        fl = FuLineText(wd, ln, et, tx, f);
+        if (FuNormLen(tx, fs, fl) < 4) {
+            return 0;
+        }
+        while (p <= npages) {
+            t = FuTopLine(ln, p);
+            if (t >= 0) {
+                ts = emon.Port.CellsLen(tx);
+                tl = FuLineText(wd, ln, et, tx, t);
+                e = (ts + tl) - 1;
+                v = 0;
+                nd = 0;
+                m = 1;
+                while ((e >= ts) && (nd < 4) && (FuDigit(emon.Port.CellsAt(tx, e)) == 1)) {
+                    v += m * (emon.Port.CellsAt(tx, e) - 48);
+                    m *= 10;
+                    nd += 1;
+                    e -= 1;
+                }
+                if ((nd > 0) && (v == p) && (e > ts)) {
+                    c = emon.Port.CellsAt(tx, e);
+                    if (((c == 45) || (c == 8211) || (c == 8212) || (c == 8722)) && (FuNormLen(tx, ts, e - ts) == FuNormLen(tx, fs, fl)) && (FuHashCells(tx, ts, e - ts) == FuHashCells(tx, fs, fl))) {
+                        at = FuCopy(tx, e + 1, nd, ft);
+                        FuLabel(pl, p, 900, at, nd);
+                        FuOutLedger(fo, Model.DrPageNumber(), p, Evidence.LnGet(ln, t, Evidence.LhX0()), Evidence.LnGet(ln, t, Evidence.LhY0()), Evidence.LnGet(ln, t, Evidence.LhX1()), Evidence.LnGet(ln, t, Evidence.LhY1()), 900, Model.SrText() + Model.SrInfer(), FuCopy(tx, ts, tl, ft), tl);
+                        Evidence.LnSet(ln, t, Evidence.LhPage(), -7);
+                        n += 1;
+                    }
+                }
+            }
+            p += 1;
+        }
+        return n;
+    }
     internal static int FuCompact(emon.Port.Cells ln, emon.Port.Cells cd, int ncd) {
         // Take the lines of every candidate that was taken (cd 15 not 0) out of `ln`, keeping the order of the rest.
         int r = 0;
@@ -2788,6 +2860,9 @@ public static class Furniture {
         FuWatermarks(wd, ln, et, npages, bsz, fo, ft, ord, bh);
         if (mode == 0) {
             FuStamps(wd, ln, et, pages, npages, cd, n, fo, fp, ft);
+        }
+        if (mode == 0) {
+            FuSelfLabels(wd, ln, et, npages, tx, fo, ft, pl);
         }
         FuMergeFurniture(fo, fp, ft, ord);
         FuCompact(ln, cd, n);

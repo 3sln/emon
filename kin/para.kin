@@ -66,7 +66,7 @@
                                 fk-line-rows fk-line-run fk-wrap-edge node-add-attr-int node-text-start nk-toc nk-entry fk-level]]
             [emon.inline :refer [il-writing-rule il-base il-cur il-set-cur il-wstate il-mark il-mix il-state-at il-has il-base-of
                                  il-styled il-eff il-link il-bits il-mark-end il-mark-value il-s-sty il-link-get]]
-            [emon.lists :refer [ls-split ls-hang ls-hang-col ls-start ls-get ls-k-textx ls-s-item ls-s-end ls-s-note ls-s-cap ls-s-ref
+            [emon.lists :refer [ls-split ls-hang ls-hang-col ls-start ls-get ls-k-textx ls-k-flags ls-s-item ls-s-end ls-s-note ls-s-cap ls-s-ref
                                 ls-s-sep ls-s-base]]
             [emon.heading :refer [hd-leader-end hd-leader-start hd-marker-beside hd-level hd-field hd-opinion hd-parent hd-cur hd-detail hd-put-scheme hd-def-add hd-def-line hd-def-reset
                                   hck-nstart hck-nlen hck-skip hck-scheme]]
@@ -99,6 +99,7 @@
 (defconst ^I32 JS_STREAM 1)         ;; ... follows in the content stream
 (defconst ^I32 JS_WIDTH -3)         ;; the two fragments are not of one width (a table, a figure, another structure: D164)
 (defconst ^I32 JS_BOTTOM 1)         ;; the last line is at the bottom of its column: the column is full (D164)
+(defconst ^I32 JS_QUOTE 6)          ;; a lead-in ends in a colon and the next line opens a quotation (D1221: a bill's quoted text)
 (defconst ^I32 JOIN_MIN 4)
 (defconst ^I32 PA_EDGE_PCT 15)       ;; the last line reaches the column's end: at most 15 per cent of the width short
 
@@ -520,6 +521,20 @@
           (if (< c 0) (return (== 0 1)))))
     (return (not (pa-final-mark c)))))
 
+(defn ^Bool pa-item-runover [^Cells wd ^Cells ln ^Cells et ^Cells hc ^I32 a ^I32 b]
+  (comment "Issue 63 (D1220): a bill sets an item's marker one step in and runs its text over a step out, to the parent's")
+  (comment "indent (H.R. 3100 `(A) by inserting ... after ''is employed` / `by'';`). A short runover then stands wholly left of")
+  (comment "the item's line. Line a an item (or the line of one going on) that ends open; b, not an item, starts left of it by at")
+  (comment "most three of its sizes, on the same page, and ends right of a's start less those sizes.")
+  (let [^I32 fa (ls-get hc a (ls-k-flags)) ^I32 size (pa-size wd ln a)
+        ^I32 ax (ln-get ln a (lh-x0)) ^I32 bx (ln-get ln b (lh-x0))]
+    (if (== (bit-and fa 3) 0) (return (== 0 1)))
+    (if (!= (ls-start hc b) 0) (return (== 0 1)))
+    (if (!= (ln-get ln a (lh-page)) (ln-get ln b (lh-page))) (return (== 0 1)))
+    (if (not (pa-open-end wd ln et a)) (return (== 0 1)))
+    (if (or (>= bx ax) (> (- ax bx) (* 3 size))) (return (== 0 1)))
+    (return (== 1 1))))
+
 (defn ^Bool pa-unfinished [^Cells wd ^Cells ln ^Cells et ^I32 l]
   (comment "D581 (smoke B I-18): does line l end inside a sentence of a script set without spaces (Han, kana): its last character")
   (comment "is one of them and no mark that closes a sentence, with or without a closing bracket or quotation mark after the mark.")
@@ -793,7 +808,7 @@
           (if (and (== ma 1) (and (== mb 1) (and (== (ln-get ln a (lh-count)) 1) (== (ln-get ln b (lh-count)) 1))))
             (return (== 1 1))))))
   (if (not (pa-below ln a b)) (return (== 1 1)))
-  (if (not (pa-overlaps ln a b)) (return (== 1 1)))
+  (if (and (not (pa-overlaps ln a b)) (not (pa-item-runover wd ln et hc a b))) (return (== 1 1)))
   (if (or (pa-line-flag ln b PA_CENTER_BREAK)
           (!= (pa-line-flag ln a PA_CENTER_LINE) (pa-line-flag ln b PA_CENTER_LINE)))
     (return (== 1 1)))
@@ -1841,6 +1856,7 @@
   (let [^I32 n (cells-len raw)
         ^I32 sa (pa-size wd ln a)
         ^I32 sb (pa-size wd ln b)
+        ^:mut ^I32 quote 0
         ^:mut ^I32 pts 0]
     (if (< n 1) (return -100))
     (if (or (pa-separator-line ln a) (pa-separator-line ln b)) (return -100))
@@ -1857,17 +1873,22 @@
     (if (or (> (hd-level hc a) 0) (> (hd-level hc b) 0)) (return -100))
     (if (== (ls-start hc b) 1) (return -100))
     (if (and (== note 1) (> (* (pa-abs (- sa sb)) PA_SIZE_DIV) sa)) (return -100))
+    (comment "D1221 (issue 63, H.R. 3100): a lead-in ending in a colon (`by adding at the end the following:` at a page's foot)")
+    (comment "and a next line that opens a quotation (`''(iv) is licensed ...` at the next page's head): the quoted matter goes")
+    (comment "on, as it does on one page. Its indent and the lead-in's short line are what such a quotation looks like.")
+    (let [^I32 f (pa-first-cp wd ln et b)]
+      (if (and (== (cells-at raw (- n 1)) 58) (or (== f 8216) (== f 8220))) (set quote 1)))
     (let [^I32 last (cells-at raw (- n 1))]
       (if (and (or (== last 45) (== last 173)) (>= n 2))
         (if (pa-letter (cells-at raw (- n 2))) (set pts (+ pts JS_HYPHEN)))))
     (if (>= ncol 2)
       (do (if (<= (* (- colx1 (ln-get ln a (lh-x1))) 100) (* PA_EDGE_PCT (- colx1 colx0)))
             (set pts (+ pts JS_EDGE)))
-          (if (> (* (- colx1 (ln-get ln a (lh-x1))) 5) (- colx1 colx0))
+          (if (and (== quote 0) (> (* (- colx1 (ln-get ln a (lh-x1))) 5) (- colx1 colx0)))
             (set pts (+ pts JS_SHORT)))))
     (if (not (pa-ends-sentence raw)) (set pts (+ pts JS_NOTERM)))
     (if (pa-lower (pa-first-cp wd ln et b)) (set pts (+ pts JS_LOWER)))
-    (if (and (== indents 1) (> (* (- (pa-start ln b) bmargin) PA_INDENT_DIV) sb)
+    (if (and (== quote 0) (== indents 1) (> (* (- (pa-start ln b) bmargin) PA_INDENT_DIV) sb)
              (== (ls-hang-col hc ln a b colx0 bmargin) 0))
       (set pts (+ pts JS_INDENT)))
     (if (pa-marker wd ln et b) (set pts (+ pts JS_MARKER)))
@@ -1881,6 +1902,7 @@
     (if (and (>= ncol 3) (>= bn 3)
              (> (* (pa-abs (- (- colx1 colx0) (- bx1 bx0))) 4) (- (pa-maxi (- colx1 colx0) (- bx1 bx0)) 0)))
       (set pts (+ pts JS_WIDTH)))
+    (if (== quote 1) (set pts (+ pts JS_QUOTE)))
     (return pts)))
 
 ;; --------------------------------------------------------------------- notes

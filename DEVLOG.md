@@ -21819,3 +21819,45 @@ numbers.
   - The Go arm's paratest failed in that run only: an unfinished law
     (issue 63) was in the tree while it ran. The gates ran clean.
 - [ ] **Signed off** (maintainer)
+
+### D1220: a bill's subclause runs over to its parent's indent (issue 63)
+
+H.R. 3100 sets each marker one step in and runs the text over one step
+out. (A) at x 256 goes on at 236, the x of (1)'s marker. `by’’;` stood
+wholly left of (A)'s line, so `pa-new-par`'s overlap test split it off.
+The paragraph then closed the lists, and (B) and (C) began a top-level
+list. (B)'s runover is longer, reaches under (B), and always joined.
+
+- [x] `pa-item-runover`: no overlap is needed when line a is an item (or
+  goes on one) and ends open, and line b is no item, on the same page,
+  starting left of a by at most three of a's sizes.
+- [x] Law `test-a-bill-subclause-runs-over-to-its-parents-indent`
+  (bornlayouttest). Without the change `by;` is a paragraph.
+- [x] cc202 against 201: nothing else changed.
+- [ ] **Signed off** (maintainer)
+
+### D1221: a self-numbered running label, and quoted matter across a page (issue 63)
+
+Page 2 of H.R. 3100 opens with `H. R. 3100—2`. It was a heading (`H.`
+read as its number), and (5)'s quoted `(iv)` text went into a new section
+under it.
+
+- [x] Furniture, `fu-self-labels`: a page's first line that is the first
+  page's first line (letters and digits compared, at least 4), then a
+  dash and that page's own number, is the page's label and leaves the
+  flow (`page-number` ledger row). It works on documents too short for
+  recurrence and below the top zone (150 pt down). Policy mode only.
+- [x] Paragraphs, `pa-join-score`: a lead-in that ends in a colon and a
+  next fragment that opens with `‘` or `“` score `JS_QUOTE` (6). The
+  short-line and indent penalties are waived for it: that is how a
+  quotation after a lead-in is set.
+- [x] Laws:
+  - `test-a-first-line-that-is-the-first-pages-and-its-own-number-is-a-page-label`,
+    with a negative (`—3` on page 2 stays);
+  - `test-a-quotation-after-a-lead-in-goes-on-across-the-page`.
+  Each fails without its change.
+- [x] The issue's three assertions pass on the issue's file.
+- [x] cc203 against 202: nothing else changed; every check passed.
+- [ ] Open: the attestation lines are body paragraphs after the list.
+  The issue only asks that they be outside the amendment, which holds.
+- [ ] **Signed off** (maintainer)

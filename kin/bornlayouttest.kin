@@ -220,3 +220,44 @@
           (set i (+ i 1))))
     (assert-eq items 4 "one item per reference entry")
     (assert-eq empty 0 "the gutter leaves no empty marker items apart from their text")))
+
+;; ------------------------------------------------------------------------------------- lists
+
+(deftest test-a-bill-subclause-runs-over-to-its-parents-indent
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells) ^Cells pages (new-cells)]
+    (comment "Issue 63 (D1220, H.R. 3100): a bill sets each marker one step in and runs the text over one step out, to the indent")
+    (comment "of the parent's marker. (A)'s runover `by;` stands wholly left of (A)'s line and was a paragraph of its own, which")
+    (comment "closed the list: (B) and (C) began a new one. (B)'s longer runover reaches under (B) and always joined.")
+    (bl-line wd ln et (text-blob "Section 5 of the Act is amended in the way set out here as follows") 1 21600 10000 1000)
+    (bl-line wd ln et (text-blob "(1) in clause (i)") 1 23600 11200 1000)
+    (bl-line wd ln et (text-blob "(A) by inserting contracts with after is employed") 1 26000 12400 1000)
+    (bl-line wd ln et (text-blob "by;") 1 23600 13600 1000)
+    (bl-line wd ln et (text-blob "(B) by inserting contract with after be employed") 1 26000 14800 1000)
+    (bl-line wd ln et (text-blob "by; and") 1 23600 16000 1000)
+    (bl-line wd ln et (text-blob "(C) by striking or at the end;") 1 26000 17200 1000)
+    (bl-line wd ln et (text-blob "(2) by redesignating clause (ii) as clause (iii);") 1 23600 18400 1000)
+    (bl-model wd ln et 1 nodes attrs regions text pages)
+    (assert-eq (bl-yes (bl-find nodes (nk-paragraph) 1)) 0 "the runover `by;` is no paragraph of its own")
+    (assert-eq (bl-yes (bl-find nodes (nk-item) 4)) 1 "five items: (1), (A), (B), (C), (2)")
+    (let [^I32 a (bl-find nodes (nk-item) 1)]
+      (assert-eq (bl-own nodes text a (text-blob "by inserting contracts with after is employed by;")) 1
+                 "(A) keeps its runover"))))
+
+(deftest test-a-quotation-after-a-lead-in-goes-on-across-the-page
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells)
+        ^Cells nodes (new-cells) ^Cells attrs (new-cells) ^Cells regions (new-cells) ^Cells text (new-cells) ^Cells pages (new-cells)]
+    (comment "Issue 63 (D1221, H.R. 3100): item (5) ends its page with `by adding at the end the following:`; the next page opens")
+    (comment "with the quoted clause, indented. The quotation was a paragraph of its own after the list.")
+    (bl-line wd ln et (text-blob "Section 5 of the Act is amended in the way set out here as follows") 1 21600 64000 1000)
+    (bl-line wd ln et (text-blob "(4) in clause (iii) as so redesignated by adding or at") 1 23600 65200 1000)
+    (bl-line wd ln et (text-blob "the end; and") 1 21600 66400 1000)
+    (bl-line wd ln et (text-blob "(5) by adding at the end the following:") 1 23600 67600 1000)
+    (bl-line wd ln et (text-blob "‘‘(iv) is licensed or certified or seeks to be licensed") 2 27600 7200 1000)
+    (bl-line wd ln et (text-blob "or certified by a qualified entity;’’.") 2 25600 8400 1000)
+    (bl-line wd ln et (text-blob "Speaker of the House of Representatives.") 2 30000 20000 1000)
+    (bl-model wd ln et 2 nodes attrs regions text pages)
+    (let [^I32 five (bl-find nodes (nk-item) 1)]
+      (assert-eq (bl-yes five) 1 "two items: (4) and (5)")
+      (assert-eq (bl-yes (bl-find nodes (nk-paragraph) 1)) 1 "the introduction and the attestation are paragraphs")
+      (assert-eq (bl-yes (bl-find nodes (nk-paragraph) 2)) 0 "the quoted clause is no paragraph of its own: it goes on item (5)"))))

@@ -120,7 +120,7 @@ I merged overlapping items into one row each (cord-summary, cord-extras, lexicon
     show the same layout. The issue's exact file needs a manual download.
 - Fixtures for #61 are in `.cache/issues/61/` (`oo.pdf`, `word.pdf`).
   Their hashes match the issue.
-- **#63 (queued 2026-12-28). A bill's nested list loses a wrapped
+- **#63 (done, D1220 and D1221). A bill's nested list loses a wrapped
   subclause and its next-page continuation.** H.R. 3100 enrolled,
   `.cache/issues/63/bill.pdf` (SHA-256 matches the issue).
   - Bill layout: each marker one indent step in, its runover one step

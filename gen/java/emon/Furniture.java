@@ -2656,6 +2656,78 @@ public final class Furniture {
         }
         return 0;
     }
+    public static int fuTopLine(emon.Port.Cells ln, int page) {
+        // D1221: the topmost upright line of `page` (its least y0), -1 when the page has none.
+        int nl = Evidence.lnCount(ln);
+        int l = 0;
+        int best = -1;
+        int rot = 0;
+        while (l < nl) {
+            rot = Evidence.lnGet(ln, l, Evidence.lhRot());
+            if ((Evidence.lnGet(ln, l, Evidence.lhPage()) == page) && ((rot < 100) || (rot > 35900)) && ((best < 0) || (Evidence.lnGet(ln, l, Evidence.lhY0()) < Evidence.lnGet(ln, best, Evidence.lhY0())))) {
+                best = l;
+            }
+            l += 1;
+        }
+        return best;
+    }
+    public static int fuSelfLabels(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int npages, emon.Port.Cells tx, emon.Port.Cells fo, emon.Port.Cells ft, emon.Port.Cells pl) {
+        // Issue 63 (D1221, H.R. 3100): a page's first line that is the first page's first line, letters and digits compared,
+        // and then a dash and that page's own number (`H. R. 3100—2` under page 1's `H.R.3100`) is a running label even when
+        // the document is too short for its recurrence to count and the line sits below the top zone: its number is the page's
+        // label and the line leaves the flow (a `page-number` ledger row). Answers how many lines it took.
+        int f = fuTopLine(ln, 1);
+        int p = 2;
+        int t = 0;
+        int ts = 0;
+        int tl = 0;
+        int fs = 0;
+        int fl = 0;
+        int e = 0;
+        int v = 0;
+        int nd = 0;
+        int m = 1;
+        int c = 0;
+        int n = 0;
+        int at = 0;
+        if ((npages < 2) || (f < 0)) {
+            return 0;
+        }
+        fs = emon.Port.cellsLen(tx);
+        fl = fuLineText(wd, ln, et, tx, f);
+        if (fuNormLen(tx, fs, fl) < 4) {
+            return 0;
+        }
+        while (p <= npages) {
+            t = fuTopLine(ln, p);
+            if (t >= 0) {
+                ts = emon.Port.cellsLen(tx);
+                tl = fuLineText(wd, ln, et, tx, t);
+                e = (ts + tl) - 1;
+                v = 0;
+                nd = 0;
+                m = 1;
+                while ((e >= ts) && (nd < 4) && (fuDigit(emon.Port.cellsAt(tx, e)) == 1)) {
+                    v += m * (emon.Port.cellsAt(tx, e) - 48);
+                    m *= 10;
+                    nd += 1;
+                    e -= 1;
+                }
+                if ((nd > 0) && (v == p) && (e > ts)) {
+                    c = emon.Port.cellsAt(tx, e);
+                    if (((c == 45) || (c == 8211) || (c == 8212) || (c == 8722)) && (fuNormLen(tx, ts, e - ts) == fuNormLen(tx, fs, fl)) && (fuHashCells(tx, ts, e - ts) == fuHashCells(tx, fs, fl))) {
+                        at = fuCopy(tx, e + 1, nd, ft);
+                        fuLabel(pl, p, 900, at, nd);
+                        fuOutLedger(fo, Model.drPageNumber(), p, Evidence.lnGet(ln, t, Evidence.lhX0()), Evidence.lnGet(ln, t, Evidence.lhY0()), Evidence.lnGet(ln, t, Evidence.lhX1()), Evidence.lnGet(ln, t, Evidence.lhY1()), 900, Model.srText() + Model.srInfer(), fuCopy(tx, ts, tl, ft), tl);
+                        Evidence.lnSet(ln, t, Evidence.lhPage(), -7);
+                        n += 1;
+                    }
+                }
+            }
+            p += 1;
+        }
+        return n;
+    }
     public static int fuCompact(emon.Port.Cells ln, emon.Port.Cells cd, int ncd) {
         // Take the lines of every candidate that was taken (cd 15 not 0) out of `ln`, keeping the order of the rest.
         int r = 0;
@@ -2788,6 +2860,9 @@ public final class Furniture {
         fuWatermarks(wd, ln, et, npages, bsz, fo, ft, ord, bh);
         if (mode == 0) {
             fuStamps(wd, ln, et, pages, npages, cd, n, fo, fp, ft);
+        }
+        if (mode == 0) {
+            fuSelfLabels(wd, ln, et, npages, tx, fo, ft, pl);
         }
         fuMergeFurniture(fo, fp, ft, ord);
         fuCompact(ln, cd, n);

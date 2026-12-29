@@ -347,6 +347,33 @@ public static class Furnituretest {
         emon.Testport.AssertText(t3, "L1=1;L2=2;L3=3;L4=4;Dp@1:1;Dp@2:2;Dp@3:3;Dp@4:4;P:alpha beta. |alpha beta. |alpha beta. |alpha beta.;", "drop: the same");
     }
     [Xunit.Fact]
+    public static void TestAFirstLineThatIsTheFirstPagesAndItsOwnNumberIsAPageLabel() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells txt = emon.Port.NewCells();
+        emon.Port.Cells md = emon.Port.NewCells();
+        emon.Port.Cells lb = emon.Port.NewCells();
+        System.Text.StringBuilder t1 = emon.Testport.NewText();
+        System.Text.StringBuilder t2 = emon.Testport.NewText();
+        // Issue 63 (D1221, H.R. 3100): page 1 opens with the bill's number, page 2 with it, a dash and the page's number,
+        // 150 pt from the top (below the top zone) and on one page only, too few for recurrence: page 2's label.
+        FlLine(wd, ln, et, emon.Testport.TextBlob("H.R.3100"), 1, 25000, 6000, 30000, 7000, 0, 1100);
+        FlBody(wd, ln, et, emon.Testport.TextBlob("alpha beta."), 1, 1);
+        FlLine(wd, ln, et, emon.Testport.TextBlob("H. R. 3100—2"), 2, 25000, 15000, 31000, 16000, 0, 1100);
+        FlBody(wd, ln, et, emon.Testport.TextBlob("gamma delta."), 2, 5);
+        emon.Testport.AssertEq(FlRun(wd, ln, et, 2, 0, 0, txt, md, lb, t1), 0, "label: well formed");
+        emon.Testport.AssertText(t1, "L2=2;Dp@2:H. R. 3100—2;P:H.R.3100 alpha beta. |gamma delta.;", "page 2's first line is its label");
+        // Another number than the page's is no label: the line stays.
+        FlClear(wd, ln, et);
+        FlLine(wd, ln, et, emon.Testport.TextBlob("H.R.3100"), 1, 25000, 6000, 30000, 7000, 0, 1100);
+        FlBody(wd, ln, et, emon.Testport.TextBlob("alpha beta."), 1, 1);
+        FlLine(wd, ln, et, emon.Testport.TextBlob("H. R. 3100—3"), 2, 25000, 15000, 31000, 16000, 0, 1100);
+        FlBody(wd, ln, et, emon.Testport.TextBlob("gamma delta."), 2, 5);
+        emon.Testport.AssertEq(FlRun(wd, ln, et, 2, 0, 0, txt, md, lb, t2), 0, "other: well formed");
+        emon.Testport.AssertText(t2, "P:H.R.3100;P:alpha beta.;P:H. R. 3100—3 gamma delta.;", "a number that is not the page's stays in the body");
+    }
+    [Xunit.Fact]
     public static void TestPageNOfMIsAPageNumberAndItsTotalGoesWithIt() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

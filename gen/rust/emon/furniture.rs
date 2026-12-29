@@ -2658,6 +2658,78 @@ pub(crate) fn fu_merge_furniture(mut fo: &mut crate::port::Cells, mut fp: &mut c
     }
     return 0;
 }
+pub(crate) fn fu_top_line(ln: &mut crate::port::Cells, page: i32) -> i32 {
+    // D1221: the topmost upright line of `page` (its least y0), -1 when the page has none.
+    let nl: i32 = ln_count(ln);
+    let mut l: i32 = 0;
+    let mut best: i32 = -1;
+    let mut rot: i32 = 0;
+    while l < nl {
+        rot = ln_get(ln, l, lh_rot());
+        if (ln_get(ln, l, lh_page()) == page) && ((rot < 100) || (rot > 35900)) && ((best < 0) || (ln_get(ln, l, lh_y0()) < ln_get(ln, best, lh_y0()))) {
+            best = l;
+        }
+        l += 1;
+    }
+    return best;
+}
+pub(crate) fn fu_self_labels(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et: &mut crate::port::Cells, npages: i32, mut tx: &mut crate::port::Cells, mut fo: &mut crate::port::Cells, mut ft: &mut crate::port::Cells, mut pl: &mut crate::port::Cells) -> i32 {
+    // Issue 63 (D1221, H.R. 3100): a page's first line that is the first page's first line, letters and digits compared,
+    // and then a dash and that page's own number (`H. R. 3100—2` under page 1's `H.R.3100`) is a running label even when
+    // the document is too short for its recurrence to count and the line sits below the top zone: its number is the page's
+    // label and the line leaves the flow (a `page-number` ledger row). Answers how many lines it took.
+    let f: i32 = fu_top_line(ln, 1);
+    let mut p: i32 = 2;
+    let mut t: i32 = 0;
+    let mut ts: i32 = 0;
+    let mut tl: i32 = 0;
+    let mut fs: i32 = 0;
+    let mut fl: i32 = 0;
+    let mut e: i32 = 0;
+    let mut v: i32 = 0;
+    let mut nd: i32 = 0;
+    let mut m: i32 = 1;
+    let mut c: i32 = 0;
+    let mut n: i32 = 0;
+    let mut at: i32 = 0;
+    if (npages < 2) || (f < 0) {
+        return 0;
+    }
+    fs = crate::port::cells_len(tx);
+    fl = fu_line_text(wd, ln, et, tx, f);
+    if fu_norm_len(tx, fs, fl) < 4 {
+        return 0;
+    }
+    while p <= npages {
+        t = fu_top_line(ln, p);
+        if t >= 0 {
+            ts = crate::port::cells_len(tx);
+            tl = fu_line_text(wd, ln, et, tx, t);
+            e = (ts + tl) - 1;
+            v = 0;
+            nd = 0;
+            m = 1;
+            while (e >= ts) && (nd < 4) && (fu_digit(crate::port::cells_at(tx, e)) == 1) {
+                v += m * (crate::port::cells_at(tx, e) - 48);
+                m *= 10;
+                nd += 1;
+                e -= 1;
+            }
+            if (nd > 0) && (v == p) && (e > ts) {
+                c = crate::port::cells_at(tx, e);
+                if ((c == 45) || (c == 8211) || (c == 8212) || (c == 8722)) && (fu_norm_len(tx, ts, e - ts) == fu_norm_len(tx, fs, fl)) && (fu_hash_cells(tx, ts, e - ts) == fu_hash_cells(tx, fs, fl)) {
+                    at = fu_copy(tx, e + 1, nd, ft);
+                    fu_label(pl, p, 900, at, nd);
+                    fu_out_ledger(fo, dr_page_number(), p, ln_get(ln, t, lh_x0()), ln_get(ln, t, lh_y0()), ln_get(ln, t, lh_x1()), ln_get(ln, t, lh_y1()), 900, sr_text() + sr_infer(), fu_copy(tx, ts, tl, ft), tl);
+                    ln_set(ln, t, lh_page(), -7);
+                    n += 1;
+                }
+            }
+        }
+        p += 1;
+    }
+    return n;
+}
 pub(crate) fn fu_compact(mut ln: &mut crate::port::Cells, cd: &mut crate::port::Cells, ncd: i32) -> i32 {
     // Take the lines of every candidate that was taken (cd 15 not 0) out of `ln`, keeping the order of the rest.
     let mut r: i32 = 0;
@@ -2790,6 +2862,9 @@ pub fn fu_find(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et:
     fu_watermarks(wd, ln, et, npages, bsz, fo, ft, ord, bh);
     if mode == 0 {
         fu_stamps(wd, ln, et, pages, npages, cd, n, fo, fp, ft);
+    }
+    if mode == 0 {
+        fu_self_labels(wd, ln, et, npages, tx, fo, ft, pl);
     }
     fu_merge_furniture(fo, fp, ft, ord);
     fu_compact(ln, cd, n);

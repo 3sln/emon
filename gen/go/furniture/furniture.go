@@ -2785,6 +2785,80 @@ func fuMergeFurniture(fo *port.Cells, fp *port.Cells, ft *port.Cells, ord *port.
 	return 0
 }
 
+func fuTopLine(ln *port.Cells, page int32) int32 {
+	// D1221: the topmost upright line of `page` (its least y0), -1 when the page has none.
+	var nl int32 = evidence.LnCount(ln)
+	var l int32 = 0
+	var best int32 = -1
+	var rot int32 = 0
+	for l < nl {
+		rot = evidence.LnGet(ln, l, evidence.LhRot())
+		if (evidence.LnGet(ln, l, evidence.LhPage()) == page) && ((rot < 100) || (rot > 35900)) && ((best < 0) || (evidence.LnGet(ln, l, evidence.LhY0()) < evidence.LnGet(ln, best, evidence.LhY0()))) {
+			best = l
+		}
+		l += 1
+	}
+	return best
+}
+
+func fuSelfLabels(wd *port.Cells, ln *port.Cells, et *port.Cells, npages int32, tx *port.Cells, fo *port.Cells, ft *port.Cells, pl *port.Cells) int32 {
+	// Issue 63 (D1221, H.R. 3100): a page's first line that is the first page's first line, letters and digits compared,
+	// and then a dash and that page's own number (`H. R. 3100—2` under page 1's `H.R.3100`) is a running label even when
+	// the document is too short for its recurrence to count and the line sits below the top zone: its number is the page's
+	// label and the line leaves the flow (a `page-number` ledger row). Answers how many lines it took.
+	var f int32 = fuTopLine(ln, 1)
+	var p int32 = 2
+	var t int32 = 0
+	var ts int32 = 0
+	var tl int32 = 0
+	var fs int32 = 0
+	var fl int32 = 0
+	var e int32 = 0
+	var v int32 = 0
+	var nd int32 = 0
+	var m int32 = 1
+	var c int32 = 0
+	var n int32 = 0
+	var at int32 = 0
+	if (npages < 2) || (f < 0) {
+		return 0
+	}
+	fs = port.CellsLen(tx)
+	fl = fuLineText(wd, ln, et, tx, f)
+	if fuNormLen(tx, fs, fl) < 4 {
+		return 0
+	}
+	for p <= npages {
+		t = fuTopLine(ln, p)
+		if t >= 0 {
+			ts = port.CellsLen(tx)
+			tl = fuLineText(wd, ln, et, tx, t)
+			e = (ts + tl) - 1
+			v = 0
+			nd = 0
+			m = 1
+			for (e >= ts) && (nd < 4) && (fuDigit(port.CellsAt(tx, e)) == 1) {
+				v += m * (port.CellsAt(tx, e) - 48)
+				m *= 10
+				nd += 1
+				e -= 1
+			}
+			if (nd > 0) && (v == p) && (e > ts) {
+				c = port.CellsAt(tx, e)
+				if ((c == 45) || (c == 8211) || (c == 8212) || (c == 8722)) && (fuNormLen(tx, ts, e-ts) == fuNormLen(tx, fs, fl)) && (fuHashCells(tx, ts, e-ts) == fuHashCells(tx, fs, fl)) {
+					at = fuCopy(tx, e+1, nd, ft)
+					fuLabel(pl, p, 900, at, nd)
+					fuOutLedger(fo, model.DrPageNumber(), p, evidence.LnGet(ln, t, evidence.LhX0()), evidence.LnGet(ln, t, evidence.LhY0()), evidence.LnGet(ln, t, evidence.LhX1()), evidence.LnGet(ln, t, evidence.LhY1()), 900, model.SrText()+model.SrInfer(), fuCopy(tx, ts, tl, ft), tl)
+					evidence.LnSet(ln, t, evidence.LhPage(), -7)
+					n += 1
+				}
+			}
+		}
+		p += 1
+	}
+	return n
+}
+
 func fuCompact(ln *port.Cells, cd *port.Cells, ncd int32) int32 {
 	// Take the lines of every candidate that was taken (cd 15 not 0) out of `ln`, keeping the order of the rest.
 	var r int32 = 0
@@ -2918,6 +2992,9 @@ func FuFind(wd *port.Cells, ln *port.Cells, et *port.Cells, gl *port.Cells, mk *
 	fuWatermarks(wd, ln, et, npages, bsz, fo, ft, ord, bh)
 	if mode == 0 {
 		fuStamps(wd, ln, et, pages, npages, cd, n, fo, fp, ft)
+	}
+	if mode == 0 {
+		fuSelfLabels(wd, ln, et, npages, tx, fo, ft, pl)
 	}
 	fuMergeFurniture(fo, fp, ft, ord)
 	fuCompact(ln, cd, n)

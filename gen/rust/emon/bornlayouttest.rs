@@ -329,3 +329,55 @@ fn test_a_reference_marker_is_no_column_of_its_own() {
     crate::testport::assert_eq(items, 4, "one item per reference entry");
     crate::testport::assert_eq(empty, 0, "the gutter leaves no empty marker items apart from their text");
 }
+#[test]
+fn test_a_bill_subclause_runs_over_to_its_parents_indent() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    // Issue 63 (D1220, H.R. 3100): a bill sets each marker one step in and runs the text over one step out, to the indent
+    // of the parent's marker. (A)'s runover `by;` stands wholly left of (A)'s line and was a paragraph of its own, which
+    // closed the list: (B) and (C) began a new one. (B)'s longer runover reaches under (B) and always joined.
+    bl_line(wd, ln, et, &crate::testport::text_blob("Section 5 of the Act is amended in the way set out here as follows")[..], 1, 21600, 10000, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("(1) in clause (i)")[..], 1, 23600, 11200, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("(A) by inserting contracts with after is employed")[..], 1, 26000, 12400, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("by;")[..], 1, 23600, 13600, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("(B) by inserting contract with after be employed")[..], 1, 26000, 14800, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("by; and")[..], 1, 23600, 16000, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("(C) by striking or at the end;")[..], 1, 26000, 17200, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("(2) by redesignating clause (ii) as clause (iii);")[..], 1, 23600, 18400, 1000);
+    bl_model(wd, ln, et, 1, nodes, attrs, regions, text, pages);
+    crate::testport::assert_eq(bl_yes(bl_find(nodes, nk_paragraph(), 1)), 0, "the runover `by;` is no paragraph of its own");
+    crate::testport::assert_eq(bl_yes(bl_find(nodes, nk_item(), 4)), 1, "five items: (1), (A), (B), (C), (2)");
+    let a: i32 = bl_find(nodes, nk_item(), 1);
+    crate::testport::assert_eq(bl_own(nodes, text, a, &crate::testport::text_blob("by inserting contracts with after is employed by;")[..]), 1, "(A) keeps its runover");
+}
+#[test]
+fn test_a_quotation_after_a_lead_in_goes_on_across_the_page() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nodes: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let attrs: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let regions: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let text: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pages: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    // Issue 63 (D1221, H.R. 3100): item (5) ends its page with `by adding at the end the following:`; the next page opens
+    // with the quoted clause, indented. The quotation was a paragraph of its own after the list.
+    bl_line(wd, ln, et, &crate::testport::text_blob("Section 5 of the Act is amended in the way set out here as follows")[..], 1, 21600, 64000, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("(4) in clause (iii) as so redesignated by adding or at")[..], 1, 23600, 65200, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("the end; and")[..], 1, 21600, 66400, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("(5) by adding at the end the following:")[..], 1, 23600, 67600, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("‘‘(iv) is licensed or certified or seeks to be licensed")[..], 2, 27600, 7200, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("or certified by a qualified entity;’’.")[..], 2, 25600, 8400, 1000);
+    bl_line(wd, ln, et, &crate::testport::text_blob("Speaker of the House of Representatives.")[..], 2, 30000, 20000, 1000);
+    bl_model(wd, ln, et, 2, nodes, attrs, regions, text, pages);
+    let five: i32 = bl_find(nodes, nk_item(), 1);
+    crate::testport::assert_eq(bl_yes(five), 1, "two items: (4) and (5)");
+    crate::testport::assert_eq(bl_yes(bl_find(nodes, nk_paragraph(), 1)), 1, "the introduction and the attestation are paragraphs");
+    crate::testport::assert_eq(bl_yes(bl_find(nodes, nk_paragraph(), 2)), 0, "the quoted clause is no paragraph of its own: it goes on item (5)");
+}

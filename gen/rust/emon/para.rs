@@ -36,6 +36,7 @@ pub(crate) const JS_STYLE: i32 = -3;
 pub(crate) const JS_STREAM: i32 = 1;
 pub(crate) const JS_WIDTH: i32 = -3;
 pub(crate) const JS_BOTTOM: i32 = 1;
+pub(crate) const JS_QUOTE: i32 = 6;
 pub(crate) const JOIN_MIN: i32 = 4;
 pub(crate) const PA_EDGE_PCT: i32 = 15;
 pub(crate) const CF_STRIDE: i32 = 13;
@@ -550,6 +551,32 @@ pub(crate) fn pa_open_end(wd: &mut crate::port::Cells, ln: &mut crate::port::Cel
     }
     return !pa_final_mark(c);
 }
+pub(crate) fn pa_item_runover(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, hc: &mut crate::port::Cells, a: i32, b: i32) -> bool {
+    // Issue 63 (D1220): a bill sets an item's marker one step in and runs its text over a step out, to the parent's
+    // indent (H.R. 3100 `(A) by inserting ... after ''is employed` / `by'';`). A short runover then stands wholly left of
+    // the item's line. Line a an item (or the line of one going on) that ends open; b, not an item, starts left of it by at
+    // most three of its sizes, on the same page, and ends right of a's start less those sizes.
+    let fa: i32 = ls_get(hc, a, ls_k_flags());
+    let size: i32 = pa_size(wd, ln, a);
+    let ax: i32 = ln_get(ln, a, lh_x0());
+    let bx: i32 = ln_get(ln, b, lh_x0());
+    if (fa & 3) == 0 {
+        return 0 == 1;
+    }
+    if ls_start(hc, b) != 0 {
+        return 0 == 1;
+    }
+    if ln_get(ln, a, lh_page()) != ln_get(ln, b, lh_page()) {
+        return 0 == 1;
+    }
+    if !pa_open_end(wd, ln, et, a) {
+        return 0 == 1;
+    }
+    if (bx >= ax) || ((ax - bx) > (3 * size)) {
+        return 0 == 1;
+    }
+    return 1 == 1;
+}
 pub(crate) fn pa_unfinished(wd: &mut crate::port::Cells, ln: &mut crate::port::Cells, et: &mut crate::port::Cells, l: i32) -> bool {
     // D581 (smoke B I-18): does line l end inside a sentence of a script set without spaces (Han, kana): its last character
     // is one of them and no mark that closes a sentence, with or without a closing bracket or quotation mark after the mark.
@@ -949,7 +976,7 @@ pub(crate) fn pa_new_par(wd: &mut crate::port::Cells, ln: &mut crate::port::Cell
     if !pa_below(ln, a, b) {
         return 1 == 1;
     }
-    if !pa_overlaps(ln, a, b) {
+    if !pa_overlaps(ln, a, b) && !pa_item_runover(wd, ln, et, hc, a, b) {
         return 1 == 1;
     }
     if pa_line_flag(ln, b, PA_CENTER_BREAK) || (pa_line_flag(ln, a, PA_CENTER_LINE) != pa_line_flag(ln, b, PA_CENTER_LINE)) {
@@ -2347,6 +2374,7 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     let n: i32 = crate::port::cells_len(raw);
     let sa: i32 = pa_size(wd, ln, a);
     let sb: i32 = pa_size(wd, ln, b);
+    let mut quote: i32 = 0;
     let mut pts: i32 = 0;
     if n < 1 {
         return -100;
@@ -2383,6 +2411,13 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     if (note == 1) && ((pa_abs(sa - sb) * PA_SIZE_DIV) > sa) {
         return -100;
     }
+    // D1221 (issue 63, H.R. 3100): a lead-in ending in a colon (`by adding at the end the following:` at a page's foot)
+    // and a next line that opens a quotation (`''(iv) is licensed ...` at the next page's head): the quoted matter goes
+    // on, as it does on one page. Its indent and the lead-in's short line are what such a quotation looks like.
+    let f: i32 = pa_first_cp(wd, ln, et, b);
+    if (crate::port::cells_at(raw, n - 1) == 58) && ((f == 8216) || (f == 8220)) {
+        quote = 1;
+    }
     let last: i32 = crate::port::cells_at(raw, n - 1);
     if ((last == 45) || (last == 173)) && (n >= 2) {
         if pa_letter(crate::port::cells_at(raw, n - 2)) {
@@ -2393,7 +2428,7 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
         if ((colx1 - ln_get(ln, a, lh_x1())) * 100) <= (PA_EDGE_PCT * (colx1 - colx0)) {
             pts += JS_EDGE;
         }
-        if ((colx1 - ln_get(ln, a, lh_x1())) * 5) > (colx1 - colx0) {
+        if (quote == 0) && (((colx1 - ln_get(ln, a, lh_x1())) * 5) > (colx1 - colx0)) {
             pts += JS_SHORT;
         }
     }
@@ -2403,7 +2438,7 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     if pa_lower(pa_first_cp(wd, ln, et, b)) {
         pts += JS_LOWER;
     }
-    if (indents == 1) && (((pa_start(ln, b) - bmargin) * PA_INDENT_DIV) > sb) && (ls_hang_col(hc, ln, a, b, colx0, bmargin) == 0) {
+    if (quote == 0) && (indents == 1) && (((pa_start(ln, b) - bmargin) * PA_INDENT_DIV) > sb) && (ls_hang_col(hc, ln, a, b, colx0, bmargin) == 0) {
         pts += JS_INDENT;
     }
     if pa_marker(wd, ln, et, b) {
@@ -2420,6 +2455,9 @@ pub(crate) fn pa_join_score(wd: &mut crate::port::Cells, ln: &mut crate::port::C
     }
     if (ncol >= 3) && (bn >= 3) && ((pa_abs((colx1 - colx0) - (bx1 - bx0)) * 4) > (pa_maxi(colx1 - colx0, bx1 - bx0) - 0)) {
         pts += JS_WIDTH;
+    }
+    if quote == 1 {
+        pts += JS_QUOTE;
     }
     return pts;
 }

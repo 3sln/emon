@@ -372,6 +372,33 @@ func TestANumberAloneAtTheFootOf_everyPageIsAPageNumber(emonT *testing.T) {
 	port.AssertText(emonT, t3, "L1=1;L2=2;L3=3;L4=4;Dp@1:1;Dp@2:2;Dp@3:3;Dp@4:4;P:alpha beta. |alpha beta. |alpha beta. |alpha beta.;", "drop: the same")
 }
 
+func TestAFirstLineThatIsTheFirstPagesAndItsOwnNumberIsAPageLabel(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var txt *port.Cells = port.NewCells()
+	var md *port.Cells = port.NewCells()
+	var lb *port.Cells = port.NewCells()
+	var t1 *strings.Builder = port.NewText()
+	var t2 *strings.Builder = port.NewText()
+	// Issue 63 (D1221, H.R. 3100): page 1 opens with the bill's number, page 2 with it, a dash and the page's number,
+	// 150 pt from the top (below the top zone) and on one page only, too few for recurrence: page 2's label.
+	flLine(wd, ln, et, port.TextBlob("H.R.3100"), 1, 25000, 6000, 30000, 7000, 0, 1100)
+	flBody(wd, ln, et, port.TextBlob("alpha beta."), 1, 1)
+	flLine(wd, ln, et, port.TextBlob("H. R. 3100—2"), 2, 25000, 15000, 31000, 16000, 0, 1100)
+	flBody(wd, ln, et, port.TextBlob("gamma delta."), 2, 5)
+	port.AssertEq(emonT, flRun(wd, ln, et, 2, 0, 0, txt, md, lb, t1), 0, "label: well formed")
+	port.AssertText(emonT, t1, "L2=2;Dp@2:H. R. 3100—2;P:H.R.3100 alpha beta. |gamma delta.;", "page 2's first line is its label")
+	// Another number than the page's is no label: the line stays.
+	flClear(wd, ln, et)
+	flLine(wd, ln, et, port.TextBlob("H.R.3100"), 1, 25000, 6000, 30000, 7000, 0, 1100)
+	flBody(wd, ln, et, port.TextBlob("alpha beta."), 1, 1)
+	flLine(wd, ln, et, port.TextBlob("H. R. 3100—3"), 2, 25000, 15000, 31000, 16000, 0, 1100)
+	flBody(wd, ln, et, port.TextBlob("gamma delta."), 2, 5)
+	port.AssertEq(emonT, flRun(wd, ln, et, 2, 0, 0, txt, md, lb, t2), 0, "other: well formed")
+	port.AssertText(emonT, t2, "P:H.R.3100;P:alpha beta.;P:H. R. 3100—3 gamma delta.;", "a number that is not the page's stays in the body")
+}
+
 func TestPageNOfMIsAPageNumberAndItsTotalGoesWithIt(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

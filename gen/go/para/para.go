@@ -61,6 +61,8 @@ const jsWidth int32 = -3
 
 const jsBottom int32 = 1
 
+const jsQuote int32 = 6
+
 const joinMin int32 = 4
 
 const paEdgePct int32 = 15
@@ -641,6 +643,33 @@ func paOpenEnd(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) bool {
 	return !paFinalMark(c)
 }
 
+func paItemRunover(wd *port.Cells, ln *port.Cells, et *port.Cells, hc *port.Cells, a int32, b int32) bool {
+	// Issue 63 (D1220): a bill sets an item's marker one step in and runs its text over a step out, to the parent's
+	// indent (H.R. 3100 `(A) by inserting ... after ''is employed` / `by'';`). A short runover then stands wholly left of
+	// the item's line. Line a an item (or the line of one going on) that ends open; b, not an item, starts left of it by at
+	// most three of its sizes, on the same page, and ends right of a's start less those sizes.
+	var fa int32 = lists.LsGet(hc, a, lists.LsKFlags())
+	var size int32 = paSize(wd, ln, a)
+	var ax int32 = evidence.LnGet(ln, a, evidence.LhX0())
+	var bx int32 = evidence.LnGet(ln, b, evidence.LhX0())
+	if (fa & 3) == 0 {
+		return 0 == 1
+	}
+	if lists.LsStart(hc, b) != 0 {
+		return 0 == 1
+	}
+	if evidence.LnGet(ln, a, evidence.LhPage()) != evidence.LnGet(ln, b, evidence.LhPage()) {
+		return 0 == 1
+	}
+	if !paOpenEnd(wd, ln, et, a) {
+		return 0 == 1
+	}
+	if (bx >= ax) || ((ax - bx) > (3 * size)) {
+		return 0 == 1
+	}
+	return 1 == 1
+}
+
 func paUnfinished(wd *port.Cells, ln *port.Cells, et *port.Cells, l int32) bool {
 	// D581 (smoke B I-18): does line l end inside a sentence of a script set without spaces (Han, kana): its last character
 	// is one of them and no mark that closes a sentence, with or without a closing bracket or quotation mark after the mark.
@@ -1057,7 +1086,7 @@ func paNewPar(wd *port.Cells, ln *port.Cells, et *port.Cells, a int32, b int32, 
 	if !paBelow(ln, a, b) {
 		return 1 == 1
 	}
-	if !paOverlaps(ln, a, b) {
+	if !paOverlaps(ln, a, b) && !paItemRunover(wd, ln, et, hc, a, b) {
 		return 1 == 1
 	}
 	if paLineFlag(ln, b, paCenterBreak) || (paLineFlag(ln, a, paCenterLine) != paLineFlag(ln, b, paCenterLine)) {
@@ -2501,6 +2530,7 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 	var n int32 = port.CellsLen(raw)
 	var sa int32 = paSize(wd, ln, a)
 	var sb int32 = paSize(wd, ln, b)
+	var quote int32 = 0
 	var pts int32 = 0
 	if n < 1 {
 		return -100
@@ -2537,6 +2567,13 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 	if (note == 1) && ((paAbs(sa-sb) * paSizeDiv) > sa) {
 		return -100
 	}
+	// D1221 (issue 63, H.R. 3100): a lead-in ending in a colon (`by adding at the end the following:` at a page's foot)
+	// and a next line that opens a quotation (`''(iv) is licensed ...` at the next page's head): the quoted matter goes
+	// on, as it does on one page. Its indent and the lead-in's short line are what such a quotation looks like.
+	var f int32 = paFirstCp(wd, ln, et, b)
+	if (port.CellsAt(raw, n-1) == 58) && ((f == 8216) || (f == 8220)) {
+		quote = 1
+	}
 	var last int32 = port.CellsAt(raw, n-1)
 	if ((last == 45) || (last == 173)) && (n >= 2) {
 		if paLetter(port.CellsAt(raw, n-2)) {
@@ -2547,7 +2584,7 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 		if ((colx1 - evidence.LnGet(ln, a, evidence.LhX1())) * 100) <= (paEdgePct * (colx1 - colx0)) {
 			pts += jsEdge
 		}
-		if ((colx1 - evidence.LnGet(ln, a, evidence.LhX1())) * 5) > (colx1 - colx0) {
+		if (quote == 0) && (((colx1 - evidence.LnGet(ln, a, evidence.LhX1())) * 5) > (colx1 - colx0)) {
 			pts += jsShort
 		}
 	}
@@ -2557,7 +2594,7 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 	if paLower(paFirstCp(wd, ln, et, b)) {
 		pts += jsLower
 	}
-	if (indents == 1) && (((paStart(ln, b) - bmargin) * paIndentDiv) > sb) && (lists.LsHangCol(hc, ln, a, b, colx0, bmargin) == 0) {
+	if (quote == 0) && (indents == 1) && (((paStart(ln, b) - bmargin) * paIndentDiv) > sb) && (lists.LsHangCol(hc, ln, a, b, colx0, bmargin) == 0) {
 		pts += jsIndent
 	}
 	if paMarker(wd, ln, et, b) {
@@ -2574,6 +2611,9 @@ func paJoinScore(wd *port.Cells, ln *port.Cells, et *port.Cells, raw *port.Cells
 	}
 	if (ncol >= 3) && (bn >= 3) && ((paAbs((colx1-colx0)-(bx1-bx0)) * 4) > (paMaxi(colx1-colx0, bx1-bx0) - 0)) {
 		pts += jsWidth
+	}
+	if quote == 1 {
+		pts += jsQuote
 	}
 	return pts
 }

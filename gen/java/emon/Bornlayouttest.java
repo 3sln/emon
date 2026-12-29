@@ -318,4 +318,54 @@ public final class Bornlayouttest {
         emon.Testport.assertEq(items, 4, "one item per reference entry");
         emon.Testport.assertEq(empty, 0, "the gutter leaves no empty marker items apart from their text");
     }
+    public static void testABillSubclauseRunsOverToItsParentsIndent() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        // Issue 63 (D1220, H.R. 3100): a bill sets each marker one step in and runs the text over one step out, to the indent
+        // of the parent's marker. (A)'s runover `by;` stands wholly left of (A)'s line and was a paragraph of its own, which
+        // closed the list: (B) and (C) began a new one. (B)'s longer runover reaches under (B) and always joined.
+        blLine(wd, ln, et, emon.Testport.textBlob("Section 5 of the Act is amended in the way set out here as follows"), 1, 21600, 10000, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("(1) in clause (i)"), 1, 23600, 11200, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("(A) by inserting contracts with after is employed"), 1, 26000, 12400, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("by;"), 1, 23600, 13600, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("(B) by inserting contract with after be employed"), 1, 26000, 14800, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("by; and"), 1, 23600, 16000, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("(C) by striking or at the end;"), 1, 26000, 17200, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("(2) by redesignating clause (ii) as clause (iii);"), 1, 23600, 18400, 1000);
+        blModel(wd, ln, et, 1, nodes, attrs, regions, text, pages);
+        emon.Testport.assertEq(blYes(blFind(nodes, Model.nkParagraph(), 1)), 0, "the runover `by;` is no paragraph of its own");
+        emon.Testport.assertEq(blYes(blFind(nodes, Model.nkItem(), 4)), 1, "five items: (1), (A), (B), (C), (2)");
+        int a = blFind(nodes, Model.nkItem(), 1);
+        emon.Testport.assertEq(blOwn(nodes, text, a, emon.Testport.textBlob("by inserting contracts with after is employed by;")), 1, "(A) keeps its runover");
+    }
+    public static void testAQuotationAfterALeadInGoesOnAcrossThePage() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nodes = emon.Port.newCells();
+        emon.Port.Cells attrs = emon.Port.newCells();
+        emon.Port.Cells regions = emon.Port.newCells();
+        emon.Port.Cells text = emon.Port.newCells();
+        emon.Port.Cells pages = emon.Port.newCells();
+        // Issue 63 (D1221, H.R. 3100): item (5) ends its page with `by adding at the end the following:`; the next page opens
+        // with the quoted clause, indented. The quotation was a paragraph of its own after the list.
+        blLine(wd, ln, et, emon.Testport.textBlob("Section 5 of the Act is amended in the way set out here as follows"), 1, 21600, 64000, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("(4) in clause (iii) as so redesignated by adding or at"), 1, 23600, 65200, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("the end; and"), 1, 21600, 66400, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("(5) by adding at the end the following:"), 1, 23600, 67600, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("‘‘(iv) is licensed or certified or seeks to be licensed"), 2, 27600, 7200, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("or certified by a qualified entity;’’."), 2, 25600, 8400, 1000);
+        blLine(wd, ln, et, emon.Testport.textBlob("Speaker of the House of Representatives."), 2, 30000, 20000, 1000);
+        blModel(wd, ln, et, 2, nodes, attrs, regions, text, pages);
+        int five = blFind(nodes, Model.nkItem(), 1);
+        emon.Testport.assertEq(blYes(five), 1, "two items: (4) and (5)");
+        emon.Testport.assertEq(blYes(blFind(nodes, Model.nkParagraph(), 1)), 1, "the introduction and the attestation are paragraphs");
+        emon.Testport.assertEq(blYes(blFind(nodes, Model.nkParagraph(), 2)), 0, "the quoted clause is no paragraph of its own: it goes on item (5)");
+    }
 }
