@@ -6275,28 +6275,121 @@ public final class Table {
         tbReject(tb, tc, tw, tx, nt, c0, wl0, xl0);
         return 0;
     }
-    public static boolean tbFarFoot(emon.Port.Cells wd, int w0, int w1, emon.Port.Cells rm, int j, int ex0, int ex1, int last) {
+    public static boolean tbCaptionLead(emon.Port.Cells wd, emon.Port.Cells et, int w, int w1) {
+        // D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
+        int s = Evidence.wdGet(wd, w, Evidence.hdTstart());
+        int n = Evidence.wdGet(wd, w, Evidence.hdTlen());
+        int ok = 0;
+        if ((w + 1) >= w1) {
+            return 0 == 1;
+        }
+        if ((n == 5) && (emon.Port.cellsAt(et, s) == 84) && (emon.Port.cellsAt(et, s + 1) == 97) && (emon.Port.cellsAt(et, s + 2) == 98) && (emon.Port.cellsAt(et, s + 3) == 108) && (emon.Port.cellsAt(et, s + 4) == 101)) {
+            ok = 1;
+        }
+        if ((n == 6) && (emon.Port.cellsAt(et, s) == 70) && (emon.Port.cellsAt(et, s + 1) == 105) && (emon.Port.cellsAt(et, s + 2) == 103) && (emon.Port.cellsAt(et, s + 3) == 117) && (emon.Port.cellsAt(et, s + 4) == 114) && (emon.Port.cellsAt(et, s + 5) == 101)) {
+            ok = 1;
+        }
+        if (ok == 0) {
+            return 0 == 1;
+        }
+        if (Evidence.wdGet(wd, w + 1, Evidence.hdTlen()) <= 0) {
+            return 0 == 1;
+        }
+        return (emon.Port.cellsAt(et, Evidence.wdGet(wd, w + 1, Evidence.hdTstart())) >= 48) && (emon.Port.cellsAt(et, Evidence.wdGet(wd, w + 1, Evidence.hdTstart())) <= 57);
+    }
+    public static boolean tbFarFoot(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells rm, int j, int ex0, int ex1, int last) {
         // D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
-        // no rules of its own (53 rows over a page), however far below the last rule it lies, when a column of text runs beside
-        // it (ten words or more outside the extent between the two rules). Without one the rows are found by their white space,
-        // and the spans that the rules under its group labels give (ICDAR us-018) are kept.
+        // no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with
+        // or without a text column beside it (ICDAR us-002, us-024: a booktabs table whose body runs 395pt): what is cut short of its
+        // body no longer wins (`tb-cand-numberless`), and its labels' spans come from their rules (`tb-rule-spans`). Not when a vertical
+        // rule in the extent meets the gap: a booktabs body has none, and those are a box's sides (a drawing's frame) or a form's fields.
+        // Nor when a caption's lead (`tb-caption-lead`) lies in the gap, in the extent: arxiv_5's far rule is the one under `Table 9:`,
+        // below another table's rows. The caller also asks `tb-gap-foreign` of the gap (a heading, another grid).
         int yj = emon.Port.cellsAt(rm, (j * RLS) + 1);
+        int n = tbRowsOf(rm, RLS);
+        int i = 0;
+        int ov = 0;
         int w = w0;
-        int n = 0;
         int cy = 0;
         if ((tbAbs(emon.Port.cellsAt(rm, (j * RLS) + 2) - ex0) > POS_TOL) || (tbAbs(emon.Port.cellsAt(rm, (j * RLS) + 3) - ex1) > POS_TOL)) {
             return 0 == 1;
         }
+        while (i < n) {
+            if ((emon.Port.cellsAt(rm, i * RLS) == 1) && (emon.Port.cellsAt(rm, (i * RLS) + 1) >= (ex0 - POS_TOL)) && (emon.Port.cellsAt(rm, (i * RLS) + 1) <= (ex1 + POS_TOL))) {
+                ov = tbMin(yj, emon.Port.cellsAt(rm, (i * RLS) + 3)) - tbMax(last, emon.Port.cellsAt(rm, (i * RLS) + 2));
+                if (ov > 0) {
+                    return 0 == 1;
+                }
+            }
+            i += 1;
+        }
         while (w < w1) {
             if (Evidence.wdGet(wd, w, Evidence.hdTlen()) > 0) {
                 cy = (Evidence.wdGet(wd, w, Evidence.hdY0()) + Evidence.wdGet(wd, w, Evidence.hdY1())) / 2;
-                if ((cy > last) && (cy < yj) && ((Evidence.wdGet(wd, w, Evidence.hdX0()) > (ex1 + POS_TOL)) || (Evidence.wdGet(wd, w, Evidence.hdX1()) < (ex0 - POS_TOL)))) {
-                    n += 1;
+                if ((cy > last) && (cy < yj) && (Evidence.wdGet(wd, w, Evidence.hdX0()) >= (ex0 - POS_TOL)) && (Evidence.wdGet(wd, w, Evidence.hdX1()) <= (ex1 + POS_TOL)) && tbCaptionLead(wd, et, w, w1)) {
+                    return 0 == 1;
                 }
             }
             w += 1;
         }
-        return n >= 10;
+        return 1 == 1;
+    }
+    public static int tbCandNumberRows(emon.Port.Cells tb, int u, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
+        // How many rows of candidate u have a number word in one of their cells (its cells are in row order).
+        int c = emon.Port.cellsAt(tb, (u * Tagtable.TBS) + 9);
+        int i = 0;
+        int n = 0;
+        int last = -1;
+        while (c < (emon.Port.cellsAt(tb, (u * Tagtable.TBS) + 9) + emon.Port.cellsAt(tb, (u * Tagtable.TBS) + 10))) {
+            i = 0;
+            while (i < emon.Port.cellsAt(tc, (c * TCS) + 9)) {
+                if ((emon.Port.cellsAt(tc, c * TCS) != last) && (tbNumberWord(wd, et, emon.Port.cellsAt(tw, emon.Port.cellsAt(tc, (c * TCS) + 8) + i)) == 1)) {
+                    n += 1;
+                    last = emon.Port.cellsAt(tc, c * TCS);
+                }
+                i += 1;
+            }
+            c += 1;
+        }
+        return n;
+    }
+    public static int tbCandNumberless(emon.Port.Cells tb, int c0, int t0, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
+        // D1227 (ICDAR us-018): the candidates t0.. that a pair of the chain's rules gave, with not one number word in their cells, score 590
+        // when one the whole chain gave (c0..t0) covers them, has more rows, and numbers in half of them: a header between two of its rules is no table beside
+        // the one the chain makes (890 against 884, it won and took the page's body away with it). Alone it still stands.
+        int t = t0;
+        int c = 0;
+        int i = 0;
+        int num = 0;
+        int u = 0;
+        int cover = 0;
+        while (t < tbRowsOf(tb, Tagtable.TBS)) {
+            num = 0;
+            c = emon.Port.cellsAt(tb, (t * Tagtable.TBS) + 9);
+            while ((num == 0) && (c < (emon.Port.cellsAt(tb, (t * Tagtable.TBS) + 9) + emon.Port.cellsAt(tb, (t * Tagtable.TBS) + 10)))) {
+                i = 0;
+                while (i < emon.Port.cellsAt(tc, (c * TCS) + 9)) {
+                    if (tbNumberWord(wd, et, emon.Port.cellsAt(tw, emon.Port.cellsAt(tc, (c * TCS) + 8) + i)) == 1) {
+                        num = 1;
+                    }
+                    i += 1;
+                }
+                c += 1;
+            }
+            cover = 0;
+            u = c0;
+            while (u < t0) {
+                if ((emon.Port.cellsAt(tb, (u * Tagtable.TBS) + 2) <= (emon.Port.cellsAt(tb, (t * Tagtable.TBS) + 2) + POS_TOL)) && (emon.Port.cellsAt(tb, (u * Tagtable.TBS) + 4) >= (emon.Port.cellsAt(tb, (t * Tagtable.TBS) + 4) - POS_TOL)) && (emon.Port.cellsAt(tb, (u * Tagtable.TBS) + 7) > emon.Port.cellsAt(tb, (t * Tagtable.TBS) + 7)) && ((2 * tbCandNumberRows(tb, u, wd, et, tc, tw)) >= emon.Port.cellsAt(tb, (u * Tagtable.TBS) + 7))) {
+                    cover = 1;
+                }
+                u += 1;
+            }
+            if ((num == 0) && (cover == 1) && (emon.Port.cellsAt(tb, (t * Tagtable.TBS) + 6) > 590)) {
+                emon.Port.cellsSet(tb, (t * Tagtable.TBS) + 6, 590);
+            }
+            t += 1;
+        }
+        return 0;
     }
     public static int tbPartialPage(emon.Port.Cells rm, emon.Port.Cells kc, int page, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells used, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         // Chains of horizontal rules of one extent (booktabs: top, mid, bottom) are partial candidates: the
@@ -6309,6 +6402,7 @@ public final class Table {
         int pgap = 0;
         int ytail = 0;
         int before = 0;
+        int sub = 0;
         int cnt = 0;
         int ex0 = 0;
         int ex1 = 0;
@@ -6334,7 +6428,7 @@ public final class Table {
                 emon.Port.cellsSet(used, i, 1);
                 emon.Port.cellsPush(used, emon.Port.cellsAt(rm, (i * RLS) + 1));
                 j = i + 1;
-                while ((j < nh) && (((emon.Port.cellsAt(rm, (j * RLS) + 1) - last) <= 30000) || tbFarFoot(wd, w0, w1, rm, j, ex0, ex1, last))) {
+                while ((j < nh) && (((emon.Port.cellsAt(rm, (j * RLS) + 1) - last) <= 30000) || (tbFarFoot(wd, et, w0, w1, rm, j, ex0, ex1, last) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, emon.Port.cellsAt(rm, (i * RLS) + 1), last, emon.Port.cellsAt(rm, (j * RLS) + 1), wl, rw, sg) == 0)))) {
                     if (emon.Port.cellsAt(used, j) == 0) {
                         int a0 = emon.Port.cellsAt(rm, (j * RLS) + 2);
                         int a1 = emon.Port.cellsAt(rm, (j * RLS) + 3);
@@ -6370,7 +6464,9 @@ public final class Table {
                     if (cnt >= 3) {
                         m = nh;
                         while ((m + 1) < emon.Port.cellsLen(used)) {
+                            sub = tbRowsOf(tb, Tagtable.TBS);
                             tbPartialTry(wd, et, w0, w1, page, ex0, ex1, emon.Port.cellsAt(used, m), emon.Port.cellsAt(used, m + 1), emon.Port.cellsAt(rm, (i * RLS) + 1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
+                            tbCandNumberless(tb, before / Tagtable.TBS, sub, wd, et, tc, tw);
                             m += 1;
                         }
                     }

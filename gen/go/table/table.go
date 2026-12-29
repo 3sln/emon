@@ -6545,28 +6545,124 @@ func tbPairedSummaries(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page 
 	return 0
 }
 
-func tbFarFoot(wd *port.Cells, w0 int32, w1 int32, rm *port.Cells, j int32, ex0 int32, ex1 int32, last int32) bool {
+func tbCaptionLead(wd *port.Cells, et *port.Cells, w int32, w1 int32) bool {
+	// D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
+	var s int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var n int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var ok int32 = 0
+	if (w + 1) >= w1 {
+		return 0 == 1
+	}
+	if (n == 5) && (port.CellsAt(et, s) == 84) && (port.CellsAt(et, s+1) == 97) && (port.CellsAt(et, s+2) == 98) && (port.CellsAt(et, s+3) == 108) && (port.CellsAt(et, s+4) == 101) {
+		ok = 1
+	}
+	if (n == 6) && (port.CellsAt(et, s) == 70) && (port.CellsAt(et, s+1) == 105) && (port.CellsAt(et, s+2) == 103) && (port.CellsAt(et, s+3) == 117) && (port.CellsAt(et, s+4) == 114) && (port.CellsAt(et, s+5) == 101) {
+		ok = 1
+	}
+	if ok == 0 {
+		return 0 == 1
+	}
+	if evidence.WdGet(wd, w+1, evidence.HdTlen()) <= 0 {
+		return 0 == 1
+	}
+	return (port.CellsAt(et, evidence.WdGet(wd, w+1, evidence.HdTstart())) >= 48) && (port.CellsAt(et, evidence.WdGet(wd, w+1, evidence.HdTstart())) <= 57)
+}
+
+func tbFarFoot(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cells, j int32, ex0 int32, ex1 int32, last int32) bool {
 	// D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
-	// no rules of its own (53 rows over a page), however far below the last rule it lies, when a column of text runs beside
-	// it (ten words or more outside the extent between the two rules). Without one the rows are found by their white space,
-	// and the spans that the rules under its group labels give (ICDAR us-018) are kept.
+	// no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with
+	// or without a text column beside it (ICDAR us-002, us-024: a booktabs table whose body runs 395pt): what is cut short of its
+	// body no longer wins (`tb-cand-numberless`), and its labels' spans come from their rules (`tb-rule-spans`). Not when a vertical
+	// rule in the extent meets the gap: a booktabs body has none, and those are a box's sides (a drawing's frame) or a form's fields.
+	// Nor when a caption's lead (`tb-caption-lead`) lies in the gap, in the extent: arxiv_5's far rule is the one under `Table 9:`,
+	// below another table's rows. The caller also asks `tb-gap-foreign` of the gap (a heading, another grid).
 	var yj int32 = port.CellsAt(rm, (j*rls)+1)
+	var n int32 = tbRowsOf(rm, rls)
+	var i int32 = 0
+	var ov int32 = 0
 	var w int32 = w0
-	var n int32 = 0
 	var cy int32 = 0
 	if (tbAbs(port.CellsAt(rm, (j*rls)+2)-ex0) > posTol) || (tbAbs(port.CellsAt(rm, (j*rls)+3)-ex1) > posTol) {
 		return 0 == 1
 	}
+	for i < n {
+		if (port.CellsAt(rm, i*rls) == 1) && (port.CellsAt(rm, (i*rls)+1) >= (ex0 - posTol)) && (port.CellsAt(rm, (i*rls)+1) <= (ex1 + posTol)) {
+			ov = tbMin(yj, port.CellsAt(rm, (i*rls)+3)) - tbMax(last, port.CellsAt(rm, (i*rls)+2))
+			if ov > 0 {
+				return 0 == 1
+			}
+		}
+		i += 1
+	}
 	for w < w1 {
 		if evidence.WdGet(wd, w, evidence.HdTlen()) > 0 {
 			cy = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
-			if (cy > last) && (cy < yj) && ((evidence.WdGet(wd, w, evidence.HdX0()) > (ex1 + posTol)) || (evidence.WdGet(wd, w, evidence.HdX1()) < (ex0 - posTol))) {
-				n += 1
+			if (cy > last) && (cy < yj) && (evidence.WdGet(wd, w, evidence.HdX0()) >= (ex0 - posTol)) && (evidence.WdGet(wd, w, evidence.HdX1()) <= (ex1 + posTol)) && tbCaptionLead(wd, et, w, w1) {
+				return 0 == 1
 			}
 		}
 		w += 1
 	}
-	return n >= 10
+	return 1 == 1
+}
+
+func tbCandNumberRows(tb *port.Cells, u int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
+	// How many rows of candidate u have a number word in one of their cells (its cells are in row order).
+	var c int32 = port.CellsAt(tb, (u*tagtable.Tbs)+9)
+	var i int32 = 0
+	var n int32 = 0
+	var last int32 = -1
+	for c < (port.CellsAt(tb, (u*tagtable.Tbs)+9) + port.CellsAt(tb, (u*tagtable.Tbs)+10)) {
+		i = 0
+		for i < port.CellsAt(tc, (c*tcs)+9) {
+			if (port.CellsAt(tc, c*tcs) != last) && (tbNumberWord(wd, et, port.CellsAt(tw, port.CellsAt(tc, (c*tcs)+8)+i)) == 1) {
+				n += 1
+				last = port.CellsAt(tc, c*tcs)
+			}
+			i += 1
+		}
+		c += 1
+	}
+	return n
+}
+
+func tbCandNumberless(tb *port.Cells, c0 int32, t0 int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
+	// D1227 (ICDAR us-018): the candidates t0.. that a pair of the chain's rules gave, with not one number word in their cells, score 590
+	// when one the whole chain gave (c0..t0) covers them, has more rows, and numbers in half of them: a header between two of its rules is no table beside
+	// the one the chain makes (890 against 884, it won and took the page's body away with it). Alone it still stands.
+	var t int32 = t0
+	var c int32 = 0
+	var i int32 = 0
+	var num int32 = 0
+	var u int32 = 0
+	var cover int32 = 0
+	for t < tbRowsOf(tb, tagtable.Tbs) {
+		num = 0
+		c = port.CellsAt(tb, (t*tagtable.Tbs)+9)
+		for (num == 0) && (c < (port.CellsAt(tb, (t*tagtable.Tbs)+9) + port.CellsAt(tb, (t*tagtable.Tbs)+10))) {
+			i = 0
+			for i < port.CellsAt(tc, (c*tcs)+9) {
+				if tbNumberWord(wd, et, port.CellsAt(tw, port.CellsAt(tc, (c*tcs)+8)+i)) == 1 {
+					num = 1
+				}
+				i += 1
+			}
+			c += 1
+		}
+		cover = 0
+		u = c0
+		for u < t0 {
+			if (port.CellsAt(tb, (u*tagtable.Tbs)+2) <= (port.CellsAt(tb, (t*tagtable.Tbs)+2) + posTol)) && (port.CellsAt(tb, (u*tagtable.Tbs)+4) >= (port.CellsAt(tb, (t*tagtable.Tbs)+4) - posTol)) && (port.CellsAt(tb, (u*tagtable.Tbs)+7) > port.CellsAt(tb, (t*tagtable.Tbs)+7)) && ((2 * tbCandNumberRows(tb, u, wd, et, tc, tw)) >= port.CellsAt(tb, (u*tagtable.Tbs)+7)) {
+				cover = 1
+			}
+			u += 1
+		}
+		if (num == 0) && (cover == 1) && (port.CellsAt(tb, (t*tagtable.Tbs)+6) > 590) {
+			port.CellsSet(tb, (t*tagtable.Tbs)+6, 590)
+		}
+		t += 1
+	}
+	return 0
 }
 
 func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, used *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
@@ -6580,6 +6676,7 @@ func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, e
 	var pgap int32 = 0
 	var ytail int32 = 0
 	var before int32 = 0
+	var sub int32 = 0
 	var cnt int32 = 0
 	var ex0 int32 = 0
 	var ex1 int32 = 0
@@ -6605,7 +6702,7 @@ func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, e
 			port.CellsSet(used, i, 1)
 			port.CellsPush(used, port.CellsAt(rm, (i*rls)+1))
 			j = i + 1
-			for (j < nh) && (((port.CellsAt(rm, (j*rls)+1) - last) <= 30000) || tbFarFoot(wd, w0, w1, rm, j, ex0, ex1, last)) {
+			for (j < nh) && (((port.CellsAt(rm, (j*rls)+1) - last) <= 30000) || (tbFarFoot(wd, et, w0, w1, rm, j, ex0, ex1, last) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1), wl, rw, sg) == 0))) {
 				if port.CellsAt(used, j) == 0 {
 					var a0 int32 = port.CellsAt(rm, (j*rls)+2)
 					var a1 int32 = port.CellsAt(rm, (j*rls)+3)
@@ -6641,7 +6738,9 @@ func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, e
 				if cnt >= 3 {
 					m = nh
 					for (m + 1) < port.CellsLen(used) {
+						sub = tbRowsOf(tb, tagtable.Tbs)
 						tbPartialTry(wd, et, w0, w1, page, ex0, ex1, port.CellsAt(used, m), port.CellsAt(used, m+1), port.CellsAt(rm, (i*rls)+1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx)
+						tbCandNumberless(tb, before/tagtable.Tbs, sub, wd, et, tc, tw)
 						m += 1
 					}
 				}

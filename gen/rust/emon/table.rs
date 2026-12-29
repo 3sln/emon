@@ -6283,28 +6283,121 @@ pub(crate) fn tb_paired_summaries(wd: &mut crate::port::Cells, et: &mut crate::p
     tb_reject(tb, tc, tw, tx, nt, c0, wl0, xl0);
     return 0;
 }
-pub(crate) fn tb_far_foot(wd: &mut crate::port::Cells, w0: i32, w1: i32, rm: &mut crate::port::Cells, j: i32, ex0: i32, ex1: i32, last: i32) -> bool {
+pub(crate) fn tb_caption_lead(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32, w1: i32) -> bool {
+    // D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
+    let s: i32 = wd_get(wd, w, hd_tstart());
+    let n: i32 = wd_get(wd, w, hd_tlen());
+    let mut ok: i32 = 0;
+    if (w + 1) >= w1 {
+        return 0 == 1;
+    }
+    if (n == 5) && (crate::port::cells_at(et, s) == 84) && (crate::port::cells_at(et, s + 1) == 97) && (crate::port::cells_at(et, s + 2) == 98) && (crate::port::cells_at(et, s + 3) == 108) && (crate::port::cells_at(et, s + 4) == 101) {
+        ok = 1;
+    }
+    if (n == 6) && (crate::port::cells_at(et, s) == 70) && (crate::port::cells_at(et, s + 1) == 105) && (crate::port::cells_at(et, s + 2) == 103) && (crate::port::cells_at(et, s + 3) == 117) && (crate::port::cells_at(et, s + 4) == 114) && (crate::port::cells_at(et, s + 5) == 101) {
+        ok = 1;
+    }
+    if ok == 0 {
+        return 0 == 1;
+    }
+    if wd_get(wd, w + 1, hd_tlen()) <= 0 {
+        return 0 == 1;
+    }
+    return (crate::port::cells_at(et, wd_get(wd, w + 1, hd_tstart())) >= 48) && (crate::port::cells_at(et, wd_get(wd, w + 1, hd_tstart())) <= 57);
+}
+pub(crate) fn tb_far_foot(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, rm: &mut crate::port::Cells, j: i32, ex0: i32, ex1: i32, last: i32) -> bool {
     // D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
-    // no rules of its own (53 rows over a page), however far below the last rule it lies, when a column of text runs beside
-    // it (ten words or more outside the extent between the two rules). Without one the rows are found by their white space,
-    // and the spans that the rules under its group labels give (ICDAR us-018) are kept.
+    // no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with
+    // or without a text column beside it (ICDAR us-002, us-024: a booktabs table whose body runs 395pt): what is cut short of its
+    // body no longer wins (`tb-cand-numberless`), and its labels' spans come from their rules (`tb-rule-spans`). Not when a vertical
+    // rule in the extent meets the gap: a booktabs body has none, and those are a box's sides (a drawing's frame) or a form's fields.
+    // Nor when a caption's lead (`tb-caption-lead`) lies in the gap, in the extent: arxiv_5's far rule is the one under `Table 9:`,
+    // below another table's rows. The caller also asks `tb-gap-foreign` of the gap (a heading, another grid).
     let yj: i32 = crate::port::cells_at(rm, (j * RLS) + 1);
+    let n: i32 = tb_rows_of(rm, RLS);
+    let mut i: i32 = 0;
+    let mut ov: i32 = 0;
     let mut w: i32 = w0;
-    let mut n: i32 = 0;
     let mut cy: i32 = 0;
     if (tb_abs(crate::port::cells_at(rm, (j * RLS) + 2) - ex0) > POS_TOL) || (tb_abs(crate::port::cells_at(rm, (j * RLS) + 3) - ex1) > POS_TOL) {
         return 0 == 1;
     }
+    while i < n {
+        if (crate::port::cells_at(rm, i * RLS) == 1) && (crate::port::cells_at(rm, (i * RLS) + 1) >= (ex0 - POS_TOL)) && (crate::port::cells_at(rm, (i * RLS) + 1) <= (ex1 + POS_TOL)) {
+            ov = tb_min(yj, crate::port::cells_at(rm, (i * RLS) + 3)) - tb_max(last, crate::port::cells_at(rm, (i * RLS) + 2));
+            if ov > 0 {
+                return 0 == 1;
+            }
+        }
+        i += 1;
+    }
     while w < w1 {
         if wd_get(wd, w, hd_tlen()) > 0 {
             cy = (wd_get(wd, w, hd_y0()) + wd_get(wd, w, hd_y1())) / 2;
-            if (cy > last) && (cy < yj) && ((wd_get(wd, w, hd_x0()) > (ex1 + POS_TOL)) || (wd_get(wd, w, hd_x1()) < (ex0 - POS_TOL))) {
-                n += 1;
+            if (cy > last) && (cy < yj) && (wd_get(wd, w, hd_x0()) >= (ex0 - POS_TOL)) && (wd_get(wd, w, hd_x1()) <= (ex1 + POS_TOL)) && tb_caption_lead(wd, et, w, w1) {
+                return 0 == 1;
             }
         }
         w += 1;
     }
-    return n >= 10;
+    return 1 == 1;
+}
+pub(crate) fn tb_cand_number_rows(tb: &mut crate::port::Cells, u: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
+    // How many rows of candidate u have a number word in one of their cells (its cells are in row order).
+    let mut c: i32 = crate::port::cells_at(tb, (u * TBS) + 9);
+    let mut i: i32 = 0;
+    let mut n: i32 = 0;
+    let mut last: i32 = -1;
+    while c < (crate::port::cells_at(tb, (u * TBS) + 9) + crate::port::cells_at(tb, (u * TBS) + 10)) {
+        i = 0;
+        while i < crate::port::cells_at(tc, (c * TCS) + 9) {
+            if (crate::port::cells_at(tc, c * TCS) != last) && (tb_number_word(wd, et, crate::port::cells_at(tw, crate::port::cells_at(tc, (c * TCS) + 8) + i)) == 1) {
+                n += 1;
+                last = crate::port::cells_at(tc, c * TCS);
+            }
+            i += 1;
+        }
+        c += 1;
+    }
+    return n;
+}
+pub(crate) fn tb_cand_numberless(mut tb: &mut crate::port::Cells, c0: i32, t0: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
+    // D1227 (ICDAR us-018): the candidates t0.. that a pair of the chain's rules gave, with not one number word in their cells, score 590
+    // when one the whole chain gave (c0..t0) covers them, has more rows, and numbers in half of them: a header between two of its rules is no table beside
+    // the one the chain makes (890 against 884, it won and took the page's body away with it). Alone it still stands.
+    let mut t: i32 = t0;
+    let mut c: i32 = 0;
+    let mut i: i32 = 0;
+    let mut num: i32 = 0;
+    let mut u: i32 = 0;
+    let mut cover: i32 = 0;
+    while t < tb_rows_of(tb, TBS) {
+        num = 0;
+        c = crate::port::cells_at(tb, (t * TBS) + 9);
+        while (num == 0) && (c < (crate::port::cells_at(tb, (t * TBS) + 9) + crate::port::cells_at(tb, (t * TBS) + 10))) {
+            i = 0;
+            while i < crate::port::cells_at(tc, (c * TCS) + 9) {
+                if tb_number_word(wd, et, crate::port::cells_at(tw, crate::port::cells_at(tc, (c * TCS) + 8) + i)) == 1 {
+                    num = 1;
+                }
+                i += 1;
+            }
+            c += 1;
+        }
+        cover = 0;
+        u = c0;
+        while u < t0 {
+            if (crate::port::cells_at(tb, (u * TBS) + 2) <= (crate::port::cells_at(tb, (t * TBS) + 2) + POS_TOL)) && (crate::port::cells_at(tb, (u * TBS) + 4) >= (crate::port::cells_at(tb, (t * TBS) + 4) - POS_TOL)) && (crate::port::cells_at(tb, (u * TBS) + 7) > crate::port::cells_at(tb, (t * TBS) + 7)) && ((2 * tb_cand_number_rows(tb, u, wd, et, tc, tw)) >= crate::port::cells_at(tb, (u * TBS) + 7)) {
+                cover = 1;
+            }
+            u += 1;
+        }
+        if (num == 0) && (cover == 1) && (crate::port::cells_at(tb, (t * TBS) + 6) > 590) {
+            crate::port::cells_set(tb, (t * TBS) + 6, 590);
+        }
+        t += 1;
+    }
+    return 0;
 }
 pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, page: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, mut used: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
     // Chains of horizontal rules of one extent (booktabs: top, mid, bottom) are partial candidates: the
@@ -6317,6 +6410,7 @@ pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::p
     let mut pgap: i32 = 0;
     let mut ytail: i32 = 0;
     let mut before: i32 = 0;
+    let mut sub: i32 = 0;
     let mut cnt: i32 = 0;
     let mut ex0: i32 = 0;
     let mut ex1: i32 = 0;
@@ -6342,7 +6436,7 @@ pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::p
             crate::port::cells_set(used, i, 1);
             crate::port::cells_push(used, crate::port::cells_at(rm, (i * RLS) + 1));
             j = i + 1;
-            while (j < nh) && (((crate::port::cells_at(rm, (j * RLS) + 1) - last) <= 30000) || tb_far_foot(wd, w0, w1, rm, j, ex0, ex1, last)) {
+            while (j < nh) && (((crate::port::cells_at(rm, (j * RLS) + 1) - last) <= 30000) || (tb_far_foot(wd, et, w0, w1, rm, j, ex0, ex1, last) && (tb_gap_foreign(wd, et, w0, w1, ex0, ex1, crate::port::cells_at(rm, (i * RLS) + 1), last, crate::port::cells_at(rm, (j * RLS) + 1), wl, rw, sg) == 0))) {
                 if crate::port::cells_at(used, j) == 0 {
                     let a0: i32 = crate::port::cells_at(rm, (j * RLS) + 2);
                     let a1: i32 = crate::port::cells_at(rm, (j * RLS) + 3);
@@ -6378,7 +6472,9 @@ pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::p
                 if cnt >= 3 {
                     m = nh;
                     while (m + 1) < crate::port::cells_len(used) {
+                        sub = tb_rows_of(tb, TBS);
                         tb_partial_try(wd, et, w0, w1, page, ex0, ex1, crate::port::cells_at(used, m), crate::port::cells_at(used, m + 1), crate::port::cells_at(rm, (i * RLS) + 1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
+                        tb_cand_numberless(tb, before / TBS, sub, wd, et, tc, tw);
                         m += 1;
                     }
                 }

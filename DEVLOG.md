@@ -22000,3 +22000,46 @@ under its centre, or spanned only some of its columns.
   32-row whitespace table (-281). Next: refuse a partial candidate that
   is all header when a whitespace candidate covers its body.
 - [ ] **Signed off** (maintainer)
+
+### D1227: a long booktabs table is read from its rules
+
+ICDAR us-002 and us-024 are booktabs tables whose bodies run 395pt and
+more under the head's rules, with nothing beside them. D1224's far foot
+waited for a text column beside the table, so their bodies were lost:
+the header between two of its rules made a table of its own and won.
+Letting the far foot apply anywhere first cost us-018 281 relations. A
+debug print in `tb-select` showed why on page 6: the header-only
+candidate from a pair of the chain's rules scored 890, the whole
+chain's 32 rows 884, and the whitespace table (750) fell with it.
+
+- [x] `tb-cand-numberless`: a candidate from a pair of the chain's rules
+  with no number word in its cells scores 590, when one from the whole
+  chain covers it, has more rows, and numbers in half of them. Without
+  the last two conditions IRS forms (irs_3, 4, 5, 8) were read as one
+  table of their boxes.
+- [x] `tb-far-foot` now needs no text column beside the table. It is
+  refused when:
+  - a vertical rule in the extent meets the gap (a box's sides: the
+    page frame law, D583; a form's fields);
+  - a caption's lead lies in the gap (`tb-caption-lead`: `Table` or
+    `Figure` then a digit). arxiv_5's far rule was the one under `Table
+    9:`, so a table took its caption as a row;
+  - `tb-gap-foreign` finds a heading or another grid in the gap.
+  A required chain of two rules was rejected: us-025 needs a one-rule
+  chain, from the rule under its head to its foot.
+- [x] Law `test-a-long-booktabs-table-is-one-table-from-its-head-to-its-foot`
+  pins the table read from its rules (`T3p`). Without the change a
+  whitespace table still catches the synthetic case, so it pins the
+  profile, not lost rows.
+- [x] ICDAR: us-002 343 to 677 of 778 relations, us-024 2308 to 2400,
+  us-018 unchanged, us-017 -8, us-037 +2 (with a leading empty column);
+  US F1 0.911 to 0.923; EU unchanged.
+- [x] cc212 against 209: 9 corpus records changed (2 gains, no loss).
+  The general layouts differ in two places:
+  - arxiv_4 gains its `Relative` header row;
+  - pdfa-eng-wds_7, a supplier sheet between a full-width header rule
+    and footer rule, becomes a two-column key/value table (`Website: |
+    www...`). That reads correctly; a prose page between such rules has
+    no second column.
+  Every other check passed.
+- [ ] **Signed off** (maintainer)

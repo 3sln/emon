@@ -1606,6 +1606,33 @@ fn test_a_long_ruled_table_beside_a_text_column_keeps_its_rows() {
     crate::testport::assert_text(t, "P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];T3p;Gh;R;Ch[State];Ch[Deaths];Ch[Rate];Gb;R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];", "one table of thirty rows, the prose apart");
 }
 #[test]
+fn test_a_long_booktabs_table_is_one_table_from_its_head_to_its_foot() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut r: i32 = 0;
+    // D1227 (ICDAR us-002): a booktabs table, a rule over its head and one under it, its 30 rows running 338pt to the rule at
+    // its foot, nothing beside it. The head between its two rules was a table of its own and won; the rows were lost with it.
+    tt_rule(pa, 4500, 10400, 29800, 10460);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Coronary")[..], 17000, 10700, 22000, 11500, 0);
+    tt_rule(pa, 12000, 11700, 29800, 11760);
+    tt_word(wd, ln, et, &crate::testport::text_blob("State")[..], 4500, 12100, 8000, 12900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Deaths")[..], 12000, 12100, 16000, 12900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Rate")[..], 24000, 12100, 27000, 12900, 0);
+    tt_rule(pa, 4500, 13200, 29800, 13260);
+    while r < 30 {
+        tt_word(wd, ln, et, &crate::testport::text_blob("Ohio")[..], 4500, 13600 + (r * 1100), 7000, 14400 + (r * 1100), 0);
+        tt_word(wd, ln, et, &crate::testport::text_blob("19,820")[..], 12800, 13600 + (r * 1100), 16000, 14400 + (r * 1100), 0);
+        tt_word(wd, ln, et, &crate::testport::text_blob("154.0")[..], 24400, 13600 + (r * 1100), 27000, 14400 + (r * 1100), 0);
+        r += 1;
+    }
+    tt_rule(pa, 4500, 47000, 29800, 47060);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "booktabs: well formed");
+    crate::testport::assert_text(t, "T3p;Gh;R;Ch[];Cc2h[Coronary];R;Ch[State];Ch[Deaths];Ch[Rate];Gb;R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];", "one table of thirty rows under its head, read from its rules");
+}
+#[test]
 fn test_the_reading_that_yields_the_real_row_count_is_the_table() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

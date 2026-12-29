@@ -1559,6 +1559,32 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "beside: well formed");
         emon.Testport.assertText(t, "P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];T3p;Gh;R;Ch[State];Ch[Deaths];Ch[Rate];Gb;R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];", "one table of thirty rows, the prose apart");
     }
+    public static void testALongBooktabsTableIsOneTableFromItsHeadToItsFoot() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        int r = 0;
+        // D1227 (ICDAR us-002): a booktabs table, a rule over its head and one under it, its 30 rows running 338pt to the rule at
+        // its foot, nothing beside it. The head between its two rules was a table of its own and won; the rows were lost with it.
+        ttRule(pa, 4500, 10400, 29800, 10460);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Coronary"), 17000, 10700, 22000, 11500, 0);
+        ttRule(pa, 12000, 11700, 29800, 11760);
+        ttWord(wd, ln, et, emon.Testport.textBlob("State"), 4500, 12100, 8000, 12900, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Deaths"), 12000, 12100, 16000, 12900, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Rate"), 24000, 12100, 27000, 12900, 0);
+        ttRule(pa, 4500, 13200, 29800, 13260);
+        while (r < 30) {
+            ttWord(wd, ln, et, emon.Testport.textBlob("Ohio"), 4500, 13600 + (r * 1100), 7000, 14400 + (r * 1100), 0);
+            ttWord(wd, ln, et, emon.Testport.textBlob("19,820"), 12800, 13600 + (r * 1100), 16000, 14400 + (r * 1100), 0);
+            ttWord(wd, ln, et, emon.Testport.textBlob("154.0"), 24400, 13600 + (r * 1100), 27000, 14400 + (r * 1100), 0);
+            r += 1;
+        }
+        ttRule(pa, 4500, 47000, 29800, 47060);
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "booktabs: well formed");
+        emon.Testport.assertText(t, "T3p;Gh;R;Ch[];Cc2h[Coronary];R;Ch[State];Ch[Deaths];Ch[Rate];Gb;R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];", "one table of thirty rows under its head, read from its rules");
+    }
     public static void testTheReadingThatYieldsTheRealRowCountIsTheTable() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

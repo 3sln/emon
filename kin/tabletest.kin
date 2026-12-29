@@ -1313,6 +1313,27 @@
     (assert-eq (tt-run wd ln et pa t) 0 "beside: well formed")
     (assert-text t "P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];T3p;Gh;R;Ch[State];Ch[Deaths];Ch[Rate];Gb;R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];" "one table of thirty rows, the prose apart")))
 
+(deftest test-a-long-booktabs-table-is-one-table-from-its-head-to-its-foot
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)
+        ^:mut ^I32 r 0]
+    (comment "D1227 (ICDAR us-002): a booktabs table, a rule over its head and one under it, its 30 rows running 338pt to the rule at")
+    (comment "its foot, nothing beside it. The head between its two rules was a table of its own and won; the rows were lost with it.")
+    (tt-rule pa 4500 10400 29800 10460)
+    (tt-word wd ln et (text-blob "Coronary") 17000 10700 22000 11500 0)
+    (tt-rule pa 12000 11700 29800 11760)
+    (tt-word wd ln et (text-blob "State") 4500 12100 8000 12900 0)
+    (tt-word wd ln et (text-blob "Deaths") 12000 12100 16000 12900 0)
+    (tt-word wd ln et (text-blob "Rate") 24000 12100 27000 12900 0)
+    (tt-rule pa 4500 13200 29800 13260)
+    (while (< r 30)
+      (do (tt-word wd ln et (text-blob "Ohio") 4500 (+ 13600 (* r 1100)) 7000 (+ 14400 (* r 1100)) 0)
+          (tt-word wd ln et (text-blob "19,820") 12800 (+ 13600 (* r 1100)) 16000 (+ 14400 (* r 1100)) 0)
+          (tt-word wd ln et (text-blob "154.0") 24400 (+ 13600 (* r 1100)) 27000 (+ 14400 (* r 1100)) 0)
+          (set r (+ r 1))))
+    (tt-rule pa 4500 47000 29800 47060)
+    (assert-eq (tt-run wd ln et pa t) 0 "booktabs: well formed")
+    (assert-text t "T3p;Gh;R;Ch[];Cc2h[Coronary];R;Ch[State];Ch[Deaths];Ch[Rate];Gb;R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];" "one table of thirty rows under its head, read from its rules")))
+
 (deftest test-the-reading-that-yields-the-real-row-count-is-the-table
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
         ^Text t (new-text)]

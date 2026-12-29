@@ -4936,23 +4936,84 @@
     (tb-reject tb tc tw tx nt c0 wl0 xl0)
     (return 0)))
 
-(defn ^Bool tb-far-foot [^Cells wd ^I32 w0 ^I32 w1 ^Cells rm ^I32 j ^I32 ex0 ^I32 ex1 ^I32 last]
+(defn ^Bool tb-caption-lead [^Cells wd ^Cells et ^I32 w ^I32 w1]
+  (comment "D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.")
+  (let [^I32 s (wd-get wd w (hd-tstart)) ^I32 n (wd-get wd w (hd-tlen)) ^:mut ^I32 ok 0]
+    (if (>= (+ w 1) w1) (return (== 0 1)))
+    (if (and (== n 5) (== (cells-at et s) 84) (== (cells-at et (+ s 1)) 97) (== (cells-at et (+ s 2)) 98)
+             (== (cells-at et (+ s 3)) 108) (== (cells-at et (+ s 4)) 101))
+      (set ok 1))
+    (if (and (== n 6) (== (cells-at et s) 70) (== (cells-at et (+ s 1)) 105) (== (cells-at et (+ s 2)) 103)
+             (== (cells-at et (+ s 3)) 117) (== (cells-at et (+ s 4)) 114) (== (cells-at et (+ s 5)) 101))
+      (set ok 1))
+    (if (== ok 0) (return (== 0 1)))
+    (if (<= (wd-get wd (+ w 1) (hd-tlen)) 0) (return (== 0 1)))
+    (return (and (>= (cells-at et (wd-get wd (+ w 1) (hd-tstart))) 48) (<= (cells-at et (wd-get wd (+ w 1) (hd-tstart))) 57)))))
+
+(defn ^Bool tb-far-foot [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^Cells rm ^I32 j ^I32 ex0 ^I32 ex1 ^I32 last]
   (comment "D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has")
-  (comment "no rules of its own (53 rows over a page), however far below the last rule it lies, when a column of text runs beside")
-  (comment "it (ten words or more outside the extent between the two rules). Without one the rows are found by their white space,")
-  (comment "and the spans that the rules under its group labels give (ICDAR us-018) are kept.")
-  (let [^I32 yj (cells-at rm (+ (* j RLS) 1)) ^:mut ^I32 w w0 ^:mut ^I32 n 0 ^:mut ^I32 cy 0]
+  (comment "no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with")
+  (comment "or without a text column beside it (ICDAR us-002, us-024: a booktabs table whose body runs 395pt): what is cut short of its")
+  (comment "body no longer wins (`tb-cand-numberless`), and its labels' spans come from their rules (`tb-rule-spans`). Not when a vertical")
+  (comment "rule in the extent meets the gap: a booktabs body has none, and those are a box's sides (a drawing's frame) or a form's fields.")
+  (comment "Nor when a caption's lead (`tb-caption-lead`) lies in the gap, in the extent: arxiv_5's far rule is the one under `Table 9:`,")
+  (comment "below another table's rows. The caller also asks `tb-gap-foreign` of the gap (a heading, another grid).")
+  (let [^I32 yj (cells-at rm (+ (* j RLS) 1)) ^I32 n (tb-rows-of rm RLS) ^:mut ^I32 i 0 ^:mut ^I32 ov 0 ^:mut ^I32 w w0 ^:mut ^I32 cy 0]
     (if (or (> (tb-abs (- (cells-at rm (+ (* j RLS) 2)) ex0)) POS_TOL)
             (> (tb-abs (- (cells-at rm (+ (* j RLS) 3)) ex1)) POS_TOL))
       (return (== 0 1)))
+    (while (< i n)
+      (do (if (and (== (cells-at rm (* i RLS)) 1)
+                   (>= (cells-at rm (+ (* i RLS) 1)) (- ex0 POS_TOL)) (<= (cells-at rm (+ (* i RLS) 1)) (+ ex1 POS_TOL)))
+            (do (set ov (- (tb-min yj (cells-at rm (+ (* i RLS) 3))) (tb-max last (cells-at rm (+ (* i RLS) 2)))))
+                (if (> ov 0) (return (== 0 1)))))
+          (set i (+ i 1))))
     (while (< w w1)
       (do (if (> (wd-get wd w (hd-tlen)) 0)
             (do (set cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2))
-                (if (and (> cy last) (< cy yj)
-                         (or (> (wd-get wd w (hd-x0)) (+ ex1 POS_TOL)) (< (wd-get wd w (hd-x1)) (- ex0 POS_TOL))))
-                  (set n (+ n 1)))))
+                (if (and (> cy last) (< cy yj) (>= (wd-get wd w (hd-x0)) (- ex0 POS_TOL)) (<= (wd-get wd w (hd-x1)) (+ ex1 POS_TOL))
+                         (tb-caption-lead wd et w w1))
+                  (return (== 0 1)))))
           (set w (+ w 1))))
-    (return (>= n 10))))
+    (return (== 1 1))))
+
+(defn ^I32 tb-cand-number-rows [^Cells tb ^I32 u ^Cells wd ^Cells et ^Cells tc ^Cells tw]
+  (comment "How many rows of candidate u have a number word in one of their cells (its cells are in row order).")
+  (let [^:mut ^I32 c (cells-at tb (+ (* u TBS) 9)) ^:mut ^I32 i 0 ^:mut ^I32 n 0 ^:mut ^I32 last -1]
+    (while (< c (+ (cells-at tb (+ (* u TBS) 9)) (cells-at tb (+ (* u TBS) 10))))
+      (do (set i 0)
+          (while (< i (cells-at tc (+ (* c TCS) 9)))
+            (do (if (and (!= (cells-at tc (* c TCS)) last) (== (tb-number-word wd et (cells-at tw (+ (cells-at tc (+ (* c TCS) 8)) i))) 1))
+                  (do (set n (+ n 1)) (set last (cells-at tc (* c TCS)))))
+                (set i (+ i 1))))
+          (set c (+ c 1))))
+    (return n)))
+
+(defn ^I32 tb-cand-numberless [^:mut ^Cells tb ^I32 c0 ^I32 t0 ^Cells wd ^Cells et ^Cells tc ^Cells tw]
+  (comment "D1227 (ICDAR us-018): the candidates t0.. that a pair of the chain's rules gave, with not one number word in their cells, score 590")
+  (comment "when one the whole chain gave (c0..t0) covers them, has more rows, and numbers in half of them: a header between two of its rules is no table beside")
+  (comment "the one the chain makes (890 against 884, it won and took the page's body away with it). Alone it still stands.")
+  (let [^:mut ^I32 t t0 ^:mut ^I32 c 0 ^:mut ^I32 i 0 ^:mut ^I32 num 0 ^:mut ^I32 u 0 ^:mut ^I32 cover 0]
+    (while (< t (tb-rows-of tb TBS))
+      (do (set num 0)
+          (set c (cells-at tb (+ (* t TBS) 9)))
+          (while (and (== num 0) (< c (+ (cells-at tb (+ (* t TBS) 9)) (cells-at tb (+ (* t TBS) 10)))))
+            (do (set i 0)
+                (while (< i (cells-at tc (+ (* c TCS) 9)))
+                  (do (if (== (tb-number-word wd et (cells-at tw (+ (cells-at tc (+ (* c TCS) 8)) i))) 1) (set num 1))
+                      (set i (+ i 1))))
+                (set c (+ c 1))))
+          (set cover 0) (set u c0)
+          (while (< u t0)
+            (do (if (and (<= (cells-at tb (+ (* u TBS) 2)) (+ (cells-at tb (+ (* t TBS) 2)) POS_TOL))
+                         (>= (cells-at tb (+ (* u TBS) 4)) (- (cells-at tb (+ (* t TBS) 4)) POS_TOL))
+                         (> (cells-at tb (+ (* u TBS) 7)) (cells-at tb (+ (* t TBS) 7)))
+                         (>= (* 2 (tb-cand-number-rows tb u wd et tc tw)) (cells-at tb (+ (* u TBS) 7))))
+                  (set cover 1))
+                (set u (+ u 1))))
+          (if (and (== num 0) (== cover 1) (> (cells-at tb (+ (* t TBS) 6)) 590)) (cells-set tb (+ (* t TBS) 6) 590))
+          (set t (+ t 1))))
+    (return 0)))
 
 (defn ^I32 tb-partial-page [^Cells rm ^:mut ^Cells kc ^I32 page ^Cells wd ^Cells et ^I32 w0 ^I32 w1
                             ^:mut ^Cells used ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
@@ -4967,7 +5028,7 @@
         ^:mut ^I32 i 0
         ^:mut ^I32 j 0
         ^:mut ^I32 pgap 0
-        ^:mut ^I32 ytail 0 ^:mut ^I32 before 0
+        ^:mut ^I32 ytail 0 ^:mut ^I32 before 0 ^:mut ^I32 sub 0
         ^:mut ^I32 cnt 0
         ^:mut ^I32 ex0 0
         ^:mut ^I32 ex1 0
@@ -4991,7 +5052,7 @@
                 (cells-set used i 1)
                 (cells-push used (cells-at rm (+ (* i RLS) 1)))
                 (set j (+ i 1))
-                (while (and (< j nh) (or (<= (- (cells-at rm (+ (* j RLS) 1)) last) 30000) (tb-far-foot wd w0 w1 rm j ex0 ex1 last)))
+                (while (and (< j nh) (or (<= (- (cells-at rm (+ (* j RLS) 1)) last) 30000) (and (tb-far-foot wd et w0 w1 rm j ex0 ex1 last) (== (tb-gap-foreign wd et w0 w1 ex0 ex1 (cells-at rm (+ (* i RLS) 1)) last (cells-at rm (+ (* j RLS) 1)) wl rw sg) 0))))
                   (do (if (== (cells-at used j) 0)
                         (do (let [^I32 a0 (cells-at rm (+ (* j RLS) 2))
                                   ^I32 a1 (cells-at rm (+ (* j RLS) 3))
@@ -5025,7 +5086,9 @@
                       (if (>= cnt 3)
                         (do (set m nh)
                             (while (< (+ m 1) (cells-len used))
-                              (do (tb-partial-try wd et w0 w1 page ex0 ex1 (cells-at used m) (cells-at used (+ m 1)) (cells-at rm (+ (* i RLS) 1)) rm kc wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx)
+                              (do (set sub (tb-rows-of tb TBS))
+                                  (tb-partial-try wd et w0 w1 page ex0 ex1 (cells-at used m) (cells-at used (+ m 1)) (cells-at rm (+ (* i RLS) 1)) rm kc wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx)
+                                  (tb-cand-numberless tb (quot before TBS) sub wd et tc tw)
                                   (set m (+ m 1))))))))
                 (cells-drop used nh)))
           (set i (+ i 1))))
