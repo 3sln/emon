@@ -21792,3 +21792,30 @@ cordvalidation_64's `20,000` is in the paragraph `20,0.00`.
   leaf node holds their value words. cordvalidation_56's change lies
   in a seal.
 - [ ] **Signed off** (maintainer)
+
+### D1219: a ruled band of prose holds several rows (backlog 27)
+
+ICDAR us-032 rules one band around `Stationary:` and, under it, the
+entries `Major` and `Area`, each with a wrapped definition. The band
+was one row. `tb-split-rows` cut a band only when its rows are mostly
+numbers.
+
+- [x] `tb-text-band-cuts`: when that test does not cut a closed band, cut
+  it before a text row that:
+  - follows a gap across the band of at least half the text size and
+    more than twice the band's tightest line gap;
+  - has a word in the stub column and words in two columns;
+  - has no word crossing a column boundary (a note set across the
+    table, us-012 and us-014, refused);
+  - counts only words with a letter or a digit (a form's fill-in
+    lines, pdfa-eng-wds_34, refused).
+  The first row must have a stub word too.
+- [x] Law `test-a-ruled-band-of-prose-holds-a-group-label-and-its-entries`.
+  Without the change the band is one row, `Stationary: Major Area`.
+- [x] Results (cc201 against 199):
+  - us-032 matches its gold row for row (the 3-row body becomes 7).
+  - No other corpus record and no general layout changed; scores the
+    same.
+  - The Go arm's paratest failed in that run only: an unfinished law
+    (issue 63) was in the tree while it ran. The gates ran clean.
+- [ ] **Signed off** (maintainer)

@@ -1529,6 +1529,43 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "reading: well formed");
         emon.Testport.assertText(t, "T4w;Gh;R;Ch[Q1];Ch[Q2];Ch[Q3];Ch[Q4];Gb;R;C[0.00];C[0.10];C[0.20];C[0.30];R;C[1.01];C[1.11];C[1.21];C[1.31];R;C[2.02];C[2.12];C[2.22];C[2.32];R;C[3.03];C[3.13];C[3.23];C[3.33];R;C[4.04];C[4.14];C[4.24];C[4.34];R;C[5.05];C[5.15];C[5.25];C[5.35];R;C[6.06];C[6.16];C[6.26];C[6.36];R;C[7.07];C[7.17];C[7.27];C[7.37];R;C[8.08];C[8.18];C[8.28];C[8.38];", "one table of ten rows (before: the ruled three, and the seven rows under them left as paragraphs)");
     }
+    public static int ttRule3(emon.Port.Cells pa, int y) {
+        // A horizontal rule at y drawn as three segments, one over each column of a 6000-wide three-column grid from x 7200.
+        ttRule(pa, 7200, y - 50, 13200, y + 50);
+        ttRule(pa, 13200, y - 50, 19200, y + 50);
+        ttRule(pa, 19200, y - 50, 25200, y + 50);
+        return 0;
+    }
+    public static void testARuledBandOfProseHoldsAGroupLabelAndItsEntries() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        // Backlog 27 (D1219, ICDAR us-032): one ruled band holds the label `Stationary:` and, under it, the entries `Major` and
+        // `Area`, each with a definition wrapped over two lines. A gap across the table opens each entry.
+        ttRule3(pa, 10000);
+        ttRule3(pa, 12000);
+        ttRule3(pa, 19000);
+        ttRule(pa, 7150, 10000, 7250, 19000);
+        ttRule(pa, 13150, 10000, 13250, 19000);
+        ttRule(pa, 19150, 10000, 19250, 19000);
+        ttRule(pa, 25150, 10000, 25250, 19000);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Source"), 7600, 10600, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Meaning"), 13600, 10600, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Examples"), 19600, 10600, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Stationary:"), 7600, 12400, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Major"), 7600, 14200, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Emits"), 13600, 14200, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Plants"), 19600, 14200, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("more"), 13600, 15100, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Area"), 7600, 16900, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Less"), 13600, 16900, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Shops"), 19600, 16900, 0, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("ever"), 13600, 17800, 0, 0);
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "band: well formed");
+        emon.Testport.assertText(t, "T3r;Gh;R;Ch[Source];Ch[Meaning];Ch[Examples];Gb;R;Cs[Stationary:];C[];C[];R;Cs[Major];C[Emits more];C[Plants];R;Cs[Area];C[Less ever];C[Shops];", "the label and each entry are rows of their own (before: one row of three cells, `Stationary: Major Area`)");
+    }
     public static int ttRow3(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int y, byte[] a, byte[] b, byte[] c) {
         // A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).
         ttAt(wd, ln, et, a, 7600, y, 0, 0);

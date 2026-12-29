@@ -3604,6 +3604,111 @@ public static class Table {
         }
         return found;
     }
+    internal static int TbBandCol(emon.Port.Cells xs, int x) {
+        // The lattice column (0-based) whose span holds x, by the column boundaries xs.
+        int c = 1;
+        while ((c < (emon.Port.CellsLen(xs) - 1)) && (x >= emon.Port.CellsAt(xs, c))) {
+            c += 1;
+        }
+        return c - 1;
+    }
+    internal static bool TbWordAlnum(emon.Port.Cells wd, emon.Port.Cells et, int w) {
+        // D1219: does the word hold a letter or a digit (not a fill-in line of underscores, nor punctuation alone).
+        int ts = Evidence.WdGet(wd, w, Evidence.HdTstart());
+        int tl = Evidence.WdGet(wd, w, Evidence.HdTlen());
+        int j = 0;
+        int c = 0;
+        while (j < tl) {
+            c = emon.Port.CellsAt(et, ts + j);
+            if (((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) || (c >= 192)) {
+                return 1 == 1;
+            }
+            j += 1;
+        }
+        return 0 == 1;
+    }
+    internal static int TbBandLineCols(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells xs, int i) {
+        // Backlog 27 (D1219): of text row i of a band, 1 when it has a word in the stub column, plus 2 when its words
+        // fall in two columns or more; -1 when a word crosses a column boundary (a note set across the table). Only words
+        // with a letter or a digit count: a row of fill-in lines is no entry (a form's ruled blanks, pdfa-eng-wds_34).
+        int k = 0;
+        int c = 0;
+        int stub = 0;
+        int first = -1;
+        int two = 0;
+        int w = 0;
+        while (k < emon.Port.CellsAt(rw, (i * Rws) + 1)) {
+            w = emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, i * Rws) + k);
+            c = TbBandCol(xs, TbWordCx(wd, w));
+            if (((c > 0) && (Evidence.WdGet(wd, w, Evidence.HdX0()) < emon.Port.CellsAt(xs, c))) || (((c + 1) < (emon.Port.CellsLen(xs) - 1)) && (Evidence.WdGet(wd, w, Evidence.HdX1()) > emon.Port.CellsAt(xs, c + 1)))) {
+                return -1;
+            }
+            if (TbWordAlnum(wd, et, w)) {
+                if (c == 0) {
+                    stub = 1;
+                }
+                if (first < 0) {
+                    first = c;
+                } else if (c != first) {
+                    two = 2;
+                }
+            }
+            k += 1;
+        }
+        return stub + two;
+    }
+    internal static int TbTextBandCuts(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells xs, int nb, int y0, int y1, emon.Port.Cells so, emon.Port.Cells bd) {
+        // Backlog 27 (D1219, ICDAR us-032): a ruled band of prose that holds several rows, as a group label over its
+        // entries (`Stationary:` over `Major` and `Area`, each with its wrapped definition). Cut before a text row that
+        // follows a gap, across the band, of half the text size or more and twice the band's tightest line gap, and that
+        // has a word in the stub column and words in two columns: every piece then opens with its stub. Cuts go to `so`, the
+        // band to `bd`. Answers how many.
+        int i = 1;
+        int gap = 0;
+        int least = 2000000000;
+        int n = 0;
+        int size = 0;
+        if (nb < 2) {
+            return 0;
+        }
+        if ((TbBandLineCols(wd, et, wl, rw, xs, 0) & 1) != 1) {
+            return 0;
+        }
+        while (i < nb) {
+            gap = emon.Port.CellsAt(rw, (i * Rws) + 6) - emon.Port.CellsAt(rw, ((i - 1) * Rws) + 7);
+            if (gap < 0) {
+                gap = 0;
+            }
+            if (gap < least) {
+                least = gap;
+            }
+            i += 1;
+        }
+        i = 1;
+        while (i < nb) {
+            gap = emon.Port.CellsAt(rw, (i * Rws) + 6) - emon.Port.CellsAt(rw, ((i - 1) * Rws) + 7);
+            size = emon.Port.CellsAt(rw, (i * Rws) + 3);
+            if (((2 * gap) >= size) && (gap > (2 * least)) && (TbBandLineCols(wd, et, wl, rw, xs, i) == 3)) {
+                n += 1;
+            }
+            i += 1;
+        }
+        if (n == 0) {
+            return 0;
+        }
+        emon.Port.CellsPush(bd, y0);
+        emon.Port.CellsPush(bd, y1);
+        i = 1;
+        while (i < nb) {
+            gap = emon.Port.CellsAt(rw, (i * Rws) + 6) - emon.Port.CellsAt(rw, ((i - 1) * Rws) + 7);
+            size = emon.Port.CellsAt(rw, (i * Rws) + 3);
+            if (((2 * gap) >= size) && (gap > (2 * least)) && (TbBandLineCols(wd, et, wl, rw, xs, i) == 3)) {
+                emon.Port.CellsPush(so, (emon.Port.CellsAt(rw, ((i - 1) * Rws) + 7) + emon.Port.CellsAt(rw, (i * Rws) + 6)) / 2);
+            }
+            i += 1;
+        }
+        return n;
+    }
     internal static int TbSplitRows(emon.Port.Cells rm, int root, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells xs, emon.Port.Cells ys, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells occ, emon.Port.Cells rmap, emon.Port.Cells so, emon.Port.Cells bd, emon.Port.Cells an, int page) {
         // P12.2 (smoke review, issue 2: BLS, BEA, a 10-K): the rows of a lattice with fewer row cuts than its text has rows. A band between two
         // rules that are drawn across every column, with no word crossing an undrawn outer boundary, holds the rows of a table when the baselines of its words, told into table rows as an unruled table's
@@ -3627,6 +3732,7 @@ public static class Table {
         int prev = -1;
         int ncol = 0;
         int hasnum = 0;
+        int nbd = 0;
         int w = 0;
         emon.Port.CellsDrop(so, 0);
         emon.Port.CellsDrop(bd, 0);
@@ -3655,6 +3761,7 @@ public static class Table {
             }
             if ((closed == 1) && (TbSingleWidgetBand(an, page, emon.Port.CellsAt(xs, 0), emon.Port.CellsAt(ys, r), emon.Port.CellsAt(xs, nc), emon.Port.CellsAt(ys, r + 1)) == 0)) {
                 nb = TbRows(wd, et, w0, w1, emon.Port.CellsAt(xs, 0), emon.Port.CellsAt(ys, r), emon.Port.CellsAt(xs, nc), emon.Port.CellsAt(ys, r + 1), wl, rw, sg);
+                nbd = emon.Port.CellsLen(bd);
                 if (nb >= TbSplitMin) {
                     emon.Port.CellsDrop(ch, 0);
                     c = 1;
@@ -3700,6 +3807,10 @@ public static class Table {
                             i += 1;
                         }
                     }
+                }
+                // D1219: a band of prose rows, where the numbers' test did not cut it
+                if ((emon.Port.CellsLen(bd) == nbd) && (nc > 1)) {
+                    TbTextBandCuts(wd, et, wl, rw, xs, nb, emon.Port.CellsAt(ys, r), emon.Port.CellsAt(ys, r + 1), so, bd);
                 }
             }
             r += 1;

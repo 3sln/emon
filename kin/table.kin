@@ -2988,6 +2988,72 @@
           (set i (+ i 1))))
     (return found)))
 
+(defn ^I32 tb-band-col [^Cells xs ^I32 x]
+  (comment "The lattice column (0-based) whose span holds x, by the column boundaries xs.")
+  (let [^:mut ^I32 c 1]
+    (while (and (< c (- (cells-len xs) 1)) (>= x (cells-at xs c)))
+      (set c (+ c 1)))
+    (return (- c 1))))
+
+(defn ^Bool tb-word-alnum [^Cells wd ^Cells et ^I32 w]
+  (comment "D1219: does the word hold a letter or a digit (not a fill-in line of underscores, nor punctuation alone).")
+  (let [^I32 ts (wd-get wd w (hd-tstart)) ^I32 tl (wd-get wd w (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0]
+    (while (< j tl)
+      (do (set c (cells-at et (+ ts j)))
+          (if (or (and (>= c 48) (<= c 57)) (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122)) (>= c 192)) (return (== 1 1)))
+          (set j (+ j 1))))
+    (return (== 0 1))))
+
+(defn ^I32 tb-band-line-cols [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells xs ^I32 i]
+  (comment "Backlog 27 (D1219): of text row i of a band, 1 when it has a word in the stub column, plus 2 when its words")
+  (comment "fall in two columns or more; -1 when a word crosses a column boundary (a note set across the table). Only words")
+  (comment "with a letter or a digit count: a row of fill-in lines is no entry (a form's ruled blanks, pdfa-eng-wds_34).")
+  (let [^:mut ^I32 k 0 ^:mut ^I32 c 0 ^:mut ^I32 stub 0 ^:mut ^I32 first -1 ^:mut ^I32 two 0 ^:mut ^I32 w 0]
+    (while (< k (cells-at rw (+ (* i RWS) 1)))
+      (do (set w (cells-at wl (+ (cells-at rw (* i RWS)) k)))
+          (set c (tb-band-col xs (tb-word-cx wd w)))
+          (if (or (and (> c 0) (< (wd-get wd w (hd-x0)) (cells-at xs c)))
+                  (and (< (+ c 1) (- (cells-len xs) 1)) (> (wd-get wd w (hd-x1)) (cells-at xs (+ c 1)))))
+            (return -1))
+          (if (tb-word-alnum wd et w)
+            (do (if (== c 0) (set stub 1))
+                (if (< first 0) (set first c) (if (!= c first) (set two 2)))))
+          (set k (+ k 1))))
+    (return (+ stub two))))
+
+(defn ^I32 tb-text-band-cuts [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells xs ^I32 nb ^I32 y0 ^I32 y1 ^:mut ^Cells so ^:mut ^Cells bd]
+  (comment "Backlog 27 (D1219, ICDAR us-032): a ruled band of prose that holds several rows, as a group label over its")
+  (comment "entries (`Stationary:` over `Major` and `Area`, each with its wrapped definition). Cut before a text row that")
+  (comment "follows a gap, across the band, of half the text size or more and twice the band's tightest line gap, and that")
+  (comment "has a word in the stub column and words in two columns: every piece then opens with its stub. Cuts go to `so`, the")
+  (comment "band to `bd`. Answers how many.")
+  (let [^:mut ^I32 i 1 ^:mut ^I32 gap 0 ^:mut ^I32 least 2000000000 ^:mut ^I32 n 0 ^:mut ^I32 size 0]
+    (if (< nb 2) (return 0))
+    (if (!= (bit-and (tb-band-line-cols wd et wl rw xs 0) 1) 1) (return 0))
+    (while (< i nb)
+      (do (set gap (- (cells-at rw (+ (* i RWS) 6)) (cells-at rw (+ (* (- i 1) RWS) 7))))
+          (if (< gap 0) (set gap 0))
+          (if (< gap least) (set least gap))
+          (set i (+ i 1))))
+    (set i 1)
+    (while (< i nb)
+      (do (set gap (- (cells-at rw (+ (* i RWS) 6)) (cells-at rw (+ (* (- i 1) RWS) 7))))
+          (set size (cells-at rw (+ (* i RWS) 3)))
+          (if (and (>= (* 2 gap) size) (> gap (* 2 least)) (== (tb-band-line-cols wd et wl rw xs i) 3))
+            (set n (+ n 1)))
+          (set i (+ i 1))))
+    (if (== n 0) (return 0))
+    (cells-push bd y0)
+    (cells-push bd y1)
+    (set i 1)
+    (while (< i nb)
+      (do (set gap (- (cells-at rw (+ (* i RWS) 6)) (cells-at rw (+ (* (- i 1) RWS) 7))))
+          (set size (cells-at rw (+ (* i RWS) 3)))
+          (if (and (>= (* 2 gap) size) (> gap (* 2 least)) (== (tb-band-line-cols wd et wl rw xs i) 3))
+            (cells-push so (quot (+ (cells-at rw (+ (* (- i 1) RWS) 7)) (cells-at rw (+ (* i RWS) 6))) 2)))
+          (set i (+ i 1))))
+    (return n)))
+
 (defn ^I32 tb-split-rows [^Cells rm ^I32 root ^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^Cells xs ^:mut ^Cells ys
                           ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg ^:mut ^Cells ch ^:mut ^Cells occ ^:mut ^Cells rmap ^:mut ^Cells so ^:mut ^Cells bd ^Cells an ^I32 page]
   (comment "P12.2 (smoke review, issue 2: BLS, BEA, a 10-K): the rows of a lattice with fewer row cuts than its text has rows. A band between two")
@@ -3012,6 +3078,7 @@
         ^:mut ^I32 prev -1
         ^:mut ^I32 ncol 0
         ^:mut ^I32 hasnum 0
+        ^:mut ^I32 nbd 0
         ^:mut ^I32 w 0]
     (cells-drop so 0)
     (cells-drop bd 0)
@@ -3030,6 +3097,7 @@
                 (set c (+ c 1))))
           (if (and (== closed 1) (== (tb-single-widget-band an page (cells-at xs 0) (cells-at ys r) (cells-at xs nc) (cells-at ys (+ r 1))) 0))
             (do (set nb (tb-rows wd et w0 w1 (cells-at xs 0) (cells-at ys r) (cells-at xs nc) (cells-at ys (+ r 1)) wl rw sg))
+                (set nbd (cells-len bd))
                 (if (>= nb TB_SPLIT_MIN)
                   (do (cells-drop ch 0)
                       (set c 1)
@@ -3064,7 +3132,10 @@
                               (do (if (!= (cells-at rmap i) (cells-at rmap (- i 1)))
                                     (cells-push so (quot (+ (+ (cells-at rw (+ (* (- i 1) RWS) 6)) (cells-at rw (+ (* (- i 1) RWS) 7)))
                                                             (+ (cells-at rw (+ (* i RWS) 6)) (cells-at rw (+ (* i RWS) 7)))) 4)))
-                                  (set i (+ i 1))))))))))
+                                  (set i (+ i 1))))))))
+                (comment "D1219: a band of prose rows, where the numbers' test did not cut it")
+                (if (and (== (cells-len bd) nbd) (> nc 1))
+                  (tb-text-band-cuts wd et wl rw xs nb (cells-at ys r) (cells-at ys (+ r 1)) so bd))))
           (set r (+ r 1))))
     (set i 0)
     (while (< i (cells-len so))

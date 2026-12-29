@@ -3612,6 +3612,111 @@ pub(crate) fn tb_single_widget_band(an: &mut crate::port::Cells, page: i32, x0: 
     }
     return found;
 }
+pub(crate) fn tb_band_col(xs: &mut crate::port::Cells, x: i32) -> i32 {
+    // The lattice column (0-based) whose span holds x, by the column boundaries xs.
+    let mut c: i32 = 1;
+    while (c < (crate::port::cells_len(xs) - 1)) && (x >= crate::port::cells_at(xs, c)) {
+        c += 1;
+    }
+    return c - 1;
+}
+pub(crate) fn tb_word_alnum(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> bool {
+    // D1219: does the word hold a letter or a digit (not a fill-in line of underscores, nor punctuation alone).
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    let tl: i32 = wd_get(wd, w, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    while j < tl {
+        c = crate::port::cells_at(et, ts + j);
+        if ((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) || (c >= 192) {
+            return 1 == 1;
+        }
+        j += 1;
+    }
+    return 0 == 1;
+}
+pub(crate) fn tb_band_line_cols(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, xs: &mut crate::port::Cells, i: i32) -> i32 {
+    // Backlog 27 (D1219): of text row i of a band, 1 when it has a word in the stub column, plus 2 when its words
+    // fall in two columns or more; -1 when a word crosses a column boundary (a note set across the table). Only words
+    // with a letter or a digit count: a row of fill-in lines is no entry (a form's ruled blanks, pdfa-eng-wds_34).
+    let mut k: i32 = 0;
+    let mut c: i32 = 0;
+    let mut stub: i32 = 0;
+    let mut first: i32 = -1;
+    let mut two: i32 = 0;
+    let mut w: i32 = 0;
+    while k < crate::port::cells_at(rw, (i * RWS) + 1) {
+        w = crate::port::cells_at(wl, crate::port::cells_at(rw, i * RWS) + k);
+        c = tb_band_col(xs, tb_word_cx(wd, w));
+        if ((c > 0) && (wd_get(wd, w, hd_x0()) < crate::port::cells_at(xs, c))) || (((c + 1) < (crate::port::cells_len(xs) - 1)) && (wd_get(wd, w, hd_x1()) > crate::port::cells_at(xs, c + 1))) {
+            return -1;
+        }
+        if tb_word_alnum(wd, et, w) {
+            if c == 0 {
+                stub = 1;
+            }
+            if first < 0 {
+                first = c;
+            } else if c != first {
+                two = 2;
+            }
+        }
+        k += 1;
+    }
+    return stub + two;
+}
+pub(crate) fn tb_text_band_cuts(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, xs: &mut crate::port::Cells, nb: i32, y0: i32, y1: i32, mut so: &mut crate::port::Cells, mut bd: &mut crate::port::Cells) -> i32 {
+    // Backlog 27 (D1219, ICDAR us-032): a ruled band of prose that holds several rows, as a group label over its
+    // entries (`Stationary:` over `Major` and `Area`, each with its wrapped definition). Cut before a text row that
+    // follows a gap, across the band, of half the text size or more and twice the band's tightest line gap, and that
+    // has a word in the stub column and words in two columns: every piece then opens with its stub. Cuts go to `so`, the
+    // band to `bd`. Answers how many.
+    let mut i: i32 = 1;
+    let mut gap: i32 = 0;
+    let mut least: i32 = 2000000000;
+    let mut n: i32 = 0;
+    let mut size: i32 = 0;
+    if nb < 2 {
+        return 0;
+    }
+    if (tb_band_line_cols(wd, et, wl, rw, xs, 0) & 1) != 1 {
+        return 0;
+    }
+    while i < nb {
+        gap = crate::port::cells_at(rw, (i * RWS) + 6) - crate::port::cells_at(rw, ((i - 1) * RWS) + 7);
+        if gap < 0 {
+            gap = 0;
+        }
+        if gap < least {
+            least = gap;
+        }
+        i += 1;
+    }
+    i = 1;
+    while i < nb {
+        gap = crate::port::cells_at(rw, (i * RWS) + 6) - crate::port::cells_at(rw, ((i - 1) * RWS) + 7);
+        size = crate::port::cells_at(rw, (i * RWS) + 3);
+        if ((2 * gap) >= size) && (gap > (2 * least)) && (tb_band_line_cols(wd, et, wl, rw, xs, i) == 3) {
+            n += 1;
+        }
+        i += 1;
+    }
+    if n == 0 {
+        return 0;
+    }
+    crate::port::cells_push(bd, y0);
+    crate::port::cells_push(bd, y1);
+    i = 1;
+    while i < nb {
+        gap = crate::port::cells_at(rw, (i * RWS) + 6) - crate::port::cells_at(rw, ((i - 1) * RWS) + 7);
+        size = crate::port::cells_at(rw, (i * RWS) + 3);
+        if ((2 * gap) >= size) && (gap > (2 * least)) && (tb_band_line_cols(wd, et, wl, rw, xs, i) == 3) {
+            crate::port::cells_push(so, (crate::port::cells_at(rw, ((i - 1) * RWS) + 7) + crate::port::cells_at(rw, (i * RWS) + 6)) / 2);
+        }
+        i += 1;
+    }
+    return n;
+}
 pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, xs: &mut crate::port::Cells, mut ys: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut occ: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut bd: &mut crate::port::Cells, an: &mut crate::port::Cells, page: i32) -> i32 {
     // P12.2 (smoke review, issue 2: BLS, BEA, a 10-K): the rows of a lattice with fewer row cuts than its text has rows. A band between two
     // rules that are drawn across every column, with no word crossing an undrawn outer boundary, holds the rows of a table when the baselines of its words, told into table rows as an unruled table's
@@ -3635,6 +3740,7 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
     let mut prev: i32 = -1;
     let mut ncol: i32 = 0;
     let mut hasnum: i32 = 0;
+    let mut nbd: i32 = 0;
     let mut w: i32 = 0;
     crate::port::cells_drop(so, 0);
     crate::port::cells_drop(bd, 0);
@@ -3663,6 +3769,7 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
         }
         if (closed == 1) && (tb_single_widget_band(an, page, crate::port::cells_at(xs, 0), crate::port::cells_at(ys, r), crate::port::cells_at(xs, nc), crate::port::cells_at(ys, r + 1)) == 0) {
             nb = tb_rows(wd, et, w0, w1, crate::port::cells_at(xs, 0), crate::port::cells_at(ys, r), crate::port::cells_at(xs, nc), crate::port::cells_at(ys, r + 1), wl, rw, sg);
+            nbd = crate::port::cells_len(bd);
             if nb >= TB_SPLIT_MIN {
                 crate::port::cells_drop(ch, 0);
                 c = 1;
@@ -3708,6 +3815,10 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
                         i += 1;
                     }
                 }
+            }
+            // D1219: a band of prose rows, where the numbers' test did not cut it
+            if (crate::port::cells_len(bd) == nbd) && (nc > 1) {
+                tb_text_band_cuts(wd, et, wl, rw, xs, nb, crate::port::cells_at(ys, r), crate::port::cells_at(ys, r + 1), so, bd);
             }
         }
         r += 1;

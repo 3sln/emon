@@ -1559,6 +1559,44 @@ public static class Tabletest {
         emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "reading: well formed");
         emon.Testport.AssertText(t, "T4w;Gh;R;Ch[Q1];Ch[Q2];Ch[Q3];Ch[Q4];Gb;R;C[0.00];C[0.10];C[0.20];C[0.30];R;C[1.01];C[1.11];C[1.21];C[1.31];R;C[2.02];C[2.12];C[2.22];C[2.32];R;C[3.03];C[3.13];C[3.23];C[3.33];R;C[4.04];C[4.14];C[4.24];C[4.34];R;C[5.05];C[5.15];C[5.25];C[5.35];R;C[6.06];C[6.16];C[6.26];C[6.36];R;C[7.07];C[7.17];C[7.27];C[7.37];R;C[8.08];C[8.18];C[8.28];C[8.38];", "one table of ten rows (before: the ruled three, and the seven rows under them left as paragraphs)");
     }
+    internal static int TtRule3(emon.Port.Cells pa, int y) {
+        // A horizontal rule at y drawn as three segments, one over each column of a 6000-wide three-column grid from x 7200.
+        TtRule(pa, 7200, y - 50, 13200, y + 50);
+        TtRule(pa, 13200, y - 50, 19200, y + 50);
+        TtRule(pa, 19200, y - 50, 25200, y + 50);
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestARuledBandOfProseHoldsAGroupLabelAndItsEntries() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        // Backlog 27 (D1219, ICDAR us-032): one ruled band holds the label `Stationary:` and, under it, the entries `Major` and
+        // `Area`, each with a definition wrapped over two lines. A gap across the table opens each entry.
+        TtRule3(pa, 10000);
+        TtRule3(pa, 12000);
+        TtRule3(pa, 19000);
+        TtRule(pa, 7150, 10000, 7250, 19000);
+        TtRule(pa, 13150, 10000, 13250, 19000);
+        TtRule(pa, 19150, 10000, 19250, 19000);
+        TtRule(pa, 25150, 10000, 25250, 19000);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Source"), 7600, 10600, 1, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Meaning"), 13600, 10600, 1, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Examples"), 19600, 10600, 1, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Stationary:"), 7600, 12400, 0, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Major"), 7600, 14200, 0, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Emits"), 13600, 14200, 0, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Plants"), 19600, 14200, 0, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("more"), 13600, 15100, 0, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Area"), 7600, 16900, 0, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Less"), 13600, 16900, 0, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Shops"), 19600, 16900, 0, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("ever"), 13600, 17800, 0, 0);
+        emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "band: well formed");
+        emon.Testport.AssertText(t, "T3r;Gh;R;Ch[Source];Ch[Meaning];Ch[Examples];Gb;R;Cs[Stationary:];C[];C[];R;Cs[Major];C[Emits more];C[Plants];R;Cs[Area];C[Less ever];C[Shops];", "the label and each entry are rows of their own (before: one row of three cells, `Stationary: Major Area`)");
+    }
     internal static int TtRow3(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int y, byte[] a, byte[] b, byte[] c) {
         // A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).
         TtAt(wd, ln, et, a, 7600, y, 0, 0);

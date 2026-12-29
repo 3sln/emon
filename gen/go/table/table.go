@@ -3806,6 +3806,115 @@ func tbSingleWidgetBand(an *port.Cells, page int32, x0 int32, y0 int32, x1 int32
 	return found
 }
 
+func tbBandCol(xs *port.Cells, x int32) int32 {
+	// The lattice column (0-based) whose span holds x, by the column boundaries xs.
+	var c int32 = 1
+	for (c < (port.CellsLen(xs) - 1)) && (x >= port.CellsAt(xs, c)) {
+		c += 1
+	}
+	return c - 1
+}
+
+func tbWordAlnum(wd *port.Cells, et *port.Cells, w int32) bool {
+	// D1219: does the word hold a letter or a digit (not a fill-in line of underscores, nor punctuation alone).
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var tl int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	for j < tl {
+		c = port.CellsAt(et, ts+j)
+		if ((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) || (c >= 192) {
+			return 1 == 1
+		}
+		j += 1
+	}
+	return 0 == 1
+}
+
+func tbBandLineCols(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, xs *port.Cells, i int32) int32 {
+	// Backlog 27 (D1219): of text row i of a band, 1 when it has a word in the stub column, plus 2 when its words
+	// fall in two columns or more; -1 when a word crosses a column boundary (a note set across the table). Only words
+	// with a letter or a digit count: a row of fill-in lines is no entry (a form's ruled blanks, pdfa-eng-wds_34).
+	var k int32 = 0
+	var c int32 = 0
+	var stub int32 = 0
+	var first int32 = -1
+	var two int32 = 0
+	var w int32 = 0
+	for k < port.CellsAt(rw, (i*rws)+1) {
+		w = port.CellsAt(wl, port.CellsAt(rw, i*rws)+k)
+		c = tbBandCol(xs, tbWordCx(wd, w))
+		if ((c > 0) && (evidence.WdGet(wd, w, evidence.HdX0()) < port.CellsAt(xs, c))) || (((c + 1) < (port.CellsLen(xs) - 1)) && (evidence.WdGet(wd, w, evidence.HdX1()) > port.CellsAt(xs, c+1))) {
+			return -1
+		}
+		if tbWordAlnum(wd, et, w) {
+			if c == 0 {
+				stub = 1
+			}
+			if first < 0 {
+				first = c
+			} else if c != first {
+				two = 2
+			}
+		}
+		k += 1
+	}
+	return stub + two
+}
+
+func tbTextBandCuts(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, xs *port.Cells, nb int32, y0 int32, y1 int32, so *port.Cells, bd *port.Cells) int32 {
+	// Backlog 27 (D1219, ICDAR us-032): a ruled band of prose that holds several rows, as a group label over its
+	// entries (`Stationary:` over `Major` and `Area`, each with its wrapped definition). Cut before a text row that
+	// follows a gap, across the band, of half the text size or more and twice the band's tightest line gap, and that
+	// has a word in the stub column and words in two columns: every piece then opens with its stub. Cuts go to `so`, the
+	// band to `bd`. Answers how many.
+	var i int32 = 1
+	var gap int32 = 0
+	var least int32 = 2000000000
+	var n int32 = 0
+	var size int32 = 0
+	if nb < 2 {
+		return 0
+	}
+	if (tbBandLineCols(wd, et, wl, rw, xs, 0) & 1) != 1 {
+		return 0
+	}
+	for i < nb {
+		gap = port.CellsAt(rw, (i*rws)+6) - port.CellsAt(rw, ((i-1)*rws)+7)
+		if gap < 0 {
+			gap = 0
+		}
+		if gap < least {
+			least = gap
+		}
+		i += 1
+	}
+	i = 1
+	for i < nb {
+		gap = port.CellsAt(rw, (i*rws)+6) - port.CellsAt(rw, ((i-1)*rws)+7)
+		size = port.CellsAt(rw, (i*rws)+3)
+		if ((2 * gap) >= size) && (gap > (2 * least)) && (tbBandLineCols(wd, et, wl, rw, xs, i) == 3) {
+			n += 1
+		}
+		i += 1
+	}
+	if n == 0 {
+		return 0
+	}
+	port.CellsPush(bd, y0)
+	port.CellsPush(bd, y1)
+	i = 1
+	for i < nb {
+		gap = port.CellsAt(rw, (i*rws)+6) - port.CellsAt(rw, ((i-1)*rws)+7)
+		size = port.CellsAt(rw, (i*rws)+3)
+		if ((2 * gap) >= size) && (gap > (2 * least)) && (tbBandLineCols(wd, et, wl, rw, xs, i) == 3) {
+			port.CellsPush(so, (port.CellsAt(rw, ((i-1)*rws)+7)+port.CellsAt(rw, (i*rws)+6))/2)
+		}
+		i += 1
+	}
+	return n
+}
+
 func tbSplitRows(rm *port.Cells, root int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, xs *port.Cells, ys *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, occ *port.Cells, rmap *port.Cells, so *port.Cells, bd *port.Cells, an *port.Cells, page int32) int32 {
 	// P12.2 (smoke review, issue 2: BLS, BEA, a 10-K): the rows of a lattice with fewer row cuts than its text has rows. A band between two
 	// rules that are drawn across every column, with no word crossing an undrawn outer boundary, holds the rows of a table when the baselines of its words, told into table rows as an unruled table's
@@ -3829,6 +3938,7 @@ func tbSplitRows(rm *port.Cells, root int32, wd *port.Cells, et *port.Cells, w0 
 	var prev int32 = -1
 	var ncol int32 = 0
 	var hasnum int32 = 0
+	var nbd int32 = 0
 	var w int32 = 0
 	port.CellsDrop(so, 0)
 	port.CellsDrop(bd, 0)
@@ -3857,6 +3967,7 @@ func tbSplitRows(rm *port.Cells, root int32, wd *port.Cells, et *port.Cells, w0 
 		}
 		if (closed == 1) && (tbSingleWidgetBand(an, page, port.CellsAt(xs, 0), port.CellsAt(ys, r), port.CellsAt(xs, nc), port.CellsAt(ys, r+1)) == 0) {
 			nb = tbRows(wd, et, w0, w1, port.CellsAt(xs, 0), port.CellsAt(ys, r), port.CellsAt(xs, nc), port.CellsAt(ys, r+1), wl, rw, sg)
+			nbd = port.CellsLen(bd)
 			if nb >= tbSplitMin {
 				port.CellsDrop(ch, 0)
 				c = 1
@@ -3902,6 +4013,10 @@ func tbSplitRows(rm *port.Cells, root int32, wd *port.Cells, et *port.Cells, w0 
 						i += 1
 					}
 				}
+			}
+			// D1219: a band of prose rows, where the numbers' test did not cut it
+			if (port.CellsLen(bd) == nbd) && (nc > 1) {
+				tbTextBandCuts(wd, et, wl, rw, xs, nb, port.CellsAt(ys, r), port.CellsAt(ys, r+1), so, bd)
 			}
 		}
 		r += 1

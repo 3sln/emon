@@ -120,6 +120,19 @@ I merged overlapping items into one row each (cord-summary, cord-extras, lexicon
     show the same layout. The issue's exact file needs a manual download.
 - Fixtures for #61 are in `.cache/issues/61/` (`oo.pdf`, `word.pdf`).
   Their hashes match the issue.
+- **#63 (queued 2026-12-28). A bill's nested list loses a wrapped
+  subclause and its next-page continuation.** H.R. 3100 enrolled,
+  `.cache/issues/63/bill.pdf` (SHA-256 matches the issue).
+  - Bill layout: each marker one indent step in, its runover one step
+    out ((A) at x 256 runs over at 236, the x of (1)'s marker).
+  - (A)'s runover `by’’;` becomes a paragraph of its own. That closes
+    the lists, so (B) and (C) start a new top-level list. `pa-new-par`
+    makes the break: a forced join there restores it. (B)'s runover,
+    with the same geometry, joins.
+  - (5)'s quoted `(iv)` text on page 2 is a new section under the
+    running label `H. R. 3100—2`, read as a heading.
+  - Next: bisect `pa-new-par` for (A); then the running label, and the
+    page-break continuation of an item that ends `the following:`.
 
 ## Larger design items (multi-step)
 - Signed single-amount ledgers (opening + Σ = closing). Prerequisites: the si-grid-money space, `$` and en-dash parsing (bsb-005), the `531.56 0.00` cell split, and cross-page linking. The linking has several parts: a head row with a date and money cell counts as body, a one-row continuation linked by balance, and word-level footer removal.
