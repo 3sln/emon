@@ -3577,10 +3577,11 @@ pub(crate) fn tb_sub_end(wd: &mut crate::port::Cells, et: &mut crate::port::Cell
     return e;
 }
 pub(crate) fn tb_crossed(wd: &mut crate::port::Cells, w0: i32, w1: i32, x: i32, ya: i32, yb: i32) -> bool {
-    // P12.2: does a word whose centre is in the rows ya..yb lie across x (starts before it, ends after it).
+    // P12.2: does a word whose centre is in the rows ya..yb lie across x (starts before it, ends after it), by more than POS_TOL on
+    // each side. D1225 (ICDAR us-001): a word set flush with the band's edge starts a hundredth of a point before it, and is inside.
     let mut w: i32 = w0;
     while w < w1 {
-        if (wd_get(wd, w, hd_x0()) < x) && (wd_get(wd, w, hd_x1()) > x) {
+        if (wd_get(wd, w, hd_x0()) < (x - POS_TOL)) && (wd_get(wd, w, hd_x1()) > (x + POS_TOL)) {
             if (wd_get(wd, w, hd_tlen()) > 0) && tb_upright(wd, w) {
                 let cy: i32 = (wd_get(wd, w, hd_y0()) + wd_get(wd, w, hd_y1())) / 2;
                 if (cy >= ya) && (cy <= yb) {

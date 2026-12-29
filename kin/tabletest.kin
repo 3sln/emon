@@ -1376,6 +1376,27 @@
     (assert-text t "T3r;Gh;R;Ch[Source];Ch[Meaning];Ch[Examples];Gb;R;Cs[Stationary:];C[];C[];R;Cs[Major];C[Emits more];C[Plants];R;Cs[Area];C[Less ever];C[Shops];"
                  "the label and each entry are rows of their own (before: one row of three cells, `Stationary: Major Area`)")))
 
+(deftest test-a-label-flush-with-an-unruled-edge-does-not-cross-it
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text t (new-text) ^:mut ^I32 r 0]
+    (comment "D1225 (ICDAR us-001): a ruled band of number rows, its outer edges undrawn, with labels set flush with the rules' left end")
+    (comment "and starting a hundredth of a point before it. The label was taken to lie across the edge, and the band stayed one row.")
+    (tt-rule3 pa 10000)
+    (tt-rule3 pa 12000)
+    (tt-rule3 pa 19000)
+    (tt-rule pa 13150 10000 13250 19000)
+    (tt-rule pa 19150 10000 19250 19000)
+    (tt-at wd ln et (text-blob "Group") 7600 10600 1 0)
+    (tt-at wd ln et (text-blob "2005") 13600 10600 1 0)
+    (tt-at wd ln et (text-blob "2010") 19600 10600 1 0)
+    (while (< r 5)
+      (do (tt-word wd ln et (text-blob "Ages") 7199 (+ 12400 (* r 1200)) 9600 (+ 13200 (* r 1200)) 0)
+          (tt-at wd ln et (text-blob "54,425") 13600 (+ 12400 (* r 1200)) 0 0)
+          (tt-at wd ln et (text-blob "56,672") 19600 (+ 12400 (* r 1200)) 0 0)
+          (set r (+ r 1))))
+    (assert-eq (tt-run wd ln et pa t) 0 "flush: well formed")
+    (assert-text t "T3r;Gh;R;Ch[Group];Ch[2005];Ch[2010];Gb;R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];" "each baseline of the band is a row")))
+
 (defn ^I32 tt-row3 [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^I32 y ^Blob a ^Blob b ^Blob c]
   (comment "A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).")
   (tt-at wd ln et a 7600 y 0 0)

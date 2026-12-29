@@ -3569,10 +3569,11 @@ public final class Table {
         return e;
     }
     public static boolean tbCrossed(emon.Port.Cells wd, int w0, int w1, int x, int ya, int yb) {
-        // P12.2: does a word whose centre is in the rows ya..yb lie across x (starts before it, ends after it).
+        // P12.2: does a word whose centre is in the rows ya..yb lie across x (starts before it, ends after it), by more than POS_TOL on
+        // each side. D1225 (ICDAR us-001): a word set flush with the band's edge starts a hundredth of a point before it, and is inside.
         int w = w0;
         while (w < w1) {
-            if ((Evidence.wdGet(wd, w, Evidence.hdX0()) < x) && (Evidence.wdGet(wd, w, Evidence.hdX1()) > x)) {
+            if ((Evidence.wdGet(wd, w, Evidence.hdX0()) < (x - POS_TOL)) && (Evidence.wdGet(wd, w, Evidence.hdX1()) > (x + POS_TOL))) {
                 if ((Evidence.wdGet(wd, w, Evidence.hdTlen()) > 0) && tbUpright(wd, w)) {
                     int cy = (Evidence.wdGet(wd, w, Evidence.hdY0()) + Evidence.wdGet(wd, w, Evidence.hdY1())) / 2;
                     if ((cy >= ya) && (cy <= yb)) {

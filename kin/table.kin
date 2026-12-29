@@ -2964,10 +2964,11 @@
     (return e)))
 
 (defn ^Bool tb-crossed [^Cells wd ^I32 w0 ^I32 w1 ^I32 x ^I32 ya ^I32 yb]
-  (comment "P12.2: does a word whose centre is in the rows ya..yb lie across x (starts before it, ends after it).")
+  (comment "P12.2: does a word whose centre is in the rows ya..yb lie across x (starts before it, ends after it), by more than POS_TOL on")
+  (comment "each side. D1225 (ICDAR us-001): a word set flush with the band's edge starts a hundredth of a point before it, and is inside.")
   (let [^:mut ^I32 w w0]
     (while (< w w1)
-      (do (if (and (< (wd-get wd w (hd-x0)) x) (> (wd-get wd w (hd-x1)) x))
+      (do (if (and (< (wd-get wd w (hd-x0)) (- x POS_TOL)) (> (wd-get wd w (hd-x1)) (+ x POS_TOL)))
             (if (and (> (wd-get wd w (hd-tlen)) 0) (tb-upright wd w))
               (do (let [^I32 cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2)]
                     (if (and (>= cy ya) (<= cy yb)) (return (== 1 1)))))))

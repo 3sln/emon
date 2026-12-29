@@ -1626,6 +1626,32 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "band: well formed");
         emon.Testport.assertText(t, "T3r;Gh;R;Ch[Source];Ch[Meaning];Ch[Examples];Gb;R;Cs[Stationary:];C[];C[];R;Cs[Major];C[Emits more];C[Plants];R;Cs[Area];C[Less ever];C[Shops];", "the label and each entry are rows of their own (before: one row of three cells, `Stationary: Major Area`)");
     }
+    public static void testALabelFlushWithAnUnruledEdgeDoesNotCrossIt() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        int r = 0;
+        // D1225 (ICDAR us-001): a ruled band of number rows, its outer edges undrawn, with labels set flush with the rules' left end
+        // and starting a hundredth of a point before it. The label was taken to lie across the edge, and the band stayed one row.
+        ttRule3(pa, 10000);
+        ttRule3(pa, 12000);
+        ttRule3(pa, 19000);
+        ttRule(pa, 13150, 10000, 13250, 19000);
+        ttRule(pa, 19150, 10000, 19250, 19000);
+        ttAt(wd, ln, et, emon.Testport.textBlob("Group"), 7600, 10600, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("2005"), 13600, 10600, 1, 0);
+        ttAt(wd, ln, et, emon.Testport.textBlob("2010"), 19600, 10600, 1, 0);
+        while (r < 5) {
+            ttWord(wd, ln, et, emon.Testport.textBlob("Ages"), 7199, 12400 + (r * 1200), 9600, 13200 + (r * 1200), 0);
+            ttAt(wd, ln, et, emon.Testport.textBlob("54,425"), 13600, 12400 + (r * 1200), 0, 0);
+            ttAt(wd, ln, et, emon.Testport.textBlob("56,672"), 19600, 12400 + (r * 1200), 0, 0);
+            r += 1;
+        }
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "flush: well formed");
+        emon.Testport.assertText(t, "T3r;Gh;R;Ch[Group];Ch[2005];Ch[2010];Gb;R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];", "each baseline of the band is a row");
+    }
     public static int ttRow3(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int y, byte[] a, byte[] b, byte[] c) {
         // A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).
         ttAt(wd, ln, et, a, 7600, y, 0, 0);

@@ -1719,6 +1719,33 @@ func TestARuledBandOfProseHoldsAGroupLabelAndItsEntries(emonT *testing.T) {
 	port.AssertText(emonT, t, "T3r;Gh;R;Ch[Source];Ch[Meaning];Ch[Examples];Gb;R;Cs[Stationary:];C[];C[];R;Cs[Major];C[Emits more];C[Plants];R;Cs[Area];C[Less ever];C[Shops];", "the label and each entry are rows of their own (before: one row of three cells, `Stationary: Major Area`)")
 }
 
+func TestALabelFlushWithAnUnruledEdgeDoesNotCrossIt(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	var r int32 = 0
+	// D1225 (ICDAR us-001): a ruled band of number rows, its outer edges undrawn, with labels set flush with the rules' left end
+	// and starting a hundredth of a point before it. The label was taken to lie across the edge, and the band stayed one row.
+	ttRule3(pa, 10000)
+	ttRule3(pa, 12000)
+	ttRule3(pa, 19000)
+	ttRule(pa, 13150, 10000, 13250, 19000)
+	ttRule(pa, 19150, 10000, 19250, 19000)
+	ttAt(wd, ln, et, port.TextBlob("Group"), 7600, 10600, 1, 0)
+	ttAt(wd, ln, et, port.TextBlob("2005"), 13600, 10600, 1, 0)
+	ttAt(wd, ln, et, port.TextBlob("2010"), 19600, 10600, 1, 0)
+	for r < 5 {
+		ttWord(wd, ln, et, port.TextBlob("Ages"), 7199, 12400+(r*1200), 9600, 13200+(r*1200), 0)
+		ttAt(wd, ln, et, port.TextBlob("54,425"), 13600, 12400+(r*1200), 0, 0)
+		ttAt(wd, ln, et, port.TextBlob("56,672"), 19600, 12400+(r*1200), 0, 0)
+		r += 1
+	}
+	port.AssertEq(emonT, ttRun(wd, ln, et, pa, t), 0, "flush: well formed")
+	port.AssertText(emonT, t, "T3r;Gh;R;Ch[Group];Ch[2005];Ch[2010];Gb;R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];", "each baseline of the band is a row")
+}
+
 func ttRow3(wd *port.Cells, ln *port.Cells, et *port.Cells, y int32, a []byte, b []byte, c []byte) int32 {
 	// A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).
 	ttAt(wd, ln, et, a, 7600, y, 0, 0)

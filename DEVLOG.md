@@ -21944,3 +21944,23 @@ tables with prose glued on.
   (would let the far foot help us-002 and us-024 without losing us-018);
   us-025's third table on page 3.
 - [ ] **Signed off** (maintainer)
+
+### D1225: a label flush with an undrawn edge does not cross it
+
+ICDAR us-001's table rules a band of 28 number rows at top and bottom,
+with interior column rules and no outer ones. `tb-split-rows` checks that
+no word lies across an undrawn outer edge. `All ages`, set flush with
+the rules' left end, starts at x 52.99 against an edge at 53.00, so the
+band stayed one row of stacked numbers.
+
+- [x] `tb-crossed`: a word lies across x only when it overhangs it by more
+  than POS_TOL on each side (it also serves the span test of D634).
+- [x] Law `test-a-label-flush-with-an-unruled-edge-does-not-cross-it`,
+  failing before the change (one row of five stacked labels).
+- [x] ICDAR (scratch adjacency-relation scorer, now skipping the gold
+  variants with no PDF): us-001 223 to 680 of 750 relations; US F1 0.897
+  to 0.910; EU unchanged at 0.975; no other ICDAR document moves.
+- [x] cc208 against 205 (with D1224): 2 corpus records changed, both
+  ICDAR, no loss. The general layouts differ only in D1224's three
+  arXiv layouts. Every other check passed.
+- [ ] **Signed off** (maintainer)

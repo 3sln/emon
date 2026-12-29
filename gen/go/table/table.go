@@ -3769,10 +3769,11 @@ func tbSubEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, cl *port.Cells, k 
 }
 
 func tbCrossed(wd *port.Cells, w0 int32, w1 int32, x int32, ya int32, yb int32) bool {
-	// P12.2: does a word whose centre is in the rows ya..yb lie across x (starts before it, ends after it).
+	// P12.2: does a word whose centre is in the rows ya..yb lie across x (starts before it, ends after it), by more than POS_TOL on
+	// each side. D1225 (ICDAR us-001): a word set flush with the band's edge starts a hundredth of a point before it, and is inside.
 	var w int32 = w0
 	for w < w1 {
-		if (evidence.WdGet(wd, w, evidence.HdX0()) < x) && (evidence.WdGet(wd, w, evidence.HdX1()) > x) {
+		if (evidence.WdGet(wd, w, evidence.HdX0()) < (x - posTol)) && (evidence.WdGet(wd, w, evidence.HdX1()) > (x + posTol)) {
 			if (evidence.WdGet(wd, w, evidence.HdTlen()) > 0) && TbUpright(wd, w) {
 				var cy int32 = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
 				if (cy >= ya) && (cy <= yb) {

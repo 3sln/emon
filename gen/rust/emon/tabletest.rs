@@ -1674,6 +1674,33 @@ fn test_a_ruled_band_of_prose_holds_a_group_label_and_its_entries() {
     crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "band: well formed");
     crate::testport::assert_text(t, "T3r;Gh;R;Ch[Source];Ch[Meaning];Ch[Examples];Gb;R;Cs[Stationary:];C[];C[];R;Cs[Major];C[Emits more];C[Plants];R;Cs[Area];C[Less ever];C[Shops];", "the label and each entry are rows of their own (before: one row of three cells, `Stationary: Major Area`)");
 }
+#[test]
+fn test_a_label_flush_with_an_unruled_edge_does_not_cross_it() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut r: i32 = 0;
+    // D1225 (ICDAR us-001): a ruled band of number rows, its outer edges undrawn, with labels set flush with the rules' left end
+    // and starting a hundredth of a point before it. The label was taken to lie across the edge, and the band stayed one row.
+    tt_rule3(pa, 10000);
+    tt_rule3(pa, 12000);
+    tt_rule3(pa, 19000);
+    tt_rule(pa, 13150, 10000, 13250, 19000);
+    tt_rule(pa, 19150, 10000, 19250, 19000);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Group")[..], 7600, 10600, 1, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("2005")[..], 13600, 10600, 1, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("2010")[..], 19600, 10600, 1, 0);
+    while r < 5 {
+        tt_word(wd, ln, et, &crate::testport::text_blob("Ages")[..], 7199, 12400 + (r * 1200), 9600, 13200 + (r * 1200), 0);
+        tt_at(wd, ln, et, &crate::testport::text_blob("54,425")[..], 13600, 12400 + (r * 1200), 0, 0);
+        tt_at(wd, ln, et, &crate::testport::text_blob("56,672")[..], 19600, 12400 + (r * 1200), 0, 0);
+        r += 1;
+    }
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "flush: well formed");
+    crate::testport::assert_text(t, "T3r;Gh;R;Ch[Group];Ch[2005];Ch[2010];Gb;R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];", "each baseline of the band is a row");
+}
 pub(crate) fn tt_row3(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, y: i32, a: &[u8], b: &[u8], c: &[u8]) -> i32 {
     // A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).
     tt_at(wd, ln, et, a, 7600, y, 0, 0);

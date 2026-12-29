@@ -3569,10 +3569,11 @@ public static class Table {
         return e;
     }
     internal static bool TbCrossed(emon.Port.Cells wd, int w0, int w1, int x, int ya, int yb) {
-        // P12.2: does a word whose centre is in the rows ya..yb lie across x (starts before it, ends after it).
+        // P12.2: does a word whose centre is in the rows ya..yb lie across x (starts before it, ends after it), by more than POS_TOL on
+        // each side. D1225 (ICDAR us-001): a word set flush with the band's edge starts a hundredth of a point before it, and is inside.
         int w = w0;
         while (w < w1) {
-            if ((Evidence.WdGet(wd, w, Evidence.HdX0()) < x) && (Evidence.WdGet(wd, w, Evidence.HdX1()) > x)) {
+            if ((Evidence.WdGet(wd, w, Evidence.HdX0()) < (x - PosTol)) && (Evidence.WdGet(wd, w, Evidence.HdX1()) > (x + PosTol))) {
                 if ((Evidence.WdGet(wd, w, Evidence.HdTlen()) > 0) && TbUpright(wd, w)) {
                     int cy = (Evidence.WdGet(wd, w, Evidence.HdY0()) + Evidence.WdGet(wd, w, Evidence.HdY1())) / 2;
                     if ((cy >= ya) && (cy <= yb)) {
