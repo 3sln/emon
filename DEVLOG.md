@@ -21861,3 +21861,30 @@ under it.
 - [ ] Open: the attestation lines are body paragraphs after the list.
   The issue only asks that they be outside the amendment, which holds.
 - [ ] **Signed off** (maintainer)
+
+### D1222: group labels in a band of number rows (backlog 28)
+
+ICDAR us-008's second table rules one band around `All Randomly
+Assigned`, `3-Year-Old Cohort` and two rows of percentages, and a second
+band around `4-Year-Old Cohort` and two more. Half the lines are labels
+alone in the stub, so `tb-split-rows`' numbers' test (three in four
+lines of two columns) did not cut them. Each band was one row, and the
+`100%` column was lost in it.
+
+- [x] An alternative test. A band qualifies when:
+  - it has labels alone in the stub, no more of them than rows of
+    columns, and opens with one;
+  - three in four of the remaining lines are rows of two columns or
+    more, and three in four of those hold a digit;
+  - every row of columns has its stub word and no word over a column
+    boundary (`tb-band-line-cols` = 3).
+- [x] The first version (cc204) changed irs_11 and irs_12:
+  - irs_11's `Single`, a stub label centred beside its two rows, became
+    a row between them;
+  - irs_12's `* The lookback period ...` note was cut into rows.
+  The opening-label and no-crossing conditions refuse both.
+- [x] Law `test-group-labels-in-a-band-of-number-rows-are-rows-of-their-own`.
+  Without the change the band is one row.
+- [x] cc205 against 203: us-008 matches its gold row for row. No other
+  record or general layout changed; every check passed.
+- [ ] **Signed off** (maintainer)

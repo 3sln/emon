@@ -1544,6 +1544,33 @@ fn test_a_grid_with_no_rules_between_its_rows_has_the_rows_of_its_text() {
     crate::testport::assert_text(t, "T4r;Gh;R;Ch[Q1];Ch[Q2];Ch[Q3];Ch[Q4];Gb;R;C[0.00];C[0.10];C[0.20];C[0.30];R;C[1.01];C[1.11];C[1.21];C[1.31];R;C[2.02];C[2.12];C[2.22];C[2.32];R;C[3.03];C[3.13];C[3.23];C[3.33];R;C[4.04];C[4.14];C[4.24];C[4.34];R;C[5.05];C[5.15];C[5.25];C[5.35];R;C[6.06];C[6.16];C[6.26];C[6.36];R;C[7.07];C[7.17];C[7.27];C[7.37];R;C[8.08];C[8.18];C[8.28];C[8.38];R;C[9.09];C[9.19];C[9.29];C[9.39];", "the body is ten rows, one for each line of its text (before: one row of four cells of ten lines each)");
 }
 #[test]
+fn test_group_labels_in_a_band_of_number_rows_are_rows_of_their_own() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    // Backlog 28 (D1222, ICDAR us-008): one ruled band holds the label `Young` alone in the stub, two rows of numbers
+    // under it, then `Older` and two more. Half its lines span one column, so the numbers' test did not cut it.
+    tt_rule(pa, 7200, 9950, 31200, 10050);
+    tt_rule(pa, 7200, 11950, 31200, 12050);
+    tt_rule(pa, 7200, 20750, 31200, 20850);
+    tt_rule(pa, 7150, 10000, 7250, 20800);
+    tt_rule(pa, 13150, 10000, 13250, 20800);
+    tt_rule(pa, 19150, 10000, 19250, 20800);
+    tt_rule(pa, 25150, 10000, 25250, 20800);
+    tt_rule(pa, 31150, 10000, 31250, 20800);
+    tt_row4(wd, ln, et, 10600, 1, &crate::testport::text_blob("Group")[..], &crate::testport::text_blob("Q2")[..], &crate::testport::text_blob("Q3")[..], &crate::testport::text_blob("Q4")[..]);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Young")[..], 7600, 12400, 0, 0);
+    tt_row4(wd, ln, et, 13700, 0, &crate::testport::text_blob("Head")[..], &crate::testport::text_blob("0.10")[..], &crate::testport::text_blob("0.20")[..], &crate::testport::text_blob("0.30")[..]);
+    tt_row4(wd, ln, et, 15000, 0, &crate::testport::text_blob("Ctrl")[..], &crate::testport::text_blob("1.11")[..], &crate::testport::text_blob("1.21")[..], &crate::testport::text_blob("1.31")[..]);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Older")[..], 7600, 16300, 0, 0);
+    tt_row4(wd, ln, et, 17600, 0, &crate::testport::text_blob("Head")[..], &crate::testport::text_blob("2.12")[..], &crate::testport::text_blob("2.22")[..], &crate::testport::text_blob("2.32")[..]);
+    tt_row4(wd, ln, et, 18900, 0, &crate::testport::text_blob("Ctrl")[..], &crate::testport::text_blob("3.13")[..], &crate::testport::text_blob("3.23")[..], &crate::testport::text_blob("3.33")[..]);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "labels: well formed");
+    crate::testport::assert_text(t, "T4r;Gh;R;Ch[Group];Ch[Q2];Ch[Q3];Ch[Q4];Gb;R;C[Young];C[];C[];C[];R;C[Head];C[0.10];C[0.20];C[0.30];R;C[Ctrl];C[1.11];C[1.21];C[1.31];R;C[Older];C[];C[];C[];R;C[Head];C[2.12];C[2.22];C[2.32];R;C[Ctrl];C[3.13];C[3.23];C[3.33];", "each label and each row of numbers is a row (before: one row of the whole band)");
+}
+#[test]
 fn test_the_reading_that_yields_the_real_row_count_is_the_table() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

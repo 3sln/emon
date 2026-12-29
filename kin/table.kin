@@ -3079,6 +3079,9 @@
         ^:mut ^I32 ncol 0
         ^:mut ^I32 hasnum 0
         ^:mut ^I32 nbd 0
+        ^:mut ^I32 numtab 0
+        ^:mut ^I32 lab 0
+        ^:mut ^I32 tabok 1
         ^:mut ^I32 w 0]
     (cells-drop so 0)
     (cells-drop bd 0)
@@ -3107,6 +3110,9 @@
                       (set rows (tb-row-map wd et wl rw sg ch 0 nb nc 27 rmap occ))
                       (set tab 0)
                       (set num 0)
+                      (set numtab 0)
+                      (set lab 0)
+                      (set tabok 1)
                       (set i 0)
                       (while (< i nb)
                         (do (set prev -1)
@@ -3122,9 +3128,21 @@
                                   (if (tb-word-digit wd et w) (set hasnum 1))
                                   (set k (+ k 1))))
                             (if (>= ncol 2) (set tab (+ tab 1)))
+                            (if (and (>= ncol 2) (== hasnum 1)) (set numtab (+ numtab 1)))
+                            (if (and (>= ncol 2) (!= (tb-band-line-cols wd et wl rw xs i) 3)) (set tabok 0))
+                            (if (and (== ncol 1) (== prev 0)) (set lab (+ lab 1)))
+                            (if (and (== i 0) (or (!= ncol 1) (!= prev 0))) (set tabok 0))
                             (set num (+ num hasnum))
                             (set i (+ i 1))))
-                      (if (and (>= rows TB_SPLIT_MIN) (and (>= (* tab 4) (* nb 3)) (>= (* num 4) (* nb 3))))
+                      (comment "D1222 (backlog 28, ICDAR us-008): or group labels alone in the stub (`3-Year-Old Cohort`) over rows")
+                      (comment "of numbers: the labels, no more of them than those rows, aside, three in four of the rest are rows of")
+                      (comment "two columns or more and three in four of those hold a digit. The band opens with a label (not a stub")
+                      (comment "label centred beside its rows, irs_11's `Single`), and each row of columns has its stub and no word over")
+                      (comment "a column boundary (not a note's sentence, irs_12's `* The lookback period ...`).")
+                      (if (and (>= rows TB_SPLIT_MIN)
+                               (or (and (>= (* tab 4) (* nb 3)) (>= (* num 4) (* nb 3)))
+                                   (and (>= lab 1) (<= lab tab) (>= tab 2) (== tabok 1)
+                                        (>= (* tab 4) (* (- nb lab) 3)) (>= (* numtab 4) (* tab 3)))))
                         (do (cells-push bd (cells-at ys r))
                             (cells-push bd (cells-at ys (+ r 1)))
                             (set i 1)

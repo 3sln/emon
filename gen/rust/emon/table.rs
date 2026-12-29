@@ -3741,6 +3741,9 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
     let mut ncol: i32 = 0;
     let mut hasnum: i32 = 0;
     let mut nbd: i32 = 0;
+    let mut numtab: i32 = 0;
+    let mut lab: i32 = 0;
+    let mut tabok: i32 = 1;
     let mut w: i32 = 0;
     crate::port::cells_drop(so, 0);
     crate::port::cells_drop(bd, 0);
@@ -3780,6 +3783,9 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
                 rows = tb_row_map(wd, et, wl, rw, sg, ch, 0, nb, nc, 27, rmap, occ);
                 tab = 0;
                 num = 0;
+                numtab = 0;
+                lab = 0;
+                tabok = 1;
                 i = 0;
                 while i < nb {
                     prev = -1;
@@ -3801,10 +3807,27 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
                     if ncol >= 2 {
                         tab += 1;
                     }
+                    if (ncol >= 2) && (hasnum == 1) {
+                        numtab += 1;
+                    }
+                    if (ncol >= 2) && (tb_band_line_cols(wd, et, wl, rw, xs, i) != 3) {
+                        tabok = 0;
+                    }
+                    if (ncol == 1) && (prev == 0) {
+                        lab += 1;
+                    }
+                    if (i == 0) && ((ncol != 1) || (prev != 0)) {
+                        tabok = 0;
+                    }
                     num += hasnum;
                     i += 1;
                 }
-                if (rows >= TB_SPLIT_MIN) && (((tab * 4) >= (nb * 3)) && ((num * 4) >= (nb * 3))) {
+                // D1222 (backlog 28, ICDAR us-008): or group labels alone in the stub (`3-Year-Old Cohort`) over rows
+                // of numbers: the labels, no more of them than those rows, aside, three in four of the rest are rows of
+                // two columns or more and three in four of those hold a digit. The band opens with a label (not a stub
+                // label centred beside its rows, irs_11's `Single`), and each row of columns has its stub and no word over
+                // a column boundary (not a note's sentence, irs_12's `* The lookback period ...`).
+                if (rows >= TB_SPLIT_MIN) && ((((tab * 4) >= (nb * 3)) && ((num * 4) >= (nb * 3))) || ((lab >= 1) && (lab <= tab) && (tab >= 2) && (tabok == 1) && ((tab * 4) >= ((nb - lab) * 3)) && ((numtab * 4) >= (tab * 3)))) {
                     crate::port::cells_push(bd, crate::port::cells_at(ys, r));
                     crate::port::cells_push(bd, crate::port::cells_at(ys, r + 1));
                     i = 1;

@@ -3733,6 +3733,9 @@ public static class Table {
         int ncol = 0;
         int hasnum = 0;
         int nbd = 0;
+        int numtab = 0;
+        int lab = 0;
+        int tabok = 1;
         int w = 0;
         emon.Port.CellsDrop(so, 0);
         emon.Port.CellsDrop(bd, 0);
@@ -3772,6 +3775,9 @@ public static class Table {
                     rows = TbRowMap(wd, et, wl, rw, sg, ch, 0, nb, nc, 27, rmap, occ);
                     tab = 0;
                     num = 0;
+                    numtab = 0;
+                    lab = 0;
+                    tabok = 1;
                     i = 0;
                     while (i < nb) {
                         prev = -1;
@@ -3793,10 +3799,27 @@ public static class Table {
                         if (ncol >= 2) {
                             tab += 1;
                         }
+                        if ((ncol >= 2) && (hasnum == 1)) {
+                            numtab += 1;
+                        }
+                        if ((ncol >= 2) && (TbBandLineCols(wd, et, wl, rw, xs, i) != 3)) {
+                            tabok = 0;
+                        }
+                        if ((ncol == 1) && (prev == 0)) {
+                            lab += 1;
+                        }
+                        if ((i == 0) && ((ncol != 1) || (prev != 0))) {
+                            tabok = 0;
+                        }
                         num += hasnum;
                         i += 1;
                     }
-                    if ((rows >= TbSplitMin) && (((tab * 4) >= (nb * 3)) && ((num * 4) >= (nb * 3)))) {
+                    // D1222 (backlog 28, ICDAR us-008): or group labels alone in the stub (`3-Year-Old Cohort`) over rows
+                    // of numbers: the labels, no more of them than those rows, aside, three in four of the rest are rows of
+                    // two columns or more and three in four of those hold a digit. The band opens with a label (not a stub
+                    // label centred beside its rows, irs_11's `Single`), and each row of columns has its stub and no word over
+                    // a column boundary (not a note's sentence, irs_12's `* The lookback period ...`).
+                    if ((rows >= TbSplitMin) && ((((tab * 4) >= (nb * 3)) && ((num * 4) >= (nb * 3))) || ((lab >= 1) && (lab <= tab) && (tab >= 2) && (tabok == 1) && ((tab * 4) >= ((nb - lab) * 3)) && ((numtab * 4) >= (tab * 3))))) {
                         emon.Port.CellsPush(bd, emon.Port.CellsAt(ys, r));
                         emon.Port.CellsPush(bd, emon.Port.CellsAt(ys, r + 1));
                         i = 1;
