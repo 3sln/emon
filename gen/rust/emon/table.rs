@@ -9909,6 +9909,136 @@ pub(crate) fn tb_frame(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate::
     }
     return 1;
 }
+pub(crate) fn tb_row_cells_between(tc: &mut crate::port::Cells, cfirst: i32, cend: i32, r: i32, ca: i32, cz: i32) -> i32 {
+    // How many cells of row r start in the columns ca..cz.
+    let mut d: i32 = cfirst;
+    let mut n: i32 = 0;
+    while d < cend {
+        if (crate::port::cells_at(tc, d * TCS) == r) && (crate::port::cells_at(tc, (d * TCS) + 1) >= ca) && (crate::port::cells_at(tc, (d * TCS) + 1) <= cz) {
+            n += 1;
+        }
+        d += 1;
+    }
+    return n;
+}
+pub(crate) fn tb_rule_spans(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, rm: &mut crate::port::Cells) -> i32 {
+    // D1226 (ICDAR us-018, us-002): in the header of a table that is not ruled throughout, a label set over a short horizontal rule
+    // (booktabs' cmidrule: `Actual` over the five years it covers, `Amount borrowed` over its bands) spans the columns the rule covers,
+    // from the first of them, when the other cells of its row there are empty. The rule lies under the label's text, within twice its
+    // height, and covers its centre; it is shorter than nine tenths of the table. Only a change is made: a label that already spans
+    // those columns is left as it is. As in `tb-header-spans`, the cell keeps its own box. Answers the spans made.
+    let b: i32 = k * TBS;
+    let nhead: i32 = crate::port::cells_at(tb, b + 11);
+    let cfirst: i32 = crate::port::cells_at(tb, b + 9);
+    let cend: i32 = cfirst + crate::port::cells_at(tb, b + 10);
+    let nrl: i32 = tb_rows_of(rm, RLS);
+    let mut tx0: i32 = 2000000000;
+    let mut tx1: i32 = -2000000000;
+    let mut c: i32 = cfirst;
+    let mut d: i32 = 0;
+    let mut i: i32 = 0;
+    let mut w: i32 = 0;
+    let mut ly0: i32 = 0;
+    let mut ly1: i32 = 0;
+    let mut lx0: i32 = 0;
+    let mut lx1: i32 = 0;
+    let mut best: i32 = -1;
+    let mut by: i32 = 0;
+    let mut ry: i32 = 0;
+    let mut a: i32 = -1;
+    let mut z: i32 = -1;
+    let mut ok: i32 = 1;
+    let mut cx: i32 = 0;
+    let mut made: i32 = 0;
+    if (nhead < 1) || (crate::port::cells_at(tb, b + 5) == PF_RULED) {
+        return 0;
+    }
+    while c < cend {
+        if crate::port::cells_at(tc, (c * TCS) + 4) < tx0 {
+            tx0 = crate::port::cells_at(tc, (c * TCS) + 4);
+        }
+        if crate::port::cells_at(tc, (c * TCS) + 6) > tx1 {
+            tx1 = crate::port::cells_at(tc, (c * TCS) + 6);
+        }
+        c += 1;
+    }
+    c = cfirst;
+    while c < cend {
+        if (crate::port::cells_at(tc, c * TCS) < nhead) && (crate::port::cells_at(tc, (c * TCS) + 9) > 0) && (crate::port::cells_at(tc, (c * TCS) + 3) == 1) && ((crate::port::cells_at(tc, (c * TCS) + 12) & 1) == 0) {
+            ly0 = 2000000000;
+            ly1 = -2000000000;
+            lx0 = 2000000000;
+            lx1 = -2000000000;
+            i = 0;
+            while i < crate::port::cells_at(tc, (c * TCS) + 9) {
+                w = crate::port::cells_at(tw, crate::port::cells_at(tc, (c * TCS) + 8) + i);
+                if wd_get(wd, w, hd_y0()) < ly0 {
+                    ly0 = wd_get(wd, w, hd_y0());
+                }
+                if wd_get(wd, w, hd_y1()) > ly1 {
+                    ly1 = wd_get(wd, w, hd_y1());
+                }
+                if wd_get(wd, w, hd_x0()) < lx0 {
+                    lx0 = wd_get(wd, w, hd_x0());
+                }
+                if wd_get(wd, w, hd_x1()) > lx1 {
+                    lx1 = wd_get(wd, w, hd_x1());
+                }
+                i += 1;
+            }
+            best = -1;
+            by = 2000000000;
+            i = 0;
+            while i < nrl {
+                if crate::port::cells_at(rm, i * RLS) == 0 {
+                    ry = crate::port::cells_at(rm, (i * RLS) + 1);
+                    if (ry >= (ly1 - 100)) && (ry <= (ly1 + (2 * (ly1 - ly0)))) && (ry < by) && ((10 * (crate::port::cells_at(rm, (i * RLS) + 3) - crate::port::cells_at(rm, (i * RLS) + 2))) < (9 * (tx1 - tx0))) && ((crate::port::cells_at(rm, (i * RLS) + 2) - POS_TOL) <= ((lx0 + lx1) / 2)) && ((crate::port::cells_at(rm, (i * RLS) + 3) + POS_TOL) >= ((lx0 + lx1) / 2)) {
+                        best = i;
+                        by = ry;
+                    }
+                }
+                i += 1;
+            }
+            if best >= 0 {
+                a = -1;
+                z = -1;
+                ok = 1;
+                d = cfirst;
+                while d < cend {
+                    if crate::port::cells_at(tc, d * TCS) == crate::port::cells_at(tc, c * TCS) {
+                        cx = (crate::port::cells_at(tc, (d * TCS) + 4) + crate::port::cells_at(tc, (d * TCS) + 6)) / 2;
+                        if (cx >= crate::port::cells_at(rm, (best * RLS) + 2)) && (cx <= crate::port::cells_at(rm, (best * RLS) + 3)) {
+                            if (a < 0) || (crate::port::cells_at(tc, (d * TCS) + 1) < crate::port::cells_at(tc, (a * TCS) + 1)) {
+                                a = d;
+                            }
+                            if (z < 0) || (crate::port::cells_at(tc, (d * TCS) + 1) > crate::port::cells_at(tc, (z * TCS) + 1)) {
+                                z = d;
+                            }
+                            if (d != c) && ((crate::port::cells_at(tc, (d * TCS) + 9) > 0) || (crate::port::cells_at(tc, (d * TCS) + 3) != 1) || ((crate::port::cells_at(tc, (d * TCS) + 12) & 1) != 0)) {
+                                ok = 0;
+                            }
+                        }
+                    }
+                    d += 1;
+                }
+                if (ok == 1) && (a >= 0) && (a != z) && (crate::port::cells_at(tc, (a * TCS) + 1) <= crate::port::cells_at(tc, (c * TCS) + 1)) && (crate::port::cells_at(tc, (z * TCS) + 1) >= crate::port::cells_at(tc, (c * TCS) + 1)) && ((crate::port::cells_at(tc, (a * TCS) + 1) != crate::port::cells_at(tc, (c * TCS) + 1)) || (((crate::port::cells_at(tc, (z * TCS) + 1) - crate::port::cells_at(tc, (a * TCS) + 1)) + 1) != crate::port::cells_at(tc, (c * TCS) + 3))) && (((crate::port::cells_at(tc, (z * TCS) + 1) - crate::port::cells_at(tc, (a * TCS) + 1)) + 1) == tb_row_cells_between(tc, cfirst, cend, crate::port::cells_at(tc, c * TCS), crate::port::cells_at(tc, (a * TCS) + 1), crate::port::cells_at(tc, (z * TCS) + 1))) {
+                    d = cfirst;
+                    while d < cend {
+                        if (d != c) && (crate::port::cells_at(tc, d * TCS) == crate::port::cells_at(tc, c * TCS)) && (crate::port::cells_at(tc, (d * TCS) + 1) >= crate::port::cells_at(tc, (a * TCS) + 1)) && (crate::port::cells_at(tc, (d * TCS) + 1) <= crate::port::cells_at(tc, (z * TCS) + 1)) {
+                            crate::port::cells_set(tc, (d * TCS) + 12, crate::port::cells_at(tc, (d * TCS) + 12) | 1);
+                        }
+                        d += 1;
+                    }
+                    crate::port::cells_set(tc, (c * TCS) + 3, (crate::port::cells_at(tc, (z * TCS) + 1) - crate::port::cells_at(tc, (a * TCS) + 1)) + 1);
+                    crate::port::cells_set(tc, (c * TCS) + 1, crate::port::cells_at(tc, (a * TCS) + 1));
+                    made += 1;
+                }
+            }
+        }
+        c += 1;
+    }
+    return made;
+}
 pub(crate) fn tb_finish(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, l0: i32, l1: i32, mut tq: &mut crate::port::Cells, tg: &mut crate::port::Cells, ta: &mut crate::port::Cells, wo: &mut crate::port::Cells, w0: i32, mut ws: &mut crate::port::Cells) -> i32 {
     // What the cells of table k say once they are placed (SPEC 10.5, 10.10): the header rows (the tags', when they are confirmed and agree,
     // D225), the footer, which cells are header cells (`col` in the header, `row` in the footer and for the tags' row headers), the tagged
@@ -13024,6 +13154,7 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
                     }
                 }
                 tb_wrap_head(tb, k, wd, et, tc, tw);
+                tb_rule_spans(tb, k, wd, tc, tw, s1);
                 tb_finish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4);
                 tb_model(tb, k, wd, et, tc, tw, tx, tbk, g4);
                 tb_description_spill(p, wd, et, wi, wj, tb, k, tc, tw, tx, s10, s11, s12, s7, s3);

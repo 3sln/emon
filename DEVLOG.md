@@ -21964,3 +21964,39 @@ band stayed one row of stacked numbers.
   ICDAR, no loss. The general layouts differ only in D1224's three
   arXiv layouts. Every other check passed.
 - [ ] **Signed off** (maintainer)
+
+### D1226: a group label over a short rule spans the rule's columns
+
+Booktabs tables draw a short rule (cmidrule) under a group label:
+`Total`, `Public` and `Private` over three columns each (ICDAR us-017),
+`BLEU` over its two (arxiv_2), and `Zero-Shot`, `One-Shot` and `Few-Shot`
+(arxiv_4). In a table not ruled throughout, the label sat in the column
+under its centre, or spanned only some of its columns.
+
+- [x] `tb-rule-spans`, before `tb-finish` (all but PF_RULED). A header
+  label spans the columns its rule covers, from the first of them, when:
+  - the rule lies under the label's text, within twice its height, and
+    covers the label's centre;
+  - the rule is shorter than nine tenths of the table;
+  - the other cells of the label's row there are empty (or already
+    the label's).
+  Like `tb-header-spans`, it keeps the cell's own box, so alignments are
+  unchanged.
+- [x] Law `test-a-group-label-over-a-short-rule-spans-the-columns-it-covers`,
+  failing before the change (`Public` one column right, `Private` two
+  columns).
+- [x] ICDAR: us-017 +7 relations, us-018 +2, us-024 +1, us-025 +1, no
+  loss; US F1 0.910 to 0.911.
+- [x] cc209 against 208: 4 corpus records changed (ICDAR), no loss. The
+  general layouts differ only in arxiv_2 and arxiv_4 (the spans above).
+  But arxiv_4's `Fine-tune`, which heads one column, now spans 11
+  columns rather than 4: `tb-header-spans` reaches further once the
+  labels beside it have moved. Both are wrong; left for a follow-up.
+  Every other check passed after the law was rewritten without an `if`
+  value (Go and Java have none).
+- Rejected: with these spans, letting D1224's far foot apply without a
+  text column beside the table. It gains us-002 (+334) and us-024 (+92),
+  but on us-018 page 6 a ruled candidate that is only the header beats a
+  32-row whitespace table (-281). Next: refuse a partial candidate that
+  is all header when a whitespace candidate covers its body.
+- [ ] **Signed off** (maintainer)

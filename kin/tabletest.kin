@@ -1397,6 +1397,33 @@
     (assert-eq (tt-run wd ln et pa t) 0 "flush: well formed")
     (assert-text t "T3r;Gh;R;Ch[Group];Ch[2005];Ch[2010];Gb;R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];" "each baseline of the band is a row")))
 
+(deftest test-a-group-label-over-a-short-rule-spans-the-columns-it-covers
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text t (new-text) ^:mut ^I32 r 0 ^:mut ^I32 c 0 ^:mut ^I32 x 0]
+    (comment "D1226 (ICDAR us-017): `Public` and `Private`, each centred over a short rule (booktabs' cmidrule) that covers its three")
+    (comment "columns. The label sat in the column under its centre, or spanned only part of its columns.")
+    (tt-word wd ln et (text-blob "Public") 14800 9000 18400 9800 0)
+    (tt-word wd ln et (text-blob "Private") 30600 9000 34800 9800 0)
+    (tt-rule pa 9000 10000 24500 10060)
+    (tt-rule pa 25000 10000 40500 10060)
+    (tt-at wd ln et (text-blob "Year") 3000 10600 0 0)
+    (while (< c 6)
+      (do (set x (+ 13500 (* c 5200)))
+          (if (>= c 3) (set x (+ x 500)))
+          (tt-at wd ln et (text-blob "PK-8") x 10600 0 1)
+          (set c (+ c 1))))
+    (while (< r 6)
+      (do (tt-at wd ln et (text-blob "1996") 3000 (+ 12000 (* r 1100)) 0 0)
+          (set c 0)
+          (while (< c 6)
+            (do (set x (+ 13500 (* c 5200)))
+                (if (>= c 3) (set x (+ x 500)))
+                (tt-at wd ln et (text-blob "45,611") x (+ 12000 (* r 1100)) 0 1)
+                (set c (+ c 1))))
+          (set r (+ r 1))))
+    (assert-eq (tt-run wd ln et pa t) 0 "cmidrule: well formed")
+    (assert-text t "T7w;Gh;R;Ch[];Cc3h[Public];Cc3h[Private];R;Ch[Year];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Gb;R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];" "each group label spans the columns of its rule")))
+
 (defn ^I32 tt-row3 [^:mut ^Cells wd ^:mut ^Cells ln ^:mut ^Cells et ^I32 y ^Blob a ^Blob b ^Blob c]
   (comment "A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).")
   (tt-at wd ln et a 7600 y 0 0)

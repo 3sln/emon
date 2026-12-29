@@ -10278,6 +10278,138 @@ func tbFrame(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.C
 	return 1
 }
 
+func tbRowCellsBetween(tc *port.Cells, cfirst int32, cend int32, r int32, ca int32, cz int32) int32 {
+	// How many cells of row r start in the columns ca..cz.
+	var d int32 = cfirst
+	var n int32 = 0
+	for d < cend {
+		if (port.CellsAt(tc, d*tcs) == r) && (port.CellsAt(tc, (d*tcs)+1) >= ca) && (port.CellsAt(tc, (d*tcs)+1) <= cz) {
+			n += 1
+		}
+		d += 1
+	}
+	return n
+}
+
+func tbRuleSpans(tb *port.Cells, k int32, wd *port.Cells, tc *port.Cells, tw *port.Cells, rm *port.Cells) int32 {
+	// D1226 (ICDAR us-018, us-002): in the header of a table that is not ruled throughout, a label set over a short horizontal rule
+	// (booktabs' cmidrule: `Actual` over the five years it covers, `Amount borrowed` over its bands) spans the columns the rule covers,
+	// from the first of them, when the other cells of its row there are empty. The rule lies under the label's text, within twice its
+	// height, and covers its centre; it is shorter than nine tenths of the table. Only a change is made: a label that already spans
+	// those columns is left as it is. As in `tb-header-spans`, the cell keeps its own box. Answers the spans made.
+	var b int32 = k * tagtable.Tbs
+	var nhead int32 = port.CellsAt(tb, b+11)
+	var cfirst int32 = port.CellsAt(tb, b+9)
+	var cend int32 = cfirst + port.CellsAt(tb, b+10)
+	var nrl int32 = tbRowsOf(rm, rls)
+	var tx0 int32 = 2000000000
+	var tx1 int32 = -2000000000
+	var c int32 = cfirst
+	var d int32 = 0
+	var i int32 = 0
+	var w int32 = 0
+	var ly0 int32 = 0
+	var ly1 int32 = 0
+	var lx0 int32 = 0
+	var lx1 int32 = 0
+	var best int32 = -1
+	var by int32 = 0
+	var ry int32 = 0
+	var a int32 = -1
+	var z int32 = -1
+	var ok int32 = 1
+	var cx int32 = 0
+	var made int32 = 0
+	if (nhead < 1) || (port.CellsAt(tb, b+5) == pfRuled) {
+		return 0
+	}
+	for c < cend {
+		if port.CellsAt(tc, (c*tcs)+4) < tx0 {
+			tx0 = port.CellsAt(tc, (c*tcs)+4)
+		}
+		if port.CellsAt(tc, (c*tcs)+6) > tx1 {
+			tx1 = port.CellsAt(tc, (c*tcs)+6)
+		}
+		c += 1
+	}
+	c = cfirst
+	for c < cend {
+		if (port.CellsAt(tc, c*tcs) < nhead) && (port.CellsAt(tc, (c*tcs)+9) > 0) && (port.CellsAt(tc, (c*tcs)+3) == 1) && ((port.CellsAt(tc, (c*tcs)+12) & 1) == 0) {
+			ly0 = 2000000000
+			ly1 = -2000000000
+			lx0 = 2000000000
+			lx1 = -2000000000
+			i = 0
+			for i < port.CellsAt(tc, (c*tcs)+9) {
+				w = port.CellsAt(tw, port.CellsAt(tc, (c*tcs)+8)+i)
+				if evidence.WdGet(wd, w, evidence.HdY0()) < ly0 {
+					ly0 = evidence.WdGet(wd, w, evidence.HdY0())
+				}
+				if evidence.WdGet(wd, w, evidence.HdY1()) > ly1 {
+					ly1 = evidence.WdGet(wd, w, evidence.HdY1())
+				}
+				if evidence.WdGet(wd, w, evidence.HdX0()) < lx0 {
+					lx0 = evidence.WdGet(wd, w, evidence.HdX0())
+				}
+				if evidence.WdGet(wd, w, evidence.HdX1()) > lx1 {
+					lx1 = evidence.WdGet(wd, w, evidence.HdX1())
+				}
+				i += 1
+			}
+			best = -1
+			by = 2000000000
+			i = 0
+			for i < nrl {
+				if port.CellsAt(rm, i*rls) == 0 {
+					ry = port.CellsAt(rm, (i*rls)+1)
+					if (ry >= (ly1 - 100)) && (ry <= (ly1 + (2 * (ly1 - ly0)))) && (ry < by) && ((10 * (port.CellsAt(rm, (i*rls)+3) - port.CellsAt(rm, (i*rls)+2))) < (9 * (tx1 - tx0))) && ((port.CellsAt(rm, (i*rls)+2) - posTol) <= ((lx0 + lx1) / 2)) && ((port.CellsAt(rm, (i*rls)+3) + posTol) >= ((lx0 + lx1) / 2)) {
+						best = i
+						by = ry
+					}
+				}
+				i += 1
+			}
+			if best >= 0 {
+				a = -1
+				z = -1
+				ok = 1
+				d = cfirst
+				for d < cend {
+					if port.CellsAt(tc, d*tcs) == port.CellsAt(tc, c*tcs) {
+						cx = (port.CellsAt(tc, (d*tcs)+4) + port.CellsAt(tc, (d*tcs)+6)) / 2
+						if (cx >= port.CellsAt(rm, (best*rls)+2)) && (cx <= port.CellsAt(rm, (best*rls)+3)) {
+							if (a < 0) || (port.CellsAt(tc, (d*tcs)+1) < port.CellsAt(tc, (a*tcs)+1)) {
+								a = d
+							}
+							if (z < 0) || (port.CellsAt(tc, (d*tcs)+1) > port.CellsAt(tc, (z*tcs)+1)) {
+								z = d
+							}
+							if (d != c) && ((port.CellsAt(tc, (d*tcs)+9) > 0) || (port.CellsAt(tc, (d*tcs)+3) != 1) || ((port.CellsAt(tc, (d*tcs)+12) & 1) != 0)) {
+								ok = 0
+							}
+						}
+					}
+					d += 1
+				}
+				if (ok == 1) && (a >= 0) && (a != z) && (port.CellsAt(tc, (a*tcs)+1) <= port.CellsAt(tc, (c*tcs)+1)) && (port.CellsAt(tc, (z*tcs)+1) >= port.CellsAt(tc, (c*tcs)+1)) && ((port.CellsAt(tc, (a*tcs)+1) != port.CellsAt(tc, (c*tcs)+1)) || (((port.CellsAt(tc, (z*tcs)+1) - port.CellsAt(tc, (a*tcs)+1)) + 1) != port.CellsAt(tc, (c*tcs)+3))) && (((port.CellsAt(tc, (z*tcs)+1) - port.CellsAt(tc, (a*tcs)+1)) + 1) == tbRowCellsBetween(tc, cfirst, cend, port.CellsAt(tc, c*tcs), port.CellsAt(tc, (a*tcs)+1), port.CellsAt(tc, (z*tcs)+1))) {
+					d = cfirst
+					for d < cend {
+						if (d != c) && (port.CellsAt(tc, d*tcs) == port.CellsAt(tc, c*tcs)) && (port.CellsAt(tc, (d*tcs)+1) >= port.CellsAt(tc, (a*tcs)+1)) && (port.CellsAt(tc, (d*tcs)+1) <= port.CellsAt(tc, (z*tcs)+1)) {
+							port.CellsSet(tc, (d*tcs)+12, port.CellsAt(tc, (d*tcs)+12)|1)
+						}
+						d += 1
+					}
+					port.CellsSet(tc, (c*tcs)+3, (port.CellsAt(tc, (z*tcs)+1)-port.CellsAt(tc, (a*tcs)+1))+1)
+					port.CellsSet(tc, (c*tcs)+1, port.CellsAt(tc, (a*tcs)+1))
+					made += 1
+				}
+			}
+		}
+		c += 1
+	}
+	return made
+}
+
 func tbFinish(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, ln *port.Cells, l0 int32, l1 int32, tq *port.Cells, tg *port.Cells, ta *port.Cells, wo *port.Cells, w0 int32, ws *port.Cells) int32 {
 	// What the cells of table k say once they are placed (SPEC 10.5, 10.10): the header rows (the tags', when they are confirmed and agree,
 	// D225), the footer, which cells are header cells (`col` in the header, `row` in the footer and for the tags' row headers), the tagged
@@ -13436,6 +13568,7 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 					}
 				}
 				tbWrapHead(tb, k, wd, et, tc, tw)
+				tbRuleSpans(tb, k, wd, tc, tw, s1)
 				tbFinish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4)
 				tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4)
 				tbDescriptionSpill(p, wd, et, wi, wj, tb, k, tc, tw, tx, s10, s11, s12, s7, s3)

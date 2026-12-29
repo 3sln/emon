@@ -1701,6 +1701,47 @@ fn test_a_label_flush_with_an_unruled_edge_does_not_cross_it() {
     crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "flush: well formed");
     crate::testport::assert_text(t, "T3r;Gh;R;Ch[Group];Ch[2005];Ch[2010];Gb;R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];", "each baseline of the band is a row");
 }
+#[test]
+fn test_a_group_label_over_a_short_rule_spans_the_columns_it_covers() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut r: i32 = 0;
+    let mut c: i32 = 0;
+    let mut x: i32 = 0;
+    // D1226 (ICDAR us-017): `Public` and `Private`, each centred over a short rule (booktabs' cmidrule) that covers its three
+    // columns. The label sat in the column under its centre, or spanned only part of its columns.
+    tt_word(wd, ln, et, &crate::testport::text_blob("Public")[..], 14800, 9000, 18400, 9800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Private")[..], 30600, 9000, 34800, 9800, 0);
+    tt_rule(pa, 9000, 10000, 24500, 10060);
+    tt_rule(pa, 25000, 10000, 40500, 10060);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Year")[..], 3000, 10600, 0, 0);
+    while c < 6 {
+        x = 13500 + (c * 5200);
+        if c >= 3 {
+            x += 500;
+        }
+        tt_at(wd, ln, et, &crate::testport::text_blob("PK-8")[..], x, 10600, 0, 1);
+        c += 1;
+    }
+    while r < 6 {
+        tt_at(wd, ln, et, &crate::testport::text_blob("1996")[..], 3000, 12000 + (r * 1100), 0, 0);
+        c = 0;
+        while c < 6 {
+            x = 13500 + (c * 5200);
+            if c >= 3 {
+                x += 500;
+            }
+            tt_at(wd, ln, et, &crate::testport::text_blob("45,611")[..], x, 12000 + (r * 1100), 0, 1);
+            c += 1;
+        }
+        r += 1;
+    }
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "cmidrule: well formed");
+    crate::testport::assert_text(t, "T7w;Gh;R;Ch[];Cc3h[Public];Cc3h[Private];R;Ch[Year];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Gb;R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];", "each group label spans the columns of its rule");
+}
 pub(crate) fn tt_row3(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, y: i32, a: &[u8], b: &[u8], c: &[u8]) -> i32 {
     // A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).
     tt_at(wd, ln, et, a, 7600, y, 0, 0);

@@ -1686,6 +1686,47 @@ public static class Tabletest {
         emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "flush: well formed");
         emon.Testport.AssertText(t, "T3r;Gh;R;Ch[Group];Ch[2005];Ch[2010];Gb;R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];R;C[Ages];C[54,425];C[56,672];", "each baseline of the band is a row");
     }
+    [Xunit.Fact]
+    public static void TestAGroupLabelOverAShortRuleSpansTheColumnsItCovers() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        int r = 0;
+        int c = 0;
+        int x = 0;
+        // D1226 (ICDAR us-017): `Public` and `Private`, each centred over a short rule (booktabs' cmidrule) that covers its three
+        // columns. The label sat in the column under its centre, or spanned only part of its columns.
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Public"), 14800, 9000, 18400, 9800, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Private"), 30600, 9000, 34800, 9800, 0);
+        TtRule(pa, 9000, 10000, 24500, 10060);
+        TtRule(pa, 25000, 10000, 40500, 10060);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Year"), 3000, 10600, 0, 0);
+        while (c < 6) {
+            x = 13500 + (c * 5200);
+            if (c >= 3) {
+                x += 500;
+            }
+            TtAt(wd, ln, et, emon.Testport.TextBlob("PK-8"), x, 10600, 0, 1);
+            c += 1;
+        }
+        while (r < 6) {
+            TtAt(wd, ln, et, emon.Testport.TextBlob("1996"), 3000, 12000 + (r * 1100), 0, 0);
+            c = 0;
+            while (c < 6) {
+                x = 13500 + (c * 5200);
+                if (c >= 3) {
+                    x += 500;
+                }
+                TtAt(wd, ln, et, emon.Testport.TextBlob("45,611"), x, 12000 + (r * 1100), 0, 1);
+                c += 1;
+            }
+            r += 1;
+        }
+        emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "cmidrule: well formed");
+        emon.Testport.AssertText(t, "T7w;Gh;R;Ch[];Cc3h[Public];Cc3h[Private];R;Ch[Year];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Gb;R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];", "each group label spans the columns of its rule");
+    }
     internal static int TtRow3(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int y, byte[] a, byte[] b, byte[] c) {
         // A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).
         TtAt(wd, ln, et, a, 7600, y, 0, 0);
