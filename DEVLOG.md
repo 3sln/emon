@@ -21909,3 +21909,38 @@ each upper chunk stays inside one column.
   (all the tight lines over a column, as `tb-row-map`'s wrap does for
   cells), measured against the ICDAR gold header cells, not by eye.
 - [ ] **Signed off** (maintainer)
+
+### D1224: a long ruled table beside a text column (ICDAR us-025)
+
+us-025 page 4 rules a 53-row state table only at its head and its foot,
+554pt apart, down the left of the page, and prose runs beside it on its
+own leading. Its rows came out as loose lines, plus four whitespace
+tables with prose glued on.
+
+- [x] `tb-far-foot`: a rule chain may take a rule of its own extent (both
+  ends within POS_TOL) however far below its last rule, when a text
+  column runs beside it (ten words or more outside the extent between
+  the two). Without that condition us-018 lost the spans that the rules
+  under `Actual` and `Projected` give in the whitespace path (281
+  relations).
+- [x] `tb-extend` (D557): a word beyond the edge belongs to a row only
+  when centred on it within a quarter of its size. Prose on a leading of
+  its own drifts across the rows; an unruled column keeps them.
+- [x] Rejected: refusing an extension whose rows carry four words or
+  more. It cut IRS form lines from their descriptions (irs_0, irs_8).
+- [x] Law `test-a-long-ruled-table-beside-a-text-column-keeps-its-rows`,
+  failing before the change.
+- [x] Measured with a scratch ICDAR adjacency-relation scorer (each
+  cell's nearest neighbours to the right and below, against the gold).
+  us-025 recall 0.46 to 0.73 and precision 0.86 to 0.98; ICDAR US F1
+  0.865 to 0.883; EU unchanged at 0.972; no other ICDAR document moves.
+- [x] cc206 against 205: nothing else changed except three arXiv layouts.
+  arxiv_6 and arxiv_3 pages 8-9 shed the prose glued to their tables.
+  arxiv_1 page 6 and arxiv_3 page 7 gain their header rows, but split at
+  a mid rule: two rows become paragraphs (text kept), a caption joins
+  one part, and arxiv_3's `Published` row is lost.
+- Next: the partial path's split of a ruled chain at mid rules (arxiv_1,
+  arxiv_3); spans from the rules under group labels in the partial path
+  (would let the far foot help us-002 and us-024 without losing us-018);
+  us-025's third table on page 3.
+- [ ] **Signed off** (maintainer)

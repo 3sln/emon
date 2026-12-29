@@ -1556,6 +1556,41 @@ public static class Tabletest {
         emon.Testport.AssertText(t, "T4r;Gh;R;Ch[Group];Ch[Q2];Ch[Q3];Ch[Q4];Gb;R;C[Young];C[];C[];C[];R;C[Head];C[0.10];C[0.20];C[0.30];R;C[Ctrl];C[1.11];C[1.21];C[1.31];R;C[Older];C[];C[];C[];R;C[Head];C[2.12];C[2.22];C[2.32];R;C[Ctrl];C[3.13];C[3.23];C[3.33];", "each label and each row of numbers is a row (before: one row of the whole band)");
     }
     [Xunit.Fact]
+    public static void TestALongRuledTableBesideATextColumnKeepsItsRows() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        int r = 0;
+        int c = 0;
+        // D1224 (ICDAR us-025): a table ruled only at its head and foot runs 330pt down the left of the page, and a column of
+        // prose on a leading of its own runs beside it. Its rows were loose lines, or rows with the prose as an eighth column.
+        TtRule(pa, 4500, 10400, 29800, 10460);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("State"), 4500, 11400, 8000, 12200, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Deaths"), 12000, 11400, 16000, 12200, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Rate"), 24000, 11400, 27000, 12200, 0);
+        TtRule(pa, 4500, 13200, 29800, 13260);
+        while (r < 30) {
+            TtWord(wd, ln, et, emon.Testport.TextBlob("Ohio"), 4500, 13600 + (r * 1100), 7000, 14400 + (r * 1100), 0);
+            TtWord(wd, ln, et, emon.Testport.TextBlob("19,820"), 12800, 13600 + (r * 1100), 16000, 14400 + (r * 1100), 0);
+            TtWord(wd, ln, et, emon.Testport.TextBlob("154.0"), 24400, 13600 + (r * 1100), 27000, 14400 + (r * 1100), 0);
+            r += 1;
+        }
+        TtRule(pa, 4500, 47000, 29800, 47060);
+        r = 0;
+        while (r < 28) {
+            c = 0;
+            while (c < 5) {
+                TtWord(wd, ln, et, emon.Testport.TextBlob("health"), 32300 + (c * 5200), 8500 + (r * 1200), 36800 + (c * 5200), 9300 + (r * 1200), 0);
+                c += 1;
+            }
+            r += 1;
+        }
+        emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "beside: well formed");
+        emon.Testport.AssertText(t, "P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];T3p;Gh;R;Ch[State];Ch[Deaths];Ch[Rate];Gb;R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];", "one table of thirty rows, the prose apart");
+    }
+    [Xunit.Fact]
     public static void TestTheReadingThatYieldsTheRealRowCountIsTheTable() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

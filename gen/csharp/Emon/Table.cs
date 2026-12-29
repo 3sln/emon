@@ -5871,7 +5871,9 @@ public static class Table {
                 if ((cx > e) && (cx < limit)) {
                     r = ra;
                     while (r < nr) {
-                        if ((cy >= emon.Port.CellsAt(rw, (r * Rws) + 6)) && (cy <= emon.Port.CellsAt(rw, (r * Rws) + 7))) {
+                        // D1224: centred on the row within a quarter of its size. Prose beside the table, on a leading of its own,
+                        // drifts across the rows (ICDAR us-025), where an unruled column of the table keeps their baselines.
+                        if ((cy >= emon.Port.CellsAt(rw, (r * Rws) + 6)) && (cy <= emon.Port.CellsAt(rw, (r * Rws) + 7)) && (TbAbs((2 * cy) - (emon.Port.CellsAt(rw, (r * Rws) + 6) + emon.Port.CellsAt(rw, (r * Rws) + 7))) <= (emon.Port.CellsAt(rw, (r * Rws) + 3) / 2))) {
                             emon.Port.CellsPush(pr, w);
                             emon.Port.CellsPush(pr, r);
                             r = nr;
@@ -6272,6 +6274,29 @@ public static class Table {
         TbReject(tb, tc, tw, tx, nt, c0, wl0, xl0);
         return 0;
     }
+    internal static bool TbFarFoot(emon.Port.Cells wd, int w0, int w1, emon.Port.Cells rm, int j, int ex0, int ex1, int last) {
+        // D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
+        // no rules of its own (53 rows over a page), however far below the last rule it lies, when a column of text runs beside
+        // it (ten words or more outside the extent between the two rules). Without one the rows are found by their white space,
+        // and the spans that the rules under its group labels give (ICDAR us-018) are kept.
+        int yj = emon.Port.CellsAt(rm, (j * Rls) + 1);
+        int w = w0;
+        int n = 0;
+        int cy = 0;
+        if ((TbAbs(emon.Port.CellsAt(rm, (j * Rls) + 2) - ex0) > PosTol) || (TbAbs(emon.Port.CellsAt(rm, (j * Rls) + 3) - ex1) > PosTol)) {
+            return 0 == 1;
+        }
+        while (w < w1) {
+            if (Evidence.WdGet(wd, w, Evidence.HdTlen()) > 0) {
+                cy = (Evidence.WdGet(wd, w, Evidence.HdY0()) + Evidence.WdGet(wd, w, Evidence.HdY1())) / 2;
+                if ((cy > last) && (cy < yj) && ((Evidence.WdGet(wd, w, Evidence.HdX0()) > (ex1 + PosTol)) || (Evidence.WdGet(wd, w, Evidence.HdX1()) < (ex0 - PosTol)))) {
+                    n += 1;
+                }
+            }
+            w += 1;
+        }
+        return n >= 10;
+    }
     internal static int TbPartialPage(emon.Port.Cells rm, emon.Port.Cells kc, int page, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells used, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx) {
         // Chains of horizontal rules of one extent (booktabs: top, mid, bottom) are partial candidates: the
         // words between the first and the last rule, columns from the channels of their text. D559: a chain ends where a gap holds what is not
@@ -6308,7 +6333,7 @@ public static class Table {
                 emon.Port.CellsSet(used, i, 1);
                 emon.Port.CellsPush(used, emon.Port.CellsAt(rm, (i * Rls) + 1));
                 j = i + 1;
-                while ((j < nh) && ((emon.Port.CellsAt(rm, (j * Rls) + 1) - last) <= 30000)) {
+                while ((j < nh) && (((emon.Port.CellsAt(rm, (j * Rls) + 1) - last) <= 30000) || TbFarFoot(wd, w0, w1, rm, j, ex0, ex1, last))) {
                     if (emon.Port.CellsAt(used, j) == 0) {
                         int a0 = emon.Port.CellsAt(rm, (j * Rls) + 2);
                         int a1 = emon.Port.CellsAt(rm, (j * Rls) + 3);

@@ -6131,7 +6131,9 @@ func tbExtend(wd *port.Cells, w0 int32, w1 int32, rw *port.Cells, sg *port.Cells
 			if (cx > e) && (cx < limit) {
 				r = ra
 				for r < nr {
-					if (cy >= port.CellsAt(rw, (r*rws)+6)) && (cy <= port.CellsAt(rw, (r*rws)+7)) {
+					// D1224: centred on the row within a quarter of its size. Prose beside the table, on a leading of its own,
+					// drifts across the rows (ICDAR us-025), where an unruled column of the table keeps their baselines.
+					if (cy >= port.CellsAt(rw, (r*rws)+6)) && (cy <= port.CellsAt(rw, (r*rws)+7)) && (tbAbs((2*cy)-(port.CellsAt(rw, (r*rws)+6)+port.CellsAt(rw, (r*rws)+7))) <= (port.CellsAt(rw, (r*rws)+3) / 2)) {
 						port.CellsPush(pr, w)
 						port.CellsPush(pr, r)
 						r = nr
@@ -6542,6 +6544,30 @@ func tbPairedSummaries(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page 
 	return 0
 }
 
+func tbFarFoot(wd *port.Cells, w0 int32, w1 int32, rm *port.Cells, j int32, ex0 int32, ex1 int32, last int32) bool {
+	// D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
+	// no rules of its own (53 rows over a page), however far below the last rule it lies, when a column of text runs beside
+	// it (ten words or more outside the extent between the two rules). Without one the rows are found by their white space,
+	// and the spans that the rules under its group labels give (ICDAR us-018) are kept.
+	var yj int32 = port.CellsAt(rm, (j*rls)+1)
+	var w int32 = w0
+	var n int32 = 0
+	var cy int32 = 0
+	if (tbAbs(port.CellsAt(rm, (j*rls)+2)-ex0) > posTol) || (tbAbs(port.CellsAt(rm, (j*rls)+3)-ex1) > posTol) {
+		return 0 == 1
+	}
+	for w < w1 {
+		if evidence.WdGet(wd, w, evidence.HdTlen()) > 0 {
+			cy = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
+			if (cy > last) && (cy < yj) && ((evidence.WdGet(wd, w, evidence.HdX0()) > (ex1 + posTol)) || (evidence.WdGet(wd, w, evidence.HdX1()) < (ex0 - posTol))) {
+				n += 1
+			}
+		}
+		w += 1
+	}
+	return n >= 10
+}
+
 func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, used *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells) int32 {
 	// Chains of horizontal rules of one extent (booktabs: top, mid, bottom) are partial candidates: the
 	// words between the first and the last rule, columns from the channels of their text. D559: a chain ends where a gap holds what is not
@@ -6578,7 +6604,7 @@ func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, e
 			port.CellsSet(used, i, 1)
 			port.CellsPush(used, port.CellsAt(rm, (i*rls)+1))
 			j = i + 1
-			for (j < nh) && ((port.CellsAt(rm, (j*rls)+1) - last) <= 30000) {
+			for (j < nh) && (((port.CellsAt(rm, (j*rls)+1) - last) <= 30000) || tbFarFoot(wd, w0, w1, rm, j, ex0, ex1, last)) {
 				if port.CellsAt(used, j) == 0 {
 					var a0 int32 = port.CellsAt(rm, (j*rls)+2)
 					var a1 int32 = port.CellsAt(rm, (j*rls)+3)

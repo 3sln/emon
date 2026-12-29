@@ -4619,7 +4619,11 @@
                 (if (and (> cx e) (< cx limit))
                   (do (set r ra)
                       (while (< r nr)
-                        (do (if (and (>= cy (cells-at rw (+ (* r RWS) 6))) (<= cy (cells-at rw (+ (* r RWS) 7))))
+                        (do (comment "D1224: centred on the row within a quarter of its size. Prose beside the table, on a leading of its own,")
+                            (comment "drifts across the rows (ICDAR us-025), where an unruled column of the table keeps their baselines.")
+                            (if (and (>= cy (cells-at rw (+ (* r RWS) 6))) (<= cy (cells-at rw (+ (* r RWS) 7)))
+                                     (<= (tb-abs (- (* 2 cy) (+ (cells-at rw (+ (* r RWS) 6)) (cells-at rw (+ (* r RWS) 7)))))
+                                         (quot (cells-at rw (+ (* r RWS) 3)) 2)))
                               (do (cells-push pr w)
                                   (cells-push pr r)
                                   (set r nr)))
@@ -4931,6 +4935,24 @@
     (tb-reject tb tc tw tx nt c0 wl0 xl0)
     (return 0)))
 
+(defn ^Bool tb-far-foot [^Cells wd ^I32 w0 ^I32 w1 ^Cells rm ^I32 j ^I32 ex0 ^I32 ex1 ^I32 last]
+  (comment "D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has")
+  (comment "no rules of its own (53 rows over a page), however far below the last rule it lies, when a column of text runs beside")
+  (comment "it (ten words or more outside the extent between the two rules). Without one the rows are found by their white space,")
+  (comment "and the spans that the rules under its group labels give (ICDAR us-018) are kept.")
+  (let [^I32 yj (cells-at rm (+ (* j RLS) 1)) ^:mut ^I32 w w0 ^:mut ^I32 n 0 ^:mut ^I32 cy 0]
+    (if (or (> (tb-abs (- (cells-at rm (+ (* j RLS) 2)) ex0)) POS_TOL)
+            (> (tb-abs (- (cells-at rm (+ (* j RLS) 3)) ex1)) POS_TOL))
+      (return (== 0 1)))
+    (while (< w w1)
+      (do (if (> (wd-get wd w (hd-tlen)) 0)
+            (do (set cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2))
+                (if (and (> cy last) (< cy yj)
+                         (or (> (wd-get wd w (hd-x0)) (+ ex1 POS_TOL)) (< (wd-get wd w (hd-x1)) (- ex0 POS_TOL))))
+                  (set n (+ n 1)))))
+          (set w (+ w 1))))
+    (return (>= n 10))))
+
 (defn ^I32 tb-partial-page [^Cells rm ^:mut ^Cells kc ^I32 page ^Cells wd ^Cells et ^I32 w0 ^I32 w1
                             ^:mut ^Cells used ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                             ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
@@ -4968,7 +4990,7 @@
                 (cells-set used i 1)
                 (cells-push used (cells-at rm (+ (* i RLS) 1)))
                 (set j (+ i 1))
-                (while (and (< j nh) (<= (- (cells-at rm (+ (* j RLS) 1)) last) 30000))
+                (while (and (< j nh) (or (<= (- (cells-at rm (+ (* j RLS) 1)) last) 30000) (tb-far-foot wd w0 w1 rm j ex0 ex1 last)))
                   (do (if (== (cells-at used j) 0)
                         (do (let [^I32 a0 (cells-at rm (+ (* j RLS) 2))
                                   ^I32 a1 (cells-at rm (+ (* j RLS) 3))

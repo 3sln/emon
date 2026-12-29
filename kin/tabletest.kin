@@ -1287,6 +1287,32 @@
     (assert-text t "T4r;Gh;R;Ch[Group];Ch[Q2];Ch[Q3];Ch[Q4];Gb;R;C[Young];C[];C[];C[];R;C[Head];C[0.10];C[0.20];C[0.30];R;C[Ctrl];C[1.11];C[1.21];C[1.31];R;C[Older];C[];C[];C[];R;C[Head];C[2.12];C[2.22];C[2.32];R;C[Ctrl];C[3.13];C[3.23];C[3.33];"
                  "each label and each row of numbers is a row (before: one row of the whole band)")))
 
+(deftest test-a-long-ruled-table-beside-a-text-column-keeps-its-rows
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells) ^Text t (new-text)
+        ^:mut ^I32 r 0 ^:mut ^I32 c 0]
+    (comment "D1224 (ICDAR us-025): a table ruled only at its head and foot runs 330pt down the left of the page, and a column of")
+    (comment "prose on a leading of its own runs beside it. Its rows were loose lines, or rows with the prose as an eighth column.")
+    (tt-rule pa 4500 10400 29800 10460)
+    (tt-word wd ln et (text-blob "State") 4500 11400 8000 12200 0)
+    (tt-word wd ln et (text-blob "Deaths") 12000 11400 16000 12200 0)
+    (tt-word wd ln et (text-blob "Rate") 24000 11400 27000 12200 0)
+    (tt-rule pa 4500 13200 29800 13260)
+    (while (< r 30)
+      (do (tt-word wd ln et (text-blob "Ohio") 4500 (+ 13600 (* r 1100)) 7000 (+ 14400 (* r 1100)) 0)
+          (tt-word wd ln et (text-blob "19,820") 12800 (+ 13600 (* r 1100)) 16000 (+ 14400 (* r 1100)) 0)
+          (tt-word wd ln et (text-blob "154.0") 24400 (+ 13600 (* r 1100)) 27000 (+ 14400 (* r 1100)) 0)
+          (set r (+ r 1))))
+    (tt-rule pa 4500 47000 29800 47060)
+    (set r 0)
+    (while (< r 28)
+      (do (set c 0)
+          (while (< c 5)
+            (do (tt-word wd ln et (text-blob "health") (+ 32300 (* c 5200)) (+ 8500 (* r 1200)) (+ 36800 (* c 5200)) (+ 9300 (* r 1200)) 0)
+                (set c (+ c 1))))
+          (set r (+ r 1))))
+    (assert-eq (tt-run wd ln et pa t) 0 "beside: well formed")
+    (assert-text t "P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];T3p;Gh;R;Ch[State];Ch[Deaths];Ch[Rate];Gb;R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];" "one table of thirty rows, the prose apart")))
+
 (deftest test-the-reading-that-yields-the-real-row-count-is-the-table
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
         ^Text t (new-text)]

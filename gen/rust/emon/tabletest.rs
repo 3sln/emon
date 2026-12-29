@@ -1571,6 +1571,41 @@ fn test_group_labels_in_a_band_of_number_rows_are_rows_of_their_own() {
     crate::testport::assert_text(t, "T4r;Gh;R;Ch[Group];Ch[Q2];Ch[Q3];Ch[Q4];Gb;R;C[Young];C[];C[];C[];R;C[Head];C[0.10];C[0.20];C[0.30];R;C[Ctrl];C[1.11];C[1.21];C[1.31];R;C[Older];C[];C[];C[];R;C[Head];C[2.12];C[2.22];C[2.32];R;C[Ctrl];C[3.13];C[3.23];C[3.33];", "each label and each row of numbers is a row (before: one row of the whole band)");
 }
 #[test]
+fn test_a_long_ruled_table_beside_a_text_column_keeps_its_rows() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut r: i32 = 0;
+    let mut c: i32 = 0;
+    // D1224 (ICDAR us-025): a table ruled only at its head and foot runs 330pt down the left of the page, and a column of
+    // prose on a leading of its own runs beside it. Its rows were loose lines, or rows with the prose as an eighth column.
+    tt_rule(pa, 4500, 10400, 29800, 10460);
+    tt_word(wd, ln, et, &crate::testport::text_blob("State")[..], 4500, 11400, 8000, 12200, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Deaths")[..], 12000, 11400, 16000, 12200, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Rate")[..], 24000, 11400, 27000, 12200, 0);
+    tt_rule(pa, 4500, 13200, 29800, 13260);
+    while r < 30 {
+        tt_word(wd, ln, et, &crate::testport::text_blob("Ohio")[..], 4500, 13600 + (r * 1100), 7000, 14400 + (r * 1100), 0);
+        tt_word(wd, ln, et, &crate::testport::text_blob("19,820")[..], 12800, 13600 + (r * 1100), 16000, 14400 + (r * 1100), 0);
+        tt_word(wd, ln, et, &crate::testport::text_blob("154.0")[..], 24400, 13600 + (r * 1100), 27000, 14400 + (r * 1100), 0);
+        r += 1;
+    }
+    tt_rule(pa, 4500, 47000, 29800, 47060);
+    r = 0;
+    while r < 28 {
+        c = 0;
+        while c < 5 {
+            tt_word(wd, ln, et, &crate::testport::text_blob("health")[..], 32300 + (c * 5200), 8500 + (r * 1200), 36800 + (c * 5200), 9300 + (r * 1200), 0);
+            c += 1;
+        }
+        r += 1;
+    }
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "beside: well formed");
+    crate::testport::assert_text(t, "P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];T3p;Gh;R;Ch[State];Ch[Deaths];Ch[Rate];Gb;R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];R;C[Ohio];C[19,820];C[154.0];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];P[health];", "one table of thirty rows, the prose apart");
+}
+#[test]
 fn test_the_reading_that_yields_the_real_row_count_is_the_table() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

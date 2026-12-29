@@ -5879,7 +5879,9 @@ pub(crate) fn tb_extend(wd: &mut crate::port::Cells, w0: i32, w1: i32, rw: &mut 
             if (cx > e) && (cx < limit) {
                 r = ra;
                 while r < nr {
-                    if (cy >= crate::port::cells_at(rw, (r * RWS) + 6)) && (cy <= crate::port::cells_at(rw, (r * RWS) + 7)) {
+                    // D1224: centred on the row within a quarter of its size. Prose beside the table, on a leading of its own,
+                    // drifts across the rows (ICDAR us-025), where an unruled column of the table keeps their baselines.
+                    if (cy >= crate::port::cells_at(rw, (r * RWS) + 6)) && (cy <= crate::port::cells_at(rw, (r * RWS) + 7)) && (tb_abs((2 * cy) - (crate::port::cells_at(rw, (r * RWS) + 6) + crate::port::cells_at(rw, (r * RWS) + 7))) <= (crate::port::cells_at(rw, (r * RWS) + 3) / 2)) {
                         crate::port::cells_push(pr, w);
                         crate::port::cells_push(pr, r);
                         r = nr;
@@ -6280,6 +6282,29 @@ pub(crate) fn tb_paired_summaries(wd: &mut crate::port::Cells, et: &mut crate::p
     tb_reject(tb, tc, tw, tx, nt, c0, wl0, xl0);
     return 0;
 }
+pub(crate) fn tb_far_foot(wd: &mut crate::port::Cells, w0: i32, w1: i32, rm: &mut crate::port::Cells, j: i32, ex0: i32, ex1: i32, last: i32) -> bool {
+    // D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
+    // no rules of its own (53 rows over a page), however far below the last rule it lies, when a column of text runs beside
+    // it (ten words or more outside the extent between the two rules). Without one the rows are found by their white space,
+    // and the spans that the rules under its group labels give (ICDAR us-018) are kept.
+    let yj: i32 = crate::port::cells_at(rm, (j * RLS) + 1);
+    let mut w: i32 = w0;
+    let mut n: i32 = 0;
+    let mut cy: i32 = 0;
+    if (tb_abs(crate::port::cells_at(rm, (j * RLS) + 2) - ex0) > POS_TOL) || (tb_abs(crate::port::cells_at(rm, (j * RLS) + 3) - ex1) > POS_TOL) {
+        return 0 == 1;
+    }
+    while w < w1 {
+        if wd_get(wd, w, hd_tlen()) > 0 {
+            cy = (wd_get(wd, w, hd_y0()) + wd_get(wd, w, hd_y1())) / 2;
+            if (cy > last) && (cy < yj) && ((wd_get(wd, w, hd_x0()) > (ex1 + POS_TOL)) || (wd_get(wd, w, hd_x1()) < (ex0 - POS_TOL))) {
+                n += 1;
+            }
+        }
+        w += 1;
+    }
+    return n >= 10;
+}
 pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, page: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, mut used: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells) -> i32 {
     // Chains of horizontal rules of one extent (booktabs: top, mid, bottom) are partial candidates: the
     // words between the first and the last rule, columns from the channels of their text. D559: a chain ends where a gap holds what is not
@@ -6316,7 +6341,7 @@ pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::p
             crate::port::cells_set(used, i, 1);
             crate::port::cells_push(used, crate::port::cells_at(rm, (i * RLS) + 1));
             j = i + 1;
-            while (j < nh) && ((crate::port::cells_at(rm, (j * RLS) + 1) - last) <= 30000) {
+            while (j < nh) && (((crate::port::cells_at(rm, (j * RLS) + 1) - last) <= 30000) || tb_far_foot(wd, w0, w1, rm, j, ex0, ex1, last)) {
                 if crate::port::cells_at(used, j) == 0 {
                     let a0: i32 = crate::port::cells_at(rm, (j * RLS) + 2);
                     let a1: i32 = crate::port::cells_at(rm, (j * RLS) + 3);
