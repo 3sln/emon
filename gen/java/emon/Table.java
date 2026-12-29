@@ -6275,6 +6275,59 @@ public final class Table {
         tbReject(tb, tc, tw, tx, nt, c0, wl0, xl0);
         return 0;
     }
+    public static boolean tbWideBetween(emon.Port.Cells rm, int k, int last, int yj, int ex0, int ex1) {
+        // Horizontal rule k lies strictly between `last` and `yj`, covers ex0..ex1, and is wider than it by more than four tolerances.
+        int y = emon.Port.cellsAt(rm, (k * RLS) + 1);
+        return (y > (last + POS_TOL)) && (y < (yj - POS_TOL)) && (emon.Port.cellsAt(rm, (k * RLS) + 2) <= (ex0 + POS_TOL)) && (emon.Port.cellsAt(rm, (k * RLS) + 3) >= (ex1 - POS_TOL)) && ((emon.Port.cellsAt(rm, (k * RLS) + 3) - emon.Port.cellsAt(rm, (k * RLS) + 2)) > ((ex1 - ex0) + (4 * POS_TOL)));
+    }
+    public static boolean tbRuleAcross(emon.Port.Cells rm, int nh, int last, int yj, int ex0, int ex1) {
+        // D1228 (ICDAR us-025): another table lies between `last` and `yj` across the extent ex0..ex1. A chain of narrow rules (the
+        // cmidrules under one column group in each of three stacked tables) does not go on over the tables it crosses. Another table is
+        // three wider rules or more (its head, the rule under it, its foot) with a body of 30pt or more between two of them that are
+        // next to each other. A form's full lines are close (f1040's, 12pt): its line-number boxes chain across them. And the tables
+        // are rules only: a vertical rule in the extent that meets the gap is a box's side (f990's amount column), and a box goes on.
+        int k = 0;
+        int c = 0;
+        int q = 0;
+        int y = 0;
+        int up = 0;
+        int n = tbRowsOf(rm, RLS);
+        while (k < nh) {
+            if (tbWideBetween(rm, k, last, yj, ex0, ex1)) {
+                c += 1;
+            }
+            k += 1;
+        }
+        if (c < 3) {
+            return 0 == 1;
+        }
+        k = nh;
+        while (k < n) {
+            if ((emon.Port.cellsAt(rm, k * RLS) == 1) && (emon.Port.cellsAt(rm, (k * RLS) + 1) >= (ex0 - POS_TOL)) && (emon.Port.cellsAt(rm, (k * RLS) + 1) <= (ex1 + POS_TOL)) && ((tbMin(yj, emon.Port.cellsAt(rm, (k * RLS) + 3)) - tbMax(last, emon.Port.cellsAt(rm, (k * RLS) + 2))) > 0)) {
+                return 0 == 1;
+            }
+            k += 1;
+        }
+        k = 0;
+        while (k < nh) {
+            if (tbWideBetween(rm, k, last, yj, ex0, ex1)) {
+                y = emon.Port.cellsAt(rm, (k * RLS) + 1);
+                up = -1;
+                q = 0;
+                while (q < nh) {
+                    if (tbWideBetween(rm, q, last, yj, ex0, ex1) && (emon.Port.cellsAt(rm, (q * RLS) + 1) < y) && (emon.Port.cellsAt(rm, (q * RLS) + 1) > up)) {
+                        up = emon.Port.cellsAt(rm, (q * RLS) + 1);
+                    }
+                    q += 1;
+                }
+                if ((up >= 0) && ((y - up) >= 3000)) {
+                    return 1 == 1;
+                }
+            }
+            k += 1;
+        }
+        return 0 == 1;
+    }
     public static boolean tbCaptionLead(emon.Port.Cells wd, emon.Port.Cells et, int w, int w1) {
         // D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
         int s = Evidence.wdGet(wd, w, Evidence.hdTstart());
@@ -6297,6 +6350,21 @@ public final class Table {
         }
         return (emon.Port.cellsAt(et, Evidence.wdGet(wd, w + 1, Evidence.hdTstart())) >= 48) && (emon.Port.cellsAt(et, Evidence.wdGet(wd, w + 1, Evidence.hdTstart())) <= 57);
     }
+    public static boolean tbGapCaption(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int ex0, int ex1, int last, int yj) {
+        // D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent.
+        int w = w0;
+        int cy = 0;
+        while (w < w1) {
+            if (Evidence.wdGet(wd, w, Evidence.hdTlen()) > 0) {
+                cy = (Evidence.wdGet(wd, w, Evidence.hdY0()) + Evidence.wdGet(wd, w, Evidence.hdY1())) / 2;
+                if ((cy > last) && (cy < yj) && (Evidence.wdGet(wd, w, Evidence.hdX0()) >= (ex0 - POS_TOL)) && (Evidence.wdGet(wd, w, Evidence.hdX1()) <= (ex1 + POS_TOL)) && tbCaptionLead(wd, et, w, w1)) {
+                    return 1 == 1;
+                }
+            }
+            w += 1;
+        }
+        return 0 == 1;
+    }
     public static boolean tbFarFoot(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells rm, int j, int ex0, int ex1, int last) {
         // D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
         // no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with
@@ -6309,8 +6377,6 @@ public final class Table {
         int n = tbRowsOf(rm, RLS);
         int i = 0;
         int ov = 0;
-        int w = w0;
-        int cy = 0;
         if ((tbAbs(emon.Port.cellsAt(rm, (j * RLS) + 2) - ex0) > POS_TOL) || (tbAbs(emon.Port.cellsAt(rm, (j * RLS) + 3) - ex1) > POS_TOL)) {
             return 0 == 1;
         }
@@ -6323,16 +6389,7 @@ public final class Table {
             }
             i += 1;
         }
-        while (w < w1) {
-            if (Evidence.wdGet(wd, w, Evidence.hdTlen()) > 0) {
-                cy = (Evidence.wdGet(wd, w, Evidence.hdY0()) + Evidence.wdGet(wd, w, Evidence.hdY1())) / 2;
-                if ((cy > last) && (cy < yj) && (Evidence.wdGet(wd, w, Evidence.hdX0()) >= (ex0 - POS_TOL)) && (Evidence.wdGet(wd, w, Evidence.hdX1()) <= (ex1 + POS_TOL)) && tbCaptionLead(wd, et, w, w1)) {
-                    return 0 == 1;
-                }
-            }
-            w += 1;
-        }
-        return 1 == 1;
+        return !tbGapCaption(wd, et, w0, w1, ex0, ex1, last, yj);
     }
     public static int tbCandNumberRows(emon.Port.Cells tb, int u, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
         // How many rows of candidate u have a number word in one of their cells (its cells are in row order).
@@ -6434,7 +6491,7 @@ public final class Table {
                         int a1 = emon.Port.cellsAt(rm, (j * RLS) + 3);
                         int ov = tbMin(ex1, a1) - tbMax(ex0, a0);
                         int lj = a1 - a0;
-                        if ((lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3)))) {
+                        if ((lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3))) && !tbRuleAcross(rm, nh, last, emon.Port.cellsAt(rm, (j * RLS) + 1), ex0, ex1)) {
                             if ((cnt >= 2) && (((cnt >= 3) && (pgap > 0) && ((2 * lj) < (ex1 - ex0)) && (tbAbs(ex1 - a1) <= POS_TOL) && ((emon.Port.cellsAt(rm, (j * RLS) + 1) - last) > (2 * pgap)) && (tbPairedSummaries(wd, et, w0, w1, page, ex0, ex1, a0, last, emon.Port.cellsAt(rm, (j * RLS) + 1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx) == 1)) || (tbBoxBreak(rm, ex0, ex1, emon.Port.cellsAt(rm, (i * RLS) + 1), last, emon.Port.cellsAt(rm, (j * RLS) + 1)) == 1) || (((2 * (emon.Port.cellsAt(rm, (j * RLS) + 1) - last)) > (3 * pgap)) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, emon.Port.cellsAt(rm, (i * RLS) + 1), last, emon.Port.cellsAt(rm, (j * RLS) + 1), wl, rw, sg) == 1)))) {
                                 j = nh;
                             } else {

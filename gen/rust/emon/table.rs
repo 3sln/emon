@@ -6283,6 +6283,59 @@ pub(crate) fn tb_paired_summaries(wd: &mut crate::port::Cells, et: &mut crate::p
     tb_reject(tb, tc, tw, tx, nt, c0, wl0, xl0);
     return 0;
 }
+pub(crate) fn tb_wide_between(rm: &mut crate::port::Cells, k: i32, last: i32, yj: i32, ex0: i32, ex1: i32) -> bool {
+    // Horizontal rule k lies strictly between `last` and `yj`, covers ex0..ex1, and is wider than it by more than four tolerances.
+    let y: i32 = crate::port::cells_at(rm, (k * RLS) + 1);
+    return (y > (last + POS_TOL)) && (y < (yj - POS_TOL)) && (crate::port::cells_at(rm, (k * RLS) + 2) <= (ex0 + POS_TOL)) && (crate::port::cells_at(rm, (k * RLS) + 3) >= (ex1 - POS_TOL)) && ((crate::port::cells_at(rm, (k * RLS) + 3) - crate::port::cells_at(rm, (k * RLS) + 2)) > ((ex1 - ex0) + (4 * POS_TOL)));
+}
+pub(crate) fn tb_rule_across(rm: &mut crate::port::Cells, nh: i32, last: i32, yj: i32, ex0: i32, ex1: i32) -> bool {
+    // D1228 (ICDAR us-025): another table lies between `last` and `yj` across the extent ex0..ex1. A chain of narrow rules (the
+    // cmidrules under one column group in each of three stacked tables) does not go on over the tables it crosses. Another table is
+    // three wider rules or more (its head, the rule under it, its foot) with a body of 30pt or more between two of them that are
+    // next to each other. A form's full lines are close (f1040's, 12pt): its line-number boxes chain across them. And the tables
+    // are rules only: a vertical rule in the extent that meets the gap is a box's side (f990's amount column), and a box goes on.
+    let mut k: i32 = 0;
+    let mut c: i32 = 0;
+    let mut q: i32 = 0;
+    let mut y: i32 = 0;
+    let mut up: i32 = 0;
+    let n: i32 = tb_rows_of(rm, RLS);
+    while k < nh {
+        if tb_wide_between(rm, k, last, yj, ex0, ex1) {
+            c += 1;
+        }
+        k += 1;
+    }
+    if c < 3 {
+        return 0 == 1;
+    }
+    k = nh;
+    while k < n {
+        if (crate::port::cells_at(rm, k * RLS) == 1) && (crate::port::cells_at(rm, (k * RLS) + 1) >= (ex0 - POS_TOL)) && (crate::port::cells_at(rm, (k * RLS) + 1) <= (ex1 + POS_TOL)) && ((tb_min(yj, crate::port::cells_at(rm, (k * RLS) + 3)) - tb_max(last, crate::port::cells_at(rm, (k * RLS) + 2))) > 0) {
+            return 0 == 1;
+        }
+        k += 1;
+    }
+    k = 0;
+    while k < nh {
+        if tb_wide_between(rm, k, last, yj, ex0, ex1) {
+            y = crate::port::cells_at(rm, (k * RLS) + 1);
+            up = -1;
+            q = 0;
+            while q < nh {
+                if tb_wide_between(rm, q, last, yj, ex0, ex1) && (crate::port::cells_at(rm, (q * RLS) + 1) < y) && (crate::port::cells_at(rm, (q * RLS) + 1) > up) {
+                    up = crate::port::cells_at(rm, (q * RLS) + 1);
+                }
+                q += 1;
+            }
+            if (up >= 0) && ((y - up) >= 3000) {
+                return 1 == 1;
+            }
+        }
+        k += 1;
+    }
+    return 0 == 1;
+}
 pub(crate) fn tb_caption_lead(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32, w1: i32) -> bool {
     // D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
     let s: i32 = wd_get(wd, w, hd_tstart());
@@ -6305,6 +6358,21 @@ pub(crate) fn tb_caption_lead(wd: &mut crate::port::Cells, et: &mut crate::port:
     }
     return (crate::port::cells_at(et, wd_get(wd, w + 1, hd_tstart())) >= 48) && (crate::port::cells_at(et, wd_get(wd, w + 1, hd_tstart())) <= 57);
 }
+pub(crate) fn tb_gap_caption(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, ex0: i32, ex1: i32, last: i32, yj: i32) -> bool {
+    // D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent.
+    let mut w: i32 = w0;
+    let mut cy: i32 = 0;
+    while w < w1 {
+        if wd_get(wd, w, hd_tlen()) > 0 {
+            cy = (wd_get(wd, w, hd_y0()) + wd_get(wd, w, hd_y1())) / 2;
+            if (cy > last) && (cy < yj) && (wd_get(wd, w, hd_x0()) >= (ex0 - POS_TOL)) && (wd_get(wd, w, hd_x1()) <= (ex1 + POS_TOL)) && tb_caption_lead(wd, et, w, w1) {
+                return 1 == 1;
+            }
+        }
+        w += 1;
+    }
+    return 0 == 1;
+}
 pub(crate) fn tb_far_foot(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, rm: &mut crate::port::Cells, j: i32, ex0: i32, ex1: i32, last: i32) -> bool {
     // D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
     // no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with
@@ -6317,8 +6385,6 @@ pub(crate) fn tb_far_foot(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
     let n: i32 = tb_rows_of(rm, RLS);
     let mut i: i32 = 0;
     let mut ov: i32 = 0;
-    let mut w: i32 = w0;
-    let mut cy: i32 = 0;
     if (tb_abs(crate::port::cells_at(rm, (j * RLS) + 2) - ex0) > POS_TOL) || (tb_abs(crate::port::cells_at(rm, (j * RLS) + 3) - ex1) > POS_TOL) {
         return 0 == 1;
     }
@@ -6331,16 +6397,7 @@ pub(crate) fn tb_far_foot(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
         }
         i += 1;
     }
-    while w < w1 {
-        if wd_get(wd, w, hd_tlen()) > 0 {
-            cy = (wd_get(wd, w, hd_y0()) + wd_get(wd, w, hd_y1())) / 2;
-            if (cy > last) && (cy < yj) && (wd_get(wd, w, hd_x0()) >= (ex0 - POS_TOL)) && (wd_get(wd, w, hd_x1()) <= (ex1 + POS_TOL)) && tb_caption_lead(wd, et, w, w1) {
-                return 0 == 1;
-            }
-        }
-        w += 1;
-    }
-    return 1 == 1;
+    return !tb_gap_caption(wd, et, w0, w1, ex0, ex1, last, yj);
 }
 pub(crate) fn tb_cand_number_rows(tb: &mut crate::port::Cells, u: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
     // How many rows of candidate u have a number word in one of their cells (its cells are in row order).
@@ -6442,7 +6499,7 @@ pub(crate) fn tb_partial_page(rm: &mut crate::port::Cells, mut kc: &mut crate::p
                     let a1: i32 = crate::port::cells_at(rm, (j * RLS) + 3);
                     let ov: i32 = tb_min(ex1, a1) - tb_max(ex0, a0);
                     let lj: i32 = a1 - a0;
-                    if (lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3))) {
+                    if (lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3))) && !tb_rule_across(rm, nh, last, crate::port::cells_at(rm, (j * RLS) + 1), ex0, ex1) {
                         if (cnt >= 2) && (((cnt >= 3) && (pgap > 0) && ((2 * lj) < (ex1 - ex0)) && (tb_abs(ex1 - a1) <= POS_TOL) && ((crate::port::cells_at(rm, (j * RLS) + 1) - last) > (2 * pgap)) && (tb_paired_summaries(wd, et, w0, w1, page, ex0, ex1, a0, last, crate::port::cells_at(rm, (j * RLS) + 1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx) == 1)) || (tb_box_break(rm, ex0, ex1, crate::port::cells_at(rm, (i * RLS) + 1), last, crate::port::cells_at(rm, (j * RLS) + 1)) == 1) || (((2 * (crate::port::cells_at(rm, (j * RLS) + 1) - last)) > (3 * pgap)) && (tb_gap_foreign(wd, et, w0, w1, ex0, ex1, crate::port::cells_at(rm, (i * RLS) + 1), last, crate::port::cells_at(rm, (j * RLS) + 1), wl, rw, sg) == 1))) {
                             j = nh;
                         } else {

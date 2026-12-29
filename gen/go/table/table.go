@@ -6545,6 +6545,61 @@ func tbPairedSummaries(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page 
 	return 0
 }
 
+func tbWideBetween(rm *port.Cells, k int32, last int32, yj int32, ex0 int32, ex1 int32) bool {
+	// Horizontal rule k lies strictly between `last` and `yj`, covers ex0..ex1, and is wider than it by more than four tolerances.
+	var y int32 = port.CellsAt(rm, (k*rls)+1)
+	return (y > (last + posTol)) && (y < (yj - posTol)) && (port.CellsAt(rm, (k*rls)+2) <= (ex0 + posTol)) && (port.CellsAt(rm, (k*rls)+3) >= (ex1 - posTol)) && ((port.CellsAt(rm, (k*rls)+3) - port.CellsAt(rm, (k*rls)+2)) > ((ex1 - ex0) + (4 * posTol)))
+}
+
+func tbRuleAcross(rm *port.Cells, nh int32, last int32, yj int32, ex0 int32, ex1 int32) bool {
+	// D1228 (ICDAR us-025): another table lies between `last` and `yj` across the extent ex0..ex1. A chain of narrow rules (the
+	// cmidrules under one column group in each of three stacked tables) does not go on over the tables it crosses. Another table is
+	// three wider rules or more (its head, the rule under it, its foot) with a body of 30pt or more between two of them that are
+	// next to each other. A form's full lines are close (f1040's, 12pt): its line-number boxes chain across them. And the tables
+	// are rules only: a vertical rule in the extent that meets the gap is a box's side (f990's amount column), and a box goes on.
+	var k int32 = 0
+	var c int32 = 0
+	var q int32 = 0
+	var y int32 = 0
+	var up int32 = 0
+	var n int32 = tbRowsOf(rm, rls)
+	for k < nh {
+		if tbWideBetween(rm, k, last, yj, ex0, ex1) {
+			c += 1
+		}
+		k += 1
+	}
+	if c < 3 {
+		return 0 == 1
+	}
+	k = nh
+	for k < n {
+		if (port.CellsAt(rm, k*rls) == 1) && (port.CellsAt(rm, (k*rls)+1) >= (ex0 - posTol)) && (port.CellsAt(rm, (k*rls)+1) <= (ex1 + posTol)) && ((tbMin(yj, port.CellsAt(rm, (k*rls)+3)) - tbMax(last, port.CellsAt(rm, (k*rls)+2))) > 0) {
+			return 0 == 1
+		}
+		k += 1
+	}
+	k = 0
+	for k < nh {
+		if tbWideBetween(rm, k, last, yj, ex0, ex1) {
+			y = port.CellsAt(rm, (k*rls)+1)
+			up = -1
+			q = 0
+			for q < nh {
+				if tbWideBetween(rm, q, last, yj, ex0, ex1) && (port.CellsAt(rm, (q*rls)+1) < y) && (port.CellsAt(rm, (q*rls)+1) > up) {
+					up = port.CellsAt(rm, (q*rls)+1)
+				}
+				q += 1
+			}
+			if (up >= 0) && ((y - up) >= 3000) {
+				return 1 == 1
+			}
+		}
+		k += 1
+	}
+	return 0 == 1
+}
+
 func tbCaptionLead(wd *port.Cells, et *port.Cells, w int32, w1 int32) bool {
 	// D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
 	var s int32 = evidence.WdGet(wd, w, evidence.HdTstart())
@@ -6568,6 +6623,22 @@ func tbCaptionLead(wd *port.Cells, et *port.Cells, w int32, w1 int32) bool {
 	return (port.CellsAt(et, evidence.WdGet(wd, w+1, evidence.HdTstart())) >= 48) && (port.CellsAt(et, evidence.WdGet(wd, w+1, evidence.HdTstart())) <= 57)
 }
 
+func tbGapCaption(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, ex0 int32, ex1 int32, last int32, yj int32) bool {
+	// D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent.
+	var w int32 = w0
+	var cy int32 = 0
+	for w < w1 {
+		if evidence.WdGet(wd, w, evidence.HdTlen()) > 0 {
+			cy = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
+			if (cy > last) && (cy < yj) && (evidence.WdGet(wd, w, evidence.HdX0()) >= (ex0 - posTol)) && (evidence.WdGet(wd, w, evidence.HdX1()) <= (ex1 + posTol)) && tbCaptionLead(wd, et, w, w1) {
+				return 1 == 1
+			}
+		}
+		w += 1
+	}
+	return 0 == 1
+}
+
 func tbFarFoot(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cells, j int32, ex0 int32, ex1 int32, last int32) bool {
 	// D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
 	// no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with
@@ -6580,8 +6651,6 @@ func tbFarFoot(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cell
 	var n int32 = tbRowsOf(rm, rls)
 	var i int32 = 0
 	var ov int32 = 0
-	var w int32 = w0
-	var cy int32 = 0
 	if (tbAbs(port.CellsAt(rm, (j*rls)+2)-ex0) > posTol) || (tbAbs(port.CellsAt(rm, (j*rls)+3)-ex1) > posTol) {
 		return 0 == 1
 	}
@@ -6594,16 +6663,7 @@ func tbFarFoot(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cell
 		}
 		i += 1
 	}
-	for w < w1 {
-		if evidence.WdGet(wd, w, evidence.HdTlen()) > 0 {
-			cy = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
-			if (cy > last) && (cy < yj) && (evidence.WdGet(wd, w, evidence.HdX0()) >= (ex0 - posTol)) && (evidence.WdGet(wd, w, evidence.HdX1()) <= (ex1 + posTol)) && tbCaptionLead(wd, et, w, w1) {
-				return 0 == 1
-			}
-		}
-		w += 1
-	}
-	return 1 == 1
+	return !tbGapCaption(wd, et, w0, w1, ex0, ex1, last, yj)
 }
 
 func tbCandNumberRows(tb *port.Cells, u int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
@@ -6708,7 +6768,7 @@ func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, e
 					var a1 int32 = port.CellsAt(rm, (j*rls)+3)
 					var ov int32 = tbMin(ex1, a1) - tbMax(ex0, a0)
 					var lj int32 = a1 - a0
-					if (lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3))) {
+					if (lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3))) && !tbRuleAcross(rm, nh, last, port.CellsAt(rm, (j*rls)+1), ex0, ex1) {
 						if (cnt >= 2) && (((cnt >= 3) && (pgap > 0) && ((2 * lj) < (ex1 - ex0)) && (tbAbs(ex1-a1) <= posTol) && ((port.CellsAt(rm, (j*rls)+1) - last) > (2 * pgap)) && (tbPairedSummaries(wd, et, w0, w1, page, ex0, ex1, a0, last, port.CellsAt(rm, (j*rls)+1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx) == 1)) || (tbBoxBreak(rm, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1)) == 1) || (((2 * (port.CellsAt(rm, (j*rls)+1) - last)) > (3 * pgap)) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1), wl, rw, sg) == 1))) {
 							j = nh
 						} else {

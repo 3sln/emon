@@ -4936,6 +4936,46 @@
     (tb-reject tb tc tw tx nt c0 wl0 xl0)
     (return 0)))
 
+(defn ^Bool tb-wide-between [^Cells rm ^I32 k ^I32 last ^I32 yj ^I32 ex0 ^I32 ex1]
+  (comment "Horizontal rule k lies strictly between `last` and `yj`, covers ex0..ex1, and is wider than it by more than four tolerances.")
+  (let [^I32 y (cells-at rm (+ (* k RLS) 1))]
+    (return (and (> y (+ last POS_TOL)) (< y (- yj POS_TOL))
+                 (<= (cells-at rm (+ (* k RLS) 2)) (+ ex0 POS_TOL)) (>= (cells-at rm (+ (* k RLS) 3)) (- ex1 POS_TOL))
+                 (> (- (cells-at rm (+ (* k RLS) 3)) (cells-at rm (+ (* k RLS) 2))) (+ (- ex1 ex0) (* 4 POS_TOL)))))))
+
+(defn ^Bool tb-rule-across [^Cells rm ^I32 nh ^I32 last ^I32 yj ^I32 ex0 ^I32 ex1]
+  (comment "D1228 (ICDAR us-025): another table lies between `last` and `yj` across the extent ex0..ex1. A chain of narrow rules (the")
+  (comment "cmidrules under one column group in each of three stacked tables) does not go on over the tables it crosses. Another table is")
+  (comment "three wider rules or more (its head, the rule under it, its foot) with a body of 30pt or more between two of them that are")
+  (comment "next to each other. A form's full lines are close (f1040's, 12pt): its line-number boxes chain across them. And the tables")
+  (comment "are rules only: a vertical rule in the extent that meets the gap is a box's side (f990's amount column), and a box goes on.")
+  (let [^:mut ^I32 k 0 ^:mut ^I32 c 0 ^:mut ^I32 q 0 ^:mut ^I32 y 0 ^:mut ^I32 up 0 ^I32 n (tb-rows-of rm RLS)]
+    (while (< k nh)
+      (do (if (tb-wide-between rm k last yj ex0 ex1) (set c (+ c 1)))
+          (set k (+ k 1))))
+    (if (< c 3) (return (== 0 1)))
+    (set k nh)
+    (while (< k n)
+      (do (if (and (== (cells-at rm (* k RLS)) 1)
+                   (>= (cells-at rm (+ (* k RLS) 1)) (- ex0 POS_TOL)) (<= (cells-at rm (+ (* k RLS) 1)) (+ ex1 POS_TOL))
+                   (> (- (tb-min yj (cells-at rm (+ (* k RLS) 3))) (tb-max last (cells-at rm (+ (* k RLS) 2)))) 0))
+            (return (== 0 1)))
+          (set k (+ k 1))))
+    (set k 0)
+    (while (< k nh)
+      (do (if (tb-wide-between rm k last yj ex0 ex1)
+            (do (set y (cells-at rm (+ (* k RLS) 1)))
+                (set up -1)
+                (set q 0)
+                (while (< q nh)
+                  (do (if (and (tb-wide-between rm q last yj ex0 ex1) (< (cells-at rm (+ (* q RLS) 1)) y)
+                               (> (cells-at rm (+ (* q RLS) 1)) up))
+                        (set up (cells-at rm (+ (* q RLS) 1))))
+                      (set q (+ q 1))))
+                (if (and (>= up 0) (>= (- y up) 3000)) (return (== 1 1)))))
+          (set k (+ k 1))))
+    (return (== 0 1))))
+
 (defn ^Bool tb-caption-lead [^Cells wd ^Cells et ^I32 w ^I32 w1]
   (comment "D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.")
   (let [^I32 s (wd-get wd w (hd-tstart)) ^I32 n (wd-get wd w (hd-tlen)) ^:mut ^I32 ok 0]
@@ -4950,6 +4990,18 @@
     (if (<= (wd-get wd (+ w 1) (hd-tlen)) 0) (return (== 0 1)))
     (return (and (>= (cells-at et (wd-get wd (+ w 1) (hd-tstart))) 48) (<= (cells-at et (wd-get wd (+ w 1) (hd-tstart))) 57)))))
 
+(defn ^Bool tb-gap-caption [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 ex0 ^I32 ex1 ^I32 last ^I32 yj]
+  (comment "D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent.")
+  (let [^:mut ^I32 w w0 ^:mut ^I32 cy 0]
+    (while (< w w1)
+      (do (if (> (wd-get wd w (hd-tlen)) 0)
+            (do (set cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2))
+                (if (and (> cy last) (< cy yj) (>= (wd-get wd w (hd-x0)) (- ex0 POS_TOL)) (<= (wd-get wd w (hd-x1)) (+ ex1 POS_TOL))
+                         (tb-caption-lead wd et w w1))
+                  (return (== 1 1)))))
+          (set w (+ w 1))))
+    (return (== 0 1))))
+
 (defn ^Bool tb-far-foot [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^Cells rm ^I32 j ^I32 ex0 ^I32 ex1 ^I32 last]
   (comment "D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has")
   (comment "no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with")
@@ -4958,7 +5010,7 @@
   (comment "rule in the extent meets the gap: a booktabs body has none, and those are a box's sides (a drawing's frame) or a form's fields.")
   (comment "Nor when a caption's lead (`tb-caption-lead`) lies in the gap, in the extent: arxiv_5's far rule is the one under `Table 9:`,")
   (comment "below another table's rows. The caller also asks `tb-gap-foreign` of the gap (a heading, another grid).")
-  (let [^I32 yj (cells-at rm (+ (* j RLS) 1)) ^I32 n (tb-rows-of rm RLS) ^:mut ^I32 i 0 ^:mut ^I32 ov 0 ^:mut ^I32 w w0 ^:mut ^I32 cy 0]
+  (let [^I32 yj (cells-at rm (+ (* j RLS) 1)) ^I32 n (tb-rows-of rm RLS) ^:mut ^I32 i 0 ^:mut ^I32 ov 0]
     (if (or (> (tb-abs (- (cells-at rm (+ (* j RLS) 2)) ex0)) POS_TOL)
             (> (tb-abs (- (cells-at rm (+ (* j RLS) 3)) ex1)) POS_TOL))
       (return (== 0 1)))
@@ -4968,14 +5020,7 @@
             (do (set ov (- (tb-min yj (cells-at rm (+ (* i RLS) 3))) (tb-max last (cells-at rm (+ (* i RLS) 2)))))
                 (if (> ov 0) (return (== 0 1)))))
           (set i (+ i 1))))
-    (while (< w w1)
-      (do (if (> (wd-get wd w (hd-tlen)) 0)
-            (do (set cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2))
-                (if (and (> cy last) (< cy yj) (>= (wd-get wd w (hd-x0)) (- ex0 POS_TOL)) (<= (wd-get wd w (hd-x1)) (+ ex1 POS_TOL))
-                         (tb-caption-lead wd et w w1))
-                  (return (== 0 1)))))
-          (set w (+ w 1))))
-    (return (== 1 1))))
+    (return (not (tb-gap-caption wd et w0 w1 ex0 ex1 last yj)))))
 
 (defn ^I32 tb-cand-number-rows [^Cells tb ^I32 u ^Cells wd ^Cells et ^Cells tc ^Cells tw]
   (comment "How many rows of candidate u have a number word in one of their cells (its cells are in row order).")
@@ -5058,7 +5103,8 @@
                                   ^I32 a1 (cells-at rm (+ (* j RLS) 3))
                                   ^I32 ov (- (tb-min ex1 a1) (tb-max ex0 a0))
                                   ^I32 lj (- a1 a0)]
-                              (if (and (>= lj 2000) (and (>= (* ov 10) (* lj 6)) (>= (* ov 10) (* (- ex1 ex0) 3))))
+                              (if (and (>= lj 2000) (and (>= (* ov 10) (* lj 6)) (>= (* ov 10) (* (- ex1 ex0) 3)))
+                                       (not (tb-rule-across rm nh last (cells-at rm (+ (* j RLS) 1)) ex0 ex1)))
                                 (if (and (>= cnt 2)
                                          (or (and (>= cnt 3) (> pgap 0) (< (* 2 lj) (- ex1 ex0))
                                                   (<= (tb-abs (- ex1 a1)) POS_TOL)

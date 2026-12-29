@@ -22043,3 +22043,38 @@ chain's 32 rows 884, and the whitespace table (750) fell with it.
     no second column.
   Every other check passed.
 - [ ] **Signed off** (maintainer)
+
+### D1228: a chain of short rules stops at another table
+
+ICDAR us-025 page 3 stacks three booktabs tables, each with short rules
+under its column groups at the same x. Those short rules chained down
+the page across all three tables, and the narrow table they made (29
+rows, 434pt tall) outscored the three full-width tables.
+
+- [x] `tb-rule-across` refuses a join when the gap holds another table
+  across the chain's extent:
+  - three rules or more that cover the extent and are wider than it;
+  - a body of 30pt or more between two of them that are next to each
+    other;
+  - no vertical rule in the extent that meets the gap.
+  - Each test was needed. The first form, any wider rule, broke 13
+    general layouts: IRS forms' line-number boxes chain across full form
+    lines, arxiv_3's figure boxes, and a udhr_5 table. Counting three
+    rules still broke f1040, whose 11 crossed lines are 12pt apart. The
+    band test still broke f990's amount column, so the vertical-rule
+    test was added: a box's sides mean its column goes on.
+- [x] `tb-gap-caption` factors D1227's caption scan out of `tb-far-foot`.
+- [x] ICDAR us-025 1312 to 1577 of 1789 relations; US F1 0.923 to 0.930;
+  EU unchanged; no ICDAR document loses.
+- [x] cc214 against 212: 1 corpus record changed (no gain or loss); every
+  check passed. Two general layouts differ:
+  - udhr_13 no longer reads a prose passage on page 49 as a table;
+  - pdfa-eng-wds_10 drops a three-row table of `( | / | /` date-field
+    placeholders.
+- [ ] No law. A synthetic page of two stacked booktabs tables reads as
+  one table before and after this change, even with a `Table 2.` caption
+  between them. Breaking the rule chain at the caption only hands both to
+  one whitespace table (`T7w`). That merge predates D1228 and is a
+  follow-up: stacked rule-only tables, and a caption between tables, in
+  `tb-partial-page` and the whitespace reader.
+- [ ] **Signed off** (maintainer)
