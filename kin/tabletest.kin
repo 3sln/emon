@@ -334,6 +334,37 @@
     (assert-text t "P[Intro];T3r;Gh;R;Ch[Item];Ch[Qty];Ch[Price];Gb;R;C[Bolt];C[10];C[2.50];R;C[Total];Cc2[12.50];P[Outro];"
                  "a 3 x 3 lattice with its last row's two cells joined: header, body, and the paragraphs around it")))
 
+(deftest test-a-fully-ruled-grid-of-justified-text-is-a-table
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text t (new-text) ^:mut ^I32 i 0 ^:mut ^I32 x 0]
+    (comment "D1229 (ICDAR eu-003): every line of a 4 x 3 grid is drawn, and its header cells hold justified text, whose last two")
+    (comment "words on a line are stretched apart to the cell's width (`loans      and`). The wide gap is no column the rules lack.")
+    (while (<= i 4)
+      (do (tt-rule pa (- (+ 7200 (* i 10000)) 50) 10000 (+ (+ 7200 (* i 10000)) 50) 17000)
+          (set i (+ i 1))))
+    (tt-rule pa 7200 9950 47200 10050)
+    (tt-rule pa 7200 12950 47200 13050)
+    (tt-rule pa 7200 14950 47200 15050)
+    (tt-rule pa 7200 16950 47200 17050)
+    (tt-word wd ln et (text-blob "Category") 7600 10300 13000 11100 1)
+    (set i 1)
+    (while (<= i 3)
+      (do (set x (+ 7200 (* i 10000)))
+          (tt-word wd ln et (text-blob "Transfer") (+ x 400) 10300 (+ x 6000) 11100 1)
+          (tt-word wd ln et (text-blob "loans") (+ x 400) 11400 (+ x 3600) 12200 1)
+          (tt-word wd ln et (text-blob "and") (+ x 7400) 11400 (+ x 9600) 12200 1)
+          (tt-word wd ln et (text-blob "1,204") (+ x 400) 13600 (+ x 3600) 14400 0)
+          (tt-word wd ln et (text-blob "12%") (+ x 400) 15600 (+ x 3000) 16400 0)
+          (set i (+ i 1))))
+    (tt-word wd ln et (text-blob "Number") 7600 13300 12000 14100 0)
+    (tt-word wd ln et (text-blob "of") 7600 14200 8800 15000 0)
+    (tt-word wd ln et (text-blob "firms") 13800 14200 16800 15000 0)
+    (tt-word wd ln et (text-blob "Share") 7600 15300 11400 16100 0)
+    (tt-word wd ln et (text-blob "of") 7600 16000 8800 16800 0)
+    (tt-word wd ln et (text-blob "all") 14800 16000 16800 16800 0)
+    (assert-eq (tt-run wd ln et pa t) 0 "justified grid: well formed")
+    (assert-text t "T4r;Gh;R;Ch[Category];Ch[Transfer loans and];Ch[Transfer loans and];Ch[Transfer loans and];Gb;R;C[Number of firms];Cs[1,204];Cs[1,204];Cs[1,204];R;C[Share of all];Cs[12%];Cs[12%];Cs[12%];" "a ruled table of four columns, its header's lines justified")))
+
 (defn ^I32 tt-phrase-word [^:mut ^Cells wd ^:mut ^Cells et ^Blob b ^I32 x ^I32 y ^I32 line]
   (comment "A word of 500 a character, 800 tall from y at x, whose `line` field is `line` (the words of a line share it).")
   (let [^I32 r (wd-count wd)]

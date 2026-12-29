@@ -907,7 +907,9 @@ pub(crate) fn tb_page_frame(tc: &mut crate::port::Cells, cfirst: i32, cend: i32,
 }
 pub(crate) fn tb_closed_response_grid(rm: &mut crate::port::Cells, root: i32, xs: &mut crate::port::Cells, ys: &mut crate::port::Cells, nc: i32, nr: i32, tc: &mut crate::port::Cells, first: i32, end: i32) -> bool {
     // D783: a two-column question/response grid has every edge explicitly drawn. Its response options may be widely separated inside their shared cell.
-    if (nc != 2) || (nr < 4) {
+    // D1229: so has a grid of three columns or more and three rows or more whose every line runs its whole extent: its columns are its
+    // rules', and a wide gap in a cell is a justified line's (ICDAR eu-003: `loans      and`, stretched to the cell's width).
+    if !(((nc == 2) && (nr >= 4)) || ((nc >= 3) && (nr >= 3))) {
         return 0 == 1;
     }
     if tb_single_cells(tc, first, end) != (end - first) {

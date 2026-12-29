@@ -1001,7 +1001,9 @@ func tbPageFrame(tc *port.Cells, cfirst int32, cend int32, gx0 int32, gy0 int32,
 
 func tbClosedResponseGrid(rm *port.Cells, root int32, xs *port.Cells, ys *port.Cells, nc int32, nr int32, tc *port.Cells, first int32, end int32) bool {
 	// D783: a two-column question/response grid has every edge explicitly drawn. Its response options may be widely separated inside their shared cell.
-	if (nc != 2) || (nr < 4) {
+	// D1229: so has a grid of three columns or more and three rows or more whose every line runs its whole extent: its columns are its
+	// rules', and a wide gap in a cell is a justified line's (ICDAR eu-003: `loans      and`, stretched to the cell's width).
+	if !(((nc == 2) && (nr >= 4)) || ((nc >= 3) && (nr >= 3))) {
 		return 0 == 1
 	}
 	if tbSingleCells(tc, first, end) != (end - first) {

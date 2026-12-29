@@ -899,7 +899,9 @@ public static class Table {
     }
     internal static bool TbClosedResponseGrid(emon.Port.Cells rm, int root, emon.Port.Cells xs, emon.Port.Cells ys, int nc, int nr, emon.Port.Cells tc, int first, int end) {
         // D783: a two-column question/response grid has every edge explicitly drawn. Its response options may be widely separated inside their shared cell.
-        if ((nc != 2) || (nr < 4)) {
+        // D1229: so has a grid of three columns or more and three rows or more whose every line runs its whole extent: its columns are its
+        // rules', and a wide gap in a cell is a justified line's (ICDAR eu-003: `loans      and`, stretched to the cell's width).
+        if (!(((nc == 2) && (nr >= 4)) || ((nc >= 3) && (nr >= 3)))) {
             return 0 == 1;
         }
         if (TbSingleCells(tc, first, end) != (end - first)) {

@@ -544,6 +544,45 @@ func TestALatticeIsATableAndAMissingRuleIsASpan(emonT *testing.T) {
 	port.AssertText(emonT, t, "P[Intro];T3r;Gh;R;Ch[Item];Ch[Qty];Ch[Price];Gb;R;C[Bolt];C[10];C[2.50];R;C[Total];Cc2[12.50];P[Outro];", "a 3 x 3 lattice with its last row's two cells joined: header, body, and the paragraphs around it")
 }
 
+func TestAFullyRuledGridOfJustifiedTextIsATable(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	var i int32 = 0
+	var x int32 = 0
+	// D1229 (ICDAR eu-003): every line of a 4 x 3 grid is drawn, and its header cells hold justified text, whose last two
+	// words on a line are stretched apart to the cell's width (`loans      and`). The wide gap is no column the rules lack.
+	for i <= 4 {
+		ttRule(pa, (7200+(i*10000))-50, 10000, (7200+(i*10000))+50, 17000)
+		i += 1
+	}
+	ttRule(pa, 7200, 9950, 47200, 10050)
+	ttRule(pa, 7200, 12950, 47200, 13050)
+	ttRule(pa, 7200, 14950, 47200, 15050)
+	ttRule(pa, 7200, 16950, 47200, 17050)
+	ttWord(wd, ln, et, port.TextBlob("Category"), 7600, 10300, 13000, 11100, 1)
+	i = 1
+	for i <= 3 {
+		x = 7200 + (i * 10000)
+		ttWord(wd, ln, et, port.TextBlob("Transfer"), x+400, 10300, x+6000, 11100, 1)
+		ttWord(wd, ln, et, port.TextBlob("loans"), x+400, 11400, x+3600, 12200, 1)
+		ttWord(wd, ln, et, port.TextBlob("and"), x+7400, 11400, x+9600, 12200, 1)
+		ttWord(wd, ln, et, port.TextBlob("1,204"), x+400, 13600, x+3600, 14400, 0)
+		ttWord(wd, ln, et, port.TextBlob("12%"), x+400, 15600, x+3000, 16400, 0)
+		i += 1
+	}
+	ttWord(wd, ln, et, port.TextBlob("Number"), 7600, 13300, 12000, 14100, 0)
+	ttWord(wd, ln, et, port.TextBlob("of"), 7600, 14200, 8800, 15000, 0)
+	ttWord(wd, ln, et, port.TextBlob("firms"), 13800, 14200, 16800, 15000, 0)
+	ttWord(wd, ln, et, port.TextBlob("Share"), 7600, 15300, 11400, 16100, 0)
+	ttWord(wd, ln, et, port.TextBlob("of"), 7600, 16000, 8800, 16800, 0)
+	ttWord(wd, ln, et, port.TextBlob("all"), 14800, 16000, 16800, 16800, 0)
+	port.AssertEq(emonT, ttRun(wd, ln, et, pa, t), 0, "justified grid: well formed")
+	port.AssertText(emonT, t, "T4r;Gh;R;Ch[Category];Ch[Transfer loans and];Ch[Transfer loans and];Ch[Transfer loans and];Gb;R;C[Number of firms];Cs[1,204];Cs[1,204];Cs[1,204];R;C[Share of all];Cs[12%];Cs[12%];Cs[12%];", "a ruled table of four columns, its header's lines justified")
+}
+
 func ttPhraseWord(wd *port.Cells, et *port.Cells, b []byte, x int32, y int32, line int32) int32 {
 	// A word of 500 a character, 800 tall from y at x, whose `line` field is `line` (the words of a line share it).
 	var r int32 = evidence.WdCount(wd)

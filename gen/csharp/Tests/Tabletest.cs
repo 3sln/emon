@@ -506,6 +506,45 @@ public static class Tabletest {
         emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "lattice: well formed");
         emon.Testport.AssertText(t, "P[Intro];T3r;Gh;R;Ch[Item];Ch[Qty];Ch[Price];Gb;R;C[Bolt];C[10];C[2.50];R;C[Total];Cc2[12.50];P[Outro];", "a 3 x 3 lattice with its last row's two cells joined: header, body, and the paragraphs around it");
     }
+    [Xunit.Fact]
+    public static void TestAFullyRuledGridOfJustifiedTextIsATable() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        int i = 0;
+        int x = 0;
+        // D1229 (ICDAR eu-003): every line of a 4 x 3 grid is drawn, and its header cells hold justified text, whose last two
+        // words on a line are stretched apart to the cell's width (`loans      and`). The wide gap is no column the rules lack.
+        while (i <= 4) {
+            TtRule(pa, (7200 + (i * 10000)) - 50, 10000, (7200 + (i * 10000)) + 50, 17000);
+            i += 1;
+        }
+        TtRule(pa, 7200, 9950, 47200, 10050);
+        TtRule(pa, 7200, 12950, 47200, 13050);
+        TtRule(pa, 7200, 14950, 47200, 15050);
+        TtRule(pa, 7200, 16950, 47200, 17050);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Category"), 7600, 10300, 13000, 11100, 1);
+        i = 1;
+        while (i <= 3) {
+            x = 7200 + (i * 10000);
+            TtWord(wd, ln, et, emon.Testport.TextBlob("Transfer"), x + 400, 10300, x + 6000, 11100, 1);
+            TtWord(wd, ln, et, emon.Testport.TextBlob("loans"), x + 400, 11400, x + 3600, 12200, 1);
+            TtWord(wd, ln, et, emon.Testport.TextBlob("and"), x + 7400, 11400, x + 9600, 12200, 1);
+            TtWord(wd, ln, et, emon.Testport.TextBlob("1,204"), x + 400, 13600, x + 3600, 14400, 0);
+            TtWord(wd, ln, et, emon.Testport.TextBlob("12%"), x + 400, 15600, x + 3000, 16400, 0);
+            i += 1;
+        }
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Number"), 7600, 13300, 12000, 14100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 7600, 14200, 8800, 15000, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("firms"), 13800, 14200, 16800, 15000, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Share"), 7600, 15300, 11400, 16100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 7600, 16000, 8800, 16800, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("all"), 14800, 16000, 16800, 16800, 0);
+        emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "justified grid: well formed");
+        emon.Testport.AssertText(t, "T4r;Gh;R;Ch[Category];Ch[Transfer loans and];Ch[Transfer loans and];Ch[Transfer loans and];Gb;R;C[Number of firms];Cs[1,204];Cs[1,204];Cs[1,204];R;C[Share of all];Cs[12%];Cs[12%];Cs[12%];", "a ruled table of four columns, its header's lines justified");
+    }
     internal static int TtPhraseWord(emon.Port.Cells wd, emon.Port.Cells et, byte[] b, int x, int y, int line) {
         // A word of 500 a character, 800 tall from y at x, whose `line` field is `line` (the words of a line share it).
         int r = Evidence.WdCount(wd);

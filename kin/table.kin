@@ -811,7 +811,9 @@
 
 (defn ^Bool tb-closed-response-grid [^Cells rm ^I32 root ^Cells xs ^Cells ys ^I32 nc ^I32 nr ^Cells tc ^I32 first ^I32 end]
   (comment "D783: a two-column question/response grid has every edge explicitly drawn. Its response options may be widely separated inside their shared cell.")
-  (if (or (!= nc 2) (< nr 4)) (return (== 0 1)))
+  (comment "D1229: so has a grid of three columns or more and three rows or more whose every line runs its whole extent: its columns are its")
+  (comment "rules', and a wide gap in a cell is a justified line's (ICDAR eu-003: `loans      and`, stretched to the cell's width).")
+  (if (not (or (and (== nc 2) (>= nr 4)) (and (>= nc 3) (>= nr 3)))) (return (== 0 1)))
   (if (!= (tb-single-cells tc first end) (- end first)) (return (== 0 1)))
   (let [^:mut ^I32 i 0]
     (while (<= i nr)

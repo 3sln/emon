@@ -22078,3 +22078,34 @@ rows, 434pt tall) outscored the three full-width tables.
   follow-up: stacked rule-only tables, and a caption between tables, in
   `tb-partial-page` and the whitespace reader.
 - [ ] **Signed off** (maintainer)
+
+### D1229: a fully ruled grid of justified text is a table
+
+Two of ICDAR eu-003's three tables are grids with every line drawn, but
+`tb-lattice` refused both: `tb-wide-cells` counts a cell with a gap
+wider than 6/10 of the size as the sign of a lattice whose columns are
+in its text. Their narrow cells hold justified text, stretched to the
+cell's width (`loans      and`, a 27pt gap), so most cells counted.
+
+- [x] `tb-closed-response-grid` (D783's exemption: every line of the
+  grid runs its whole extent) applies to grids of three columns or more
+  and three rows or more, besides two-column ones of four rows. When
+  every line is drawn, the columns are the rules', not the text's.
+- [ ] A test for justified lines (two gaps or more, all within a fifth
+  of the size) was tried and dropped. arxiv_7's evenly spaced numbers
+  passed it, so a 12-column table fell to 4 ruled columns. It also
+  changed irs_2, irs_11 and pdfa-eng-wds_28.
+- [x] Law `test-a-fully-ruled-grid-of-justified-text-is-a-table`: a 4 x 3
+  grid with stretched lines in its header and labels. Before the change
+  it was read as a 6-column partial table.
+- [x] ICDAR eu-003: 52 to 98 of 98 relations; EU F1 0.975 to 0.978; no
+  other document changes.
+- [x] The scratch ICDAR scorer now applies a region's `col-increment`
+  and `row-increment`: a table given in side-by-side parts, as in
+  us-035a's page 3 and two other US documents. Its scores were too low
+  before: US F1 is 0.944 with the fix, not 0.930, and us-035a's recall
+  is 0.976, not 0.496. The figures in D1222 to D1228 used the old scorer.
+  Each is a before/after on one scorer, so they still hold.
+- [x] cc216 against 214: 1 corpus record changed (1 gain, no loss); no
+  general layout changed; every check passed.
+- [ ] **Signed off** (maintainer)

@@ -521,6 +521,45 @@ fn test_a_lattice_is_a_table_and_a_missing_rule_is_a_span() {
     crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "lattice: well formed");
     crate::testport::assert_text(t, "P[Intro];T3r;Gh;R;Ch[Item];Ch[Qty];Ch[Price];Gb;R;C[Bolt];C[10];C[2.50];R;C[Total];Cc2[12.50];P[Outro];", "a 3 x 3 lattice with its last row's two cells joined: header, body, and the paragraphs around it");
 }
+#[test]
+fn test_a_fully_ruled_grid_of_justified_text_is_a_table() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut i: i32 = 0;
+    let mut x: i32 = 0;
+    // D1229 (ICDAR eu-003): every line of a 4 x 3 grid is drawn, and its header cells hold justified text, whose last two
+    // words on a line are stretched apart to the cell's width (`loans      and`). The wide gap is no column the rules lack.
+    while i <= 4 {
+        tt_rule(pa, (7200 + (i * 10000)) - 50, 10000, (7200 + (i * 10000)) + 50, 17000);
+        i += 1;
+    }
+    tt_rule(pa, 7200, 9950, 47200, 10050);
+    tt_rule(pa, 7200, 12950, 47200, 13050);
+    tt_rule(pa, 7200, 14950, 47200, 15050);
+    tt_rule(pa, 7200, 16950, 47200, 17050);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Category")[..], 7600, 10300, 13000, 11100, 1);
+    i = 1;
+    while i <= 3 {
+        x = 7200 + (i * 10000);
+        tt_word(wd, ln, et, &crate::testport::text_blob("Transfer")[..], x + 400, 10300, x + 6000, 11100, 1);
+        tt_word(wd, ln, et, &crate::testport::text_blob("loans")[..], x + 400, 11400, x + 3600, 12200, 1);
+        tt_word(wd, ln, et, &crate::testport::text_blob("and")[..], x + 7400, 11400, x + 9600, 12200, 1);
+        tt_word(wd, ln, et, &crate::testport::text_blob("1,204")[..], x + 400, 13600, x + 3600, 14400, 0);
+        tt_word(wd, ln, et, &crate::testport::text_blob("12%")[..], x + 400, 15600, x + 3000, 16400, 0);
+        i += 1;
+    }
+    tt_word(wd, ln, et, &crate::testport::text_blob("Number")[..], 7600, 13300, 12000, 14100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("of")[..], 7600, 14200, 8800, 15000, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("firms")[..], 13800, 14200, 16800, 15000, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Share")[..], 7600, 15300, 11400, 16100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("of")[..], 7600, 16000, 8800, 16800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("all")[..], 14800, 16000, 16800, 16800, 0);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "justified grid: well formed");
+    crate::testport::assert_text(t, "T4r;Gh;R;Ch[Category];Ch[Transfer loans and];Ch[Transfer loans and];Ch[Transfer loans and];Gb;R;C[Number of firms];Cs[1,204];Cs[1,204];Cs[1,204];R;C[Share of all];Cs[12%];Cs[12%];Cs[12%];", "a ruled table of four columns, its header's lines justified");
+}
 pub(crate) fn tt_phrase_word(mut wd: &mut crate::port::Cells, mut et: &mut crate::port::Cells, b: &[u8], x: i32, y: i32, line: i32) -> i32 {
     // A word of 500 a character, 800 tall from y at x, whose `line` field is `line` (the words of a line share it).
     let r: i32 = wd_count(wd);
