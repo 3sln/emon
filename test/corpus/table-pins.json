@@ -154,9 +154,9 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-017.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-017-str.xml",
-    "tp" : 2558,
+    "tp" : 2567,
     "gold_relations" : 2670,
-    "pred" : 2703,
+    "pred" : 2673,
     "sha256" : "62ccd00c8c7d67973d2abb77e4a30e173793602e91f60b9d1d1f6b9c60221989"
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-018-str.xml",

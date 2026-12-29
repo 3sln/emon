@@ -7243,7 +7243,7 @@
         ^I32 first (cells-at tb (+ b 9)) ^I32 count (cells-at tb (+ b 10))
         ^:mut ^I32 nh 0 ^:mut ^I32 lower 0 ^:mut ^I32 r 0 ^:mut ^I32 i 0
         ^:mut ^I32 j 0 ^:mut ^I32 w 0 ^:mut ^I32 skip 0]
-    (if (or (!= (cells-at tb (+ b 5)) PF_WHITESPACE) (< cols 3)
+    (if (or (and (!= (cells-at tb (+ b 5)) PF_WHITESPACE) (!= (cells-at tb (+ b 5)) PF_PARTIAL)) (< cols 3)
             (>= (cells-at tb (+ b 25)) 0)) (return 0))
     (set nh (tb-head-rows tb k wd et tc tw))
     (if (or (< nh 2) (> nh 6) (> cols (quot count nh))) (return 0))

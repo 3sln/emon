@@ -542,6 +542,35 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "row labels: well formed");
         emon.Testport.assertText(t, "T4r;Gh;R;Ch[Category];Ch[Total];Ch[Direct];Ch[Federal];Gb;R;Cs[Salaries];C[94,000];C[74,000];C[11,100];R;Cs[Travel];C[94,000];C[74,000];C[11,100];R;Cs[Rent];C[94,000];C[74,000];C[11,100];R;Cs[Postage];C[94,000];C[74,000];C[11,100];", "each row label is its own row's cell");
     }
+    public static void testAWrappedHeadingOverABooktabsTableIsOneCell() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        int r = 0;
+        // D1232 (ICDAR us-017): a table read from its rules sets its headings on two lines, `Race/` over `ethnicity`; the two
+        // lines are one heading each, as `tb-wrap-head` folds them in a whitespace table.
+        ttRule(pa, 7200, 9950, 47200, 10050);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Race/"), 17600, 10300, 21000, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Asian/"), 27600, 10300, 31600, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Total"), 37600, 10300, 41000, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("State"), 7600, 11200, 11000, 12000, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("ethnicity"), 17600, 11200, 23000, 12000, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Pacific"), 27600, 11200, 32000, 12000, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("count"), 37600, 11200, 41000, 12000, 0);
+        ttRule(pa, 7200, 12350, 47200, 12450);
+        while (r < 4) {
+            ttWord(wd, ln, et, emon.Testport.textBlob("Ohio"), 7600, 12800 + (r * 1100), 10200, 13600 + (r * 1100), 0);
+            ttWord(wd, ln, et, emon.Testport.textBlob("1,204"), 17600, 12800 + (r * 1100), 21000, 13600 + (r * 1100), 0);
+            ttWord(wd, ln, et, emon.Testport.textBlob("312"), 27600, 12800 + (r * 1100), 29800, 13600 + (r * 1100), 0);
+            ttWord(wd, ln, et, emon.Testport.textBlob("1,516"), 37600, 12800 + (r * 1100), 41000, 13600 + (r * 1100), 0);
+            r += 1;
+        }
+        ttRule(pa, 7200, 17350, 47200, 17450);
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "wrapped heading: well formed");
+        emon.Testport.assertText(t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row");
+    }
     public static void testAFullyRuledGridOfJustifiedTextIsATable() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

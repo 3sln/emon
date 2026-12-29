@@ -9740,7 +9740,7 @@ func tbWrapHead(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *por
 	var j int32 = 0
 	var w int32 = 0
 	var skip int32 = 0
-	if (port.CellsAt(tb, b+5) != pfWhitespace) || (cols < 3) || (port.CellsAt(tb, b+25) >= 0) {
+	if ((port.CellsAt(tb, b+5) != pfWhitespace) && (port.CellsAt(tb, b+5) != pfPartial)) || (cols < 3) || (port.CellsAt(tb, b+25) >= 0) {
 		return 0
 	}
 	nh = tbHeadRows(tb, k, wd, et, tc, tw)

@@ -9378,7 +9378,7 @@ pub(crate) fn tb_wrap_head(mut tb: &mut crate::port::Cells, k: i32, wd: &mut cra
     let mut j: i32 = 0;
     let mut w: i32 = 0;
     let mut skip: i32 = 0;
-    if (crate::port::cells_at(tb, b + 5) != PF_WHITESPACE) || (cols < 3) || (crate::port::cells_at(tb, b + 25) >= 0) {
+    if ((crate::port::cells_at(tb, b + 5) != PF_WHITESPACE) && (crate::port::cells_at(tb, b + 5) != PF_PARTIAL)) || (cols < 3) || (crate::port::cells_at(tb, b + 25) >= 0) {
         return 0;
     }
     nh = tb_head_rows(tb, k, wd, et, tc, tw);

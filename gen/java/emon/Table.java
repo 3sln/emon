@@ -9370,7 +9370,7 @@ public final class Table {
         int j = 0;
         int w = 0;
         int skip = 0;
-        if ((emon.Port.cellsAt(tb, b + 5) != PF_WHITESPACE) || (cols < 3) || (emon.Port.cellsAt(tb, b + 25) >= 0)) {
+        if (((emon.Port.cellsAt(tb, b + 5) != PF_WHITESPACE) && (emon.Port.cellsAt(tb, b + 5) != PF_PARTIAL)) || (cols < 3) || (emon.Port.cellsAt(tb, b + 25) >= 0)) {
             return 0;
         }
         nh = tbHeadRows(tb, k, wd, et, tc, tw);

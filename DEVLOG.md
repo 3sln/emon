@@ -22173,3 +22173,28 @@ now pinned in the repository.
   (`kin/scripts/gates`, committed with D1230) beside `tables-ab`. The
   local validation run (`cc-run.sh`) runs it after the issue replays.
 - [ ] **Signed off** (maintainer)
+
+### D1232: a wrapped heading over a table read from its rules is one cell
+
+`tb-wrap-head` folds a header line into the one under it: a heading
+wrapped as `Race/` over `ethnicity`, the slash or the lower-case start
+being its hints. It ran only on whitespace tables. Tables read from
+their rules (`PF_PARTIAL`) kept each line as a header row of its own,
+against the gold's one cell (ICDAR us-017, us-020, us-037).
+
+- [x] `tb-wrap-head` also runs on `PF_PARTIAL` tables, with its own tests
+  unchanged: a regular header grid, two hints or more, no figure in the
+  upper line.
+- [x] Law `test-a-wrapped-heading-over-a-booktabs-table-is-one-cell`.
+  Before the change it read two header rows.
+- [x] Table pins (D1231): us-017 gains (tp 2558 to 2567, false relations
+  145 to 106) and is re-pinned; nothing regresses. us-020 and us-037 are
+  unchanged: their wrapped lines have no hint (`Percentage of` over
+  `international`). That is the follow-up, with D1223's lesson that a
+  heading's lines go as one unit.
+- [x] cc219 against 218: 1 corpus record changed (no gain or loss); no
+  general layout changed; every check passed.
+- [ ] Follow-up: a table read from its rules can carry an empty leading
+  column (us-037). Dropping it would also shift the column boundaries
+  `tb-model` reads (`tx`), so it was left.
+- [ ] **Signed off** (maintainer)

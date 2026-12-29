@@ -9370,7 +9370,7 @@ public static class Table {
         int j = 0;
         int w = 0;
         int skip = 0;
-        if ((emon.Port.CellsAt(tb, b + 5) != PfWhitespace) || (cols < 3) || (emon.Port.CellsAt(tb, b + 25) >= 0)) {
+        if (((emon.Port.CellsAt(tb, b + 5) != PfWhitespace) && (emon.Port.CellsAt(tb, b + 5) != PfPartial)) || (cols < 3) || (emon.Port.CellsAt(tb, b + 25) >= 0)) {
             return 0;
         }
         nh = TbHeadRows(tb, k, wd, et, tc, tw);
