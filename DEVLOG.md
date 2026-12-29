@@ -21888,3 +21888,24 @@ lines of two columns) did not cut them. Each band was one row, and the
 - [x] cc205 against 203: us-008 matches its gold row for row. No other
   record or general layout changed; every check passed.
 - [ ] **Signed off** (maintainer)
+
+### D1223: stacked header lines fold into one row (not landed)
+
+ICDAR us-021's second table sets `Number` over `of items` and `Percent`
+over `of items`, touching, with `Item Format` on the lower line; the two
+lines are two body rows. Tried: in `tb-fold-head` (ext 0 only), fold a
+header line into the one above when they touch, neither has a digit and
+each upper chunk stays inside one column.
+
+- us-021 itself did not change: its table is not built with ext 0.
+- First version: gains on us-002 (`Under- graduate`), us-017 (`Race/
+  ethnicity` over columns 2-7, as in the gold), us-018 and us-024. It
+  broke two laws: D1169's staggered labels (`Employed` folded into the
+  `Aug.` line) and a receipt basket (two item lines folded).
+- With the stub caption required on the lower line (and none on the
+  upper), the laws held. But us-017's three-line headings (`Asian/` over
+  `Pacific` over `Islander`) lost their top line to a row of its own.
+- Reverted. Next: a header fold that takes a heading's lines as one unit
+  (all the tight lines over a column, as `tb-row-map`'s wrap does for
+  cells), measured against the ICDAR gold header cells, not by eye.
+- [ ] **Signed off** (maintainer)
