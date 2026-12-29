@@ -8912,6 +8912,63 @@ public final class Table {
         }
         return 1 == 1;
     }
+    public static int tbLeadTextRows(emon.Port.Cells tb, int k, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells et) {
+        // D1233: how many rows of table k, from its first, have no cell with a figure (`tb-cell-numeric`) and one with words: the lines of a
+        // header that `tb-head-rows` has not yet told (a table read from its rules, at `tb-link`).
+        int b = k * Tagtable.TBS;
+        int cfirst = emon.Port.cellsAt(tb, b + 9);
+        int cend = emon.Port.cellsAt(tb, b + 9) + emon.Port.cellsAt(tb, b + 10);
+        int r = 0;
+        int c = 0;
+        int num = 0;
+        int txt = 0;
+        int any = 1;
+        while (any == 1) {
+            num = 0;
+            txt = 0;
+            any = 0;
+            c = cfirst;
+            while (c < cend) {
+                if (emon.Port.cellsAt(tc, c * TCS) == r) {
+                    any = 1;
+                    if (emon.Port.cellsAt(tc, (c * TCS) + 9) > 0) {
+                        txt = 1;
+                    }
+                    if (tbCellNumeric(wd, et, tw, tc, c) == 1) {
+                        num = 1;
+                    }
+                }
+                c += 1;
+            }
+            if ((any == 0) || (num == 1) || (txt == 0)) {
+                return r;
+            }
+            r += 1;
+        }
+        return r;
+    }
+    public static boolean tbLeadTextSame(emon.Port.Cells tb, int a, int j, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells et) {
+        // D1233 (ICDAR us-020): a fragment on the next page whose header is not yet told goes on table a only when its leading rows with
+        // no figure (`tb-lead-text-rows`) are none, or say, word for word, what a's do: a page that sets a header of its own
+        // (`Benchmarking education systems` for `Education system`) begins a table of its own, as `tb-link` decides once headers are told.
+        // Those rows are a header only when a row with a figure follows them in the fragment: a fragment of text rows throughout (a safety
+        // data sheet's composition table, pdfa-eng-wds 4269341, `< 0,1` being no figure) is the body going on.
+        int n = tbLeadTextRows(tb, j, tc, tw, wd, et);
+        int r = 0;
+        if ((n == 0) || (n >= emon.Port.cellsAt(tb, (j * Tagtable.TBS) + 7))) {
+            return 1 == 1;
+        }
+        if (n != tbLeadTextRows(tb, a, tc, tw, wd, et)) {
+            return 0 == 1;
+        }
+        while (r < n) {
+            if (!tbRowWordsSame(tb, a, r, j, r, tc, tw, wd, et)) {
+                return 0 == 1;
+            }
+            r += 1;
+        }
+        return 1 == 1;
+    }
     public static boolean tbChainPlain(emon.Port.Cells tb, int head, int a, emon.Port.Cells tc) {
         // P12.2: has no fragment of the chain of tables from `head` to `a` a row span (`tb-no-spans-down`).
         int f = head;
@@ -9276,6 +9333,10 @@ public final class Table {
                             reasons |= 4;
                         }
                     }
+                }
+                if ((ok == 1) && (emon.Port.cellsAt(tb, (j * Tagtable.TBS) + 11) == 0) && !tbLeadTextSame(tb, head, j, tc, tw, wd, et)) {
+                    ok = 0;
+                    reasons |= 4;
                 }
                 if ((signature == 1) && tbLinkBalance(tb, tc, tw, tbk, wd, et, a, j)) {
                     score += 3;

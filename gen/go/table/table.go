@@ -9269,6 +9269,65 @@ func tbRowWordsSame(tb *port.Cells, a int32, ra int32, b int32, rb int32, tc *po
 	return 1 == 1
 }
 
+func tbLeadTextRows(tb *port.Cells, k int32, tc *port.Cells, tw *port.Cells, wd *port.Cells, et *port.Cells) int32 {
+	// D1233: how many rows of table k, from its first, have no cell with a figure (`tb-cell-numeric`) and one with words: the lines of a
+	// header that `tb-head-rows` has not yet told (a table read from its rules, at `tb-link`).
+	var b int32 = k * tagtable.Tbs
+	var cfirst int32 = port.CellsAt(tb, b+9)
+	var cend int32 = port.CellsAt(tb, b+9) + port.CellsAt(tb, b+10)
+	var r int32 = 0
+	var c int32 = 0
+	var num int32 = 0
+	var txt int32 = 0
+	var any int32 = 1
+	for any == 1 {
+		num = 0
+		txt = 0
+		any = 0
+		c = cfirst
+		for c < cend {
+			if port.CellsAt(tc, c*tcs) == r {
+				any = 1
+				if port.CellsAt(tc, (c*tcs)+9) > 0 {
+					txt = 1
+				}
+				if tbCellNumeric(wd, et, tw, tc, c) == 1 {
+					num = 1
+				}
+			}
+			c += 1
+		}
+		if (any == 0) || (num == 1) || (txt == 0) {
+			return r
+		}
+		r += 1
+	}
+	return r
+}
+
+func tbLeadTextSame(tb *port.Cells, a int32, j int32, tc *port.Cells, tw *port.Cells, wd *port.Cells, et *port.Cells) bool {
+	// D1233 (ICDAR us-020): a fragment on the next page whose header is not yet told goes on table a only when its leading rows with
+	// no figure (`tb-lead-text-rows`) are none, or say, word for word, what a's do: a page that sets a header of its own
+	// (`Benchmarking education systems` for `Education system`) begins a table of its own, as `tb-link` decides once headers are told.
+	// Those rows are a header only when a row with a figure follows them in the fragment: a fragment of text rows throughout (a safety
+	// data sheet's composition table, pdfa-eng-wds 4269341, `< 0,1` being no figure) is the body going on.
+	var n int32 = tbLeadTextRows(tb, j, tc, tw, wd, et)
+	var r int32 = 0
+	if (n == 0) || (n >= port.CellsAt(tb, (j*tagtable.Tbs)+7)) {
+		return 1 == 1
+	}
+	if n != tbLeadTextRows(tb, a, tc, tw, wd, et) {
+		return 0 == 1
+	}
+	for r < n {
+		if !tbRowWordsSame(tb, a, r, j, r, tc, tw, wd, et) {
+			return 0 == 1
+		}
+		r += 1
+	}
+	return 1 == 1
+}
+
 func tbChainPlain(tb *port.Cells, head int32, a int32, tc *port.Cells) bool {
 	// P12.2: has no fragment of the chain of tables from `head` to `a` a row span (`tb-no-spans-down`).
 	var f int32 = head
@@ -9643,6 +9702,10 @@ func tbLink(tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells, tq *
 						reasons |= 4
 					}
 				}
+			}
+			if (ok == 1) && (port.CellsAt(tb, (j*tagtable.Tbs)+11) == 0) && !tbLeadTextSame(tb, head, j, tc, tw, wd, et) {
+				ok = 0
+				reasons |= 4
 			}
 			if (signature == 1) && tbLinkBalance(tb, tc, tw, tbk, wd, et, a, j) {
 				score += 3

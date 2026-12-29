@@ -6053,6 +6053,56 @@ func TestLedgerDoesNotClaimOffsetProseBelowItsFrame(emonT *testing.T) {
 	port.AssertThat(emonT, ledger >= 0, "the first USD transaction retains an independent ledger owner")
 }
 
+func ttRulep(pa *port.Cells, x0 int32, y0 int32, x1 int32, y1 int32, page int32) int32 {
+	var r int32 = evidence.PaNew(pa, page, evidence.PaRect(), x0, y0, x1, y1)
+	evidence.PaSet(pa, r, evidence.PfFlags(), evidence.PgFilled())
+	evidence.PaSet(pa, r, evidence.PfFill(), 0)
+	evidence.PaSet(pa, r, evidence.PfFalpha(), 1000)
+	return 0
+}
+
+func ttOwnHeadPages(same int32) int32 {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	var p int32 = 1
+	var r int32 = 0
+	for p <= 2 {
+		if p == 1 {
+			ttAtp(wd, ln, et, port.TextBlob("Table A-1. Participation rates"), 7600, 8000, 0, 0, p)
+		} else {
+			ttAtp(wd, ln, et, port.TextBlob("Table A-1. Participation rates (Continued)"), 7600, 8000, 0, 0, p)
+		}
+		ttRulep(pa, 7200, 9950, 47200, 10050, p)
+		ttAtp(wd, ln, et, port.TextBlob("Percentage"), 27600, 10300, 0, 0, p)
+		if (p == 1) || (same == 1) {
+			ttAtp(wd, ln, et, port.TextBlob("Education"), 7600, 11300, 0, 0, p)
+		} else {
+			ttAtp(wd, ln, et, port.TextBlob("Benchmarking"), 7600, 11300, 0, 0, p)
+		}
+		ttAtp(wd, ln, et, port.TextBlob("covered"), 27600, 11300, 0, 0, p)
+		ttAtp(wd, ln, et, port.TextBlob("rate"), 37600, 11300, 0, 0, p)
+		ttRulep(pa, 7200, 12350, 47200, 12450, p)
+		r = 0
+		for r < 6 {
+			ttAtp(wd, ln, et, port.TextBlob("Ohio"), 7600, 12800+(r*1100), 0, 0, p)
+			ttAtp(wd, ln, et, port.TextBlob("100"), 27600, 12800+(r*1100), 0, 0, p)
+			ttAtp(wd, ln, et, port.TextBlob("96"), 37600, 12800+(r*1100), 0, 0, p)
+			r += 1
+		}
+		ttRulep(pa, 7200, 19650, 47200, 19750, p)
+		p += 1
+	}
+	return ttCountAn(wd, ln, et, pa, t, 2, port.NewCells())
+}
+
+func TestAContinuedPageWithAHeaderOfItsOwnIsATableOfItsOwn(emonT *testing.T) {
+	port.AssertEq(emonT, ttOwnHeadPages(1), 1, "the same header lines over the same columns go on the table of the page before")
+	port.AssertEq(emonT, ttOwnHeadPages(0), 2, "a header that names other rows (`Benchmarking`) begins a table of its own")
+}
+
 func ttCurrencyLinks(first []byte, second []byte) int32 {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

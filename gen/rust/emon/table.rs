@@ -8920,6 +8920,63 @@ pub(crate) fn tb_row_words_same(tb: &mut crate::port::Cells, a: i32, ra: i32, b:
     }
     return 1 == 1;
 }
+pub(crate) fn tb_lead_text_rows(tb: &mut crate::port::Cells, k: i32, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells) -> i32 {
+    // D1233: how many rows of table k, from its first, have no cell with a figure (`tb-cell-numeric`) and one with words: the lines of a
+    // header that `tb-head-rows` has not yet told (a table read from its rules, at `tb-link`).
+    let b: i32 = k * TBS;
+    let cfirst: i32 = crate::port::cells_at(tb, b + 9);
+    let cend: i32 = crate::port::cells_at(tb, b + 9) + crate::port::cells_at(tb, b + 10);
+    let mut r: i32 = 0;
+    let mut c: i32 = 0;
+    let mut num: i32 = 0;
+    let mut txt: i32 = 0;
+    let mut any: i32 = 1;
+    while any == 1 {
+        num = 0;
+        txt = 0;
+        any = 0;
+        c = cfirst;
+        while c < cend {
+            if crate::port::cells_at(tc, c * TCS) == r {
+                any = 1;
+                if crate::port::cells_at(tc, (c * TCS) + 9) > 0 {
+                    txt = 1;
+                }
+                if tb_cell_numeric(wd, et, tw, tc, c) == 1 {
+                    num = 1;
+                }
+            }
+            c += 1;
+        }
+        if (any == 0) || (num == 1) || (txt == 0) {
+            return r;
+        }
+        r += 1;
+    }
+    return r;
+}
+pub(crate) fn tb_lead_text_same(tb: &mut crate::port::Cells, a: i32, j: i32, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells) -> bool {
+    // D1233 (ICDAR us-020): a fragment on the next page whose header is not yet told goes on table a only when its leading rows with
+    // no figure (`tb-lead-text-rows`) are none, or say, word for word, what a's do: a page that sets a header of its own
+    // (`Benchmarking education systems` for `Education system`) begins a table of its own, as `tb-link` decides once headers are told.
+    // Those rows are a header only when a row with a figure follows them in the fragment: a fragment of text rows throughout (a safety
+    // data sheet's composition table, pdfa-eng-wds 4269341, `< 0,1` being no figure) is the body going on.
+    let n: i32 = tb_lead_text_rows(tb, j, tc, tw, wd, et);
+    let mut r: i32 = 0;
+    if (n == 0) || (n >= crate::port::cells_at(tb, (j * TBS) + 7)) {
+        return 1 == 1;
+    }
+    if n != tb_lead_text_rows(tb, a, tc, tw, wd, et) {
+        return 0 == 1;
+    }
+    while r < n {
+        if !tb_row_words_same(tb, a, r, j, r, tc, tw, wd, et) {
+            return 0 == 1;
+        }
+        r += 1;
+    }
+    return 1 == 1;
+}
 pub(crate) fn tb_chain_plain(tb: &mut crate::port::Cells, head: i32, a: i32, tc: &mut crate::port::Cells) -> bool {
     // P12.2: has no fragment of the chain of tables from `head` to `a` a row span (`tb-no-spans-down`).
     let mut f: i32 = head;
@@ -9284,6 +9341,10 @@ pub(crate) fn tb_link(mut tb: &mut crate::port::Cells, mut tc: &mut crate::port:
                         reasons |= 4;
                     }
                 }
+            }
+            if (ok == 1) && (crate::port::cells_at(tb, (j * TBS) + 11) == 0) && !tb_lead_text_same(tb, head, j, tc, tw, wd, et) {
+                ok = 0;
+                reasons |= 4;
             }
             if (signature == 1) && tb_link_balance(tb, tc, tw, tbk, wd, et, a, j) {
                 score += 3;

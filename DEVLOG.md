@@ -22198,3 +22198,30 @@ against the gold's one cell (ICDAR us-017, us-020, us-037).
   column (us-037). Dropping it would also shift the column boundaries
   `tb-model` reads (`tx`), so it was left.
 - [ ] **Signed off** (maintainer)
+
+### D1233: a continued page with a header of its own is a table of its own
+
+ICDAR us-020 sets one table of education systems on page 2, then, under
+the same title and `—Continued`, a table of benchmarking systems on page
+3 with its own header lines. `tb-link` compares the header rows of the
+two fragments, but only once they are told (`nhead`). A table read from
+its rules has none told at that point, so the pages were linked and page
+3's header and rows became page 2's rows. Pages 4 and 5, whose headers
+were told, already stayed two tables.
+
+- [x] `tb-lead-text-same`: a fragment with no header told yet goes on
+  the table before only when its leading rows with words and no figure
+  (`tb-lead-text-rows`) are none, or match the head table's word for
+  word.
+  - Those rows are a header only when a row with a figure follows them.
+    Without that, cc220 split a safety data sheet's composition table
+    (pdfa-eng-wds 4269341), whose page 3 rows have no figure (`< 0,1`).
+- [x] Law `test-a-continued-page-with-a-header-of-its-own-is-a-table-of-its-own`.
+  With the same header the two pages still link; with another, before
+  the change they linked.
+- [x] Table pins: us-020 false relations 147 to 140 (re-pinned); its
+  four tables now match the gold's. The data sheet is pinned as a shape
+  case (80 pins).
+- [x] cc221 against 219: 1 corpus record changed (no gain or loss); no
+  general layout changed; every check passed.
+- [ ] **Signed off** (maintainer)

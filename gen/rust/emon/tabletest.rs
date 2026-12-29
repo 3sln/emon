@@ -5983,6 +5983,54 @@ fn test_ledger_does_not_claim_offset_prose_below_its_frame() {
     }
     crate::testport::assert_that(ledger >= 0, "the first USD transaction retains an independent ledger owner");
 }
+pub(crate) fn tt_rulep(mut pa: &mut crate::port::Cells, x0: i32, y0: i32, x1: i32, y1: i32, page: i32) -> i32 {
+    let r: i32 = pa_new(pa, page, pa_rect(), x0, y0, x1, y1);
+    pa_set(pa, r, pf_flags(), pg_filled());
+    pa_set(pa, r, pf_fill(), 0);
+    pa_set(pa, r, pf_falpha(), 1000);
+    return 0;
+}
+pub(crate) fn tt_own_head_pages(same: i32) -> i32 {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut p: i32 = 1;
+    let mut r: i32 = 0;
+    while p <= 2 {
+        if p == 1 {
+            tt_atp(wd, ln, et, &crate::testport::text_blob("Table A-1. Participation rates")[..], 7600, 8000, 0, 0, p);
+        } else {
+            tt_atp(wd, ln, et, &crate::testport::text_blob("Table A-1. Participation rates (Continued)")[..], 7600, 8000, 0, 0, p);
+        }
+        tt_rulep(pa, 7200, 9950, 47200, 10050, p);
+        tt_atp(wd, ln, et, &crate::testport::text_blob("Percentage")[..], 27600, 10300, 0, 0, p);
+        if (p == 1) || (same == 1) {
+            tt_atp(wd, ln, et, &crate::testport::text_blob("Education")[..], 7600, 11300, 0, 0, p);
+        } else {
+            tt_atp(wd, ln, et, &crate::testport::text_blob("Benchmarking")[..], 7600, 11300, 0, 0, p);
+        }
+        tt_atp(wd, ln, et, &crate::testport::text_blob("covered")[..], 27600, 11300, 0, 0, p);
+        tt_atp(wd, ln, et, &crate::testport::text_blob("rate")[..], 37600, 11300, 0, 0, p);
+        tt_rulep(pa, 7200, 12350, 47200, 12450, p);
+        r = 0;
+        while r < 6 {
+            tt_atp(wd, ln, et, &crate::testport::text_blob("Ohio")[..], 7600, 12800 + (r * 1100), 0, 0, p);
+            tt_atp(wd, ln, et, &crate::testport::text_blob("100")[..], 27600, 12800 + (r * 1100), 0, 0, p);
+            tt_atp(wd, ln, et, &crate::testport::text_blob("96")[..], 37600, 12800 + (r * 1100), 0, 0, p);
+            r += 1;
+        }
+        tt_rulep(pa, 7200, 19650, 47200, 19750, p);
+        p += 1;
+    }
+    return tt_count_an(wd, ln, et, pa, t, 2, &mut crate::port::Cells::new());
+}
+#[test]
+fn test_a_continued_page_with_a_header_of_its_own_is_a_table_of_its_own() {
+    crate::testport::assert_eq(tt_own_head_pages(1), 1, "the same header lines over the same columns go on the table of the page before");
+    crate::testport::assert_eq(tt_own_head_pages(0), 2, "a header that names other rows (`Benchmarking`) begins a table of its own");
+}
 pub(crate) fn tt_currency_links(first: &[u8], second: &[u8]) -> i32 {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

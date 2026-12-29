@@ -5968,6 +5968,54 @@ public static class Tabletest {
         }
         emon.Testport.AssertThat(ledger >= 0, "the first USD transaction retains an independent ledger owner");
     }
+    internal static int TtRulep(emon.Port.Cells pa, int x0, int y0, int x1, int y1, int page) {
+        int r = Evidence.PaNew(pa, page, Evidence.PaRect(), x0, y0, x1, y1);
+        Evidence.PaSet(pa, r, Evidence.PfFlags(), Evidence.PgFilled());
+        Evidence.PaSet(pa, r, Evidence.PfFill(), 0);
+        Evidence.PaSet(pa, r, Evidence.PfFalpha(), 1000);
+        return 0;
+    }
+    internal static int TtOwnHeadPages(int same) {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        int p = 1;
+        int r = 0;
+        while (p <= 2) {
+            if (p == 1) {
+                TtAtp(wd, ln, et, emon.Testport.TextBlob("Table A-1. Participation rates"), 7600, 8000, 0, 0, p);
+            } else {
+                TtAtp(wd, ln, et, emon.Testport.TextBlob("Table A-1. Participation rates (Continued)"), 7600, 8000, 0, 0, p);
+            }
+            TtRulep(pa, 7200, 9950, 47200, 10050, p);
+            TtAtp(wd, ln, et, emon.Testport.TextBlob("Percentage"), 27600, 10300, 0, 0, p);
+            if ((p == 1) || (same == 1)) {
+                TtAtp(wd, ln, et, emon.Testport.TextBlob("Education"), 7600, 11300, 0, 0, p);
+            } else {
+                TtAtp(wd, ln, et, emon.Testport.TextBlob("Benchmarking"), 7600, 11300, 0, 0, p);
+            }
+            TtAtp(wd, ln, et, emon.Testport.TextBlob("covered"), 27600, 11300, 0, 0, p);
+            TtAtp(wd, ln, et, emon.Testport.TextBlob("rate"), 37600, 11300, 0, 0, p);
+            TtRulep(pa, 7200, 12350, 47200, 12450, p);
+            r = 0;
+            while (r < 6) {
+                TtAtp(wd, ln, et, emon.Testport.TextBlob("Ohio"), 7600, 12800 + (r * 1100), 0, 0, p);
+                TtAtp(wd, ln, et, emon.Testport.TextBlob("100"), 27600, 12800 + (r * 1100), 0, 0, p);
+                TtAtp(wd, ln, et, emon.Testport.TextBlob("96"), 37600, 12800 + (r * 1100), 0, 0, p);
+                r += 1;
+            }
+            TtRulep(pa, 7200, 19650, 47200, 19750, p);
+            p += 1;
+        }
+        return TtCountAn(wd, ln, et, pa, t, 2, emon.Port.NewCells());
+    }
+    [Xunit.Fact]
+    public static void TestAContinuedPageWithAHeaderOfItsOwnIsATableOfItsOwn() {
+        emon.Testport.AssertEq(TtOwnHeadPages(1), 1, "the same header lines over the same columns go on the table of the page before");
+        emon.Testport.AssertEq(TtOwnHeadPages(0), 2, "a header that names other rows (`Benchmarking`) begins a table of its own");
+    }
     internal static int TtCurrencyLinks(byte[] first, byte[] second) {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

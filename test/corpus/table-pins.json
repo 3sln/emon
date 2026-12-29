@@ -184,7 +184,7 @@
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-020-str.xml",
     "tp" : 1456,
     "gold_relations" : 1510,
-    "pred" : 1603,
+    "pred" : 1596,
     "sha256" : "d884d32bd2a1d620e0c7b5446e4d0b58ba67dab04e884839b2640b9a35749e99"
   }, {
     "id" : "us-021",
@@ -721,5 +721,14 @@
     "rows" : 97,
     "shape_sha256" : "d44cf7fafbe8ff58e803f3584c0b6ea2afad0760565af49fa55981a2525477fa",
     "sha256" : "0b715d2790691ca6d4fb16ba0923e3cdf1d0e04cd26ea48788d41a708e945533"
+  }, {
+    "id" : "pdfa-4269341",
+    "kind" : "shape",
+    "input" : "corpus/layout/pdfa-eng-wds/4269341.pdf",
+    "resolved" : "D1233: a safety data sheet's composition table goes on across its page break",
+    "tables" : 39,
+    "rows" : 303,
+    "shape_sha256" : "4a63d70613d58fcd4736781a797992b0c1d5ce06d20ca4ade392495d0fc0e80c",
+    "sha256" : "89c65b8c8e8183a09e8db708de63c64be1d630595fa775bc4f2a8ffb78a98e6b"
   } ]
 }
