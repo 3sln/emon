@@ -1,6 +1,6 @@
 ;; The SHA-256 of each replayed bundle (JSON, HTML, evidence) of test/retarget/replay/ID, as `bb retarget-record` made it (P7.4, D347).
 {"born-icdar-us-034"
- "6fb83dbc1175a941e5a4d8d1407d69f1254733558bac4bed6f8629668b9b69df",
+ "f17608c784bdbb5d7fc62ceafb6b43268792a2336695092faeabf8d5c420bb85",
  "born-wm-gray-behind"
  "432cf72ec2c459bd48c8734e1a2b62c510723dc23743a2975b51ada995e3eda2",
  "ovl-h-numbered"
