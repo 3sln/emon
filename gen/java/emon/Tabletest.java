@@ -773,6 +773,7 @@ public final class Tabletest {
         StringBuilder t = emon.Testport.newText();
         int r = 0;
         // D1234 (ICDAR us-020, us-021): a table read from its rules has its top rule, two header lines with no figure, a mid rule
+        // D1242: the two lines are one header row, each cell its stacked label (`Percent Covered`).
         // cut at the column gaps and rows of figures under it. The lines over the mid rule are the header, both of them.
         ttRule(pa, 7200, 9950, 47200, 10050);
         ttWord(wd, ln, et, emon.Testport.textBlob("Percent"), 17600, 10300, 22000, 11100, 0);
@@ -795,7 +796,7 @@ public final class Tabletest {
         }
         ttRule(pa, 7200, 18450, 47200, 18550);
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "mid rule header: well formed");
-        emon.Testport.assertText(t, "T4p;Gh;R;Ch[];Ch[Percent];Ch[Weighted];Ch[Student];R;Ch[System];Ch[Covered];Ch[Rate];Ch[Rate];Gb;R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];", "the two lines over the mid rule are the header");
+        emon.Testport.assertText(t, "T4p;Gh;R;Ch[System];Ch[Percent Covered];Ch[Weighted Rate];Ch[Student Rate];Gb;R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];", "the two lines over the mid rule are the header");
     }
     public static void testAFullyRuledGridOfJustifiedTextIsATable() {
         emon.Port.Cells wd = emon.Port.newCells();

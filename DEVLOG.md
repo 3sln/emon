@@ -22514,3 +22514,37 @@ of figures. us-007's gold spans the row, as emon does.
   reading in the model itself, since ICDAR's majority puts it there.
   Left as it is: a label that heads its rows reads better across them.
 - [ ] **Signed off** (maintainer)
+
+### D1242: a header label stacked over two lines is one row too
+
+ICDAR us-024 and us-035a stack many labels over two lines (`Unadjusted
+/ odds ratio`, `Total occupied / housing units`). D1239 folded runs of
+three lines or more, so these stayed two header rows, each half a label.
+
+- [x] `tb-stack-head` takes runs of two lines. A two-line run is two
+  tiers when either line has a word that begins with a digit
+  (`tb-stack-numbers`): a group over a row of years (`Not fully
+  adjusted` / `2024`, `Aug.` / `2025`), or a header over its counts
+  (BERT's `MNLI-(m/mm)` / `392k`). A label's own figures are bracketed
+  (`(95% CI)`) and do not count.
+- [x] The fold tells the header (field 22: the rows left): one row of
+  stacked labels need not look like a header to `tb-head-rows`. Issue
+  15's invoice lost its `thead` until it did.
+- [x] Laws:
+  - `test-the-rows-over-a-booktabs-mid-rule-are-its-header` now reads
+    `Percent Covered` as one cell.
+  - The staggered month header (`Aug. / 2025`) and the three-column
+    spanner over `2024` hold as they were.
+- [x] Table pins:
+  - us-024 true 2408 to 2420, false 84 to 64.
+  - us-035a true 527 to 536, false 20 to 4.
+  - Headers folded: GPT-3's SuperGLUE and flops tables, ViT's Table 2,
+    a Form 990's Schedule B columns (`(a) No. from Part I`).
+- [x] Issue replays 15-mlkit and 16-mlkit relocked (their `model.html`
+  rewritten in the corpus, and `model_sha256`). The invoice header is
+  one row: `TOTAL EX VAT | VAT (%) | VAT CHARGED | TOTAL INC VAT`, where
+  it was split over two rows. `DESCRIPTION` loses its start-alignment
+  mark.
+- [x] cc229 against 228: 7 corpus records changed (no gain or loss);
+  res, holdout, receipts and sdk the same; 1897 laws in every arm.
+- [ ] **Signed off** (maintainer)

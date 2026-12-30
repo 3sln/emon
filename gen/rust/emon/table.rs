@@ -9875,10 +9875,29 @@ pub(crate) fn tb_stack_joins(wd: &mut crate::port::Cells, tc: &mut crate::port::
     }
     return 1;
 }
+pub(crate) fn tb_stack_numbers(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, first: i32, count: i32, r: i32) -> i32 {
+    // 1 when header row r has a word that begins with a digit (`2024`, `392k`): a row of keys, or a group's count, not a label's
+    // line (whose figures are in brackets, `(95% CI)`).
+    let c1: i32 = tb_stack_row_start(tc, first, count, r + 1);
+    let mut c: i32 = tb_stack_row_start(tc, first, count, r);
+    let mut i: i32 = 0;
+    while c < c1 {
+        i = 0;
+        while i < crate::port::cells_at(tc, (c * TCS) + 9) {
+            let w: i32 = crate::port::cells_at(tw, crate::port::cells_at(tc, (c * TCS) + 8) + i);
+            if (wd_get(wd, w, hd_tlen()) > 0) && (crate::port::cells_at(et, wd_get(wd, w, hd_tstart())) >= 48) && (crate::port::cells_at(et, wd_get(wd, w, hd_tstart())) <= 57) {
+                return 1;
+            }
+            i += 1;
+        }
+        c += 1;
+    }
+    return 0;
+}
 pub(crate) fn tb_stack_head(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, rm: &mut crate::port::Cells, mut sx: &mut crate::port::Cells) -> i32 {
     // D1239 (ICDAR us-037): a header whose labels are stacked a word or two to a line (`Body / Weight / (g)`, `Weight / Relative /
     // to / Controls / (%)`) is read as a row per line, and a word wider than its column spans the next (`Weight Controls`).
-    // The first run of three header rows or more that each continue the one before (`tb-stack-joins`) is one row, a cell to each
+    // The first run of two header rows or more (D1242; three before) that each continue the one before (`tb-stack-joins`) is one row, a cell to each
     // column of a header row that has one (the reference): each word goes to the column that holds its centre, top to bottom. A rule
     // (booktabs' cmidrule under `Postnatal Day 1`, the rule over the body) or a label across columns is a tier of its own, and parts
     // the run, and so does a row whose label leaves its column blank before the next line (`tb-stack-gap`): the run starts under it.
@@ -9918,7 +9937,7 @@ pub(crate) fn tb_stack_head(mut tb: &mut crate::port::Cells, k: i32, wd: &mut cr
         return 0;
     }
     nh = tb_head_rows(tb, k, wd, et, tc, tw);
-    if (nh < 3) || (cols > (count / nh)) {
+    if (nh < 2) || (cols > (count / nh)) {
         return 0;
     }
     // The reference: the lowest header row with a cell to each column, each one column and one row.
@@ -9958,7 +9977,7 @@ pub(crate) fn tb_stack_head(mut tb: &mut crate::port::Cells, k: i32, wd: &mut cr
     r = 1;
     while (r <= nh) && (hi < 0) {
         if (r == nh) || (tb_stack_joins(wd, tc, tw, rm, first, count, r#ref, cols, tx0, tx1, r) == 0) {
-            if (r - s0) >= 3 {
+            if (r - s0) >= 2 {
                 lo = s0;
                 hi = r - 1;
             }
@@ -9972,7 +9991,12 @@ pub(crate) fn tb_stack_head(mut tb: &mut crate::port::Cells, k: i32, wd: &mut cr
     while (lo < hi) && (tb_stack_gap(wd, tc, tw, first, count, r#ref, cols, lo, hi) == 1) {
         lo += 1;
     }
-    if (hi - lo) < 2 {
+    if (hi - lo) < 1 {
+        return 0;
+    }
+    // D1242 (ICDAR us-024, us-035a): two lines are a stacked label (`Unadjusted / odds ratio`) when neither has a number: a
+    // group label over a row of years (`Not fully adjusted` / `2024`), or a header over its counts (`MNLI` / `392k`), is two tiers.
+    if ((hi - lo) == 1) && ((tb_stack_numbers(wd, et, tc, tw, first, count, lo) == 1) || (tb_stack_numbers(wd, et, tc, tw, first, count, hi) == 1)) {
         return 0;
     }
     start = tb_stack_row_start(tc, first, count, lo);
@@ -10053,9 +10077,9 @@ pub(crate) fn tb_stack_head(mut tb: &mut crate::port::Cells, k: i32, wd: &mut cr
     crate::port::cells_set(tb, b + 7, crate::port::cells_at(tb, b + 7) - skip);
     crate::port::cells_set(tb, b + 9, first + drop);
     crate::port::cells_set(tb, b + 10, count - drop);
-    if crate::port::cells_at(tb, b + 22) > skip {
-        crate::port::cells_set(tb, b + 22, crate::port::cells_at(tb, b + 22) - skip);
-    }
+    // The header is told: its rows were the header before the fold, and one row of stacked labels need not look like one
+    // to `tb-head-rows` (an invoice's `DESCRIPTION | QTY | TOTAL EX VAT | VAT (%)`, issue 15).
+    crate::port::cells_set(tb, b + 22, nh - skip);
     if crate::port::cells_at(tb, b + 11) > skip {
         crate::port::cells_set(tb, b + 11, crate::port::cells_at(tb, b + 11) - skip);
     }

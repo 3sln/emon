@@ -216,13 +216,13 @@
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-024-str.xml",
     "id" : "us-024",
-    "pred" : 2492,
+    "pred" : 2484,
     "sha256" : "8f731f16866f92020bad3d1710974f491df293d96b64085d997154c3e98f05a0",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-024.pdf",
     "gold_relations" : 2501,
     "kind" : "icdar",
     "resolved" : "D1227: a long booktabs table is read from its rules",
-    "tp" : 2408
+    "tp" : 2420
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-025-str.xml",
     "id" : "us-025",
@@ -317,13 +317,13 @@
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-035a-str.xml",
     "id" : "us-035a",
-    "pred" : 547,
+    "pred" : 540,
     "sha256" : "eac39899ecd14a162d71dd6961c3efff293f2c2791ed5c21521a35c7e39cf6d0",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-035a.pdf",
     "gold_relations" : 540,
     "kind" : "icdar",
     "resolved" : "D1229: scored with its gold regions' col-increment",
-    "tp" : 527
+    "tp" : 536
   }, {
     "id" : "us-036",
     "kind" : "icdar",
@@ -619,8 +619,8 @@
     "input" : "corpus/layout/arxiv/2005.14165.pdf",
     "resolved" : "D1226, D1227: group-label spans; the `Relative` header row",
     "tables" : 31,
-    "rows" : 363,
-    "shape_sha256" : "03a9a6ea8c7a2e8009b488afd987d8880d1a969409874643b1396fb9c615e455",
+    "rows" : 360,
+    "shape_sha256" : "cc442850da373943ac739584ee159ae96d9aa2f6c2e15eaf917b871812604149",
     "sha256" : "97fd272f1fdfc18677462d0292f5fbf26ca86b4d1b485c2dba03269b643a0e83"
   }, {
     "id" : "arxiv-2010.11929",
@@ -628,8 +628,8 @@
     "input" : "corpus/layout/arxiv/2010.11929.pdf",
     "resolved" : "D1227: a far foot does not take `Table 9:` as a row",
     "tables" : 14,
-    "rows" : 110,
-    "shape_sha256" : "fc423743e2bc968216640ea2e44ab5a79f3f1e8c2d6d83094034dca5e5f7ce1a",
+    "rows" : 108,
+    "shape_sha256" : "3e65b0f97d5a4181fb8cb4711634be6f7164385fc2a018cd5814f151498b2c43",
     "sha256" : "8ce7b83971a14508ca711a27c875c9b6914c4f6767cf3150fb1ca6c07aa056d6"
   }, {
     "id" : "arxiv-1810.04805",
@@ -673,8 +673,8 @@
     "input" : "corpus/layout/pdfa-eng-wds/3766304.pdf",
     "resolved" : "D1230: Schedule A's question lines; its public-support lines kept",
     "tables" : 87,
-    "rows" : 574,
-    "shape_sha256" : "91e117ec1d3582832061b7d904447c45c246198194de1c465f4b7c3b25720265",
+    "rows" : 573,
+    "shape_sha256" : "0a7b4d3dca9e7d5f3c02630e127eda1ca5b31a86eea6d550d46399048db306eb",
     "sha256" : "7989e2deba542cc8076e234ec5b7ecca88056f77a869c9cba813366d3f1b114c"
   }, {
     "id" : "irs-f1040",

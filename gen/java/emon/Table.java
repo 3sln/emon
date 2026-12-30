@@ -9867,10 +9867,29 @@ public final class Table {
         }
         return 1;
     }
+    public static int tbStackNumbers(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, int first, int count, int r) {
+        // 1 when header row r has a word that begins with a digit (`2024`, `392k`): a row of keys, or a group's count, not a label's
+        // line (whose figures are in brackets, `(95% CI)`).
+        int c1 = tbStackRowStart(tc, first, count, r + 1);
+        int c = tbStackRowStart(tc, first, count, r);
+        int i = 0;
+        while (c < c1) {
+            i = 0;
+            while (i < emon.Port.cellsAt(tc, (c * TCS) + 9)) {
+                int w = emon.Port.cellsAt(tw, emon.Port.cellsAt(tc, (c * TCS) + 8) + i);
+                if ((Evidence.wdGet(wd, w, Evidence.hdTlen()) > 0) && (emon.Port.cellsAt(et, Evidence.wdGet(wd, w, Evidence.hdTstart())) >= 48) && (emon.Port.cellsAt(et, Evidence.wdGet(wd, w, Evidence.hdTstart())) <= 57)) {
+                    return 1;
+                }
+                i += 1;
+            }
+            c += 1;
+        }
+        return 0;
+    }
     public static int tbStackHead(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells rm, emon.Port.Cells sx) {
         // D1239 (ICDAR us-037): a header whose labels are stacked a word or two to a line (`Body / Weight / (g)`, `Weight / Relative /
         // to / Controls / (%)`) is read as a row per line, and a word wider than its column spans the next (`Weight Controls`).
-        // The first run of three header rows or more that each continue the one before (`tb-stack-joins`) is one row, a cell to each
+        // The first run of two header rows or more (D1242; three before) that each continue the one before (`tb-stack-joins`) is one row, a cell to each
         // column of a header row that has one (the reference): each word goes to the column that holds its centre, top to bottom. A rule
         // (booktabs' cmidrule under `Postnatal Day 1`, the rule over the body) or a label across columns is a tier of its own, and parts
         // the run, and so does a row whose label leaves its column blank before the next line (`tb-stack-gap`): the run starts under it.
@@ -9910,7 +9929,7 @@ public final class Table {
             return 0;
         }
         nh = tbHeadRows(tb, k, wd, et, tc, tw);
-        if ((nh < 3) || (cols > (count / nh))) {
+        if ((nh < 2) || (cols > (count / nh))) {
             return 0;
         }
         // The reference: the lowest header row with a cell to each column, each one column and one row.
@@ -9950,7 +9969,7 @@ public final class Table {
         r = 1;
         while ((r <= nh) && (hi < 0)) {
             if ((r == nh) || (tbStackJoins(wd, tc, tw, rm, first, count, ref, cols, tx0, tx1, r) == 0)) {
-                if ((r - s0) >= 3) {
+                if ((r - s0) >= 2) {
                     lo = s0;
                     hi = r - 1;
                 }
@@ -9964,7 +9983,12 @@ public final class Table {
         while ((lo < hi) && (tbStackGap(wd, tc, tw, first, count, ref, cols, lo, hi) == 1)) {
             lo += 1;
         }
-        if ((hi - lo) < 2) {
+        if ((hi - lo) < 1) {
+            return 0;
+        }
+        // D1242 (ICDAR us-024, us-035a): two lines are a stacked label (`Unadjusted / odds ratio`) when neither has a number: a
+        // group label over a row of years (`Not fully adjusted` / `2024`), or a header over its counts (`MNLI` / `392k`), is two tiers.
+        if (((hi - lo) == 1) && ((tbStackNumbers(wd, et, tc, tw, first, count, lo) == 1) || (tbStackNumbers(wd, et, tc, tw, first, count, hi) == 1))) {
             return 0;
         }
         start = tbStackRowStart(tc, first, count, lo);
@@ -10045,9 +10069,9 @@ public final class Table {
         emon.Port.cellsSet(tb, b + 7, emon.Port.cellsAt(tb, b + 7) - skip);
         emon.Port.cellsSet(tb, b + 9, first + drop);
         emon.Port.cellsSet(tb, b + 10, count - drop);
-        if (emon.Port.cellsAt(tb, b + 22) > skip) {
-            emon.Port.cellsSet(tb, b + 22, emon.Port.cellsAt(tb, b + 22) - skip);
-        }
+        // The header is told: its rows were the header before the fold, and one row of stacked labels need not look like one
+        // to `tb-head-rows` (an invoice's `DESCRIPTION | QTY | TOTAL EX VAT | VAT (%)`, issue 15).
+        emon.Port.cellsSet(tb, b + 22, nh - skip);
         if (emon.Port.cellsAt(tb, b + 11) > skip) {
             emon.Port.cellsSet(tb, b + 11, emon.Port.cellsAt(tb, b + 11) - skip);
         }

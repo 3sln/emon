@@ -797,6 +797,7 @@ fn test_the_rows_over_a_booktabs_mid_rule_are_its_header() {
     let t: &mut String = &mut crate::port::new_text();
     let mut r: i32 = 0;
     // D1234 (ICDAR us-020, us-021): a table read from its rules has its top rule, two header lines with no figure, a mid rule
+    // D1242: the two lines are one header row, each cell its stacked label (`Percent Covered`).
     // cut at the column gaps and rows of figures under it. The lines over the mid rule are the header, both of them.
     tt_rule(pa, 7200, 9950, 47200, 10050);
     tt_word(wd, ln, et, &crate::testport::text_blob("Percent")[..], 17600, 10300, 22000, 11100, 0);
@@ -819,7 +820,7 @@ fn test_the_rows_over_a_booktabs_mid_rule_are_its_header() {
     }
     tt_rule(pa, 7200, 18450, 47200, 18550);
     crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "mid rule header: well formed");
-    crate::testport::assert_text(t, "T4p;Gh;R;Ch[];Ch[Percent];Ch[Weighted];Ch[Student];R;Ch[System];Ch[Covered];Ch[Rate];Ch[Rate];Gb;R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];", "the two lines over the mid rule are the header");
+    crate::testport::assert_text(t, "T4p;Gh;R;Ch[System];Ch[Percent Covered];Ch[Weighted Rate];Ch[Student Rate];Gb;R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];", "the two lines over the mid rule are the header");
 }
 #[test]
 fn test_a_fully_ruled_grid_of_justified_text_is_a_table() {

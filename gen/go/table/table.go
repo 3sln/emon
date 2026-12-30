@@ -10250,10 +10250,30 @@ func tbStackJoins(wd *port.Cells, tc *port.Cells, tw *port.Cells, rm *port.Cells
 	return 1
 }
 
+func tbStackNumbers(wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, first int32, count int32, r int32) int32 {
+	// 1 when header row r has a word that begins with a digit (`2024`, `392k`): a row of keys, or a group's count, not a label's
+	// line (whose figures are in brackets, `(95% CI)`).
+	var c1 int32 = tbStackRowStart(tc, first, count, r+1)
+	var c int32 = tbStackRowStart(tc, first, count, r)
+	var i int32 = 0
+	for c < c1 {
+		i = 0
+		for i < port.CellsAt(tc, (c*tcs)+9) {
+			var w int32 = port.CellsAt(tw, port.CellsAt(tc, (c*tcs)+8)+i)
+			if (evidence.WdGet(wd, w, evidence.HdTlen()) > 0) && (port.CellsAt(et, evidence.WdGet(wd, w, evidence.HdTstart())) >= 48) && (port.CellsAt(et, evidence.WdGet(wd, w, evidence.HdTstart())) <= 57) {
+				return 1
+			}
+			i += 1
+		}
+		c += 1
+	}
+	return 0
+}
+
 func tbStackHead(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, rm *port.Cells, sx *port.Cells) int32 {
 	// D1239 (ICDAR us-037): a header whose labels are stacked a word or two to a line (`Body / Weight / (g)`, `Weight / Relative /
 	// to / Controls / (%)`) is read as a row per line, and a word wider than its column spans the next (`Weight Controls`).
-	// The first run of three header rows or more that each continue the one before (`tb-stack-joins`) is one row, a cell to each
+	// The first run of two header rows or more (D1242; three before) that each continue the one before (`tb-stack-joins`) is one row, a cell to each
 	// column of a header row that has one (the reference): each word goes to the column that holds its centre, top to bottom. A rule
 	// (booktabs' cmidrule under `Postnatal Day 1`, the rule over the body) or a label across columns is a tier of its own, and parts
 	// the run, and so does a row whose label leaves its column blank before the next line (`tb-stack-gap`): the run starts under it.
@@ -10293,7 +10313,7 @@ func tbStackHead(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *po
 		return 0
 	}
 	nh = tbHeadRows(tb, k, wd, et, tc, tw)
-	if (nh < 3) || (cols > (count / nh)) {
+	if (nh < 2) || (cols > (count / nh)) {
 		return 0
 	}
 	// The reference: the lowest header row with a cell to each column, each one column and one row.
@@ -10333,7 +10353,7 @@ func tbStackHead(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *po
 	r = 1
 	for (r <= nh) && (hi < 0) {
 		if (r == nh) || (tbStackJoins(wd, tc, tw, rm, first, count, ref, cols, tx0, tx1, r) == 0) {
-			if (r - s0) >= 3 {
+			if (r - s0) >= 2 {
 				lo = s0
 				hi = r - 1
 			}
@@ -10347,7 +10367,12 @@ func tbStackHead(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *po
 	for (lo < hi) && (tbStackGap(wd, tc, tw, first, count, ref, cols, lo, hi) == 1) {
 		lo += 1
 	}
-	if (hi - lo) < 2 {
+	if (hi - lo) < 1 {
+		return 0
+	}
+	// D1242 (ICDAR us-024, us-035a): two lines are a stacked label (`Unadjusted / odds ratio`) when neither has a number: a
+	// group label over a row of years (`Not fully adjusted` / `2024`), or a header over its counts (`MNLI` / `392k`), is two tiers.
+	if ((hi - lo) == 1) && ((tbStackNumbers(wd, et, tc, tw, first, count, lo) == 1) || (tbStackNumbers(wd, et, tc, tw, first, count, hi) == 1)) {
 		return 0
 	}
 	start = tbStackRowStart(tc, first, count, lo)
@@ -10428,9 +10453,9 @@ func tbStackHead(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *po
 	port.CellsSet(tb, b+7, port.CellsAt(tb, b+7)-skip)
 	port.CellsSet(tb, b+9, first+drop)
 	port.CellsSet(tb, b+10, count-drop)
-	if port.CellsAt(tb, b+22) > skip {
-		port.CellsSet(tb, b+22, port.CellsAt(tb, b+22)-skip)
-	}
+	// The header is told: its rows were the header before the fold, and one row of stacked labels need not look like one
+	// to `tb-head-rows` (an invoice's `DESCRIPTION | QTY | TOTAL EX VAT | VAT (%)`, issue 15).
+	port.CellsSet(tb, b+22, nh-skip)
 	if port.CellsAt(tb, b+11) > skip {
 		port.CellsSet(tb, b+11, port.CellsAt(tb, b+11)-skip)
 	}

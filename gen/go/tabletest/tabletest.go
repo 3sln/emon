@@ -819,6 +819,7 @@ func TestTheRowsOverABooktabsMidRuleAreItsHeader(emonT *testing.T) {
 	var t *strings.Builder = port.NewText()
 	var r int32 = 0
 	// D1234 (ICDAR us-020, us-021): a table read from its rules has its top rule, two header lines with no figure, a mid rule
+	// D1242: the two lines are one header row, each cell its stacked label (`Percent Covered`).
 	// cut at the column gaps and rows of figures under it. The lines over the mid rule are the header, both of them.
 	ttRule(pa, 7200, 9950, 47200, 10050)
 	ttWord(wd, ln, et, port.TextBlob("Percent"), 17600, 10300, 22000, 11100, 0)
@@ -841,7 +842,7 @@ func TestTheRowsOverABooktabsMidRuleAreItsHeader(emonT *testing.T) {
 	}
 	ttRule(pa, 7200, 18450, 47200, 18550)
 	port.AssertEq(emonT, ttRun(wd, ln, et, pa, t), 0, "mid rule header: well formed")
-	port.AssertText(emonT, t, "T4p;Gh;R;Ch[];Ch[Percent];Ch[Weighted];Ch[Student];R;Ch[System];Ch[Covered];Ch[Rate];Ch[Rate];Gb;R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];", "the two lines over the mid rule are the header")
+	port.AssertText(emonT, t, "T4p;Gh;R;Ch[System];Ch[Percent Covered];Ch[Weighted Rate];Ch[Student Rate];Gb;R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];R;C[Ohio];C[100];C[96];C[94];", "the two lines over the mid rule are the header")
 }
 
 func TestAFullyRuledGridOfJustifiedTextIsATable(emonT *testing.T) {
