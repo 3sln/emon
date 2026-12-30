@@ -8641,6 +8641,33 @@ public static class Table {
         }
         return r;
     }
+    internal static bool TbHeadOver(emon.Port.Cells rw, emon.Port.Cells sg, int a) {
+        // D1245 (ICDAR us-033): row a heads the row under it: both have the same number of chunks, two or more, and each chunk of row a
+        // overlaps the chunk under it and no other (`Age Group | Proportion` over `20-29 | 0.2650`, the second centred over its figures).
+        int n = emon.Port.CellsAt(rw, (a * Rws) + 9);
+        int fa = emon.Port.CellsAt(rw, (a * Rws) + 8);
+        int fb = emon.Port.CellsAt(rw, ((a + 1) * Rws) + 8);
+        int s = 0;
+        int q = 0;
+        if ((n < 2) || (n != emon.Port.CellsAt(rw, ((a + 1) * Rws) + 9))) {
+            return 0 == 1;
+        }
+        while (s < n) {
+            q = 0;
+            while (q < n) {
+                bool over = (emon.Port.CellsAt(sg, ((fa + s) * Sgs) + 1) < emon.Port.CellsAt(sg, ((fb + q) * Sgs) + 2)) && (emon.Port.CellsAt(sg, ((fa + s) * Sgs) + 2) > emon.Port.CellsAt(sg, ((fb + q) * Sgs) + 1));
+                if ((q == s) && !over) {
+                    return 0 == 1;
+                }
+                if ((q != s) && over) {
+                    return 0 == 1;
+                }
+                q += 1;
+            }
+            s += 1;
+        }
+        return 1 == 1;
+    }
     internal static int TbWhitespacePage(int page, emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells rm, emon.Port.Cells kc, emon.Port.Cells tbk, emon.Port.Cells seeds, emon.Port.Cells separators, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en, emon.Port.Cells rmap, emon.Port.Cells gm, emon.Port.Cells gs, emon.Port.Cells ry, emon.Port.Cells pr, emon.Port.Cells so, emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells tx, int receipt) {
         // The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
         // goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
@@ -8769,7 +8796,9 @@ public static class Table {
                     // header above a table, a label below it. The rows were once cut in halves by a tilted scan and these stood alone;
                     // set right, they join the run (D459).
                     if (med > 0) {
-                        while ((a < e) && ((10 * (emon.Port.CellsAt(rw, ((a + 1) * Rws) + 2) - emon.Port.CellsAt(rw, (a * Rws) + 2))) > (20 * med))) {
+                        // D1245: a header whose chunks stand over the first row's, column for column, is the table's own, under a
+                        // space of up to three pitches (`Age Group | Proportion` over a run of age groups).
+                        while ((a < e) && ((10 * (emon.Port.CellsAt(rw, ((a + 1) * Rws) + 2) - emon.Port.CellsAt(rw, (a * Rws) + 2))) > (20 * med)) && !((a == i) && ((10 * (emon.Port.CellsAt(rw, ((a + 1) * Rws) + 2) - emon.Port.CellsAt(rw, (a * Rws) + 2))) <= (30 * med)) && TbHeadOver(rw, sg, a))) {
                             a += 1;
                         }
                         while ((e > a) && ((10 * (emon.Port.CellsAt(rw, (e * Rws) + 2) - emon.Port.CellsAt(rw, ((e - 1) * Rws) + 2))) > (20 * med))) {
@@ -12845,7 +12874,10 @@ public static class Table {
         int next = emon.Port.CellsLen(tx);
         int c = first;
         int i = 0;
-        if (((n < 3) || ((n < 6) && ((emon.Port.CellsAt(tb, b + 31) & TbLedgerSplit) == 0))) || ((emon.Port.CellsAt(tb, b + 5) == PfRuled) || ((emon.Port.CellsAt(tb, b + 5) == PfStruct) || ((emon.Port.CellsAt(tb, b + 31) & TbWidgetPage) != 0)))) {
+        bool sliver = (emon.Port.CellsAt(tb, b + 5) == PfWhitespace) && ((emon.Port.CellsAt(tx, cuts + n) - emon.Port.CellsAt(tx, cuts + (n - 1))) < 1000);
+        // D1245 (ICDAR us-033): a whitespace table's empty last column narrower than 10pt goes whatever the table's width: it is
+        // cut at a header's overhang (`Proportion` centred over narrower figures), and holds nothing.
+        if (((n < 3) || ((n < 6) && ((emon.Port.CellsAt(tb, b + 31) & TbLedgerSplit) == 0) && !sliver)) || ((emon.Port.CellsAt(tb, b + 5) == PfRuled) || ((emon.Port.CellsAt(tb, b + 5) == PfStruct) || ((emon.Port.CellsAt(tb, b + 31) & TbWidgetPage) != 0)))) {
             return 0;
         }
         if (emon.Port.CellsAt(tb, b + 25) >= 0) {

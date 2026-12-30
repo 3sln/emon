@@ -3817,13 +3817,13 @@
         "--ocr-engines=ppocr-alone",
         "--detail=lines"
       ],
-      "model_sha256": "8775972ec4dc5fd8dc4eea0d0fa57013330b045efc680117f99f8e7c000b577e",
+      "model_sha256": "3b1a696672caf3b2094e43438faf017026ab62999e3a2afdbeeaf5ba4decbc7b",
       "sha256": {
         "inputs/image_prepped.jpg": "e528bc12f4473b06000961dc2ac082ca3fd5d9c373f315451656b25cbf7a2ed4",
         "transcript/bitmap-0001.png": "de334a4919b15d137367eec4ae43d6ab44ed5009a01a0b4324e5a87e9e9c1fbe",
         "transcript/transcript.edn": "8da0603234095d7a754fc4c12281c79285f5a46901b0a86908abc5bbf903d93a",
         "model.json": "8775972ec4dc5fd8dc4eea0d0fa57013330b045efc680117f99f8e7c000b577e",
-        "model.html": "04b24a92036db5fac275ff6985513e157dcee77723d217f52648d26abf863266",
+        "model.html": "c6809208ac45f12ae5662657012aaa47e895f4cd51fb02b669acbfb8a4facec0",
         "annotations.json": "c41334765019cd84f8e7d97f46c174a4d440c91b62933ca7174b8e88ec417ac9"
       }
     },

@@ -22589,3 +22589,38 @@ and neither is the leader in `0.99 ...... 1,360 1,440`.
   pinned the law from a stale crate; it is re-pinned. Its rows' locals
   are named apart (`r0w`..`r5w`): Go puts nested `let`s in one scope.
 - [ ] **Signed off** (maintainer)
+
+### D1245: a header set apart over its columns heads them
+
+ICDAR us-033's second page has two small borderless tables (`Age Group |
+Proportion` over seven or eight age groups). Each came out as loose
+paragraphs. The header stands 26pt over rows 12.7pt apart, and a run's
+rows set apart by more than twice its median pitch are trimmed (a
+page's running header, D459). Without the header the two columns score
+550 (no header bonus), under the whitespace bar of 600.
+
+- [x] `tb-head-over`: a row heads the row under it when both have the
+  same number of chunks, two or more, and each chunk overlaps the one
+  under it and no other (`Proportion` is centred over narrower figures,
+  so edge alignment, `tb-aligned`, does not see it).
+- [x] `tb-whitespace-page` keeps such a first row under a space of up to
+  three pitches.
+- [x] `tb-prune-trailing`: a whitespace table's empty last column
+  narrower than 10pt goes at any width (it asked for six columns): it
+  is cut at a header's overhang.
+- [x] Law `test-a-header-set-apart-over-its-columns-heads-them`: two
+  paragraphs before, a headed two-column table now.
+- [x] Table pins: us-033 true 261 to 299 of 302, false 4. General
+  layouts: cuad_14's signature block loses its empty third column.
+  Issue replay 58-rb-1-purchaseticket-1450-pp: its receipt table's
+  empty last column goes too; relocked (`model.html` rewritten in the
+  corpus).
+- [x] cc231 against 230: 3 corpus records changed (no gain or loss);
+  res, holdout, receipts and sdk the same; 1899 laws in every arm.
+- [x] Tried and reverted: chaining us-025's second table over the
+  header band between its spanner rules (a gap holding two short rules
+  side by side is the table's own). us-025's false relations went from
+  31 to 56, its group labels single cells, not spans, and six pins
+  regressed (forms' short rules side by side). Spanner labels over
+  group underlines need building first.
+- [ ] **Signed off** (maintainer)

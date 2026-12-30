@@ -2361,6 +2361,47 @@ func ttLeader(wd *port.Cells, ln *port.Cells, et *port.Cells, y int32, label []b
 	return 0
 }
 
+func TestAHeaderSetApartOverItsColumnsHeadsThem(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	// D1245 (ICDAR us-033): a small table of age groups and their proportions, its header two pitches and more over its rows,
+	// `Proportion` centred over narrower figures. Each of the header's chunks stands over a column's: the header is the table's
+	// own, which makes the two columns a table, and the overhang of `Proportion` cuts no column of its own.
+	var h0w int32 = evidence.WdCount(wd)
+	ttW(wd, et, port.TextBlob("Age Group"), 7200, 36800, 13700, 37750, 0)
+	ttW(wd, et, port.TextBlob("Proportion"), 18000, 36800, 25200, 37750, 0)
+	evidence.LnNew(ln, 1, 7200, 36800, 25200, 37750, 7200, 37550, 25200, 37550, 0, 0, h0w, 2)
+	var h1w int32 = evidence.WdCount(wd)
+	ttW(wd, et, port.TextBlob("20-29"), 7200, 39400, 10800, 40350, 0)
+	ttW(wd, et, port.TextBlob("0.2650"), 19400, 39400, 23800, 40350, 0)
+	evidence.LnNew(ln, 1, 7200, 39400, 23800, 40350, 7200, 40150, 23800, 40150, 0, 0, h1w, 2)
+	var h2w int32 = evidence.WdCount(wd)
+	ttW(wd, et, port.TextBlob("30-39"), 7200, 40670, 10800, 41620, 0)
+	ttW(wd, et, port.TextBlob("0.2046"), 19400, 40670, 23800, 41620, 0)
+	evidence.LnNew(ln, 1, 7200, 40670, 23800, 41620, 7200, 41420, 23800, 41420, 0, 0, h2w, 2)
+	var h3w int32 = evidence.WdCount(wd)
+	ttW(wd, et, port.TextBlob("40-49"), 7200, 41940, 10800, 42890, 0)
+	ttW(wd, et, port.TextBlob("0.1477"), 19400, 41940, 23800, 42890, 0)
+	evidence.LnNew(ln, 1, 7200, 41940, 23800, 42890, 7200, 42690, 23800, 42690, 0, 0, h3w, 2)
+	var h4w int32 = evidence.WdCount(wd)
+	ttW(wd, et, port.TextBlob("50-59"), 7200, 43210, 10800, 44160, 0)
+	ttW(wd, et, port.TextBlob("0.1514"), 19400, 43210, 23800, 44160, 0)
+	evidence.LnNew(ln, 1, 7200, 43210, 23800, 44160, 7200, 43960, 23800, 43960, 0, 0, h4w, 2)
+	var h5w int32 = evidence.WdCount(wd)
+	ttW(wd, et, port.TextBlob("60-69"), 7200, 44480, 10800, 45430, 0)
+	ttW(wd, et, port.TextBlob("0.1225"), 19400, 44480, 23800, 45430, 0)
+	evidence.LnNew(ln, 1, 7200, 44480, 23800, 45430, 7200, 45230, 23800, 45230, 0, 0, h5w, 2)
+	var h6w int32 = evidence.WdCount(wd)
+	ttW(wd, et, port.TextBlob("70-79"), 7200, 45750, 10800, 46700, 0)
+	ttW(wd, et, port.TextBlob("0.0752"), 19400, 45750, 23800, 46700, 0)
+	evidence.LnNew(ln, 1, 7200, 45750, 23800, 46700, 7200, 46500, 23800, 46500, 0, 0, h6w, 2)
+	port.AssertEq(emonT, ttRun(wd, ln, et, pa, t), 0, "proportions: well formed")
+	port.AssertText(emonT, t, "T2w;Gh;R;Ch[Age Group];Ch[Proportion];Gb;R;C[20-29];C[0.2650];R;C[30-39];C[0.2046];R;C[40-49];C[0.1477];R;C[50-59];C[0.1514];R;C[60-69];C[0.1225];R;C[70-79];C[0.0752];", "a two-column table under its header")
+}
+
 func TestNumeralsSetASpaceApartAreTheirColumnsValues(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

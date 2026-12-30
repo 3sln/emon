@@ -8988,6 +8988,34 @@ func tbDatedLedgerEnd(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.C
 	return r
 }
 
+func tbHeadOver(rw *port.Cells, sg *port.Cells, a int32) bool {
+	// D1245 (ICDAR us-033): row a heads the row under it: both have the same number of chunks, two or more, and each chunk of row a
+	// overlaps the chunk under it and no other (`Age Group | Proportion` over `20-29 | 0.2650`, the second centred over its figures).
+	var n int32 = port.CellsAt(rw, (a*rws)+9)
+	var fa int32 = port.CellsAt(rw, (a*rws)+8)
+	var fb int32 = port.CellsAt(rw, ((a+1)*rws)+8)
+	var s int32 = 0
+	var q int32 = 0
+	if (n < 2) || (n != port.CellsAt(rw, ((a+1)*rws)+9)) {
+		return 0 == 1
+	}
+	for s < n {
+		q = 0
+		for q < n {
+			var over bool = (port.CellsAt(sg, ((fa+s)*sgs)+1) < port.CellsAt(sg, ((fb+q)*sgs)+2)) && (port.CellsAt(sg, ((fa+s)*sgs)+2) > port.CellsAt(sg, ((fb+q)*sgs)+1))
+			if (q == s) && !over {
+				return 0 == 1
+			}
+			if (q != s) && over {
+				return 0 == 1
+			}
+			q += 1
+		}
+		s += 1
+	}
+	return 1 == 1
+}
+
 func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cells, kc *port.Cells, tbk *port.Cells, seeds *port.Cells, separators *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, st *port.Cells, en *port.Cells, rmap *port.Cells, gm *port.Cells, gs *port.Cells, ry *port.Cells, pr *port.Cells, so *port.Cells, tb *port.Cells, tc *port.Cells, tw *port.Cells, tx *port.Cells, receipt int32) int32 {
 	// The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
 	// goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
@@ -9116,7 +9144,9 @@ func tbWhitespacePage(page int32, wd *port.Cells, et *port.Cells, w0 int32, w1 i
 				// header above a table, a label below it. The rows were once cut in halves by a tilted scan and these stood alone;
 				// set right, they join the run (D459).
 				if med > 0 {
-					for (a < e) && ((10 * (port.CellsAt(rw, ((a+1)*rws)+2) - port.CellsAt(rw, (a*rws)+2))) > (20 * med)) {
+					// D1245: a header whose chunks stand over the first row's, column for column, is the table's own, under a
+					// space of up to three pitches (`Age Group | Proportion` over a run of age groups).
+					for (a < e) && ((10 * (port.CellsAt(rw, ((a+1)*rws)+2) - port.CellsAt(rw, (a*rws)+2))) > (20 * med)) && !((a == i) && ((10 * (port.CellsAt(rw, ((a+1)*rws)+2) - port.CellsAt(rw, (a*rws)+2))) <= (30 * med)) && tbHeadOver(rw, sg, a)) {
 						a += 1
 					}
 					for (e > a) && ((10 * (port.CellsAt(rw, (e*rws)+2) - port.CellsAt(rw, ((e-1)*rws)+2))) > (20 * med)) {
@@ -13270,7 +13300,10 @@ func tbPruneTrailing(tb *port.Cells, k int32, tc *port.Cells, tx *port.Cells) in
 	var next int32 = port.CellsLen(tx)
 	var c int32 = first
 	var i int32 = 0
-	if ((n < 3) || ((n < 6) && ((port.CellsAt(tb, b+31) & tbLedgerSplit) == 0))) || ((port.CellsAt(tb, b+5) == pfRuled) || ((port.CellsAt(tb, b+5) == pfStruct) || ((port.CellsAt(tb, b+31) & tbWidgetPage) != 0))) {
+	var sliver bool = (port.CellsAt(tb, b+5) == pfWhitespace) && ((port.CellsAt(tx, cuts+n) - port.CellsAt(tx, cuts+(n-1))) < 1000)
+	// D1245 (ICDAR us-033): a whitespace table's empty last column narrower than 10pt goes whatever the table's width: it is
+	// cut at a header's overhang (`Proportion` centred over narrower figures), and holds nothing.
+	if ((n < 3) || ((n < 6) && ((port.CellsAt(tb, b+31) & tbLedgerSplit) == 0) && !sliver)) || ((port.CellsAt(tb, b+5) == pfRuled) || ((port.CellsAt(tb, b+5) == pfStruct) || ((port.CellsAt(tb, b+31) & tbWidgetPage) != 0))) {
 		return 0
 	}
 	if port.CellsAt(tb, b+25) >= 0 {

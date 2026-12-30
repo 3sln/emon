@@ -8649,6 +8649,33 @@ pub(crate) fn tb_dated_ledger_end(wd: &mut crate::port::Cells, et: &mut crate::p
     }
     return r;
 }
+pub(crate) fn tb_head_over(rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, a: i32) -> bool {
+    // D1245 (ICDAR us-033): row a heads the row under it: both have the same number of chunks, two or more, and each chunk of row a
+    // overlaps the chunk under it and no other (`Age Group | Proportion` over `20-29 | 0.2650`, the second centred over its figures).
+    let n: i32 = crate::port::cells_at(rw, (a * RWS) + 9);
+    let fa: i32 = crate::port::cells_at(rw, (a * RWS) + 8);
+    let fb: i32 = crate::port::cells_at(rw, ((a + 1) * RWS) + 8);
+    let mut s: i32 = 0;
+    let mut q: i32 = 0;
+    if (n < 2) || (n != crate::port::cells_at(rw, ((a + 1) * RWS) + 9)) {
+        return 0 == 1;
+    }
+    while s < n {
+        q = 0;
+        while q < n {
+            let over: bool = (crate::port::cells_at(sg, ((fa + s) * SGS) + 1) < crate::port::cells_at(sg, ((fb + q) * SGS) + 2)) && (crate::port::cells_at(sg, ((fa + s) * SGS) + 2) > crate::port::cells_at(sg, ((fb + q) * SGS) + 1));
+            if (q == s) && !over {
+                return 0 == 1;
+            }
+            if (q != s) && over {
+                return 0 == 1;
+            }
+            q += 1;
+        }
+        s += 1;
+    }
+    return 1 == 1;
+}
 pub(crate) fn tb_whitespace_page(page: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, rm: &mut crate::port::Cells, mut kc: &mut crate::port::Cells, mut tbk: &mut crate::port::Cells, mut seeds: &mut crate::port::Cells, mut separators: &mut crate::port::Cells, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells, mut rmap: &mut crate::port::Cells, mut gm: &mut crate::port::Cells, mut gs: &mut crate::port::Cells, mut ry: &mut crate::port::Cells, mut pr: &mut crate::port::Cells, mut so: &mut crate::port::Cells, mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut tx: &mut crate::port::Cells, receipt: i32) -> i32 {
     // The rows of the whole page, in runs of rows that are cut in two or more chunks (a row of one chunk
     // goes in a run when a row of two follows it, and so do two, P12.2: a section's label and its sub-label, `ASSETS` and `Insurance and Other:`),
@@ -8777,7 +8804,9 @@ pub(crate) fn tb_whitespace_page(page: i32, wd: &mut crate::port::Cells, et: &mu
                 // header above a table, a label below it. The rows were once cut in halves by a tilted scan and these stood alone;
                 // set right, they join the run (D459).
                 if med > 0 {
-                    while (a < e) && ((10 * (crate::port::cells_at(rw, ((a + 1) * RWS) + 2) - crate::port::cells_at(rw, (a * RWS) + 2))) > (20 * med)) {
+                    // D1245: a header whose chunks stand over the first row's, column for column, is the table's own, under a
+                    // space of up to three pitches (`Age Group | Proportion` over a run of age groups).
+                    while (a < e) && ((10 * (crate::port::cells_at(rw, ((a + 1) * RWS) + 2) - crate::port::cells_at(rw, (a * RWS) + 2))) > (20 * med)) && !((a == i) && ((10 * (crate::port::cells_at(rw, ((a + 1) * RWS) + 2) - crate::port::cells_at(rw, (a * RWS) + 2))) <= (30 * med)) && tb_head_over(rw, sg, a)) {
                         a += 1;
                     }
                     while (e > a) && ((10 * (crate::port::cells_at(rw, (e * RWS) + 2) - crate::port::cells_at(rw, ((e - 1) * RWS) + 2))) > (20 * med)) {
@@ -12853,7 +12882,10 @@ pub(crate) fn tb_prune_trailing(mut tb: &mut crate::port::Cells, k: i32, mut tc:
     let next: i32 = crate::port::cells_len(tx);
     let mut c: i32 = first;
     let mut i: i32 = 0;
-    if ((n < 3) || ((n < 6) && ((crate::port::cells_at(tb, b + 31) & TB_LEDGER_SPLIT) == 0))) || ((crate::port::cells_at(tb, b + 5) == PF_RULED) || ((crate::port::cells_at(tb, b + 5) == PF_STRUCT) || ((crate::port::cells_at(tb, b + 31) & TB_WIDGET_PAGE) != 0))) {
+    let sliver: bool = (crate::port::cells_at(tb, b + 5) == PF_WHITESPACE) && ((crate::port::cells_at(tx, cuts + n) - crate::port::cells_at(tx, cuts + (n - 1))) < 1000);
+    // D1245 (ICDAR us-033): a whitespace table's empty last column narrower than 10pt goes whatever the table's width: it is
+    // cut at a header's overhang (`Proportion` centred over narrower figures), and holds nothing.
+    if ((n < 3) || ((n < 6) && ((crate::port::cells_at(tb, b + 31) & TB_LEDGER_SPLIT) == 0) && !sliver)) || ((crate::port::cells_at(tb, b + 5) == PF_RULED) || ((crate::port::cells_at(tb, b + 5) == PF_STRUCT) || ((crate::port::cells_at(tb, b + 31) & TB_WIDGET_PAGE) != 0))) {
         return 0;
     }
     if crate::port::cells_at(tb, b + 25) >= 0 {

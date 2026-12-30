@@ -1915,6 +1915,43 @@
   (tt-at wd ln et amt 43000 y 0 1)
   (return 0))
 
+(deftest test-a-header-set-apart-over-its-columns-heads-them
+  (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
+        ^Text t (new-text)]
+    (comment "D1245 (ICDAR us-033): a small table of age groups and their proportions, its header two pitches and more over its rows,")
+    (comment "`Proportion` centred over narrower figures. Each of the header's chunks stands over a column's: the header is the table's")
+    (comment "own, which makes the two columns a table, and the overhang of `Proportion` cuts no column of its own.")
+    (let [^I32 h0w (wd-count wd)]
+      (tt-w wd et (text-blob "Age Group") 7200 36800 13700 37750 0)
+      (tt-w wd et (text-blob "Proportion") 18000 36800 25200 37750 0)
+      (ln-new ln 1 7200 36800 25200 37750 7200 37550 25200 37550 0 0 h0w 2))
+    (let [^I32 h1w (wd-count wd)]
+      (tt-w wd et (text-blob "20-29") 7200 39400 10800 40350 0)
+      (tt-w wd et (text-blob "0.2650") 19400 39400 23800 40350 0)
+      (ln-new ln 1 7200 39400 23800 40350 7200 40150 23800 40150 0 0 h1w 2))
+    (let [^I32 h2w (wd-count wd)]
+      (tt-w wd et (text-blob "30-39") 7200 40670 10800 41620 0)
+      (tt-w wd et (text-blob "0.2046") 19400 40670 23800 41620 0)
+      (ln-new ln 1 7200 40670 23800 41620 7200 41420 23800 41420 0 0 h2w 2))
+    (let [^I32 h3w (wd-count wd)]
+      (tt-w wd et (text-blob "40-49") 7200 41940 10800 42890 0)
+      (tt-w wd et (text-blob "0.1477") 19400 41940 23800 42890 0)
+      (ln-new ln 1 7200 41940 23800 42890 7200 42690 23800 42690 0 0 h3w 2))
+    (let [^I32 h4w (wd-count wd)]
+      (tt-w wd et (text-blob "50-59") 7200 43210 10800 44160 0)
+      (tt-w wd et (text-blob "0.1514") 19400 43210 23800 44160 0)
+      (ln-new ln 1 7200 43210 23800 44160 7200 43960 23800 43960 0 0 h4w 2))
+    (let [^I32 h5w (wd-count wd)]
+      (tt-w wd et (text-blob "60-69") 7200 44480 10800 45430 0)
+      (tt-w wd et (text-blob "0.1225") 19400 44480 23800 45430 0)
+      (ln-new ln 1 7200 44480 23800 45430 7200 45230 23800 45230 0 0 h5w 2))
+    (let [^I32 h6w (wd-count wd)]
+      (tt-w wd et (text-blob "70-79") 7200 45750 10800 46700 0)
+      (tt-w wd et (text-blob "0.0752") 19400 45750 23800 46700 0)
+      (ln-new ln 1 7200 45750 23800 46700 7200 46500 23800 46500 0 0 h6w 2))
+    (assert-eq (tt-run wd ln et pa t) 0 "proportions: well formed")
+    (assert-text t "T2w;Gh;R;Ch[Age Group];Ch[Proportion];Gb;R;C[20-29];C[0.2650];R;C[30-39];C[0.2046];R;C[40-49];C[0.1477];R;C[50-59];C[0.1514];R;C[60-69];C[0.1225];R;C[70-79];C[0.0752];" "a two-column table under its header")))
+
 (deftest test-numerals-set-a-space-apart-are-their-columns-values
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)
         ^Text t (new-text)]

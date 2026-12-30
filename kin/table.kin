@@ -6683,6 +6683,23 @@
              (tb-ledger-values wd et wl rw r end)) (return end))
     (return r)))
 
+(defn ^Bool tb-head-over [^Cells rw ^Cells sg ^I32 a]
+  (comment "D1245 (ICDAR us-033): row a heads the row under it: both have the same number of chunks, two or more, and each chunk of row a")
+  (comment "overlaps the chunk under it and no other (`Age Group | Proportion` over `20-29 | 0.2650`, the second centred over its figures).")
+  (let [^I32 n (cells-at rw (+ (* a RWS) 9)) ^I32 fa (cells-at rw (+ (* a RWS) 8)) ^I32 fb (cells-at rw (+ (* (+ a 1) RWS) 8))
+        ^:mut ^I32 s 0 ^:mut ^I32 q 0]
+    (if (or (< n 2) (!= n (cells-at rw (+ (* (+ a 1) RWS) 9)))) (return (== 0 1)))
+    (while (< s n)
+      (do (set q 0)
+          (while (< q n)
+            (do (let [^Bool over (and (< (cells-at sg (+ (* (+ fa s) SGS) 1)) (cells-at sg (+ (* (+ fb q) SGS) 2)))
+                                      (> (cells-at sg (+ (* (+ fa s) SGS) 2)) (cells-at sg (+ (* (+ fb q) SGS) 1))))]
+                  (if (and (== q s) (not over)) (return (== 0 1)))
+                  (if (and (!= q s) over) (return (== 0 1))))
+                (set q (+ q 1))))
+          (set s (+ s 1))))
+    (return (== 1 1))))
+
 (defn ^I32 tb-whitespace-page [^I32 page ^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^Cells rm ^:mut ^Cells kc ^:mut ^Cells tbk ^:mut ^Cells seeds ^:mut ^Cells separators
                                ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg
                                ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en ^:mut ^Cells rmap
@@ -6783,7 +6800,11 @@
                         (comment "header above a table, a label below it. The rows were once cut in halves by a tilted scan and these stood alone;")
                         (comment "set right, they join the run (D459).")
                         (if (> med 0)
-                          (do (while (and (< a e) (> (* 10 (- (cells-at rw (+ (* (+ a 1) RWS) 2)) (cells-at rw (+ (* a RWS) 2)))) (* 20 med)))
+                          (do (comment "D1245: a header whose chunks stand over the first row's, column for column, is the table's own, under a")
+                              (comment "space of up to three pitches (`Age Group | Proportion` over a run of age groups).")
+                              (while (and (< a e) (> (* 10 (- (cells-at rw (+ (* (+ a 1) RWS) 2)) (cells-at rw (+ (* a RWS) 2)))) (* 20 med))
+                                          (not (and (== a i) (<= (* 10 (- (cells-at rw (+ (* (+ a 1) RWS) 2)) (cells-at rw (+ (* a RWS) 2)))) (* 30 med))
+                                                    (tb-head-over rw sg a))))
                                 (set a (+ a 1)))
                               (while (and (> e a) (> (* 10 (- (cells-at rw (+ (* e RWS) 2)) (cells-at rw (+ (* (- e 1) RWS) 2)))) (* 20 med)))
                                 (set e (- e 1)))))
@@ -9520,8 +9541,11 @@
   (let [^I32 b (* k TBS) ^I32 n (cells-at tb (+ b 8))
         ^I32 first (cells-at tb (+ b 9)) ^I32 end (+ first (cells-at tb (+ b 10)))
         ^I32 cuts (cells-at tb (+ b 16)) ^I32 next (cells-len tx)
-        ^:mut ^I32 c first ^:mut ^I32 i 0]
-    (if (or (or (< n 3) (and (< n 6) (== (bit-and (cells-at tb (+ b 31)) TB_LEDGER_SPLIT) 0))) (or (== (cells-at tb (+ b 5)) PF_RULED)
+        ^:mut ^I32 c first ^:mut ^I32 i 0
+        ^Bool sliver (and (== (cells-at tb (+ b 5)) PF_WHITESPACE) (< (- (cells-at tx (+ cuts n)) (cells-at tx (+ cuts (- n 1)))) 1000))]
+    (comment "D1245 (ICDAR us-033): a whitespace table's empty last column narrower than 10pt goes whatever the table's width: it is")
+    (comment "cut at a header's overhang (`Proportion` centred over narrower figures), and holds nothing.")
+    (if (or (or (< n 3) (and (< n 6) (== (bit-and (cells-at tb (+ b 31)) TB_LEDGER_SPLIT) 0) (not sliver))) (or (== (cells-at tb (+ b 5)) PF_RULED)
                         (or (== (cells-at tb (+ b 5)) PF_STRUCT)
                             (!= (bit-and (cells-at tb (+ b 31)) TB_WIDGET_PAGE) 0)))) (return 0))
     (if (>= (cells-at tb (+ b 25)) 0) (return 0))

@@ -2244,6 +2244,46 @@ public final class Tabletest {
         ttAt(wd, ln, et, amt, 43000, y, 0, 1);
         return 0;
     }
+    public static void testAHeaderSetApartOverItsColumnsHeadsThem() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        // D1245 (ICDAR us-033): a small table of age groups and their proportions, its header two pitches and more over its rows,
+        // `Proportion` centred over narrower figures. Each of the header's chunks stands over a column's: the header is the table's
+        // own, which makes the two columns a table, and the overhang of `Proportion` cuts no column of its own.
+        int h0w = Evidence.wdCount(wd);
+        ttW(wd, et, emon.Testport.textBlob("Age Group"), 7200, 36800, 13700, 37750, 0);
+        ttW(wd, et, emon.Testport.textBlob("Proportion"), 18000, 36800, 25200, 37750, 0);
+        Evidence.lnNew(ln, 1, 7200, 36800, 25200, 37750, 7200, 37550, 25200, 37550, 0, 0, h0w, 2);
+        int h1w = Evidence.wdCount(wd);
+        ttW(wd, et, emon.Testport.textBlob("20-29"), 7200, 39400, 10800, 40350, 0);
+        ttW(wd, et, emon.Testport.textBlob("0.2650"), 19400, 39400, 23800, 40350, 0);
+        Evidence.lnNew(ln, 1, 7200, 39400, 23800, 40350, 7200, 40150, 23800, 40150, 0, 0, h1w, 2);
+        int h2w = Evidence.wdCount(wd);
+        ttW(wd, et, emon.Testport.textBlob("30-39"), 7200, 40670, 10800, 41620, 0);
+        ttW(wd, et, emon.Testport.textBlob("0.2046"), 19400, 40670, 23800, 41620, 0);
+        Evidence.lnNew(ln, 1, 7200, 40670, 23800, 41620, 7200, 41420, 23800, 41420, 0, 0, h2w, 2);
+        int h3w = Evidence.wdCount(wd);
+        ttW(wd, et, emon.Testport.textBlob("40-49"), 7200, 41940, 10800, 42890, 0);
+        ttW(wd, et, emon.Testport.textBlob("0.1477"), 19400, 41940, 23800, 42890, 0);
+        Evidence.lnNew(ln, 1, 7200, 41940, 23800, 42890, 7200, 42690, 23800, 42690, 0, 0, h3w, 2);
+        int h4w = Evidence.wdCount(wd);
+        ttW(wd, et, emon.Testport.textBlob("50-59"), 7200, 43210, 10800, 44160, 0);
+        ttW(wd, et, emon.Testport.textBlob("0.1514"), 19400, 43210, 23800, 44160, 0);
+        Evidence.lnNew(ln, 1, 7200, 43210, 23800, 44160, 7200, 43960, 23800, 43960, 0, 0, h4w, 2);
+        int h5w = Evidence.wdCount(wd);
+        ttW(wd, et, emon.Testport.textBlob("60-69"), 7200, 44480, 10800, 45430, 0);
+        ttW(wd, et, emon.Testport.textBlob("0.1225"), 19400, 44480, 23800, 45430, 0);
+        Evidence.lnNew(ln, 1, 7200, 44480, 23800, 45430, 7200, 45230, 23800, 45230, 0, 0, h5w, 2);
+        int h6w = Evidence.wdCount(wd);
+        ttW(wd, et, emon.Testport.textBlob("70-79"), 7200, 45750, 10800, 46700, 0);
+        ttW(wd, et, emon.Testport.textBlob("0.0752"), 19400, 45750, 23800, 46700, 0);
+        Evidence.lnNew(ln, 1, 7200, 45750, 23800, 46700, 7200, 46500, 23800, 46500, 0, 0, h6w, 2);
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "proportions: well formed");
+        emon.Testport.assertText(t, "T2w;Gh;R;Ch[Age Group];Ch[Proportion];Gb;R;C[20-29];C[0.2650];R;C[30-39];C[0.2046];R;C[40-49];C[0.1477];R;C[50-59];C[0.1514];R;C[60-69];C[0.1225];R;C[70-79];C[0.0752];", "a two-column table under its header");
+    }
     public static void testNumeralsSetASpaceApartAreTheirColumnsValues() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

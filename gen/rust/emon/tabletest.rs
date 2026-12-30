@@ -2308,6 +2308,47 @@ pub(crate) fn tt_leader(mut wd: &mut crate::port::Cells, mut ln: &mut crate::por
     return 0;
 }
 #[test]
+fn test_a_header_set_apart_over_its_columns_heads_them() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    // D1245 (ICDAR us-033): a small table of age groups and their proportions, its header two pitches and more over its rows,
+    // `Proportion` centred over narrower figures. Each of the header's chunks stands over a column's: the header is the table's
+    // own, which makes the two columns a table, and the overhang of `Proportion` cuts no column of its own.
+    let h0w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("Age Group")[..], 7200, 36800, 13700, 37750, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Proportion")[..], 18000, 36800, 25200, 37750, 0);
+    ln_new(ln, 1, 7200, 36800, 25200, 37750, 7200, 37550, 25200, 37550, 0, 0, h0w, 2);
+    let h1w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("20-29")[..], 7200, 39400, 10800, 40350, 0);
+    tt_w(wd, et, &crate::testport::text_blob("0.2650")[..], 19400, 39400, 23800, 40350, 0);
+    ln_new(ln, 1, 7200, 39400, 23800, 40350, 7200, 40150, 23800, 40150, 0, 0, h1w, 2);
+    let h2w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("30-39")[..], 7200, 40670, 10800, 41620, 0);
+    tt_w(wd, et, &crate::testport::text_blob("0.2046")[..], 19400, 40670, 23800, 41620, 0);
+    ln_new(ln, 1, 7200, 40670, 23800, 41620, 7200, 41420, 23800, 41420, 0, 0, h2w, 2);
+    let h3w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("40-49")[..], 7200, 41940, 10800, 42890, 0);
+    tt_w(wd, et, &crate::testport::text_blob("0.1477")[..], 19400, 41940, 23800, 42890, 0);
+    ln_new(ln, 1, 7200, 41940, 23800, 42890, 7200, 42690, 23800, 42690, 0, 0, h3w, 2);
+    let h4w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("50-59")[..], 7200, 43210, 10800, 44160, 0);
+    tt_w(wd, et, &crate::testport::text_blob("0.1514")[..], 19400, 43210, 23800, 44160, 0);
+    ln_new(ln, 1, 7200, 43210, 23800, 44160, 7200, 43960, 23800, 43960, 0, 0, h4w, 2);
+    let h5w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("60-69")[..], 7200, 44480, 10800, 45430, 0);
+    tt_w(wd, et, &crate::testport::text_blob("0.1225")[..], 19400, 44480, 23800, 45430, 0);
+    ln_new(ln, 1, 7200, 44480, 23800, 45430, 7200, 45230, 23800, 45230, 0, 0, h5w, 2);
+    let h6w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("70-79")[..], 7200, 45750, 10800, 46700, 0);
+    tt_w(wd, et, &crate::testport::text_blob("0.0752")[..], 19400, 45750, 23800, 46700, 0);
+    ln_new(ln, 1, 7200, 45750, 23800, 46700, 7200, 46500, 23800, 46500, 0, 0, h6w, 2);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "proportions: well formed");
+    crate::testport::assert_text(t, "T2w;Gh;R;Ch[Age Group];Ch[Proportion];Gb;R;C[20-29];C[0.2650];R;C[30-39];C[0.2046];R;C[40-49];C[0.1477];R;C[50-59];C[0.1514];R;C[60-69];C[0.1225];R;C[70-79];C[0.0752];", "a two-column table under its header");
+}
+#[test]
 fn test_numerals_set_a_space_apart_are_their_columns_values() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
