@@ -3550,16 +3550,34 @@
     (if (<= (* 4 (* (+ (- b a) 1) (tb-abs (- (* 2 x) (+ l rt))))) (* 2 (- rt l))) (return 1))
     (return 0)))
 
+(defn ^I32 tb-numeral [^Cells wd ^Cells et ^I32 w]
+  (comment "1 when the word is a numeral: digits and a number's characters (`tb-num-char`), one digit at least, formatted or not (`960`);")
+  (comment "2 when it is a dot leader (three dots or more and nothing else), which stands between a stub and its values.")
+  (let [^I32 ts (wd-get wd w (hd-tstart)) ^I32 tl (wd-get wd w (hd-tlen)) ^:mut ^I32 i 0 ^:mut ^I32 digits 0 ^:mut ^I32 dots 0]
+    (while (< i tl)
+      (do (let [^I32 cp (cells-at et (+ ts i))]
+            (if (== cp 46) (set dots (+ dots 1)))
+            (if (and (>= cp 48) (<= cp 57)) (set digits (+ digits 1))
+              (if (not (tb-num-char cp)) (return 0))))
+          (set i (+ i 1))))
+    (if (> digits 0) (return 1))
+    (if (and (>= dots 3) (== dots tl)) (return 2))
+    (return 0)))
+
 (defn ^:pub ^I32 tb-number-split [^Cells wd ^Cells et ^Cells wl ^Cells ch ^I32 ks ^I32 kx ^I32 a]
   (comment "Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)")
   (comment "is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).")
-  (let [^:mut ^I32 i ks]
+  (comment "D1244 (ICDAR us-034): numerals, formatted or not, and one formatted among them: a typewritten table's `960 1,040 1,120`,")
+  (comment "right-aligned a space apart, are five columns' values; a dot leader among them is passed over (`0.99 ...... 1,360 1,440`).")
+  (let [^:mut ^I32 i ks ^:mut ^I32 fmt 0]
     (while (< i kx)
-      (do (if (== (tb-number-word wd et (cells-at wl i)) 0) (return kx))
+      (do (if (== (tb-numeral wd et (cells-at wl i)) 0) (return kx))
+          (if (== (tb-number-word wd et (cells-at wl i)) 1) (set fmt 1))
           (set i (+ i 1))))
+    (if (== fmt 0) (return kx))
     (set i (+ ks 1))
     (while (< i kx)
-      (do (if (> (tb-col-of ch (tb-word-cx wd (cells-at wl i))) a) (return i))
+      (do (if (and (!= (tb-numeral wd et (cells-at wl i)) 2) (> (tb-col-of ch (tb-word-cx wd (cells-at wl i))) a)) (return i))
           (set i (+ i 1))))
     (return kx)))
 

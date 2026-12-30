@@ -4464,19 +4464,56 @@ pub fn tb_centred_on(ch: &mut crate::port::Cells, a: i32, b: i32, maxx: i32, x: 
     }
     return 0;
 }
-pub fn tb_number_split(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, ch: &mut crate::port::Cells, ks: i32, kx: i32, a: i32) -> i32 {
-    // Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)
-    // is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).
-    let mut i: i32 = ks;
-    while i < kx {
-        if tb_number_word(wd, et, crate::port::cells_at(wl, i)) == 0 {
-            return kx;
+pub(crate) fn tb_numeral(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> i32 {
+    // 1 when the word is a numeral: digits and a number's characters (`tb-num-char`), one digit at least, formatted or not (`960`);
+    // 2 when it is a dot leader (three dots or more and nothing else), which stands between a stub and its values.
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    let tl: i32 = wd_get(wd, w, hd_tlen());
+    let mut i: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut dots: i32 = 0;
+    while i < tl {
+        let cp: i32 = crate::port::cells_at(et, ts + i);
+        if cp == 46 {
+            dots += 1;
+        }
+        if (cp >= 48) && (cp <= 57) {
+            digits += 1;
+        } else if !tb_num_char(cp) {
+            return 0;
         }
         i += 1;
     }
+    if digits > 0 {
+        return 1;
+    }
+    if (dots >= 3) && (dots == tl) {
+        return 2;
+    }
+    return 0;
+}
+pub fn tb_number_split(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, ch: &mut crate::port::Cells, ks: i32, kx: i32, a: i32) -> i32 {
+    // Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)
+    // is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).
+    // D1244 (ICDAR us-034): numerals, formatted or not, and one formatted among them: a typewritten table's `960 1,040 1,120`,
+    // right-aligned a space apart, are five columns' values; a dot leader among them is passed over (`0.99 ...... 1,360 1,440`).
+    let mut i: i32 = ks;
+    let mut fmt: i32 = 0;
+    while i < kx {
+        if tb_numeral(wd, et, crate::port::cells_at(wl, i)) == 0 {
+            return kx;
+        }
+        if tb_number_word(wd, et, crate::port::cells_at(wl, i)) == 1 {
+            fmt = 1;
+        }
+        i += 1;
+    }
+    if fmt == 0 {
+        return kx;
+    }
     i = ks + 1;
     while i < kx {
-        if tb_col_of(ch, tb_word_cx(wd, crate::port::cells_at(wl, i))) > a {
+        if (tb_numeral(wd, et, crate::port::cells_at(wl, i)) != 2) && (tb_col_of(ch, tb_word_cx(wd, crate::port::cells_at(wl, i))) > a) {
             return i;
         }
         i += 1;

@@ -2308,6 +2308,73 @@ pub(crate) fn tt_leader(mut wd: &mut crate::port::Cells, mut ln: &mut crate::por
     return 0;
 }
 #[test]
+fn test_numerals_set_a_space_apart_are_their_columns_values() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    // D1244 (ICDAR us-034): a typewritten table, its figures right-aligned in fixed columns, its stubs led by dots, each row
+    // one line. The widest row's figures (`960 1,040 1,120`) stand a space apart, one chunk; they are numerals, one formatted
+    // among them, and fall in three columns: three cells. The leader stays with its stub.
+    let r0w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("0.99")[..], 7200, 15000, 10100, 16000, 0);
+    tt_w(wd, et, &crate::testport::text_blob("..........")[..], 10800, 15000, 22300, 16000, 0);
+    tt_w(wd, et, &crate::testport::text_blob("800")[..], 25240, 15000, 27400, 16000, 0);
+    tt_w(wd, et, &crate::testport::text_blob("880")[..], 29240, 15000, 31400, 16000, 0);
+    tt_w(wd, et, &crate::testport::text_blob("960")[..], 33240, 15000, 35400, 16000, 0);
+    tt_w(wd, et, &crate::testport::text_blob("1,040")[..], 35800, 15000, 39400, 16000, 0);
+    tt_w(wd, et, &crate::testport::text_blob("1,120")[..], 39800, 15000, 43400, 16000, 0);
+    ln_new(ln, 1, 7200, 15000, 43400, 16000, 7200, 15800, 43400, 15800, 0, 0, r0w, 7);
+    let r1w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("0.95")[..], 7200, 16300, 10100, 17300, 0);
+    tt_w(wd, et, &crate::testport::text_blob("..........")[..], 10800, 16300, 22300, 17300, 0);
+    tt_w(wd, et, &crate::testport::text_blob("160")[..], 25240, 16300, 27400, 17300, 0);
+    tt_w(wd, et, &crate::testport::text_blob("176")[..], 29240, 16300, 31400, 17300, 0);
+    tt_w(wd, et, &crate::testport::text_blob("192")[..], 33240, 16300, 35400, 17300, 0);
+    tt_w(wd, et, &crate::testport::text_blob("208")[..], 37240, 16300, 39400, 17300, 0);
+    tt_w(wd, et, &crate::testport::text_blob("224")[..], 41240, 16300, 43400, 17300, 0);
+    ln_new(ln, 1, 7200, 16300, 43400, 17300, 7200, 17100, 43400, 17100, 0, 0, r1w, 7);
+    let r2w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("0.90")[..], 7200, 17600, 10100, 18600, 0);
+    tt_w(wd, et, &crate::testport::text_blob("..........")[..], 10800, 17600, 22300, 18600, 0);
+    tt_w(wd, et, &crate::testport::text_blob("80")[..], 25960, 17600, 27400, 18600, 0);
+    tt_w(wd, et, &crate::testport::text_blob("88")[..], 29960, 17600, 31400, 18600, 0);
+    tt_w(wd, et, &crate::testport::text_blob("96")[..], 33960, 17600, 35400, 18600, 0);
+    tt_w(wd, et, &crate::testport::text_blob("104")[..], 37240, 17600, 39400, 18600, 0);
+    tt_w(wd, et, &crate::testport::text_blob("112")[..], 41240, 17600, 43400, 18600, 0);
+    ln_new(ln, 1, 7200, 17600, 43400, 18600, 7200, 18400, 43400, 18400, 0, 0, r2w, 7);
+    let r3w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("0.85")[..], 7200, 18900, 10100, 19900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("..........")[..], 10800, 18900, 22300, 19900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("53")[..], 25960, 18900, 27400, 19900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("59")[..], 29960, 18900, 31400, 19900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("64")[..], 33960, 18900, 35400, 19900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("69")[..], 37960, 18900, 39400, 19900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("75")[..], 41960, 18900, 43400, 19900, 0);
+    ln_new(ln, 1, 7200, 18900, 43400, 19900, 7200, 19700, 43400, 19700, 0, 0, r3w, 7);
+    let r4w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("0.80")[..], 7200, 20200, 10100, 21200, 0);
+    tt_w(wd, et, &crate::testport::text_blob("..........")[..], 10800, 20200, 22300, 21200, 0);
+    tt_w(wd, et, &crate::testport::text_blob("40")[..], 25960, 20200, 27400, 21200, 0);
+    tt_w(wd, et, &crate::testport::text_blob("44")[..], 29960, 20200, 31400, 21200, 0);
+    tt_w(wd, et, &crate::testport::text_blob("48")[..], 33960, 20200, 35400, 21200, 0);
+    tt_w(wd, et, &crate::testport::text_blob("52")[..], 37960, 20200, 39400, 21200, 0);
+    tt_w(wd, et, &crate::testport::text_blob("56")[..], 41960, 20200, 43400, 21200, 0);
+    ln_new(ln, 1, 7200, 20200, 43400, 21200, 7200, 21000, 43400, 21000, 0, 0, r4w, 7);
+    let r5w: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("0.75")[..], 7200, 21500, 10100, 22500, 0);
+    tt_w(wd, et, &crate::testport::text_blob("..........")[..], 10800, 21500, 22300, 22500, 0);
+    tt_w(wd, et, &crate::testport::text_blob("32")[..], 25960, 21500, 27400, 22500, 0);
+    tt_w(wd, et, &crate::testport::text_blob("35")[..], 29960, 21500, 31400, 22500, 0);
+    tt_w(wd, et, &crate::testport::text_blob("38")[..], 33960, 21500, 35400, 22500, 0);
+    tt_w(wd, et, &crate::testport::text_blob("42")[..], 37960, 21500, 39400, 22500, 0);
+    tt_w(wd, et, &crate::testport::text_blob("45")[..], 41960, 21500, 43400, 22500, 0);
+    ln_new(ln, 1, 7200, 21500, 43400, 22500, 7200, 22300, 43400, 22300, 0, 0, r5w, 7);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "typewritten table: well formed");
+    crate::testport::assert_text(t, "T7w;Gb;R;C[0.99];C[];Ce[800];Ce[880];Ce[960];Ce[1,040];Ce[1,120];R;C[0.95];C[];Ce[160];Ce[176];Ce[192];Ce[208];Ce[224];R;C[0.90];C[];Ce[80];Ce[88];Ce[96];Ce[104];Ce[112];R;C[0.85];C[];Ce[53];Ce[59];Ce[64];Ce[69];Ce[75];R;C[0.80];C[];Ce[40];Ce[44];Ce[48];Ce[52];Ce[56];R;C[0.75];C[];Ce[32];Ce[35];Ce[38];Ce[42];Ce[45];", "every figure in its column");
+}
+#[test]
 fn test_a_caption_between_two_ruled_tables_parts_them() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

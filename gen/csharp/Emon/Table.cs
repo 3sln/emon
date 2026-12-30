@@ -4456,19 +4456,56 @@ public static class Table {
         }
         return 0;
     }
-    public static int TbNumberSplit(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells ch, int ks, int kx, int a) {
-        // Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)
-        // is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).
-        int i = ks;
-        while (i < kx) {
-            if (TbNumberWord(wd, et, emon.Port.CellsAt(wl, i)) == 0) {
-                return kx;
+    internal static int TbNumeral(emon.Port.Cells wd, emon.Port.Cells et, int w) {
+        // 1 when the word is a numeral: digits and a number's characters (`tb-num-char`), one digit at least, formatted or not (`960`);
+        // 2 when it is a dot leader (three dots or more and nothing else), which stands between a stub and its values.
+        int ts = Evidence.WdGet(wd, w, Evidence.HdTstart());
+        int tl = Evidence.WdGet(wd, w, Evidence.HdTlen());
+        int i = 0;
+        int digits = 0;
+        int dots = 0;
+        while (i < tl) {
+            int cp = emon.Port.CellsAt(et, ts + i);
+            if (cp == 46) {
+                dots += 1;
+            }
+            if ((cp >= 48) && (cp <= 57)) {
+                digits += 1;
+            } else if (!TbNumChar(cp)) {
+                return 0;
             }
             i += 1;
         }
+        if (digits > 0) {
+            return 1;
+        }
+        if ((dots >= 3) && (dots == tl)) {
+            return 2;
+        }
+        return 0;
+    }
+    public static int TbNumberSplit(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells ch, int ks, int kx, int a) {
+        // Formatted numbers set close together in one chunk are values of their own columns: when every word of wl[ks..kx)
+        // is one and they fall in more than one column, the end of those that lie in column a or before it (kx when they do not split).
+        // D1244 (ICDAR us-034): numerals, formatted or not, and one formatted among them: a typewritten table's `960 1,040 1,120`,
+        // right-aligned a space apart, are five columns' values; a dot leader among them is passed over (`0.99 ...... 1,360 1,440`).
+        int i = ks;
+        int fmt = 0;
+        while (i < kx) {
+            if (TbNumeral(wd, et, emon.Port.CellsAt(wl, i)) == 0) {
+                return kx;
+            }
+            if (TbNumberWord(wd, et, emon.Port.CellsAt(wl, i)) == 1) {
+                fmt = 1;
+            }
+            i += 1;
+        }
+        if (fmt == 0) {
+            return kx;
+        }
         i = ks + 1;
         while (i < kx) {
-            if (TbColOf(ch, TbWordCx(wd, emon.Port.CellsAt(wl, i))) > a) {
+            if ((TbNumeral(wd, et, emon.Port.CellsAt(wl, i)) != 2) && (TbColOf(ch, TbWordCx(wd, emon.Port.CellsAt(wl, i))) > a)) {
                 return i;
             }
             i += 1;

@@ -22561,3 +22561,31 @@ counted 67 false relations and 70 missed in a table read cell for cell.
 - [x] Re-pinned: us-001 true 680 to 747 of 750, false 67 to 0. No other
   document moves.
 - [ ] **Signed off** (maintainer)
+
+### D1244: numerals set a space apart are their columns' values
+
+ICDAR us-034 is a typewritten table of sample sizes. The figures are
+right-aligned in fixed columns and the stubs are led by dots. In its
+widest rows the four-digit figures stand one space apart (`960 1,040
+1,120 1,200 1,280`) and form one chunk, read as one cell spanning five
+columns. `tb-number-split` already splits a chunk of formatted numbers
+at the columns, but it asked every word to be formatted: `960` is not,
+and neither is the leader in `0.99 ...... 1,360 1,440`.
+
+- [x] `tb-numeral`: digits and a number's characters, formatted or not
+  (1); a dot leader alone (2).
+- [x] `tb-number-split` now splits:
+  - a chunk of numerals with one formatted figure among them, passing
+    over leaders;
+  - never at a leader, which stays with its stub.
+- [x] Law `test-numerals-set-a-space-apart-are-their-columns-values`:
+  six one-line rows; the widest row's three close figures were one cell
+  over three columns (`Cc3[960 1,040 1,120]`), and are three cells.
+- [x] Table pins: us-034 true 471 to 520 of 526, false 36 to 15. No
+  other pin moves. General layouts: doclaynet_163's `1 100.00%` is two
+  cells.
+- [x] cc230 against 229: 1 corpus record changed (no gain or loss);
+  res, holdout, receipts, replays (136) and sdk the same. The cc run
+  pinned the law from a stale crate; it is re-pinned. Its rows' locals
+  are named apart (`r0w`..`r5w`): Go puts nested `let`s in one scope.
+- [ ] **Signed off** (maintainer)
