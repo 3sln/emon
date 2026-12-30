@@ -2161,18 +2161,48 @@
           (set p (+ p 1))))
     (return n)))
 
-(defn ^I32 fu-compact [^:mut ^Cells ln ^Cells cd ^I32 ncd]
+(defn ^I32 fu-number-line [^Cells cd ^Cells gr ^I32 ncd ^I32 r]
+  (comment "D1251: 1 when candidate r is a qualified page number's, or on its baseline (its page, its zone, the centres within")
+  (comment "its height): the line of a running page number, which a ruled table under it never holds.")
+  (let [^I32 lo (fu-max 0 (- r 30))
+        ^I32 hi (fu-min ncd (+ r 31))
+        ^I32 h (fu-max 1 (- (cd-get cd r 4) (cd-get cd r 3)))
+        ^I32 c2 (+ (cd-get cd r 3) (cd-get cd r 4))
+        ^:mut ^I32 q lo
+        ^:mut ^I32 g 0]
+    (while (< q hi)
+      (do (set g (cd-get cd q 8))
+          (if (and (== (cd-get cd q 1) (cd-get cd r 1))
+                   (and (== (cd-get cd q 2) (cd-get cd r 2))
+                        (and (<= (fu-abs (- (+ (cd-get cd q 3) (cd-get cd q 4)) c2)) h)
+                             (and (>= g 0) (and (== (gr-get gr g 4) 1) (>= (gr-get gr g 6) 0))))))
+            (return 1))
+          (set q (+ q 1))))
+    (return 0)))
+
+(defn ^I32 fu-compact [^:mut ^Cells ln ^Cells cd ^I32 ncd ^:mut ^Cells bh]
   (comment "Take the lines of every candidate that was taken (cd 15 not 0) out of `ln`, keeping the order of the rest.")
+  (comment "D1251: the words of a running page number's line (state 4: `fu-number-line`) follow the watermark words in `bh`, after a")
+  (comment "-1: the engine hides them from the ruled tables (which scan the fused words) and from them only, so a running header")
+  (comment "over a page's first rule is no row of it. Other furniture (a statement's repeated account line) the tables keep.")
   (let [^:mut ^I32 r 0
         ^:mut ^I32 nl (ln-count ln)
         ^:mut ^I32 l 0
         ^:mut ^I32 j 0
         ^:mut ^I32 k 0
         ^:mut ^I32 v 0]
+    (cells-push bh -1)
     (while (< r ncd)
-      (do (if (> (cd-get cd r 15) 0)
-            (ln-set ln (cd-get cd r 0) (lh-page) -7))
+      (do (if (and (> (cd-get cd r 15) 0) (!= (ln-get ln (cd-get cd r 0) (lh-page)) -7))
+            (do (set l (cd-get cd r 0))
+                (if (== (cd-get cd r 15) 4)
+                  (do (set k 0)
+                      (while (< k (ln-get ln l (lh-count)))
+                        (do (cells-push bh (+ (ln-get ln l (lh-first)) k)) (set k (+ k 1))))))
+                (ln-set ln l (lh-page) -7)))
           (set r (+ r 1))))
+    (set l 0)
+    (set k 0)
     (while (< l nl)
       (do (if (!= (ln-get ln l (lh-page)) -7)
             (do (if (!= j l)
@@ -2266,7 +2296,13 @@
           (while (< g ng)
             (do (if (== (gr-get gr g 4) 1)
                   (fu-emit-group ln cd sl gr ord tx bh fo fp ft pl g mode))
-                (set g (+ g 1))))))
+                (set g (+ g 1))))
+          (comment "D1251: while `gr` is the template groups (the style pass takes it over), a taken line of a running page")
+          (comment "number is state 4, which `fu-compact` hides from the ruled tables.")
+          (set r 0)
+          (while (< r n)
+            (do (if (and (== (cd-get cd r 15) 1) (== (fu-number-line cd gr n r) 1)) (cd-set cd r 15 4))
+                (set r (+ r 1))))))
     (set bsz (fu-body-size wd ln cd n bh))
     (if (>= n 1)
       (fu-style-pass wd ln et txt md cd n sl gr ord tx bh fo fp ft pl pages npages trust bsz mode))
@@ -2274,7 +2310,7 @@
     (if (== mode 0) (fu-stamps wd ln et pages npages cd n fo fp ft))
     (if (== mode 0) (fu-self-labels wd ln et npages tx fo ft pl))
     (fu-merge-furniture fo fp ft ord)
-    (fu-compact ln cd n)
+    (fu-compact ln cd n bh)
     (return (- before (ln-count ln)))))
 
 ;; ------------------------------------------------------------------------ into the Model

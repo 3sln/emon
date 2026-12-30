@@ -473,6 +473,10 @@ public final class Engine {
         int trust = Pdfstruct.tgTrust(d.ss);
         int receipt = 0;
         int pending = 0;
+        int hw = 0;
+        int hv = 0;
+        int hn = 0;
+        int hs = 0;
         int w = 0;
         Seams.msRun(np, c.capture, d.mask, m.pages, ev.olines, ev.owords, d.et, d.fl, d.fw, d.mspatch, d.mspixel, d.mscuts, m.ledger, m.text, s.seams, s.mskeys, s.mscode, s.msa, s.msb, s.msdrop, s.mslines, s.mswords, s.msaw, s.msbw, s.mswordrow);
         if (c.keep != 0) {
@@ -480,12 +484,35 @@ public final class Engine {
         }
         receipt = enProfileReceipt(d, s, kind);
         Furniture.fuFind(d.fw, d.fl, d.et, d.gl, d.mk, m.pages, np, d.txt, d.md, d.lb, trust, c.furn, s.cd, s.sl, s.gr, s.ford, s.tx, s.bh, s.fo, s.fp, s.ft, s.pl);
-        while (w < emon.Port.cellsLen(s.bh)) {
+        while ((w < emon.Port.cellsLen(s.bh)) && (emon.Port.cellsAt(s.bh, w) >= 0)) {
             Evidence.wdSet(d.fw, emon.Port.cellsAt(s.bh, w), Evidence.hdTlen(), 0);
+            w += 1;
+        }
+        hs = w;
+        w += 1;
+        pending = emon.Port.cellsLen(s.bh);
+        while (w < pending) {
+            hw = emon.Port.cellsAt(s.bh, w);
+            hv = Evidence.wdGet(d.fw, hw, Evidence.hdTlen());
+            emon.Port.cellsPush(s.bh, hv);
+            Evidence.wdSet(d.fw, hw, Evidence.hdTlen(), 0);
             w += 1;
         }
         w = 0;
         Table.tbBuildMode(d.fw, d.fl, d.et, d.grl, d.gfl, np, s.tb, s.tc, s.tw, s.tq, s.tbx, s.tbk, s.tbo, s.s0, s.s1, s.s2, s.s3, s.s4, s.s5, s.s6, s.s7, s.s8, s.s9, s.s10, s.s11, s.s12, s.s13, s.s14, s.s15, s.s16, s.s17, s.s18, m.pages, d.gl, d.mk, d.se, d.sc, d.ss, s.ta0, s.g0, s.g1, s.g2, s.g3, s.g4, s.g5, s.tv, d.an, c.tabl, receipt);
+        hn = emon.Port.cellsLen(s.bh) - pending;
+        w = pending - hn;
+        while (w < pending) {
+            hw = emon.Port.cellsAt(s.bh, w);
+            hv = emon.Port.cellsAt(s.bh, w + hn);
+            Evidence.wdSet(d.fw, hw, Evidence.hdTlen(), hv);
+            w += 1;
+        }
+        if (hs < emon.Port.cellsLen(s.bh)) {
+            emon.Port.cellsDrop(s.bh, hs);
+        }
+        w = 0;
+        pending = 0;
         Table.tbSeamGaps(s.tb, s.seams);
         Profile.pfMarkFinancialRows(d.fw, d.fl, d.et);
         if (kind == 1) {

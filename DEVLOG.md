@@ -22787,3 +22787,35 @@ under FU_QUAL. No furniture was found, the pages had no labels, and page
   The table builder needs its own exclusion of words above a page's first
   rule that the furniture took.
 - [ ] **Signed off** (maintainer)
+
+### D1251: hiding a running page number's line from the ruled tables (tried, reverted)
+
+D1250 left the W-4's running header as page 5's first table row: the
+table builder scans the fused words, and the header sits over the page's
+first rule.
+
+- [x] Tried: `fu-compact` lists the taken lines' words after the
+  watermark words in `bh` (after a -1). The engine blanks their text
+  lengths around `tb-build-mode` only and gives them back after.
+  - All taken lines (cc237 v2): 113 records changed; holdout ledgers 90
+    to 180 (a statement's repeated lines are its tables'); two pins
+    regressed.
+  - The first version crashed every resolved run. `resolve` runs a second
+    unit over the same scratch, where `fu-find` returns early and leaves
+    the separator and saved lengths in `bh`. `bh` must be cut back to the
+    watermark words after the tables.
+  - Only the lines of a qualified page number and its baseline (state 4,
+    marked before the style pass takes `gr` over) (v3): records, res and
+    holdout the same, and the W-4's table starts at its own rule. But two
+    pins still regressed:
+    - irs-f1120 (23 to 22): page 6's `Schedule L` heads (Beginning / End
+      of tax year) leave the table.
+    - pdfa-3766304 (87 to 85): Form 990 pages whose running header, part
+      title and column heads were a table over the header's rule lose it.
+      Schedule B keeps its varying header in the table without its page
+      number.
+- [x] Reverted: on IRS-style forms the header's rule frames the heading
+  rows under it, so taking the header away costs them their table.
+- [ ] Open: the right cut is in the table builder: a first row made only
+  of furniture words is dropped from the table, and the table kept.
+- [ ] **Signed off** (maintainer)

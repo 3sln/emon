@@ -47,7 +47,7 @@
             [emon.sigmark :refer [sg-has-digital]]
             [emon.arbiter :refer [ar-doc ar-write ar-tag]]
             [emon.player :refer [pl-check pl-emit-open pl-emit-gfx-open]]
-            [emon.evidence :refer [ev-emit-open ev-emit-ofuse ev-emit-oarb ev-page-row ep-get epf-width epf-height ln-count ln-get ln-set lf-src wd-count wd-set hd-tlen or-count mk-count mk-get mkf-kind mkf-ocg mkf-arsub mk-optional-content as-watermark]]
+            [emon.evidence :refer [wd-get ev-emit-open ev-emit-ofuse ev-emit-oarb ev-page-row ep-get epf-width epf-height ln-count ln-get ln-set lf-src wd-count wd-set hd-tlen or-count mk-count mk-get mkf-kind mkf-ocg mkf-arsub mk-optional-content as-watermark]]
             [emon.tagtable :refer [tt-emit]]
             [emon.pdfstruct :refer [tg-trust tg-read tg-join]]
             [emon.furniture :refer [fu-find fu-write]]
@@ -482,6 +482,10 @@
   (let [^I32 trust (tg-trust (fd d ss))
         ^:mut ^I32 receipt 0
         ^:mut ^I32 pending 0
+        ^:mut ^I32 hw 0
+        ^:mut ^I32 hv 0
+        ^:mut ^I32 hn 0
+        ^:mut ^I32 hs 0
         ^:mut ^I32 w 0]
     (ms-run np (fd c capture) (fd d mask) (fd m pages) (fd ev olines) (fd ev owords) (fd d et) (fd d fl) (fd d fw)
             (fd d mspatch) (fd d mspixel) (fd d mscuts)
@@ -496,14 +500,36 @@
          (fd s gr) (fd s ford) (fd s tx) (fd s bh) (fd s fo) (fd s fp) (fd s ft) (fd s pl))
     ;; Ruled tables scan the fused words independently of the surviving lines.
     ;; bh now lists the watermark words. Raw readings and the drop ledger retain them.
-    (while (< w (cells-len (fd s bh)))
+    (while (and (< w (cells-len (fd s bh))) (>= (cells-at (fd s bh) w) 0))
       (do (wd-set (fd d fw) (cells-at (fd s bh) w) (hd-tlen) 0) (set w (+ w 1))))
+    ;; D1251: the words of the furniture's lines (after the -1) are hidden from the ruled tables only: their text
+    ;; lengths are kept after them in `bh`, and given back once the tables are built.
+    (set hs w)
+    (set w (+ w 1))
+    (set pending (cells-len (fd s bh)))
+    (while (< w pending)
+      (do (set hw (cells-at (fd s bh) w))
+          (set hv (wd-get (fd d fw) hw (hd-tlen)))
+          (cells-push (fd s bh) hv)
+          (wd-set (fd d fw) hw (hd-tlen) 0)
+          (set w (+ w 1))))
     (set w 0)
     ;; Tables (P5): found before the paragraphs, which leave their lines out and place them (`emon.table`). The tagged tables' scratch and verdicts (P5.5, `emon.tagtable`).
     (tb-build-mode (fd d fw) (fd d fl) (fd d et) (fd d grl) (fd d gfl) np (fd s tb) (fd s tc) (fd s tw) (fd s tq) (fd s tbx) (fd s tbk) (fd s tbo) (fd s s0) (fd s s1) (fd s s2)
          (fd s s3) (fd s s4) (fd s s5) (fd s s6) (fd s s7) (fd s s8) (fd s s9) (fd s s10) (fd s s11) (fd s s12) (fd s s13) (fd s s14) (fd s s15)
          (fd s s16) (fd s s17) (fd s s18) (fd m pages) (fd d gl) (fd d mk) (fd d se) (fd d sc) (fd d ss) (fd s ta0) (fd s g0) (fd s g1) (fd s g2)
          (fd s g3) (fd s g4) (fd s g5) (fd s tv) (fd d an) (fd c tabl) receipt)
+    (set hn (- (cells-len (fd s bh)) pending))
+    (set w (- pending hn))
+    (while (< w pending)
+      (do (set hw (cells-at (fd s bh) w))
+          (set hv (cells-at (fd s bh) (+ w hn)))
+          (wd-set (fd d fw) hw (hd-tlen) hv)
+          (set w (+ w 1))))
+    ;; bh is the watermark words again: a second unit over the same scratch (`resolve`) finds no furniture of its own.
+    (if (< hs (cells-len (fd s bh))) (cells-drop (fd s bh) hs))
+    (set w 0)
+    (set pending 0)
     (tb-seam-gaps (fd s tb) (fd s seams))
     (pf-mark-financial-rows (fd d fw) (fd d fl) (fd d et))
     (if (== kind 1)

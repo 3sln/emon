@@ -2801,20 +2801,52 @@ pub(crate) fn fu_self_labels(wd: &mut crate::port::Cells, mut ln: &mut crate::po
     }
     return n;
 }
-pub(crate) fn fu_compact(mut ln: &mut crate::port::Cells, cd: &mut crate::port::Cells, ncd: i32) -> i32 {
+pub(crate) fn fu_number_line(cd: &mut crate::port::Cells, gr: &mut crate::port::Cells, ncd: i32, r: i32) -> i32 {
+    // D1251: 1 when candidate r is a qualified page number's, or on its baseline (its page, its zone, the centres within
+    // its height): the line of a running page number, which a ruled table under it never holds.
+    let lo: i32 = fu_max(0, r - 30);
+    let hi: i32 = fu_min(ncd, r + 31);
+    let h: i32 = fu_max(1, cd_get(cd, r, 4) - cd_get(cd, r, 3));
+    let c2: i32 = cd_get(cd, r, 3) + cd_get(cd, r, 4);
+    let mut q: i32 = lo;
+    let mut g: i32 = 0;
+    while q < hi {
+        g = cd_get(cd, q, 8);
+        if (cd_get(cd, q, 1) == cd_get(cd, r, 1)) && ((cd_get(cd, q, 2) == cd_get(cd, r, 2)) && ((fu_abs((cd_get(cd, q, 3) + cd_get(cd, q, 4)) - c2) <= h) && ((g >= 0) && ((gr_get(gr, g, 4) == 1) && (gr_get(gr, g, 6) >= 0))))) {
+            return 1;
+        }
+        q += 1;
+    }
+    return 0;
+}
+pub(crate) fn fu_compact(mut ln: &mut crate::port::Cells, cd: &mut crate::port::Cells, ncd: i32, mut bh: &mut crate::port::Cells) -> i32 {
     // Take the lines of every candidate that was taken (cd 15 not 0) out of `ln`, keeping the order of the rest.
+    // D1251: the words of a running page number's line (state 4: `fu-number-line`) follow the watermark words in `bh`, after a
+    // -1: the engine hides them from the ruled tables (which scan the fused words) and from them only, so a running header
+    // over a page's first rule is no row of it. Other furniture (a statement's repeated account line) the tables keep.
     let mut r: i32 = 0;
     let mut nl: i32 = ln_count(ln);
     let mut l: i32 = 0;
     let mut j: i32 = 0;
     let mut k: i32 = 0;
     let mut v: i32 = 0;
+    crate::port::cells_push(bh, -1);
     while r < ncd {
-        if cd_get(cd, r, 15) > 0 {
-            ln_set(ln, cd_get(cd, r, 0), lh_page(), -7);
+        if (cd_get(cd, r, 15) > 0) && (ln_get(ln, cd_get(cd, r, 0), lh_page()) != -7) {
+            l = cd_get(cd, r, 0);
+            if cd_get(cd, r, 15) == 4 {
+                k = 0;
+                while k < ln_get(ln, l, lh_count()) {
+                    crate::port::cells_push(bh, ln_get(ln, l, lh_first()) + k);
+                    k += 1;
+                }
+            }
+            ln_set(ln, l, lh_page(), -7);
         }
         r += 1;
     }
+    l = 0;
+    k = 0;
     while l < nl {
         if ln_get(ln, l, lh_page()) != -7 {
             if j != l {
@@ -2926,6 +2958,15 @@ pub fn fu_find(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et:
             }
             g += 1;
         }
+        // D1251: while `gr` is the template groups (the style pass takes it over), a taken line of a running page
+        // number is state 4, which `fu-compact` hides from the ruled tables.
+        r = 0;
+        while r < n {
+            if (cd_get(cd, r, 15) == 1) && (fu_number_line(cd, gr, n, r) == 1) {
+                cd_set(cd, r, 15, 4);
+            }
+            r += 1;
+        }
     }
     bsz = fu_body_size(wd, ln, cd, n, bh);
     if n >= 1 {
@@ -2939,7 +2980,7 @@ pub fn fu_find(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et:
         fu_self_labels(wd, ln, et, npages, tx, fo, ft, pl);
     }
     fu_merge_furniture(fo, fp, ft, ord);
-    fu_compact(ln, cd, n);
+    fu_compact(ln, cd, n, bh);
     return before - ln_count(ln);
 }
 pub fn fu_write(fo: &mut crate::port::Cells, fp: &mut crate::port::Cells, ft: &mut crate::port::Cells, pl: &mut crate::port::Cells, npages: i32, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut pages: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells) -> i32 {

@@ -561,6 +561,10 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	var trust int32 = pdfstruct.TgTrust(d.Ss)
 	var receipt int32 = 0
 	var pending int32 = 0
+	var hw int32 = 0
+	var hv int32 = 0
+	var hn int32 = 0
+	var hs int32 = 0
 	var w int32 = 0
 	seams.MsRun(np, c.Capture, d.Mask, m.Pages, ev.Olines, ev.Owords, d.Et, d.Fl, d.Fw, d.Mspatch, d.Mspixel, d.Mscuts, m.Ledger, m.Text, s.Seams, s.Mskeys, s.Mscode, s.Msa, s.Msb, s.Msdrop, s.Mslines, s.Mswords, s.Msaw, s.Msbw, s.Mswordrow)
 	if c.Keep != 0 {
@@ -568,12 +572,35 @@ func enStage3(c *enctx.Cfg, d *enctx.Doc, ev *enctx.EvArenas, m *enctx.Arenas, s
 	}
 	receipt = enProfileReceipt(d, s, kind)
 	furniture.FuFind(d.Fw, d.Fl, d.Et, d.Gl, d.Mk, m.Pages, np, d.Txt, d.Md, d.Lb, trust, c.Furn, s.Cd, s.Sl, s.Gr, s.Ford, s.Tx, s.Bh, s.Fo, s.Fp, s.Ft, s.Pl)
-	for w < port.CellsLen(s.Bh) {
+	for (w < port.CellsLen(s.Bh)) && (port.CellsAt(s.Bh, w) >= 0) {
 		evidence.WdSet(d.Fw, port.CellsAt(s.Bh, w), evidence.HdTlen(), 0)
+		w += 1
+	}
+	hs = w
+	w += 1
+	pending = port.CellsLen(s.Bh)
+	for w < pending {
+		hw = port.CellsAt(s.Bh, w)
+		hv = evidence.WdGet(d.Fw, hw, evidence.HdTlen())
+		port.CellsPush(s.Bh, hv)
+		evidence.WdSet(d.Fw, hw, evidence.HdTlen(), 0)
 		w += 1
 	}
 	w = 0
 	table.TbBuildMode(d.Fw, d.Fl, d.Et, d.Grl, d.Gfl, np, s.Tb, s.Tc, s.Tw, s.Tq, s.Tbx, s.Tbk, s.Tbo, s.S0, s.S1, s.S2, s.S3, s.S4, s.S5, s.S6, s.S7, s.S8, s.S9, s.S10, s.S11, s.S12, s.S13, s.S14, s.S15, s.S16, s.S17, s.S18, m.Pages, d.Gl, d.Mk, d.Se, d.Sc, d.Ss, s.Ta0, s.G0, s.G1, s.G2, s.G3, s.G4, s.G5, s.Tv, d.An, c.Tabl, receipt)
+	hn = port.CellsLen(s.Bh) - pending
+	w = pending - hn
+	for w < pending {
+		hw = port.CellsAt(s.Bh, w)
+		hv = port.CellsAt(s.Bh, w+hn)
+		evidence.WdSet(d.Fw, hw, evidence.HdTlen(), hv)
+		w += 1
+	}
+	if hs < port.CellsLen(s.Bh) {
+		port.CellsDrop(s.Bh, hs)
+	}
+	w = 0
+	pending = 0
 	table.TbSeamGaps(s.Tb, s.Seams)
 	profile.PfMarkFinancialRows(d.Fw, d.Fl, d.Et)
 	if kind == 1 {

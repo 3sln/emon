@@ -516,6 +516,10 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     let trust: i32 = tg_trust(&mut d.ss);
     let mut receipt: i32 = 0;
     let mut pending: i32 = 0;
+    let mut hw: i32 = 0;
+    let mut hv: i32 = 0;
+    let mut hn: i32 = 0;
+    let mut hs: i32 = 0;
     let mut w: i32 = 0;
     ms_run(np, c.capture, &mut d.mask, &mut m.pages, &mut ev.olines, &mut ev.owords, &mut d.et, &mut d.fl, &mut d.fw, &mut d.mspatch, &mut d.mspixel, &mut d.mscuts, &mut m.ledger, &mut m.text, &mut s.seams, &mut s.mskeys, &mut s.mscode, &mut s.msa, &mut s.msb, &mut s.msdrop, &mut s.mslines, &mut s.mswords, &mut s.msaw, &mut s.msbw, &mut s.mswordrow);
     if c.keep != 0 {
@@ -523,12 +527,35 @@ pub(crate) fn en_stage3(c: &mut crate::emon::enctx::Cfg, d: &mut crate::emon::en
     }
     receipt = en_profile_receipt(d, s, kind);
     fu_find(&mut d.fw, &mut d.fl, &mut d.et, &mut d.gl, &mut d.mk, &mut m.pages, np, &mut d.txt, &mut d.md, &mut d.lb, trust, c.furn, &mut s.cd, &mut s.sl, &mut s.gr, &mut s.ford, &mut s.tx, &mut s.bh, &mut s.fo, &mut s.fp, &mut s.ft, &mut s.pl);
-    while w < crate::port::cells_len(&mut s.bh) {
+    while (w < crate::port::cells_len(&mut s.bh)) && (crate::port::cells_at(&mut s.bh, w) >= 0) {
         wd_set(&mut d.fw, crate::port::cells_at(&mut s.bh, w), hd_tlen(), 0);
+        w += 1;
+    }
+    hs = w;
+    w += 1;
+    pending = crate::port::cells_len(&mut s.bh);
+    while w < pending {
+        hw = crate::port::cells_at(&mut s.bh, w);
+        hv = wd_get(&mut d.fw, hw, hd_tlen());
+        crate::port::cells_push(&mut s.bh, hv);
+        wd_set(&mut d.fw, hw, hd_tlen(), 0);
         w += 1;
     }
     w = 0;
     tb_build_mode(&mut d.fw, &mut d.fl, &mut d.et, &mut d.grl, &mut d.gfl, np, &mut s.tb, &mut s.tc, &mut s.tw, &mut s.tq, &mut s.tbx, &mut s.tbk, &mut s.tbo, &mut s.s0, &mut s.s1, &mut s.s2, &mut s.s3, &mut s.s4, &mut s.s5, &mut s.s6, &mut s.s7, &mut s.s8, &mut s.s9, &mut s.s10, &mut s.s11, &mut s.s12, &mut s.s13, &mut s.s14, &mut s.s15, &mut s.s16, &mut s.s17, &mut s.s18, &mut m.pages, &mut d.gl, &mut d.mk, &mut d.se, &mut d.sc, &mut d.ss, &mut s.ta0, &mut s.g0, &mut s.g1, &mut s.g2, &mut s.g3, &mut s.g4, &mut s.g5, &mut s.tv, &mut d.an, c.tabl, receipt);
+    hn = crate::port::cells_len(&mut s.bh) - pending;
+    w = pending - hn;
+    while w < pending {
+        hw = crate::port::cells_at(&mut s.bh, w);
+        hv = crate::port::cells_at(&mut s.bh, w + hn);
+        wd_set(&mut d.fw, hw, hd_tlen(), hv);
+        w += 1;
+    }
+    if hs < crate::port::cells_len(&mut s.bh) {
+        crate::port::cells_drop(&mut s.bh, hs);
+    }
+    w = 0;
+    pending = 0;
     tb_seam_gaps(&mut s.tb, &mut s.seams);
     pf_mark_financial_rows(&mut d.fw, &mut d.fl, &mut d.et);
     if kind == 1 {

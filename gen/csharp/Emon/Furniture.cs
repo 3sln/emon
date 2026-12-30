@@ -2799,20 +2799,52 @@ public static class Furniture {
         }
         return n;
     }
-    internal static int FuCompact(emon.Port.Cells ln, emon.Port.Cells cd, int ncd) {
+    internal static int FuNumberLine(emon.Port.Cells cd, emon.Port.Cells gr, int ncd, int r) {
+        // D1251: 1 when candidate r is a qualified page number's, or on its baseline (its page, its zone, the centres within
+        // its height): the line of a running page number, which a ruled table under it never holds.
+        int lo = FuMax(0, r - 30);
+        int hi = FuMin(ncd, r + 31);
+        int h = FuMax(1, CdGet(cd, r, 4) - CdGet(cd, r, 3));
+        int c2 = CdGet(cd, r, 3) + CdGet(cd, r, 4);
+        int q = lo;
+        int g = 0;
+        while (q < hi) {
+            g = CdGet(cd, q, 8);
+            if ((CdGet(cd, q, 1) == CdGet(cd, r, 1)) && ((CdGet(cd, q, 2) == CdGet(cd, r, 2)) && ((FuAbs((CdGet(cd, q, 3) + CdGet(cd, q, 4)) - c2) <= h) && ((g >= 0) && ((GrGet(gr, g, 4) == 1) && (GrGet(gr, g, 6) >= 0)))))) {
+                return 1;
+            }
+            q += 1;
+        }
+        return 0;
+    }
+    internal static int FuCompact(emon.Port.Cells ln, emon.Port.Cells cd, int ncd, emon.Port.Cells bh) {
         // Take the lines of every candidate that was taken (cd 15 not 0) out of `ln`, keeping the order of the rest.
+        // D1251: the words of a running page number's line (state 4: `fu-number-line`) follow the watermark words in `bh`, after a
+        // -1: the engine hides them from the ruled tables (which scan the fused words) and from them only, so a running header
+        // over a page's first rule is no row of it. Other furniture (a statement's repeated account line) the tables keep.
         int r = 0;
         int nl = Evidence.LnCount(ln);
         int l = 0;
         int j = 0;
         int k = 0;
         int v = 0;
+        emon.Port.CellsPush(bh, -1);
         while (r < ncd) {
-            if (CdGet(cd, r, 15) > 0) {
-                Evidence.LnSet(ln, CdGet(cd, r, 0), Evidence.LhPage(), -7);
+            if ((CdGet(cd, r, 15) > 0) && (Evidence.LnGet(ln, CdGet(cd, r, 0), Evidence.LhPage()) != -7)) {
+                l = CdGet(cd, r, 0);
+                if (CdGet(cd, r, 15) == 4) {
+                    k = 0;
+                    while (k < Evidence.LnGet(ln, l, Evidence.LhCount())) {
+                        emon.Port.CellsPush(bh, Evidence.LnGet(ln, l, Evidence.LhFirst()) + k);
+                        k += 1;
+                    }
+                }
+                Evidence.LnSet(ln, l, Evidence.LhPage(), -7);
             }
             r += 1;
         }
+        l = 0;
+        k = 0;
         while (l < nl) {
             if (Evidence.LnGet(ln, l, Evidence.LhPage()) != -7) {
                 if (j != l) {
@@ -2924,6 +2956,15 @@ public static class Furniture {
                 }
                 g += 1;
             }
+            // D1251: while `gr` is the template groups (the style pass takes it over), a taken line of a running page
+            // number is state 4, which `fu-compact` hides from the ruled tables.
+            r = 0;
+            while (r < n) {
+                if ((CdGet(cd, r, 15) == 1) && (FuNumberLine(cd, gr, n, r) == 1)) {
+                    CdSet(cd, r, 15, 4);
+                }
+                r += 1;
+            }
         }
         bsz = FuBodySize(wd, ln, cd, n, bh);
         if (n >= 1) {
@@ -2937,7 +2978,7 @@ public static class Furniture {
             FuSelfLabels(wd, ln, et, npages, tx, fo, ft, pl);
         }
         FuMergeFurniture(fo, fp, ft, ord);
-        FuCompact(ln, cd, n);
+        FuCompact(ln, cd, n, bh);
         return before - Evidence.LnCount(ln);
     }
     public static int FuWrite(emon.Port.Cells fo, emon.Port.Cells fp, emon.Port.Cells ft, emon.Port.Cells pl, int npages, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells regions, emon.Port.Cells text, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells tmp) {
