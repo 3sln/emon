@@ -2154,6 +2154,35 @@ func TestAGroupLabelOverAShortRuleSpansTheColumnsItCovers(emonT *testing.T) {
 	port.AssertText(emonT, t, "T7w;Gh;R;Ch[];Cc3h[Public];Cc3h[Private];R;Ch[Year];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Gb;R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];", "each group label spans the columns of its rule")
 }
 
+func TestACaptionCloseOverTheTopRuleIsNotARow(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	var r int32 = 0
+	// D1247 (ICDAR us-019): `Table A-1. Summary` close over a booktabs table's top rule, an appendix's number after its
+	// `Table`, its title set apart as far as a column (two chunks, as a row of the table's would be). It lies within a
+	// header's reach of the first row (2.4 sizes), but a caption is no header row.
+	var cw int32 = evidence.WdCount(wd)
+	ttW(wd, et, port.TextBlob("Table"), 3000, 8600, 5500, 9400, 0)
+	ttW(wd, et, port.TextBlob("A-1."), 5800, 8600, 7800, 9400, 0)
+	ttW(wd, et, port.TextBlob("Summary"), 30000, 8600, 33500, 9400, 0)
+	evidence.LnNew(ln, 1, 3000, 8600, 33500, 9400, 3000, 9200, 33500, 9200, 0, 0, cw, 3)
+	ttRule(pa, 3000, 9800, 45000, 9860)
+	ttAt(wd, ln, et, port.TextBlob("Variable"), 3000, 10300, 0, 0)
+	ttAt(wd, ln, et, port.TextBlob("Assumption"), 30000, 10300, 0, 0)
+	ttRule(pa, 3000, 11400, 45000, 11460)
+	for r < 4 {
+		ttAt(wd, ln, et, port.TextBlob("Population"), 3000, 12000+(r*1100), 0, 0)
+		ttAt(wd, ln, et, port.TextBlob("Projected"), 30000, 12000+(r*1100), 0, 0)
+		r += 1
+	}
+	ttRule(pa, 3000, 16600, 45000, 16660)
+	port.AssertEq(emonT, ttRun(wd, ln, et, pa, t), 0, "caption: well formed")
+	port.AssertText(emonT, t, "P[Table A-1. Summary];T2p;Gb;R;Cs[Variable];C[Assumption];R;Cs[Population];C[Projected];R;Cs[Population];C[Projected];R;Cs[Population];C[Projected];R;Cs[Population];C[Projected];", "the caption is not a row")
+}
+
 func TestTheCellsOfARowCoverTheColumnsTheirSpansDo(emonT *testing.T) {
 	var tc *port.Cells = port.NewCells()
 	var i int32 = 0

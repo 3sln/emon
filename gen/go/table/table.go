@@ -6211,16 +6211,63 @@ func tbBackAligned(rw *port.Cells, sg *port.Cells, r int32, below int32, rb int3
 	return tbAligned(rw, sg, r, rb, nr)
 }
 
-func tbFirstRow(rm *port.Cells, rw *port.Cells, sg *port.Cells, nr int32, y0 int32, align int32) int32 {
+func tbCaptionLead(wd *port.Cells, et *port.Cells, w int32, w1 int32) bool {
+	// D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
+	// D1240 (ICDAR us-025): in any case, as small capitals are drawn (`tABLE 5.`, `TABLE 5.`).
+	var s int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var n int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var ok int32 = 0
+	if (w + 1) >= w1 {
+		return 0 == 1
+	}
+	if (n == 5) && ((port.CellsAt(et, s) | 32) == 116) && ((port.CellsAt(et, s+1) | 32) == 97) && ((port.CellsAt(et, s+2) | 32) == 98) && ((port.CellsAt(et, s+3) | 32) == 108) && ((port.CellsAt(et, s+4) | 32) == 101) {
+		ok = 1
+	}
+	if (n == 6) && ((port.CellsAt(et, s) | 32) == 102) && ((port.CellsAt(et, s+1) | 32) == 105) && ((port.CellsAt(et, s+2) | 32) == 103) && ((port.CellsAt(et, s+3) | 32) == 117) && ((port.CellsAt(et, s+4) | 32) == 114) && ((port.CellsAt(et, s+5) | 32) == 101) {
+		ok = 1
+	}
+	if ok == 0 {
+		return 0 == 1
+	}
+	if evidence.WdGet(wd, w+1, evidence.HdTlen()) <= 0 {
+		return 0 == 1
+	}
+	// D1240: and the number follows at a word's space, on its line, not across a gutter (arxiv_7's row `Table | 34733`).
+	if ((2 * (evidence.WdGet(wd, w+1, evidence.HdX0()) - evidence.WdGet(wd, w, evidence.HdX1()))) > (evidence.WdGet(wd, w, evidence.HdY1()) - evidence.WdGet(wd, w, evidence.HdY0()))) || (tbAbs(evidence.WdGet(wd, w+1, evidence.HdY1())-evidence.WdGet(wd, w, evidence.HdY1())) > 200) {
+		return 0 == 1
+	}
+	var ns int32 = evidence.WdGet(wd, w+1, evidence.HdTstart())
+	var nl int32 = evidence.WdGet(wd, w+1, evidence.HdTlen())
+	var c0 int32 = port.CellsAt(et, ns)
+	if (c0 >= 48) && (c0 <= 57) {
+		return 1 == 1
+	}
+	// D1247 (ICDAR us-019): or an appendix's number, a capital and then a digit, after a hyphen or a point or not (`A-1.`,
+	// `B.2`, `S3`).
+	if (c0 >= 65) && (c0 <= 90) && (nl >= 2) {
+		var c1 int32 = port.CellsAt(et, ns+1)
+		if (c1 >= 48) && (c1 <= 57) {
+			return 1 == 1
+		}
+		if (nl >= 3) && ((c1 == 45) || (c1 == 46)) && (port.CellsAt(et, ns+2) >= 48) && (port.CellsAt(et, ns+2) <= 57) {
+			return 1 == 1
+		}
+	}
+	return 0 == 1
+}
+
+func tbFirstRow(wd *port.Cells, et *port.Cells, wl *port.Cells, rm *port.Cells, rw *port.Cells, sg *port.Cells, nr int32, y0 int32, align int32) int32 {
 	// The first row of a partial candidate: the first row whose centre is below the top rule y0, and the
 	// tabular rows (at most three) directly above it, which are the header when the rule is the one under it: a row close above (at
 	// most 2.4 sizes, `tb-back-near`) or, when `align` is 1 (y0 is the top rule of its whole chain: above it is nothing of the table's
 	// own), one that lines up with the body's columns whatever its size and pitch (`tb-back-aligned`). P12.2: and then, when `align` is 1, the
 	// one-chunk rows over a short rule (`tb-head-reach`: `December 31,` over the years).
 	var rb int32 = tbBodyRow(rw, nr, y0)
+	var nw int32 = evidence.WdCount(wd)
 	var ra int32 = rb
 	var n int32 = 0
-	for (ra > 0) && ((ra < nr) && ((n < 3) && ((tbBackNear(rw, ra-1, ra) == 1) || ((align == 1) && (tbBackAligned(rw, sg, ra-1, ra, rb, nr) == 1))))) {
+	// D1247 (ICDAR us-019): never a caption (`Table A-1. Summary of...` close over the top rule).
+	for (ra > 0) && ((ra < nr) && ((n < 3) && ((tbBackNear(rw, ra-1, ra) == 1) || ((align == 1) && (tbBackAligned(rw, sg, ra-1, ra, rb, nr) == 1))))) && !tbCaptionLead(wd, et, port.CellsAt(wl, port.CellsAt(rw, (ra-1)*rws)), nw) {
 		ra -= 1
 		n += 1
 	}
@@ -6552,7 +6599,7 @@ func tbPartialBuild(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int
 	var total int32 = tbRows(wd, et, w0, w1, ex0-posTol, ya-9000, ex1+posTol, yb, wl, rw, sg)
 	var bodyStart int32 = tbBodyRow(rw, total, ya)
 	var nr int32 = tbPartialEnd(rw, rm, total, bodyStart, ex0, ex1)
-	var ra int32 = tbFirstRow(rm, rw, sg, nr, ya, align)
+	var ra int32 = tbFirstRow(wd, et, wl, rm, rw, sg, nr, ya, align)
 	var bottom int32 = yb
 	var nt int32 = tbRowsOf(tb, tagtable.Tbs)
 	var c0 int32 = tbRowsOf(tc, tcs)
@@ -6658,7 +6705,7 @@ func tbPartialTry(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32
 	var t int32 = tbPartialBuild(wd, et, w0, w1, page, ex0, ex1, ya, yb, align, rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx)
 	if t >= 0 {
 		var nr int32 = tbRowsOf(rw, rws)
-		var ra int32 = tbFirstRow(rm, rw, sg, nr, ya, align)
+		var ra int32 = tbFirstRow(wd, et, wl, rm, rw, sg, nr, ya, align)
 		var nx1 int32 = tbExtend(wd, w0, w1, rw, sg, ra, nr, ex1, 1, rm, pr, ry)
 		var nx0 int32 = tbExtend(wd, w0, w1, rw, sg, ra, nr, ex0, -1, rm, pr, ry)
 		if (nx1 > ex1) || (nx0 < ex0) {
@@ -6672,34 +6719,6 @@ func tbPartialTry(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32
 		tbReject(tb, tc, tw, tx, nt, c0, wl0, xl0)
 	}
 	return 0
-}
-
-func tbCaptionLead(wd *port.Cells, et *port.Cells, w int32, w1 int32) bool {
-	// D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
-	// D1240 (ICDAR us-025): in any case, as small capitals are drawn (`tABLE 5.`, `TABLE 5.`).
-	var s int32 = evidence.WdGet(wd, w, evidence.HdTstart())
-	var n int32 = evidence.WdGet(wd, w, evidence.HdTlen())
-	var ok int32 = 0
-	if (w + 1) >= w1 {
-		return 0 == 1
-	}
-	if (n == 5) && ((port.CellsAt(et, s) | 32) == 116) && ((port.CellsAt(et, s+1) | 32) == 97) && ((port.CellsAt(et, s+2) | 32) == 98) && ((port.CellsAt(et, s+3) | 32) == 108) && ((port.CellsAt(et, s+4) | 32) == 101) {
-		ok = 1
-	}
-	if (n == 6) && ((port.CellsAt(et, s) | 32) == 102) && ((port.CellsAt(et, s+1) | 32) == 105) && ((port.CellsAt(et, s+2) | 32) == 103) && ((port.CellsAt(et, s+3) | 32) == 117) && ((port.CellsAt(et, s+4) | 32) == 114) && ((port.CellsAt(et, s+5) | 32) == 101) {
-		ok = 1
-	}
-	if ok == 0 {
-		return 0 == 1
-	}
-	if evidence.WdGet(wd, w+1, evidence.HdTlen()) <= 0 {
-		return 0 == 1
-	}
-	// D1240: and the number follows at a word's space, on its line, not across a gutter (arxiv_7's row `Table | 34733`).
-	if ((2 * (evidence.WdGet(wd, w+1, evidence.HdX0()) - evidence.WdGet(wd, w, evidence.HdX1()))) > (evidence.WdGet(wd, w, evidence.HdY1()) - evidence.WdGet(wd, w, evidence.HdY0()))) || (tbAbs(evidence.WdGet(wd, w+1, evidence.HdY1())-evidence.WdGet(wd, w, evidence.HdY1())) > 200) {
-		return 0 == 1
-	}
-	return (port.CellsAt(et, evidence.WdGet(wd, w+1, evidence.HdTstart())) >= 48) && (port.CellsAt(et, evidence.WdGet(wd, w+1, evidence.HdTstart())) <= 57)
 }
 
 func TbGapCaption(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, ex0 int32, ex1 int32, last int32, yj int32) bool {

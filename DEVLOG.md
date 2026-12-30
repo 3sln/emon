@@ -22659,3 +22659,28 @@ one in three ways:
   res, holdout, receipts, replays (136) and sdk the same; 1901 laws in
   every arm.
 - [ ] **Signed off** (maintainer)
+
+### D1247: a caption close over the top rule is not a row
+
+ICDAR us-019's first table has its caption (`Table A-1. Summary of
+forecast assumptions to 2021`) close over its top rule, in two chunks.
+`tb-first-row` takes the tabular rows directly over a partial
+candidate's top rule for its header (a row within 2.4 sizes), and took
+the caption.
+
+- [x] `tb-first-row` stops at a caption's lead (`tb-caption-lead`, now
+  defined before it).
+- [x] `tb-caption-lead` takes an appendix's number too: a capital and a
+  digit, after a hyphen or a point or not (`A-1.`, `B.2`, `S3`).
+- [x] Law `test-a-caption-close-over-the-top-rule-is-not-a-row`: the
+  caption was the table's first row, and is a paragraph over it.
+- [x] Table pins: us-019 true 623 to 634 of 664.
+- [x] GPT-3, tables 31 to 38: appendix G's framed dataset examples
+  (`Context -> ... / Target Completion -> ...`), whose `Figure G.n:`
+  captions were rows that joined one example to the next, are a table
+  each. One example (`My body cast a shadow...`) is no table without its
+  caption's row: these are figures, not data tables.
+- [x] cc233 against 232: 1 corpus record changed (no gain or loss);
+  res, holdout, receipts, replays (136) and sdk the same; 1902 laws in
+  every arm.
+- [ ] **Signed off** (maintainer)

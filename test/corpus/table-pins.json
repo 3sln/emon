@@ -173,9 +173,9 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-019.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-019-str.xml",
-    "tp" : 623,
+    "tp" : 634,
     "gold_relations" : 664,
-    "pred" : 658,
+    "pred" : 669,
     "sha256" : "9ebc9ec33bdb98ecb44722874b42e384eaf0c1015e437da7444c322a711bcbbc"
   }, {
     "id" : "us-020",
@@ -618,9 +618,9 @@
     "kind" : "shape",
     "input" : "corpus/layout/arxiv/2005.14165.pdf",
     "resolved" : "D1226, D1227: group-label spans; the `Relative` header row",
-    "tables" : 31,
-    "rows" : 360,
-    "shape_sha256" : "18b3acac934d4279c84c580e50e349329403c89a8b9f703af7b7ce9c4998859a",
+    "tables" : 38,
+    "rows" : 365,
+    "shape_sha256" : "c3920b50eaf381cc438a65fe4f4927203316e6d15a0f325dcfac10f8581c7c8a",
     "sha256" : "97fd272f1fdfc18677462d0292f5fbf26ca86b4d1b485c2dba03269b643a0e83"
   }, {
     "id" : "arxiv-2010.11929",

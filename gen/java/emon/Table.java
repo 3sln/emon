@@ -5948,16 +5948,62 @@ public final class Table {
         }
         return tbAligned(rw, sg, r, rb, nr);
     }
-    public static int tbFirstRow(emon.Port.Cells rm, emon.Port.Cells rw, emon.Port.Cells sg, int nr, int y0, int align) {
+    public static boolean tbCaptionLead(emon.Port.Cells wd, emon.Port.Cells et, int w, int w1) {
+        // D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
+        // D1240 (ICDAR us-025): in any case, as small capitals are drawn (`tABLE 5.`, `TABLE 5.`).
+        int s = Evidence.wdGet(wd, w, Evidence.hdTstart());
+        int n = Evidence.wdGet(wd, w, Evidence.hdTlen());
+        int ok = 0;
+        if ((w + 1) >= w1) {
+            return 0 == 1;
+        }
+        if ((n == 5) && ((emon.Port.cellsAt(et, s) | 32) == 116) && ((emon.Port.cellsAt(et, s + 1) | 32) == 97) && ((emon.Port.cellsAt(et, s + 2) | 32) == 98) && ((emon.Port.cellsAt(et, s + 3) | 32) == 108) && ((emon.Port.cellsAt(et, s + 4) | 32) == 101)) {
+            ok = 1;
+        }
+        if ((n == 6) && ((emon.Port.cellsAt(et, s) | 32) == 102) && ((emon.Port.cellsAt(et, s + 1) | 32) == 105) && ((emon.Port.cellsAt(et, s + 2) | 32) == 103) && ((emon.Port.cellsAt(et, s + 3) | 32) == 117) && ((emon.Port.cellsAt(et, s + 4) | 32) == 114) && ((emon.Port.cellsAt(et, s + 5) | 32) == 101)) {
+            ok = 1;
+        }
+        if (ok == 0) {
+            return 0 == 1;
+        }
+        if (Evidence.wdGet(wd, w + 1, Evidence.hdTlen()) <= 0) {
+            return 0 == 1;
+        }
+        // D1240: and the number follows at a word's space, on its line, not across a gutter (arxiv_7's row `Table | 34733`).
+        if (((2 * (Evidence.wdGet(wd, w + 1, Evidence.hdX0()) - Evidence.wdGet(wd, w, Evidence.hdX1()))) > (Evidence.wdGet(wd, w, Evidence.hdY1()) - Evidence.wdGet(wd, w, Evidence.hdY0()))) || (tbAbs(Evidence.wdGet(wd, w + 1, Evidence.hdY1()) - Evidence.wdGet(wd, w, Evidence.hdY1())) > 200)) {
+            return 0 == 1;
+        }
+        int ns = Evidence.wdGet(wd, w + 1, Evidence.hdTstart());
+        int nl = Evidence.wdGet(wd, w + 1, Evidence.hdTlen());
+        int c0 = emon.Port.cellsAt(et, ns);
+        if ((c0 >= 48) && (c0 <= 57)) {
+            return 1 == 1;
+        }
+        // D1247 (ICDAR us-019): or an appendix's number, a capital and then a digit, after a hyphen or a point or not (`A-1.`,
+        // `B.2`, `S3`).
+        if ((c0 >= 65) && (c0 <= 90) && (nl >= 2)) {
+            int c1 = emon.Port.cellsAt(et, ns + 1);
+            if ((c1 >= 48) && (c1 <= 57)) {
+                return 1 == 1;
+            }
+            if ((nl >= 3) && ((c1 == 45) || (c1 == 46)) && (emon.Port.cellsAt(et, ns + 2) >= 48) && (emon.Port.cellsAt(et, ns + 2) <= 57)) {
+                return 1 == 1;
+            }
+        }
+        return 0 == 1;
+    }
+    public static int tbFirstRow(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rm, emon.Port.Cells rw, emon.Port.Cells sg, int nr, int y0, int align) {
         // The first row of a partial candidate: the first row whose centre is below the top rule y0, and the
         // tabular rows (at most three) directly above it, which are the header when the rule is the one under it: a row close above (at
         // most 2.4 sizes, `tb-back-near`) or, when `align` is 1 (y0 is the top rule of its whole chain: above it is nothing of the table's
         // own), one that lines up with the body's columns whatever its size and pitch (`tb-back-aligned`). P12.2: and then, when `align` is 1, the
         // one-chunk rows over a short rule (`tb-head-reach`: `December 31,` over the years).
         int rb = tbBodyRow(rw, nr, y0);
+        int nw = Evidence.wdCount(wd);
         int ra = rb;
         int n = 0;
-        while ((ra > 0) && ((ra < nr) && ((n < 3) && ((tbBackNear(rw, ra - 1, ra) == 1) || ((align == 1) && (tbBackAligned(rw, sg, ra - 1, ra, rb, nr) == 1)))))) {
+        // D1247 (ICDAR us-019): never a caption (`Table A-1. Summary of...` close over the top rule).
+        while ((ra > 0) && ((ra < nr) && ((n < 3) && ((tbBackNear(rw, ra - 1, ra) == 1) || ((align == 1) && (tbBackAligned(rw, sg, ra - 1, ra, rb, nr) == 1))))) && !tbCaptionLead(wd, et, emon.Port.cellsAt(wl, emon.Port.cellsAt(rw, (ra - 1) * RWS)), nw)) {
             ra -= 1;
             n += 1;
         }
@@ -6282,7 +6328,7 @@ public final class Table {
         int total = tbRows(wd, et, w0, w1, ex0 - POS_TOL, ya - 9000, ex1 + POS_TOL, yb, wl, rw, sg);
         int bodyStart = tbBodyRow(rw, total, ya);
         int nr = tbPartialEnd(rw, rm, total, bodyStart, ex0, ex1);
-        int ra = tbFirstRow(rm, rw, sg, nr, ya, align);
+        int ra = tbFirstRow(wd, et, wl, rm, rw, sg, nr, ya, align);
         int bottom = yb;
         int nt = tbRowsOf(tb, Tagtable.TBS);
         int c0 = tbRowsOf(tc, TCS);
@@ -6385,7 +6431,7 @@ public final class Table {
         int t = tbPartialBuild(wd, et, w0, w1, page, ex0, ex1, ya, yb, align, rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
         if (t >= 0) {
             int nr = tbRowsOf(rw, RWS);
-            int ra = tbFirstRow(rm, rw, sg, nr, ya, align);
+            int ra = tbFirstRow(wd, et, wl, rm, rw, sg, nr, ya, align);
             int nx1 = tbExtend(wd, w0, w1, rw, sg, ra, nr, ex1, 1, rm, pr, ry);
             int nx0 = tbExtend(wd, w0, w1, rw, sg, ra, nr, ex0, -1, rm, pr, ry);
             if ((nx1 > ex1) || (nx0 < ex0)) {
@@ -6399,33 +6445,6 @@ public final class Table {
             tbReject(tb, tc, tw, tx, nt, c0, wl0, xl0);
         }
         return 0;
-    }
-    public static boolean tbCaptionLead(emon.Port.Cells wd, emon.Port.Cells et, int w, int w1) {
-        // D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
-        // D1240 (ICDAR us-025): in any case, as small capitals are drawn (`tABLE 5.`, `TABLE 5.`).
-        int s = Evidence.wdGet(wd, w, Evidence.hdTstart());
-        int n = Evidence.wdGet(wd, w, Evidence.hdTlen());
-        int ok = 0;
-        if ((w + 1) >= w1) {
-            return 0 == 1;
-        }
-        if ((n == 5) && ((emon.Port.cellsAt(et, s) | 32) == 116) && ((emon.Port.cellsAt(et, s + 1) | 32) == 97) && ((emon.Port.cellsAt(et, s + 2) | 32) == 98) && ((emon.Port.cellsAt(et, s + 3) | 32) == 108) && ((emon.Port.cellsAt(et, s + 4) | 32) == 101)) {
-            ok = 1;
-        }
-        if ((n == 6) && ((emon.Port.cellsAt(et, s) | 32) == 102) && ((emon.Port.cellsAt(et, s + 1) | 32) == 105) && ((emon.Port.cellsAt(et, s + 2) | 32) == 103) && ((emon.Port.cellsAt(et, s + 3) | 32) == 117) && ((emon.Port.cellsAt(et, s + 4) | 32) == 114) && ((emon.Port.cellsAt(et, s + 5) | 32) == 101)) {
-            ok = 1;
-        }
-        if (ok == 0) {
-            return 0 == 1;
-        }
-        if (Evidence.wdGet(wd, w + 1, Evidence.hdTlen()) <= 0) {
-            return 0 == 1;
-        }
-        // D1240: and the number follows at a word's space, on its line, not across a gutter (arxiv_7's row `Table | 34733`).
-        if (((2 * (Evidence.wdGet(wd, w + 1, Evidence.hdX0()) - Evidence.wdGet(wd, w, Evidence.hdX1()))) > (Evidence.wdGet(wd, w, Evidence.hdY1()) - Evidence.wdGet(wd, w, Evidence.hdY0()))) || (tbAbs(Evidence.wdGet(wd, w + 1, Evidence.hdY1()) - Evidence.wdGet(wd, w, Evidence.hdY1())) > 200)) {
-            return 0 == 1;
-        }
-        return (emon.Port.cellsAt(et, Evidence.wdGet(wd, w + 1, Evidence.hdTstart())) >= 48) && (emon.Port.cellsAt(et, Evidence.wdGet(wd, w + 1, Evidence.hdTstart())) <= 57);
     }
     public static boolean tbGapCaption(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int ex0, int ex1, int last, int yj) {
         // D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent. D1240: over it, as a caption

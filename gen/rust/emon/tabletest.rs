@@ -2110,6 +2110,35 @@ fn test_a_group_label_over_a_short_rule_spans_the_columns_it_covers() {
     crate::testport::assert_text(t, "T7w;Gh;R;Ch[];Cc3h[Public];Cc3h[Private];R;Ch[Year];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Gb;R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];", "each group label spans the columns of its rule");
 }
 #[test]
+fn test_a_caption_close_over_the_top_rule_is_not_a_row() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut r: i32 = 0;
+    // D1247 (ICDAR us-019): `Table A-1. Summary` close over a booktabs table's top rule, an appendix's number after its
+    // `Table`, its title set apart as far as a column (two chunks, as a row of the table's would be). It lies within a
+    // header's reach of the first row (2.4 sizes), but a caption is no header row.
+    let cw: i32 = wd_count(wd);
+    tt_w(wd, et, &crate::testport::text_blob("Table")[..], 3000, 8600, 5500, 9400, 0);
+    tt_w(wd, et, &crate::testport::text_blob("A-1.")[..], 5800, 8600, 7800, 9400, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Summary")[..], 30000, 8600, 33500, 9400, 0);
+    ln_new(ln, 1, 3000, 8600, 33500, 9400, 3000, 9200, 33500, 9200, 0, 0, cw, 3);
+    tt_rule(pa, 3000, 9800, 45000, 9860);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Variable")[..], 3000, 10300, 0, 0);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Assumption")[..], 30000, 10300, 0, 0);
+    tt_rule(pa, 3000, 11400, 45000, 11460);
+    while r < 4 {
+        tt_at(wd, ln, et, &crate::testport::text_blob("Population")[..], 3000, 12000 + (r * 1100), 0, 0);
+        tt_at(wd, ln, et, &crate::testport::text_blob("Projected")[..], 30000, 12000 + (r * 1100), 0, 0);
+        r += 1;
+    }
+    tt_rule(pa, 3000, 16600, 45000, 16660);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "caption: well formed");
+    crate::testport::assert_text(t, "P[Table A-1. Summary];T2p;Gb;R;Cs[Variable];C[Assumption];R;Cs[Population];C[Projected];R;Cs[Population];C[Projected];R;Cs[Population];C[Projected];R;Cs[Population];C[Projected];", "the caption is not a row");
+}
+#[test]
 fn test_the_cells_of_a_row_cover_the_columns_their_spans_do() {
     let tc: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let mut i: i32 = 0;

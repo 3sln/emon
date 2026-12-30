@@ -2095,6 +2095,35 @@ public static class Tabletest {
         emon.Testport.AssertText(t, "T7w;Gh;R;Ch[];Cc3h[Public];Cc3h[Private];R;Ch[Year];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Gb;R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];", "each group label spans the columns of its rule");
     }
     [Xunit.Fact]
+    public static void TestACaptionCloseOverTheTopRuleIsNotARow() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        int r = 0;
+        // D1247 (ICDAR us-019): `Table A-1. Summary` close over a booktabs table's top rule, an appendix's number after its
+        // `Table`, its title set apart as far as a column (two chunks, as a row of the table's would be). It lies within a
+        // header's reach of the first row (2.4 sizes), but a caption is no header row.
+        int cw = Evidence.WdCount(wd);
+        TtW(wd, et, emon.Testport.TextBlob("Table"), 3000, 8600, 5500, 9400, 0);
+        TtW(wd, et, emon.Testport.TextBlob("A-1."), 5800, 8600, 7800, 9400, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Summary"), 30000, 8600, 33500, 9400, 0);
+        Evidence.LnNew(ln, 1, 3000, 8600, 33500, 9400, 3000, 9200, 33500, 9200, 0, 0, cw, 3);
+        TtRule(pa, 3000, 9800, 45000, 9860);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Variable"), 3000, 10300, 0, 0);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Assumption"), 30000, 10300, 0, 0);
+        TtRule(pa, 3000, 11400, 45000, 11460);
+        while (r < 4) {
+            TtAt(wd, ln, et, emon.Testport.TextBlob("Population"), 3000, 12000 + (r * 1100), 0, 0);
+            TtAt(wd, ln, et, emon.Testport.TextBlob("Projected"), 30000, 12000 + (r * 1100), 0, 0);
+            r += 1;
+        }
+        TtRule(pa, 3000, 16600, 45000, 16660);
+        emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "caption: well formed");
+        emon.Testport.AssertText(t, "P[Table A-1. Summary];T2p;Gb;R;Cs[Variable];C[Assumption];R;Cs[Population];C[Projected];R;Cs[Population];C[Projected];R;Cs[Population];C[Projected];R;Cs[Population];C[Projected];", "the caption is not a row");
+    }
+    [Xunit.Fact]
     public static void TestTheCellsOfARowCoverTheColumnsTheirSpansDo() {
         emon.Port.Cells tc = emon.Port.NewCells();
         int i = 0;

@@ -5956,16 +5956,62 @@ pub(crate) fn tb_back_aligned(rw: &mut crate::port::Cells, sg: &mut crate::port:
     }
     return tb_aligned(rw, sg, r, rb, nr);
 }
-pub(crate) fn tb_first_row(rm: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, nr: i32, y0: i32, align: i32) -> i32 {
+pub(crate) fn tb_caption_lead(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32, w1: i32) -> bool {
+    // D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
+    // D1240 (ICDAR us-025): in any case, as small capitals are drawn (`tABLE 5.`, `TABLE 5.`).
+    let s: i32 = wd_get(wd, w, hd_tstart());
+    let n: i32 = wd_get(wd, w, hd_tlen());
+    let mut ok: i32 = 0;
+    if (w + 1) >= w1 {
+        return 0 == 1;
+    }
+    if (n == 5) && ((crate::port::cells_at(et, s) | 32) == 116) && ((crate::port::cells_at(et, s + 1) | 32) == 97) && ((crate::port::cells_at(et, s + 2) | 32) == 98) && ((crate::port::cells_at(et, s + 3) | 32) == 108) && ((crate::port::cells_at(et, s + 4) | 32) == 101) {
+        ok = 1;
+    }
+    if (n == 6) && ((crate::port::cells_at(et, s) | 32) == 102) && ((crate::port::cells_at(et, s + 1) | 32) == 105) && ((crate::port::cells_at(et, s + 2) | 32) == 103) && ((crate::port::cells_at(et, s + 3) | 32) == 117) && ((crate::port::cells_at(et, s + 4) | 32) == 114) && ((crate::port::cells_at(et, s + 5) | 32) == 101) {
+        ok = 1;
+    }
+    if ok == 0 {
+        return 0 == 1;
+    }
+    if wd_get(wd, w + 1, hd_tlen()) <= 0 {
+        return 0 == 1;
+    }
+    // D1240: and the number follows at a word's space, on its line, not across a gutter (arxiv_7's row `Table | 34733`).
+    if ((2 * (wd_get(wd, w + 1, hd_x0()) - wd_get(wd, w, hd_x1()))) > (wd_get(wd, w, hd_y1()) - wd_get(wd, w, hd_y0()))) || (tb_abs(wd_get(wd, w + 1, hd_y1()) - wd_get(wd, w, hd_y1())) > 200) {
+        return 0 == 1;
+    }
+    let ns: i32 = wd_get(wd, w + 1, hd_tstart());
+    let nl: i32 = wd_get(wd, w + 1, hd_tlen());
+    let c0: i32 = crate::port::cells_at(et, ns);
+    if (c0 >= 48) && (c0 <= 57) {
+        return 1 == 1;
+    }
+    // D1247 (ICDAR us-019): or an appendix's number, a capital and then a digit, after a hyphen or a point or not (`A-1.`,
+    // `B.2`, `S3`).
+    if (c0 >= 65) && (c0 <= 90) && (nl >= 2) {
+        let c1: i32 = crate::port::cells_at(et, ns + 1);
+        if (c1 >= 48) && (c1 <= 57) {
+            return 1 == 1;
+        }
+        if (nl >= 3) && ((c1 == 45) || (c1 == 46)) && (crate::port::cells_at(et, ns + 2) >= 48) && (crate::port::cells_at(et, ns + 2) <= 57) {
+            return 1 == 1;
+        }
+    }
+    return 0 == 1;
+}
+pub(crate) fn tb_first_row(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rm: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, nr: i32, y0: i32, align: i32) -> i32 {
     // The first row of a partial candidate: the first row whose centre is below the top rule y0, and the
     // tabular rows (at most three) directly above it, which are the header when the rule is the one under it: a row close above (at
     // most 2.4 sizes, `tb-back-near`) or, when `align` is 1 (y0 is the top rule of its whole chain: above it is nothing of the table's
     // own), one that lines up with the body's columns whatever its size and pitch (`tb-back-aligned`). P12.2: and then, when `align` is 1, the
     // one-chunk rows over a short rule (`tb-head-reach`: `December 31,` over the years).
     let rb: i32 = tb_body_row(rw, nr, y0);
+    let nw: i32 = wd_count(wd);
     let mut ra: i32 = rb;
     let mut n: i32 = 0;
-    while (ra > 0) && ((ra < nr) && ((n < 3) && ((tb_back_near(rw, ra - 1, ra) == 1) || ((align == 1) && (tb_back_aligned(rw, sg, ra - 1, ra, rb, nr) == 1))))) {
+    // D1247 (ICDAR us-019): never a caption (`Table A-1. Summary of...` close over the top rule).
+    while (ra > 0) && ((ra < nr) && ((n < 3) && ((tb_back_near(rw, ra - 1, ra) == 1) || ((align == 1) && (tb_back_aligned(rw, sg, ra - 1, ra, rb, nr) == 1))))) && !tb_caption_lead(wd, et, crate::port::cells_at(wl, crate::port::cells_at(rw, (ra - 1) * RWS)), nw) {
         ra -= 1;
         n += 1;
     }
@@ -6290,7 +6336,7 @@ pub(crate) fn tb_partial_build(wd: &mut crate::port::Cells, et: &mut crate::port
     let total: i32 = tb_rows(wd, et, w0, w1, ex0 - POS_TOL, ya - 9000, ex1 + POS_TOL, yb, wl, rw, sg);
     let body_start: i32 = tb_body_row(rw, total, ya);
     let nr: i32 = tb_partial_end(rw, rm, total, body_start, ex0, ex1);
-    let ra: i32 = tb_first_row(rm, rw, sg, nr, ya, align);
+    let ra: i32 = tb_first_row(wd, et, wl, rm, rw, sg, nr, ya, align);
     let mut bottom: i32 = yb;
     let nt: i32 = tb_rows_of(tb, TBS);
     let c0: i32 = tb_rows_of(tc, TCS);
@@ -6393,7 +6439,7 @@ pub(crate) fn tb_partial_try(wd: &mut crate::port::Cells, et: &mut crate::port::
     let t: i32 = tb_partial_build(wd, et, w0, w1, page, ex0, ex1, ya, yb, align, rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx);
     if t >= 0 {
         let nr: i32 = tb_rows_of(rw, RWS);
-        let ra: i32 = tb_first_row(rm, rw, sg, nr, ya, align);
+        let ra: i32 = tb_first_row(wd, et, wl, rm, rw, sg, nr, ya, align);
         let nx1: i32 = tb_extend(wd, w0, w1, rw, sg, ra, nr, ex1, 1, rm, pr, ry);
         let nx0: i32 = tb_extend(wd, w0, w1, rw, sg, ra, nr, ex0, -1, rm, pr, ry);
         if (nx1 > ex1) || (nx0 < ex0) {
@@ -6407,33 +6453,6 @@ pub(crate) fn tb_partial_try(wd: &mut crate::port::Cells, et: &mut crate::port::
         tb_reject(tb, tc, tw, tx, nt, c0, wl0, xl0);
     }
     return 0;
-}
-pub(crate) fn tb_caption_lead(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32, w1: i32) -> bool {
-    // D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
-    // D1240 (ICDAR us-025): in any case, as small capitals are drawn (`tABLE 5.`, `TABLE 5.`).
-    let s: i32 = wd_get(wd, w, hd_tstart());
-    let n: i32 = wd_get(wd, w, hd_tlen());
-    let mut ok: i32 = 0;
-    if (w + 1) >= w1 {
-        return 0 == 1;
-    }
-    if (n == 5) && ((crate::port::cells_at(et, s) | 32) == 116) && ((crate::port::cells_at(et, s + 1) | 32) == 97) && ((crate::port::cells_at(et, s + 2) | 32) == 98) && ((crate::port::cells_at(et, s + 3) | 32) == 108) && ((crate::port::cells_at(et, s + 4) | 32) == 101) {
-        ok = 1;
-    }
-    if (n == 6) && ((crate::port::cells_at(et, s) | 32) == 102) && ((crate::port::cells_at(et, s + 1) | 32) == 105) && ((crate::port::cells_at(et, s + 2) | 32) == 103) && ((crate::port::cells_at(et, s + 3) | 32) == 117) && ((crate::port::cells_at(et, s + 4) | 32) == 114) && ((crate::port::cells_at(et, s + 5) | 32) == 101) {
-        ok = 1;
-    }
-    if ok == 0 {
-        return 0 == 1;
-    }
-    if wd_get(wd, w + 1, hd_tlen()) <= 0 {
-        return 0 == 1;
-    }
-    // D1240: and the number follows at a word's space, on its line, not across a gutter (arxiv_7's row `Table | 34733`).
-    if ((2 * (wd_get(wd, w + 1, hd_x0()) - wd_get(wd, w, hd_x1()))) > (wd_get(wd, w, hd_y1()) - wd_get(wd, w, hd_y0()))) || (tb_abs(wd_get(wd, w + 1, hd_y1()) - wd_get(wd, w, hd_y1())) > 200) {
-        return 0 == 1;
-    }
-    return (crate::port::cells_at(et, wd_get(wd, w + 1, hd_tstart())) >= 48) && (crate::port::cells_at(et, wd_get(wd, w + 1, hd_tstart())) <= 57);
 }
 pub fn tb_gap_caption(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, ex0: i32, ex1: i32, last: i32, yj: i32) -> bool {
     // D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent. D1240: over it, as a caption
