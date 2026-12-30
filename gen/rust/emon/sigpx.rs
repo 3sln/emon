@@ -44,6 +44,10 @@ pub fn sp_cover() -> i32 {
     // `sig-cover`: the share (per cent) of its box that strokes cover at most.
     return 40;
 }
+pub fn sp_tort_max() -> i32 {
+    // D1252 (#64): the longest path of a pen's ink over its box's diagonal, squared, per cent (`sg-tort`'s units): 3600 is 6 times. A pen's is 2 to 3 times; a printed halftone tint's dots (a census form's office-use box) are 12 times and more.
+    return 3600;
+}
 pub fn sp_min_ink() -> i32 {
     // The fewest ink pixels a signature has.
     return 40;
@@ -559,6 +563,10 @@ pub(crate) fn sp_judge(page1: i32, views: &mut crate::port::Cells, srcview: i32,
     }
     ln = (ink / sw) as i64;
     if (((ln * ln) / 4) * 100) < (((((wpx as i64) * (wpx as i64)) + ((hpx as i64) * (hpx as i64))) / 4) * (sg_tort() as i64)) {
+        return 0;
+    }
+    // D1252 (#64): ink whose path is many times its diagonal is a screen of dots, a printed tint, not a pen's loops.
+    if (((ln * ln) / 4) * 100) > (((((wpx as i64) * (wpx as i64)) + ((hpx as i64) * (hpx as i64))) / 4) * (sp_tort_max() as i64)) {
         return 0;
     }
     if (w <= sg_ini_w()) && (h <= sg_ini_h()) {

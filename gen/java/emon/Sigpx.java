@@ -41,6 +41,10 @@ public final class Sigpx {
         // `sig-cover`: the share (per cent) of its box that strokes cover at most.
         return 40;
     }
+    public static int spTortMax() {
+        // D1252 (#64): the longest path of a pen's ink over its box's diagonal, squared, per cent (`sg-tort`'s units): 3600 is 6 times. A pen's is 2 to 3 times; a printed halftone tint's dots (a census form's office-use box) are 12 times and more.
+        return 3600;
+    }
     public static int spMinInk() {
         // The fewest ink pixels a signature has.
         return 40;
@@ -556,6 +560,10 @@ public final class Sigpx {
         }
         ln = (long) (ink / sw);
         if ((((ln * ln) / 4) * 100) < ((((((long) wpx) * ((long) wpx)) + (((long) hpx) * ((long) hpx))) / 4) * ((long) Sigmark.sgTort()))) {
+            return 0;
+        }
+        // D1252 (#64): ink whose path is many times its diagonal is a screen of dots, a printed tint, not a pen's loops.
+        if ((((ln * ln) / 4) * 100) > ((((((long) wpx) * ((long) wpx)) + (((long) hpx) * ((long) hpx))) / 4) * ((long) spTortMax()))) {
             return 0;
         }
         if ((w <= Sigmark.sgIniW()) && (h <= Sigmark.sgIniH())) {

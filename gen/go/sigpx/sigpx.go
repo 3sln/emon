@@ -58,6 +58,11 @@ func SpCover() int32 {
 	return 40
 }
 
+func SpTortMax() int32 {
+	// D1252 (#64): the longest path of a pen's ink over its box's diagonal, squared, per cent (`sg-tort`'s units): 3600 is 6 times. A pen's is 2 to 3 times; a printed halftone tint's dots (a census form's office-use box) are 12 times and more.
+	return 3600
+}
+
 func SpMinInk() int32 {
 	// The fewest ink pixels a signature has.
 	return 40
@@ -592,6 +597,10 @@ func spJudge(page1 int32, views *port.Cells, srcview int32, owords *port.Cells, 
 	}
 	ln = int64(ink / sw)
 	if (((ln * ln) / 4) * 100) < ((((int64(wpx) * int64(wpx)) + (int64(hpx) * int64(hpx))) / 4) * int64(sigmark.SgTort())) {
+		return 0
+	}
+	// D1252 (#64): ink whose path is many times its diagonal is a screen of dots, a printed tint, not a pen's loops.
+	if (((ln * ln) / 4) * 100) > ((((int64(wpx) * int64(wpx)) + (int64(hpx) * int64(hpx))) / 4) * int64(SpTortMax())) {
 		return 0
 	}
 	if (w <= sigmark.SgIniW()) && (h <= sigmark.SgIniH()) {

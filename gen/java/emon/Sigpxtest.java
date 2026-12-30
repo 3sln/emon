@@ -108,6 +108,31 @@ public final class Sigpxtest {
         spxZig(b, 120, 98, 70, 24, 36, 20, 40, 120);
         emon.Testport.assertEq(spxFind(rules, ow, et, b, cand), 1, "the same geometry in one ink remains a signature");
     }
+    public static void testAPrintedTintOverALineIsNoSignature() {
+        // D1252 (#64): a census form's office-use box, screened gray-green over its bottom border: a dot in every fifth pixel,
+        // staggered (no row is a line), thin and sparse as a pen's ink, but its path is nine times its box's diagonal.
+        emon.Port.Bitmap b = emon.Port.bitmapNew(300, 120, 3);
+        emon.Port.Cells rules = emon.Port.newCells();
+        emon.Port.Cells ow = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells cand = emon.Port.newCells();
+        int x = 0;
+        int y = 50;
+        spxPaper(b);
+        spxLine(b, 20, 280, 100);
+        while (y < 96) {
+            x = 40;
+            while (x < 200) {
+                if (((x + (2 * y)) % 5) == 0) {
+                    spxDot(b, x, y, 1, 126, 153, 133);
+                }
+                x += 1;
+            }
+            y += 1;
+        }
+        spxRule(rules, 20, 280, 100);
+        emon.Testport.assertEq(spxFind(rules, ow, et, b, cand), 0, "a screen of dots is no pen");
+    }
     public static void testAPenOverALineIsASignature() {
         emon.Port.Bitmap b = emon.Port.bitmapNew(300, 120, 3);
         emon.Port.Cells rules = emon.Port.newCells();

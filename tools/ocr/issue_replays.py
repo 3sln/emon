@@ -75,7 +75,9 @@ def read_lock():
                             f"{name}: invalid current interpretation digest")
                 paired.setdefault(member, set()).add(case["sha256"][photo["path"]])
             else:
+                # An exact public download the report names (#64: a U.S. government form) carries its licence.
                 require(all(item["source"].startswith("https://github.com/user-attachments/assets/")
+                            or (item["source"].startswith("https://") and item.get("licence"))
                             for item in case["inputs"]), f"{name}: missing attachment source")
         require(name not in ids, f"duplicate fixture ID {name!r}")
         ids.add(name)
@@ -93,7 +95,11 @@ def read_lock():
         else:
             require(re.fullmatch(r"[a-f0-9]{64}", case["model_sha256"]),
                     f"{name}: missing current Model digest")
-            require(case["flags"][2:] == (["--detail=lines"] if bundle else []) and case["flags"][0] == "--ocr=4"
+            # A report's own level and locale (#64: `ocr:1`, es-PR) replay as it read.
+            extra = case["flags"][2:]
+            require((extra == ["--detail=lines"] if bundle else
+                     (extra == [] or (len(extra) == 1 and re.fullmatch(r"--locale=[a-z]{2,3}(-[A-Z]{2})?", extra[0]))))
+                    and case["flags"][0] in {"--ocr=4", "--ocr=1"}
                     and case["flags"][1] in {"--ocr-engine=mlkit-text", "--ocr-engine=tesseract",
                                             "--ocr-engines=ppocr-alone"},
                     f"{name}: invalid replay options")

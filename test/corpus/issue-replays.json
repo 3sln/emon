@@ -3942,6 +3942,37 @@
         "model.html": "65945c735e8c64f2bed465b405c5c4cacb19327938f1f318bcc29a12d7f1a8cb",
         "annotations.json": "f8e8713ad3e21754bf5b19f1f3a4819c453d92548844b129ec0e39d4b599ba25"
       }
+    },
+    {
+      "id": "64-tess",
+      "issue": "https://github.com/3sln/emon/issues/64",
+      "reporter": "raystubbs",
+      "inputs": [
+        {
+          "path": "inputs/p93-footer.jpg",
+          "source": "https://www.archives.gov/files/research/census/1850/form93-40.jpg",
+          "licence": "U.S. government publication (U.S. Census Bureau / National Archives), unmodified"
+        }
+      ],
+      "regression": "A printed halftone tint over a blank census form's border read as a signature (D1252).",
+      "flags": [
+        "--ocr=1",
+        "--ocr-engine=tesseract",
+        "--locale=es-PR"
+      ],
+      "model_sha256": "53d040551163472fc347f2dfebcf3dc7fda2c88392e8782a4876ca77b407e93e",
+      "sha256": {
+        "inputs/p93-footer.jpg": "4472e0538ee648e58bc826ddc8a5173b3a4313a5cda41276835f3a7ff5e46c18",
+        "model.html": "a236ecc03abed53514cb7e633708b8ce638a315f855b3a9ef9b014b50e226a4e",
+        "model.json": "53d040551163472fc347f2dfebcf3dc7fda2c88392e8782a4876ca77b407e93e",
+        "transcript/bitmap-0001.png": "c279531ce235e57e5e2fe1ed16758c85d178abed625cab6521bfe3680e81da0c",
+        "transcript/bitmap-0002.png": "560eaf48939c35a9bb2935cc98b1ec0a5e16709123dd3eafff4bde30c35c41d1",
+        "transcript/bitmap-0003.png": "2b84567a2d2448f508b33ab5650560c3116d0161be2f8ef9eeb705db4d7801e8",
+        "transcript/bitmap-0004.png": "572bf06d86ce649651f99a1a0ced1481fd96acfba7ebcb33ddd2dba39404a614",
+        "transcript/bitmap-0005.png": "3d26022af0efd02b73c0f7b36ba9b136945561e9050447f513519416f0b25788",
+        "transcript/bitmap-0006.png": "510358d58c31efa530e103602fd829f1c019713a17c4affc6686bf2d6f7244b0",
+        "transcript/transcript.edn": "600df7abfae99bfc7ce2094404ec5e4817833276d4931b3681b58b824050377e"
+      }
     }
   ]
 }

@@ -22819,3 +22819,35 @@ first rule.
 - [ ] Open: the right cut is in the table builder: a first row made only
   of furniture words is dropped from the table, and the table kept.
 - [ ] **Signed off** (maintainer)
+
+### D1252: a printed halftone tint over a rule is no signature (#64)
+
+Issue #64: a blank 1950 Puerto Rico census form (NARA's scan, Tesseract
+spa) gave two inferred gray signatures. Reproduced here: the second, over
+the office-use box's bottom border. Its "ink" was the box's screened
+gray-green tint: 34,565 dots, 4 px across, 17% coverage. That is as thin
+and sparse as a pen's, and the dots' path is long enough to pass
+`sg-tort`'s loops.
+
+- [x] `sp-tort-max` (3600: the path at most 6 times the box's diagonal):
+  ink whose path is longer is a screen of dots, not a pen. The fixtures'
+  pens are 2.0 to 2.6 times; the tint is 12.7. Ink evenness (an 8 x 8
+  grid) did not separate them (34/64 against 34-51/64).
+- [x] Law (sigpxtest): `test-a-printed-tint-over-a-line-is-no-signature`
+  (a staggered 1 px screen; fails on the old code).
+- [x] Issue replay `64-tess` (the exact NARA JPEG; the report's `ocr:1`
+  and `es-PR`). `tools/ocr/issue_replays.py` now takes:
+  - a licensed public source besides GitHub attachments;
+  - `--ocr=1` besides `--ocr=4`;
+  - one `--locale=TAG`.
+
+  The old build gives the signature on it, the new none.
+- [x] cc238 against 236:
+  - Records: 935 shared, none changed.
+  - Res, holdout, table pins, layouts and sdk the same.
+  - Issue replays: 137.
+  - Gates: `bb sigs`, `bb seals` and `bb sealpx` ok.
+- [ ] Open: the report's first signature, `DE FAMILIA`, over printed type
+  that the reporter's OCR read with low confidence (`ENUMERACIÓN`, 230).
+  It is not reproduced with this machine's Tesseract.
+- [ ] **Signed off** (maintainer)

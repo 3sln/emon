@@ -111,6 +111,32 @@ fn test_raster_curves_of_two_inks_are_no_signature() {
     crate::testport::assert_eq(spx_find(rules, ow, et, b, cand), 1, "the same geometry in one ink remains a signature");
 }
 #[test]
+fn test_a_printed_tint_over_a_line_is_no_signature() {
+    // D1252 (#64): a census form's office-use box, screened gray-green over its bottom border: a dot in every fifth pixel,
+    // staggered (no row is a line), thin and sparse as a pen's ink, but its path is nine times its box's diagonal.
+    let b: &crate::port::Bitmap = &crate::port::bitmap_new(300, 120, 3);
+    let rules: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ow: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let cand: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut x: i32 = 0;
+    let mut y: i32 = 50;
+    spx_paper(b);
+    spx_line(b, 20, 280, 100);
+    while y < 96 {
+        x = 40;
+        while x < 200 {
+            if ((x + (2 * y)) % 5) == 0 {
+                spx_dot(b, x, y, 1, 126, 153, 133);
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    spx_rule(rules, 20, 280, 100);
+    crate::testport::assert_eq(spx_find(rules, ow, et, b, cand), 0, "a screen of dots is no pen");
+}
+#[test]
 fn test_a_pen_over_a_line_is_a_signature() {
     let b: &crate::port::Bitmap = &crate::port::bitmap_new(300, 120, 3);
     let rules: &mut crate::port::Cells = &mut crate::port::Cells::new();
