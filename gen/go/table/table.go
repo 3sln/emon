@@ -12950,6 +12950,126 @@ func TbPrunePhantom(tb *port.Cells, k int32, tc *port.Cells, tx *port.Cells) int
 	return merged
 }
 
+func tbFillEmpty(wd *port.Cells, w0 int32, w1 int32, gfl *port.Cells, j int32) bool {
+	// D1236: is no word's centre in fill j: a chart's bars carry their labels beside them, a schedule's blocks and a shaded line their words.
+	var w int32 = w0
+	var cx int32 = 0
+	var cy int32 = 0
+	for w < w1 {
+		cx = (evidence.WdGet(wd, w, evidence.HdX0()) + evidence.WdGet(wd, w, evidence.HdX1())) / 2
+		cy = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
+		if (cx >= glayer.GflGet(gfl, j, glayer.GffX0())) && ((cx <= glayer.GflGet(gfl, j, glayer.GffX1())) && ((cy >= glayer.GflGet(gfl, j, glayer.GffY0())) && (cy <= glayer.GflGet(gfl, j, glayer.GffY1())))) {
+			return 0 == 1
+		}
+		w += 1
+	}
+	return 1 == 1
+}
+
+func tbBarApart(gfl *port.Cells, f0 int32, f1 int32, j int32, dir int32) bool {
+	// D1236: does no other fill on fill j's baseline (`dir` 0: its bottom, 1: its left edge) touch or overlap it across: a chart's bars
+	// stand apart, a table's shaded cells tile the row. A fill that holds j (the chart's plot area behind it) is no neighbour.
+	var k int32 = f0
+	for k < f1 {
+		if (k != j) && !((glayer.GflGet(gfl, k, glayer.GffX0()) <= glayer.GflGet(gfl, j, glayer.GffX0())) && ((glayer.GflGet(gfl, k, glayer.GffY0()) <= glayer.GflGet(gfl, j, glayer.GffY0())) && ((glayer.GflGet(gfl, k, glayer.GffX1()) >= glayer.GflGet(gfl, j, glayer.GffX1())) && (glayer.GflGet(gfl, k, glayer.GffY1()) >= glayer.GflGet(gfl, j, glayer.GffY1()))))) {
+			if dir == 0 {
+				if (tbAbs(glayer.GflGet(gfl, k, glayer.GffY1())-glayer.GflGet(gfl, j, glayer.GffY1())) <= 100) && ((glayer.GflGet(gfl, k, glayer.GffX0()) <= (glayer.GflGet(gfl, j, glayer.GffX1()) + 100)) && (glayer.GflGet(gfl, k, glayer.GffX1()) >= (glayer.GflGet(gfl, j, glayer.GffX0()) - 100))) {
+					return 0 == 1
+				}
+			} else if (tbAbs(glayer.GflGet(gfl, k, glayer.GffX0())-glayer.GflGet(gfl, j, glayer.GffX0())) <= 100) && ((glayer.GflGet(gfl, k, glayer.GffY0()) <= (glayer.GflGet(gfl, j, glayer.GffY1()) + 100)) && (glayer.GflGet(gfl, k, glayer.GffY1()) >= (glayer.GflGet(gfl, j, glayer.GffY0()) - 100))) {
+				return 0 == 1
+			}
+		}
+		k += 1
+	}
+	return 1 == 1
+}
+
+func tbBarRun(wd *port.Cells, w0 int32, w1 int32, gfl *port.Cells, f0 int32, f1 int32, x0 int32, y0 int32, x1 int32, y1 int32) bool {
+	// D1236 (ICDAR us-028): is there a bar chart over the box x0..y1: three or more fills that overlap it, each under a fifth of the box across,
+	// on one baseline (their bottoms, or their left edges, within a point), apart from each other (`tb-bar-apart`), whose lengths differ
+	// (the longest half again the shortest), and with no word in them (`tb-fill-empty`). Not on a page of more than 400 fills.
+	// A table's shading is rows the table's width or columns of one height, never bars of a series.
+	var bw int32 = (x1 - x0) / 5
+	var bh int32 = (y1 - y0) / 5
+	var i int32 = f0
+	var j int32 = 0
+	var n int32 = 0
+	var lo int32 = 0
+	var hi int32 = 0
+	var extent int32 = 0
+	var dir int32 = 0
+	if (f1 - f0) > 400 {
+		return 0 == 1
+	}
+	for i < f1 {
+		dir = 0
+		for dir < 2 {
+			n = 0
+			lo = 2000000000
+			hi = 0
+			j = f0
+			for j < f1 {
+				var ax0 int32 = glayer.GflGet(gfl, j, glayer.GffX0())
+				var ay0 int32 = glayer.GflGet(gfl, j, glayer.GffY0())
+				var ax1 int32 = glayer.GflGet(gfl, j, glayer.GffX1())
+				var ay1 int32 = glayer.GflGet(gfl, j, glayer.GffY1())
+				if (ax0 < x1) && ((ax1 > x0) && ((ay0 < y1) && (ay1 > y0))) {
+					if dir == 0 {
+						if ((ax1 - ax0) < bw) && (((ay1 - ay0) > 100) && ((tbAbs(ay1-glayer.GflGet(gfl, i, glayer.GffY1())) <= 100) && (tbBarApart(gfl, f0, f1, j, 0) && tbFillEmpty(wd, w0, w1, gfl, j)))) {
+							n += 1
+							extent = ay1 - ay0
+							if extent < lo {
+								lo = extent
+							}
+							if extent > hi {
+								hi = extent
+							}
+						}
+					} else if ((ay1 - ay0) < bh) && (((ax1 - ax0) > 100) && ((tbAbs(ax0-glayer.GflGet(gfl, i, glayer.GffX0())) <= 100) && (tbBarApart(gfl, f0, f1, j, 1) && tbFillEmpty(wd, w0, w1, gfl, j)))) {
+						n += 1
+						extent = ax1 - ax0
+						if extent < lo {
+							lo = extent
+						}
+						if extent > hi {
+							hi = extent
+						}
+					}
+				}
+				j += 1
+			}
+			if (n >= 3) && ((hi * 2) >= (lo * 3)) {
+				return 1 == 1
+			}
+			dir += 1
+		}
+		i += 1
+	}
+	return 0 == 1
+}
+
+func tbChartFilter(tb *port.Cells, first int32, wd *port.Cells, w0 int32, w1 int32, gfl *port.Cells, f0 int32, f1 int32) int32 {
+	// D1236: drop the whitespace candidates, and those read from rules (its gridlines), over a bar chart (`tb-bar-run`): the words around its bars are its axes' ticks and labels,
+	// which figures (`emon.figclass`) take as a chart's when no table has claimed them.
+	var i int32 = first
+	var out int32 = first
+	var f int32 = 0
+	for i < tbRowsOf(tb, tagtable.Tbs) {
+		if !(((port.CellsAt(tb, (i*tagtable.Tbs)+5) == pfWhitespace) || (port.CellsAt(tb, (i*tagtable.Tbs)+5) == pfPartial)) && tbBarRun(wd, w0, w1, gfl, f0, f1, port.CellsAt(tb, (i*tagtable.Tbs)+1), port.CellsAt(tb, (i*tagtable.Tbs)+2), port.CellsAt(tb, (i*tagtable.Tbs)+3), port.CellsAt(tb, (i*tagtable.Tbs)+4))) {
+			f = 0
+			for f < tagtable.Tbs {
+				port.CellsSet(tb, (out*tagtable.Tbs)+f, port.CellsAt(tb, (i*tagtable.Tbs)+f))
+				f += 1
+			}
+			out += 1
+		}
+		i += 1
+	}
+	port.CellsDrop(tb, out*tagtable.Tbs)
+	return 0
+}
+
 func tbPanelFilter(tb *port.Cells, first int32, owner *port.Cells) int32 {
 	var i int32 = first
 	var out int32 = first
@@ -13998,6 +14118,7 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 			if panel.PnOwner(wd, et, grl, p, g4, g5) > 0 {
 				tbPanelFilter(tb, t0, g5)
 			}
+			tbChartFilter(tb, t0, wd, wi, wj, gfl, ui, uj)
 			tbSelect(tb, t0, s3, s9, s8, grg, tc, wd, et, tw)
 			nk = tbRowsOf(tb, tagtable.Tbs)
 			tbTags(wd, et, p, wi, wj, grl, qi, qj, se, sc, ss, gl, mk, g0, g1, g2, g3, g4, g5, tv, tb, t0, tc, tw, tx, s7, s3)

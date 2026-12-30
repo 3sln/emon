@@ -613,6 +613,42 @@ func TestAWrappedHeadingOverABooktabsTableIsOneCell(emonT *testing.T) {
 	port.AssertText(emonT, t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row")
 }
 
+func TestTheTicksAroundABarChartAreNoTable(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	var r int32 = 0
+	// D1236 (ICDAR us-028): a bar chart's plot area, four bars apart on one baseline, the left axis's ticks, a series' labels and the right axis's beside
+	// them. Their rows line up as a table's would; the bars say it is a chart.
+	ttFill(pa, 11000, 10000, 37000, 19000, 12632256)
+	for r < 4 {
+		ttFill(pa, 13000+(r*5000), 19000-((r+1)*2000), 15000+(r*5000), 19000, 16711680)
+		r += 1
+	}
+	ttWord(wd, ln, et, port.TextBlob("100"), 7600, 9600, 10200, 10400, 0)
+	ttWord(wd, ln, et, port.TextBlob("50"), 38000, 9600, 40000, 10400, 0)
+	ttWord(wd, ln, et, port.TextBlob("1990s"), 24000, 9600, 27600, 10400, 0)
+	ttWord(wd, ln, et, port.TextBlob("80"), 7600, 11400, 10200, 12200, 0)
+	ttWord(wd, ln, et, port.TextBlob("40"), 38000, 11400, 40000, 12200, 0)
+	ttWord(wd, ln, et, port.TextBlob("1980s"), 24000, 11400, 27600, 12200, 0)
+	ttWord(wd, ln, et, port.TextBlob("60"), 7600, 13200, 10200, 14000, 0)
+	ttWord(wd, ln, et, port.TextBlob("30"), 38000, 13200, 40000, 14000, 0)
+	ttWord(wd, ln, et, port.TextBlob("1970s"), 24000, 13200, 27600, 14000, 0)
+	ttWord(wd, ln, et, port.TextBlob("40"), 7600, 15000, 10200, 15800, 0)
+	ttWord(wd, ln, et, port.TextBlob("20"), 38000, 15000, 40000, 15800, 0)
+	ttWord(wd, ln, et, port.TextBlob("1960s"), 24000, 15000, 27600, 15800, 0)
+	ttWord(wd, ln, et, port.TextBlob("20"), 7600, 16800, 10200, 17600, 0)
+	ttWord(wd, ln, et, port.TextBlob("10"), 38000, 16800, 40000, 17600, 0)
+	ttWord(wd, ln, et, port.TextBlob("1950s"), 24000, 16800, 27600, 17600, 0)
+	ttWord(wd, ln, et, port.TextBlob("0"), 7600, 18600, 10200, 19400, 0)
+	ttWord(wd, ln, et, port.TextBlob("0"), 38000, 18600, 40000, 19400, 0)
+	ttWord(wd, ln, et, port.TextBlob("1940s"), 24000, 18600, 27600, 19400, 0)
+	port.AssertEq(emonT, ttRun(wd, ln, et, pa, t), 0, "bar chart: well formed")
+	port.AssertText(emonT, t, "P[100];P[1990s];P[50];P[80];P[1980s];P[40];P[60];P[1970s];P[30];P[40];P[1960s];P[20];P[20];P[1950s];P[10];P[0];P[1940s];P[0];", "the ticks are a chart's, no table")
+}
+
 func TestAHeaderSetRightOverItsFiguresIsInTheirColumn(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

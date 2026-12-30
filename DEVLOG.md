@@ -22299,3 +22299,32 @@ exclusion rate` starts at x 222 in a channel of 208..273. The midpoint,
   - One replay run hit an I/O error reading the external corpus SSD;
     the case passed when rerun.
 - [ ] **Signed off** (maintainer)
+
+### D1236: the ticks around a bar chart are no table
+
+ICDAR us-028's first page is a bar chart: a grey plot area, red bars on
+one baseline, enrolment ticks (`20,000` to `0`) on the left, incident
+ticks (`100` to `0`) and decade labels on the right. Tables are decided
+before figures, and `emon.figclass` gives way to a table that holds a
+region's text. The chart's gridlines and ticks became a 4-column table
+read from its rules (47 false relations), and the chart no figure.
+
+- [x] `tb-chart-filter`, run on each page after the whitespace
+  candidates: it drops a whitespace candidate, or one read from rules,
+  over a bar run (`tb-bar-run`). A bar run is three or more fills
+  overlapping the candidate, each under a fifth of it across, on one
+  baseline (bottoms, or left edges, within a point), whose lengths
+  differ by half again. Not on a page of more than 400 fills.
+  - The bars must stand apart (`tb-bar-apart`): a table's shaded header
+    cells share a bottom edge and differ in height across row spans
+    (ICDAR eu-018 lost a table before this). A fill that holds the bar
+    (the plot area) is no neighbour.
+  - The bars must hold no word (`tb-fill-empty`): a conference
+    schedule's coloured sessions (pdfa-eng-wds 0556745) and a contract
+    TOC's shaded lines (cuad_8) changed before this.
+- [x] Law `test-the-ticks-around-a-bar-chart-are-no-table`: before the
+  change the ticks and labels were a 3-column whitespace table.
+- [x] Table pins: us-028 false relations 47 to 0 (re-pinned).
+- [x] cc224 against 223: 1 corpus record changed (no gain or loss); no
+  general layout changed; every check passed.
+- [ ] **Signed off** (maintainer)

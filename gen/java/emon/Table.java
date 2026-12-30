@@ -12531,6 +12531,122 @@ public final class Table {
         }
         return merged;
     }
+    public static boolean tbFillEmpty(emon.Port.Cells wd, int w0, int w1, emon.Port.Cells gfl, int j) {
+        // D1236: is no word's centre in fill j: a chart's bars carry their labels beside them, a schedule's blocks and a shaded line their words.
+        int w = w0;
+        int cx = 0;
+        int cy = 0;
+        while (w < w1) {
+            cx = (Evidence.wdGet(wd, w, Evidence.hdX0()) + Evidence.wdGet(wd, w, Evidence.hdX1())) / 2;
+            cy = (Evidence.wdGet(wd, w, Evidence.hdY0()) + Evidence.wdGet(wd, w, Evidence.hdY1())) / 2;
+            if ((cx >= Glayer.gflGet(gfl, j, Glayer.gffX0())) && ((cx <= Glayer.gflGet(gfl, j, Glayer.gffX1())) && ((cy >= Glayer.gflGet(gfl, j, Glayer.gffY0())) && (cy <= Glayer.gflGet(gfl, j, Glayer.gffY1()))))) {
+                return 0 == 1;
+            }
+            w += 1;
+        }
+        return 1 == 1;
+    }
+    public static boolean tbBarApart(emon.Port.Cells gfl, int f0, int f1, int j, int dir) {
+        // D1236: does no other fill on fill j's baseline (`dir` 0: its bottom, 1: its left edge) touch or overlap it across: a chart's bars
+        // stand apart, a table's shaded cells tile the row. A fill that holds j (the chart's plot area behind it) is no neighbour.
+        int k = f0;
+        while (k < f1) {
+            if ((k != j) && !((Glayer.gflGet(gfl, k, Glayer.gffX0()) <= Glayer.gflGet(gfl, j, Glayer.gffX0())) && ((Glayer.gflGet(gfl, k, Glayer.gffY0()) <= Glayer.gflGet(gfl, j, Glayer.gffY0())) && ((Glayer.gflGet(gfl, k, Glayer.gffX1()) >= Glayer.gflGet(gfl, j, Glayer.gffX1())) && (Glayer.gflGet(gfl, k, Glayer.gffY1()) >= Glayer.gflGet(gfl, j, Glayer.gffY1())))))) {
+                if (dir == 0) {
+                    if ((tbAbs(Glayer.gflGet(gfl, k, Glayer.gffY1()) - Glayer.gflGet(gfl, j, Glayer.gffY1())) <= 100) && ((Glayer.gflGet(gfl, k, Glayer.gffX0()) <= (Glayer.gflGet(gfl, j, Glayer.gffX1()) + 100)) && (Glayer.gflGet(gfl, k, Glayer.gffX1()) >= (Glayer.gflGet(gfl, j, Glayer.gffX0()) - 100)))) {
+                        return 0 == 1;
+                    }
+                } else if ((tbAbs(Glayer.gflGet(gfl, k, Glayer.gffX0()) - Glayer.gflGet(gfl, j, Glayer.gffX0())) <= 100) && ((Glayer.gflGet(gfl, k, Glayer.gffY0()) <= (Glayer.gflGet(gfl, j, Glayer.gffY1()) + 100)) && (Glayer.gflGet(gfl, k, Glayer.gffY1()) >= (Glayer.gflGet(gfl, j, Glayer.gffY0()) - 100)))) {
+                    return 0 == 1;
+                }
+            }
+            k += 1;
+        }
+        return 1 == 1;
+    }
+    public static boolean tbBarRun(emon.Port.Cells wd, int w0, int w1, emon.Port.Cells gfl, int f0, int f1, int x0, int y0, int x1, int y1) {
+        // D1236 (ICDAR us-028): is there a bar chart over the box x0..y1: three or more fills that overlap it, each under a fifth of the box across,
+        // on one baseline (their bottoms, or their left edges, within a point), apart from each other (`tb-bar-apart`), whose lengths differ
+        // (the longest half again the shortest), and with no word in them (`tb-fill-empty`). Not on a page of more than 400 fills.
+        // A table's shading is rows the table's width or columns of one height, never bars of a series.
+        int bw = (x1 - x0) / 5;
+        int bh = (y1 - y0) / 5;
+        int i = f0;
+        int j = 0;
+        int n = 0;
+        int lo = 0;
+        int hi = 0;
+        int extent = 0;
+        int dir = 0;
+        if ((f1 - f0) > 400) {
+            return 0 == 1;
+        }
+        while (i < f1) {
+            dir = 0;
+            while (dir < 2) {
+                n = 0;
+                lo = 2000000000;
+                hi = 0;
+                j = f0;
+                while (j < f1) {
+                    int ax0 = Glayer.gflGet(gfl, j, Glayer.gffX0());
+                    int ay0 = Glayer.gflGet(gfl, j, Glayer.gffY0());
+                    int ax1 = Glayer.gflGet(gfl, j, Glayer.gffX1());
+                    int ay1 = Glayer.gflGet(gfl, j, Glayer.gffY1());
+                    if ((ax0 < x1) && ((ax1 > x0) && ((ay0 < y1) && (ay1 > y0)))) {
+                        if (dir == 0) {
+                            if (((ax1 - ax0) < bw) && (((ay1 - ay0) > 100) && ((tbAbs(ay1 - Glayer.gflGet(gfl, i, Glayer.gffY1())) <= 100) && (tbBarApart(gfl, f0, f1, j, 0) && tbFillEmpty(wd, w0, w1, gfl, j))))) {
+                                n += 1;
+                                extent = ay1 - ay0;
+                                if (extent < lo) {
+                                    lo = extent;
+                                }
+                                if (extent > hi) {
+                                    hi = extent;
+                                }
+                            }
+                        } else if (((ay1 - ay0) < bh) && (((ax1 - ax0) > 100) && ((tbAbs(ax0 - Glayer.gflGet(gfl, i, Glayer.gffX0())) <= 100) && (tbBarApart(gfl, f0, f1, j, 1) && tbFillEmpty(wd, w0, w1, gfl, j))))) {
+                            n += 1;
+                            extent = ax1 - ax0;
+                            if (extent < lo) {
+                                lo = extent;
+                            }
+                            if (extent > hi) {
+                                hi = extent;
+                            }
+                        }
+                    }
+                    j += 1;
+                }
+                if ((n >= 3) && ((hi * 2) >= (lo * 3))) {
+                    return 1 == 1;
+                }
+                dir += 1;
+            }
+            i += 1;
+        }
+        return 0 == 1;
+    }
+    public static int tbChartFilter(emon.Port.Cells tb, int first, emon.Port.Cells wd, int w0, int w1, emon.Port.Cells gfl, int f0, int f1) {
+        // D1236: drop the whitespace candidates, and those read from rules (its gridlines), over a bar chart (`tb-bar-run`): the words around its bars are its axes' ticks and labels,
+        // which figures (`emon.figclass`) take as a chart's when no table has claimed them.
+        int i = first;
+        int out = first;
+        int f = 0;
+        while (i < tbRowsOf(tb, Tagtable.TBS)) {
+            if (!(((emon.Port.cellsAt(tb, (i * Tagtable.TBS) + 5) == PF_WHITESPACE) || (emon.Port.cellsAt(tb, (i * Tagtable.TBS) + 5) == PF_PARTIAL)) && tbBarRun(wd, w0, w1, gfl, f0, f1, emon.Port.cellsAt(tb, (i * Tagtable.TBS) + 1), emon.Port.cellsAt(tb, (i * Tagtable.TBS) + 2), emon.Port.cellsAt(tb, (i * Tagtable.TBS) + 3), emon.Port.cellsAt(tb, (i * Tagtable.TBS) + 4)))) {
+                f = 0;
+                while (f < Tagtable.TBS) {
+                    emon.Port.cellsSet(tb, (out * Tagtable.TBS) + f, emon.Port.cellsAt(tb, (i * Tagtable.TBS) + f));
+                    f += 1;
+                }
+                out += 1;
+            }
+            i += 1;
+        }
+        emon.Port.cellsDrop(tb, out * Tagtable.TBS);
+        return 0;
+    }
     public static int tbPanelFilter(emon.Port.Cells tb, int first, emon.Port.Cells owner) {
         int i = first;
         int out = first;
@@ -13562,6 +13678,7 @@ public final class Table {
                 if (Panel.pnOwner(wd, et, grl, p, g4, g5) > 0) {
                     tbPanelFilter(tb, t0, g5);
                 }
+                tbChartFilter(tb, t0, wd, wi, wj, gfl, ui, uj);
                 tbSelect(tb, t0, s3, s9, s8, grg, tc, wd, et, tw);
                 nk = tbRowsOf(tb, Tagtable.TBS);
                 tbTags(wd, et, p, wi, wj, grl, qi, qj, se, sc, ss, gl, mk, g0, g1, g2, g3, g4, g5, tv, tb, t0, tc, tw, tx, s7, s3);

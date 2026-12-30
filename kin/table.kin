@@ -9339,6 +9339,85 @@
             (set c (+ c 1)))))
     (return merged)))
 
+(defn ^Bool tb-fill-empty [^Cells wd ^I32 w0 ^I32 w1 ^Cells gfl ^I32 j]
+  (comment "D1236: is no word's centre in fill j: a chart's bars carry their labels beside them, a schedule's blocks and a shaded line their words.")
+  (let [^:mut ^I32 w w0 ^:mut ^I32 cx 0 ^:mut ^I32 cy 0]
+    (while (< w w1)
+      (do (set cx (quot (+ (wd-get wd w (hd-x0)) (wd-get wd w (hd-x1))) 2))
+          (set cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2))
+          (if (and (>= cx (gfl-get gfl j (gff-x0))) (and (<= cx (gfl-get gfl j (gff-x1)))
+                   (and (>= cy (gfl-get gfl j (gff-y0))) (<= cy (gfl-get gfl j (gff-y1))))))
+            (return (== 0 1)))
+          (set w (+ w 1))))
+    (return (== 1 1))))
+
+(defn ^Bool tb-bar-apart [^Cells gfl ^I32 f0 ^I32 f1 ^I32 j ^I32 dir]
+  (comment "D1236: does no other fill on fill j's baseline (`dir` 0: its bottom, 1: its left edge) touch or overlap it across: a chart's bars")
+  (comment "stand apart, a table's shaded cells tile the row. A fill that holds j (the chart's plot area behind it) is no neighbour.")
+  (let [^:mut ^I32 k f0]
+    (while (< k f1)
+      (do (if (and (!= k j)
+                   (not (and (<= (gfl-get gfl k (gff-x0)) (gfl-get gfl j (gff-x0))) (and (<= (gfl-get gfl k (gff-y0)) (gfl-get gfl j (gff-y0)))
+                             (and (>= (gfl-get gfl k (gff-x1)) (gfl-get gfl j (gff-x1))) (>= (gfl-get gfl k (gff-y1)) (gfl-get gfl j (gff-y1))))))))
+            (if (== dir 0)
+              (if (and (<= (tb-abs (- (gfl-get gfl k (gff-y1)) (gfl-get gfl j (gff-y1)))) 100)
+                       (and (<= (gfl-get gfl k (gff-x0)) (+ (gfl-get gfl j (gff-x1)) 100))
+                            (>= (gfl-get gfl k (gff-x1)) (- (gfl-get gfl j (gff-x0)) 100))))
+                (return (== 0 1)))
+              (if (and (<= (tb-abs (- (gfl-get gfl k (gff-x0)) (gfl-get gfl j (gff-x0)))) 100)
+                       (and (<= (gfl-get gfl k (gff-y0)) (+ (gfl-get gfl j (gff-y1)) 100))
+                            (>= (gfl-get gfl k (gff-y1)) (- (gfl-get gfl j (gff-y0)) 100))))
+                (return (== 0 1)))))
+          (set k (+ k 1))))
+    (return (== 1 1))))
+
+(defn ^Bool tb-bar-run [^Cells wd ^I32 w0 ^I32 w1 ^Cells gfl ^I32 f0 ^I32 f1 ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1]
+  (comment "D1236 (ICDAR us-028): is there a bar chart over the box x0..y1: three or more fills that overlap it, each under a fifth of the box across,")
+  (comment "on one baseline (their bottoms, or their left edges, within a point), apart from each other (`tb-bar-apart`), whose lengths differ")
+  (comment "(the longest half again the shortest), and with no word in them (`tb-fill-empty`). Not on a page of more than 400 fills.")
+  (comment "A table's shading is rows the table's width or columns of one height, never bars of a series.")
+  (let [^I32 bw (quot (- x1 x0) 5) ^I32 bh (quot (- y1 y0) 5)
+        ^:mut ^I32 i f0 ^:mut ^I32 j 0 ^:mut ^I32 n 0 ^:mut ^I32 lo 0 ^:mut ^I32 hi 0 ^:mut ^I32 extent 0 ^:mut ^I32 dir 0]
+    (if (> (- f1 f0) 400) (return (== 0 1)))
+    (while (< i f1)
+      (do (set dir 0)
+          (while (< dir 2)
+            (do (set n 0) (set lo 2000000000) (set hi 0) (set j f0)
+                (while (< j f1)
+                  (do (let [^I32 ax0 (gfl-get gfl j (gff-x0)) ^I32 ay0 (gfl-get gfl j (gff-y0))
+                            ^I32 ax1 (gfl-get gfl j (gff-x1)) ^I32 ay1 (gfl-get gfl j (gff-y1))]
+                        (if (and (< ax0 x1) (and (> ax1 x0) (and (< ay0 y1) (> ay1 y0))))
+                          (if (== dir 0)
+                            (if (and (< (- ax1 ax0) bw) (and (> (- ay1 ay0) 100)
+                                     (and (<= (tb-abs (- ay1 (gfl-get gfl i (gff-y1)))) 100) (and (tb-bar-apart gfl f0 f1 j 0) (tb-fill-empty wd w0 w1 gfl j)))))
+                              (do (set n (+ n 1)) (set extent (- ay1 ay0))
+                                  (if (< extent lo) (set lo extent)) (if (> extent hi) (set hi extent))))
+                            (if (and (< (- ay1 ay0) bh) (and (> (- ax1 ax0) 100)
+                                     (and (<= (tb-abs (- ax0 (gfl-get gfl i (gff-x0)))) 100) (and (tb-bar-apart gfl f0 f1 j 1) (tb-fill-empty wd w0 w1 gfl j)))))
+                              (do (set n (+ n 1)) (set extent (- ax1 ax0))
+                                  (if (< extent lo) (set lo extent)) (if (> extent hi) (set hi extent)))))))
+                      (set j (+ j 1))))
+                (if (and (>= n 3) (>= (* hi 2) (* lo 3))) (return (== 1 1)))
+                (set dir (+ dir 1))))
+          (set i (+ i 1))))
+    (return (== 0 1))))
+
+(defn ^I32 tb-chart-filter [^:mut ^Cells tb ^I32 first ^Cells wd ^I32 w0 ^I32 w1 ^Cells gfl ^I32 f0 ^I32 f1]
+  (comment "D1236: drop the whitespace candidates, and those read from rules (its gridlines), over a bar chart (`tb-bar-run`): the words around its bars are its axes' ticks and labels,")
+  (comment "which figures (`emon.figclass`) take as a chart's when no table has claimed them.")
+  (let [^:mut ^I32 i first ^:mut ^I32 out first ^:mut ^I32 f 0]
+    (while (< i (tb-rows-of tb TBS))
+      (do (if (not (and (or (== (cells-at tb (+ (* i TBS) 5)) PF_WHITESPACE) (== (cells-at tb (+ (* i TBS) 5)) PF_PARTIAL))
+                        (tb-bar-run wd w0 w1 gfl f0 f1 (cells-at tb (+ (* i TBS) 1)) (cells-at tb (+ (* i TBS) 2))
+                                    (cells-at tb (+ (* i TBS) 3)) (cells-at tb (+ (* i TBS) 4)))))
+            (do (set f 0)
+                (while (< f TBS)
+                  (do (cells-set tb (+ (* out TBS) f) (cells-at tb (+ (* i TBS) f))) (set f (+ f 1))))
+                (set out (+ out 1))))
+          (set i (+ i 1))))
+    (cells-drop tb (* out TBS))
+    (return 0)))
+
 (defn ^I32 tb-panel-filter [^:mut ^Cells tb ^I32 first ^Cells owner]
   (let [^:mut ^I32 i first ^:mut ^I32 out first ^:mut ^I32 f 0]
     (if (< (cells-len owner) 4) (return 0))
@@ -9962,6 +10041,7 @@
                 (tb-whitespace-page p wd et wi wj s1 tbo tbk s0 s2 s10 s11 s12 s13 s14 s15 s16 s6 s17 s18 s7 s3 tb tc tw tx receipt)
                 (if (>= (tg-trust ss) TB_TAG_VETO_TRUST) (tb-veto tb t0 wd tc tw se sc gl mk g0))
                 (if (> (pn-owner wd et grl p g4 g5) 0) (tb-panel-filter tb t0 g5))
+                (tb-chart-filter tb t0 wd wi wj gfl ui uj)
                 (tb-select tb t0 s3 s9 s8 grg tc wd et tw)
                 ;; the tags are checked against the candidates that were kept (a table of the tags alone joins them and is selected with them)
                 (set nk (tb-rows-of tb TBS))

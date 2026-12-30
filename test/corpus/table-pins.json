@@ -258,7 +258,7 @@
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-028-str.xml",
     "tp" : 89,
     "gold_relations" : 89,
-    "pred" : 136,
+    "pred" : 89,
     "sha256" : "df8a50e6b1e0a62ad07d4706d5081b211b7f703359ee2c3c533caaeeb05fc576"
   }, {
     "id" : "us-029",

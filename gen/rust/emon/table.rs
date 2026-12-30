@@ -12539,6 +12539,122 @@ pub fn tb_prune_phantom(mut tb: &mut crate::port::Cells, k: i32, mut tc: &mut cr
     }
     return merged;
 }
+pub(crate) fn tb_fill_empty(wd: &mut crate::port::Cells, w0: i32, w1: i32, gfl: &mut crate::port::Cells, j: i32) -> bool {
+    // D1236: is no word's centre in fill j: a chart's bars carry their labels beside them, a schedule's blocks and a shaded line their words.
+    let mut w: i32 = w0;
+    let mut cx: i32 = 0;
+    let mut cy: i32 = 0;
+    while w < w1 {
+        cx = (wd_get(wd, w, hd_x0()) + wd_get(wd, w, hd_x1())) / 2;
+        cy = (wd_get(wd, w, hd_y0()) + wd_get(wd, w, hd_y1())) / 2;
+        if (cx >= gfl_get(gfl, j, gff_x0())) && ((cx <= gfl_get(gfl, j, gff_x1())) && ((cy >= gfl_get(gfl, j, gff_y0())) && (cy <= gfl_get(gfl, j, gff_y1())))) {
+            return 0 == 1;
+        }
+        w += 1;
+    }
+    return 1 == 1;
+}
+pub(crate) fn tb_bar_apart(gfl: &mut crate::port::Cells, f0: i32, f1: i32, j: i32, dir: i32) -> bool {
+    // D1236: does no other fill on fill j's baseline (`dir` 0: its bottom, 1: its left edge) touch or overlap it across: a chart's bars
+    // stand apart, a table's shaded cells tile the row. A fill that holds j (the chart's plot area behind it) is no neighbour.
+    let mut k: i32 = f0;
+    while k < f1 {
+        if (k != j) && !((gfl_get(gfl, k, gff_x0()) <= gfl_get(gfl, j, gff_x0())) && ((gfl_get(gfl, k, gff_y0()) <= gfl_get(gfl, j, gff_y0())) && ((gfl_get(gfl, k, gff_x1()) >= gfl_get(gfl, j, gff_x1())) && (gfl_get(gfl, k, gff_y1()) >= gfl_get(gfl, j, gff_y1()))))) {
+            if dir == 0 {
+                if (tb_abs(gfl_get(gfl, k, gff_y1()) - gfl_get(gfl, j, gff_y1())) <= 100) && ((gfl_get(gfl, k, gff_x0()) <= (gfl_get(gfl, j, gff_x1()) + 100)) && (gfl_get(gfl, k, gff_x1()) >= (gfl_get(gfl, j, gff_x0()) - 100))) {
+                    return 0 == 1;
+                }
+            } else if (tb_abs(gfl_get(gfl, k, gff_x0()) - gfl_get(gfl, j, gff_x0())) <= 100) && ((gfl_get(gfl, k, gff_y0()) <= (gfl_get(gfl, j, gff_y1()) + 100)) && (gfl_get(gfl, k, gff_y1()) >= (gfl_get(gfl, j, gff_y0()) - 100))) {
+                return 0 == 1;
+            }
+        }
+        k += 1;
+    }
+    return 1 == 1;
+}
+pub(crate) fn tb_bar_run(wd: &mut crate::port::Cells, w0: i32, w1: i32, gfl: &mut crate::port::Cells, f0: i32, f1: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+    // D1236 (ICDAR us-028): is there a bar chart over the box x0..y1: three or more fills that overlap it, each under a fifth of the box across,
+    // on one baseline (their bottoms, or their left edges, within a point), apart from each other (`tb-bar-apart`), whose lengths differ
+    // (the longest half again the shortest), and with no word in them (`tb-fill-empty`). Not on a page of more than 400 fills.
+    // A table's shading is rows the table's width or columns of one height, never bars of a series.
+    let bw: i32 = (x1 - x0) / 5;
+    let bh: i32 = (y1 - y0) / 5;
+    let mut i: i32 = f0;
+    let mut j: i32 = 0;
+    let mut n: i32 = 0;
+    let mut lo: i32 = 0;
+    let mut hi: i32 = 0;
+    let mut extent: i32 = 0;
+    let mut dir: i32 = 0;
+    if (f1 - f0) > 400 {
+        return 0 == 1;
+    }
+    while i < f1 {
+        dir = 0;
+        while dir < 2 {
+            n = 0;
+            lo = 2000000000;
+            hi = 0;
+            j = f0;
+            while j < f1 {
+                let ax0: i32 = gfl_get(gfl, j, gff_x0());
+                let ay0: i32 = gfl_get(gfl, j, gff_y0());
+                let ax1: i32 = gfl_get(gfl, j, gff_x1());
+                let ay1: i32 = gfl_get(gfl, j, gff_y1());
+                if (ax0 < x1) && ((ax1 > x0) && ((ay0 < y1) && (ay1 > y0))) {
+                    if dir == 0 {
+                        if ((ax1 - ax0) < bw) && (((ay1 - ay0) > 100) && ((tb_abs(ay1 - gfl_get(gfl, i, gff_y1())) <= 100) && (tb_bar_apart(gfl, f0, f1, j, 0) && tb_fill_empty(wd, w0, w1, gfl, j)))) {
+                            n += 1;
+                            extent = ay1 - ay0;
+                            if extent < lo {
+                                lo = extent;
+                            }
+                            if extent > hi {
+                                hi = extent;
+                            }
+                        }
+                    } else if ((ay1 - ay0) < bh) && (((ax1 - ax0) > 100) && ((tb_abs(ax0 - gfl_get(gfl, i, gff_x0())) <= 100) && (tb_bar_apart(gfl, f0, f1, j, 1) && tb_fill_empty(wd, w0, w1, gfl, j)))) {
+                        n += 1;
+                        extent = ax1 - ax0;
+                        if extent < lo {
+                            lo = extent;
+                        }
+                        if extent > hi {
+                            hi = extent;
+                        }
+                    }
+                }
+                j += 1;
+            }
+            if (n >= 3) && ((hi * 2) >= (lo * 3)) {
+                return 1 == 1;
+            }
+            dir += 1;
+        }
+        i += 1;
+    }
+    return 0 == 1;
+}
+pub(crate) fn tb_chart_filter(mut tb: &mut crate::port::Cells, first: i32, wd: &mut crate::port::Cells, w0: i32, w1: i32, gfl: &mut crate::port::Cells, f0: i32, f1: i32) -> i32 {
+    // D1236: drop the whitespace candidates, and those read from rules (its gridlines), over a bar chart (`tb-bar-run`): the words around its bars are its axes' ticks and labels,
+    // which figures (`emon.figclass`) take as a chart's when no table has claimed them.
+    let mut i: i32 = first;
+    let mut out: i32 = first;
+    let mut f: i32 = 0;
+    while i < tb_rows_of(tb, TBS) {
+        if !(((crate::port::cells_at(tb, (i * TBS) + 5) == PF_WHITESPACE) || (crate::port::cells_at(tb, (i * TBS) + 5) == PF_PARTIAL)) && tb_bar_run(wd, w0, w1, gfl, f0, f1, crate::port::cells_at(tb, (i * TBS) + 1), crate::port::cells_at(tb, (i * TBS) + 2), crate::port::cells_at(tb, (i * TBS) + 3), crate::port::cells_at(tb, (i * TBS) + 4))) {
+            f = 0;
+            while f < TBS {
+                crate::port::cells_set(tb, (out * TBS) + f, crate::port::cells_at(tb, (i * TBS) + f));
+                f += 1;
+            }
+            out += 1;
+        }
+        i += 1;
+    }
+    crate::port::cells_drop(tb, out * TBS);
+    return 0;
+}
 pub(crate) fn tb_panel_filter(mut tb: &mut crate::port::Cells, first: i32, owner: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = first;
     let mut out: i32 = first;
@@ -13570,6 +13686,7 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
             if pn_owner(wd, et, grl, p, g4, g5) > 0 {
                 tb_panel_filter(tb, t0, g5);
             }
+            tb_chart_filter(tb, t0, wd, wi, wj, gfl, ui, uj);
             tb_select(tb, t0, s3, s9, s8, grg, tc, wd, et, tw);
             nk = tb_rows_of(tb, TBS);
             tb_tags(wd, et, p, wi, wj, grl, qi, qj, se, sc, ss, gl, mk, g0, g1, g2, g3, g4, g5, tv, tb, t0, tc, tw, tx, s7, s3);
