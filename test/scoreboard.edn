@@ -13658,19 +13658,19 @@
         :conf-brier-all 0.145226
         :conf-brier-dropped 0.000256
         :conf-brier-dropped-text 0.000256
-        :conf-brier-heading 0.21875
-        :conf-brier-heading-ocr 0.21875
-        :conf-brier-paragraph 0.085268
-        :conf-brier-paragraph-ocr 0.085268
+        :conf-brier-heading 0.229167
+        :conf-brier-heading-ocr 0.229167
+        :conf-brier-paragraph 0.091123
+        :conf-brier-paragraph-ocr 0.091123
         :conf-brier-section 0.625084
         :conf-brier-section-infer 0.625084
         :conf-ece-all 0.065259
         :conf-ece-dropped 0.016
         :conf-ece-dropped-text 0.016
-        :conf-ece-heading 0.0625
-        :conf-ece-heading-ocr 0.0625
-        :conf-ece-paragraph 0.001239
-        :conf-ece-paragraph-ocr 0.001239
+        :conf-ece-heading 0.083333
+        :conf-ece-heading-ocr 0.083333
+        :conf-ece-paragraph 0.006007
+        :conf-ece-paragraph-ocr 0.006007
         :conf-ece-section 0.6405
         :conf-ece-section-infer 0.6405
         :furniture-f1 1.0
@@ -13749,13 +13749,13 @@
         :bow-p 0.956221
         :bow-r 0.956221
         :cer 0.009611
-        :conf-brier-all 0.164965
+        :conf-brier-all 0.167538
         :conf-brier-dropped 0.000256
         :conf-brier-dropped-text 0.000256
-        :conf-brier-heading 0.153409
-        :conf-brier-heading-ocr 0.153409
-        :conf-brier-paragraph 0.028923
-        :conf-brier-paragraph-ocr 0.028923
+        :conf-brier-heading 0.1625
+        :conf-brier-heading-ocr 0.1625
+        :conf-brier-paragraph 0.048631
+        :conf-brier-paragraph-ocr 0.048631
         :conf-brier-section 0.743482
         :conf-brier-section-infer 0.743482
         :conf-ece-all 0.180672
