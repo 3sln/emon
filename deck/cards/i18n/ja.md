@@ -67,11 +67,12 @@ Rust · Go · Java · C# · JavaScript / WASM · C · babashka · CLI
 | | | |
 |---|---|---|
 | [CLI](?c=cli) (EN) | `emon convert report.pdf -o report.html` | お使いのプラットフォーム用のアーカイブを GitHub Releases からダウンロードしてください。 |
-| [Rust](?c=hosts/rust) (EN) | `cargo add emon` | Rust 2021 エディション。 |
-| [Go](?c=hosts/go) (EN) | `go get github.com/3sln/emon/go` | Go のサードパーティ依存関係はありません。 |
-| [Java](?c=hosts/java) (EN) | `com.3sln:emon (Maven)` | JDK 22 以降。 |
-| [C#](?c=hosts/csharp) (EN) | `dotnet add package Emon` | .NET 8 以降。 |
-| [JavaScript](?c=hosts/js) (EN) | `npm install @3sln/emon` | Node 22 以降。ブラウザーでは WebAssembly の例外処理への対応が必要です。 |
+| [Rust](?c=hosts/rust) (EN) | `cargo add emon@0.0.0-dev` | Rust 2021 エディション。 |
+| [Go](?c=hosts/go) (EN) | `go get github.com/3sln/emon/go@v0.0.0-dev` | Go のサードパーティ依存関係はありません。 |
+| [Java](?c=hosts/java) (EN) | `com.3sln:emon:0.0.0-dev (Maven)` | JDK 22 以降。 |
+| [C#](?c=hosts/csharp) (EN) | `dotnet add package Emon --version 0.0.0-dev` | .NET 8 以降。 |
+| [JavaScript](?c=hosts/js) (EN) | `npm install @3sln/emon@0.0.0-dev` | Node 22 以降。ブラウザーでは WebAssembly の例外処理への対応が必要です。 |
+| [Dart / Flutter](?c=hosts/dart) (EN) | `dart pub add emon_core:0.0.0-dev` | Dart 3.10+ / Flutter 3.38+ |
 | [C](?c=hosts/c) (EN) | `cc example.c -Iinclude -Llib -lemon -o example` | C ライブラリーのアーカイブを GitHub Releases からダウンロードしてください。 |
 | [babashka](?c=hosts/pod) (EN) | `emon-pod` | emon-pod のアーカイブを GitHub Releases からダウンロードしてください。 |
 

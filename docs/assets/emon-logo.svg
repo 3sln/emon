@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="title">
+  <title id="title">emon</title>
+  <g fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#5279DB" d="M78 37V28L58 8H22a6 6 0 0 0-6 6v68a6 6 0 0 0 6 6h50a6 6 0 0 0 6-6v-5M58 9v19h19M30 28h13M30 40h30"/>
+    <path stroke="#099F91" d="M30 54v15h10M30 54h10M52 54h33M52 69h19"/>
+  </g>
+</svg>

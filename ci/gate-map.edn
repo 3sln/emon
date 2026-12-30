@@ -105,6 +105,7 @@
   {:glob "release/**" :gates [] :why "the inventory and licence texts (the fast core's release-audit holds them) and the pack catalogue (its `bb packs --emit --check` step holds it)"}
   {:glob "api/**" :gates [] :why "the frozen surface; the fast core's api-diff holds it"}
   {:glob "version.edn" :gates [] :why "the fast core checks the central version and tracked placeholders; package checks stamped manifests"}
+  {:glob ".meta/3sln.com/project.json" :gates [] :why "public project description and links for 3sln.com"}
   {:glob ".gitignore" :gates [] :why "no gate reads it"}
   {:glob "local.edn.example" :gates [] :why "a template of the untracked local.edn (where this checkout keeps the corpus); only tools/corpus.clj and tools/corpus_link.clj read the real one"}
   {:glob ".env.example" :gates [] :why "a template of the corpus credentials; nothing reads it"}

@@ -7,7 +7,7 @@ slug: interpretation
 
 # Interpretation
 
-Use [conversion](?c=demos/convert) for HTML or a reconstructed [Model](?c=model). Use [interpretation](?c=demos/interpret) when you also want to find values by meaning. The release candidate exposes this path in JavaScript and Rust.
+Use [conversion](?c=demos/convert) for HTML or a reconstructed [Model](?c=model). Use [interpretation](?c=demos/interpret) when you also want to find values by meaning. This preview supports document resolution in JavaScript, Rust, Go, Java and C#.
 
 The **document** keeps layout, text and node metadata. The **index** lists facets in order. Each facet gives a key, a document node ID and the position of a metadata record on that node. Keys can repeat. Keep the parent and node references when grouping transactions or line items across sections. A table can carry a role and column annotations. Unclassified content remains readable.
 
@@ -50,5 +50,7 @@ const shards = [labels, receipt, dates]
 See the [interpretation guide](https://github.com/3sln/emon/blob/main/docs/interpretation.md) for custom dictionaries, normalized OCR and Rust examples.
 
 ## Reviewing a value
+
+On receipts, a company suffix can help identify the merchant. An `organization` record keeps the original `value` and adds `canonical` when the suffix has been normalized, for example from `SA DE CV` to `S.A. DE C.V.`.
 
 Inspect the printed value alongside the inferred amount, currency or date when available. Check the locale evidence in `index.context`. Word references link to `index.sources` by word ID. Some values have several boxes or PDF operators. Sensitivity tags help identify fields for review. They cannot guarantee that every private detail has been found.

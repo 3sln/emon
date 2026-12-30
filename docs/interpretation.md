@@ -516,6 +516,12 @@ Include a receipt shard to enable item detection. Include the identity terms
 for address hints. A header can supply `organization`, `address`, `date` and
 `time`. Check the row inference and original words. A written month can be recognized through the document dictionary. A two-digit year or an
 ambiguous day and month can remain printed text without a resolved date.
+
+A company suffix in the header can help identify the merchant even when OCR misreads the logo.
+For example, `organization` can retain `Mercado S DE RL DE CV` in `value` and add
+`Mercado S. DE R.L. DE C.V.` in `canonical`. The extra field appears when the spelling changes.
+A date split across nearby lines, such as `19/12` above `/2026`, can be read as one date.
+
 Card and electronic tender use `card_payment` and `electronic_payment`.
 A printed “Credit” or “Debit” matching a rounded payable just below a
 nearby gross total can be a card payment. The original label stays on the

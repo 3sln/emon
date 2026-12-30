@@ -116,7 +116,7 @@ from the `ports` you give it; with none, the request is answered `unsupported` a
 - `@3sln/emon/tesseract`: `tesseractAdapter({ createWorker, languages, oem, workerOptions, workers })` over
   [tesseract.js](https://github.com/naptha/tesseract.js); `workerOptions` is where the models and engine WebAssembly are found.
 
-After `npm install @3sln/pdfium-wasm tesseract.js @tesseract.js-data/eng`:
+After `npm install @3sln/pdfium-wasm@0.0.0-dev tesseract.js @tesseract.js-data/eng`:
 
 ```js
 import { readFile, writeFile } from 'node:fs/promises';
@@ -127,7 +127,7 @@ import { tesseractAdapter } from '@3sln/emon/tesseract';
 
 const emon = await Emon.load(await readFile(new URL(import.meta.resolve('@3sln/emon/emon.wasm'))));
 
-// pdfium's WebAssembly build: with no arguments, the adapter imports the package @3sln/pdfium-wasm (npm install @3sln/pdfium-wasm) on the first render
+// pdfium's WebAssembly build: with no arguments, the adapter imports the package @3sln/pdfium-wasm (npm install @3sln/pdfium-wasm@0.0.0-dev) on the first render
 const render = pdfiumRenderer();
 
 // OCR engines are registered adapters, never wired in: tesseract.js, with the English model from the npm package @tesseract.js-data/eng

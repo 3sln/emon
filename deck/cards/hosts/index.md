@@ -7,16 +7,16 @@ slug: hosts
 
 # Hosts
 
-The emon core is one kin specification generated into Rust, Go, Java and C#. The browser (WebAssembly), the C library, the babashka pod and the CLI are the Rust build, and Dart is a pure-Dart API over the C library. Every host gives the same bytes for the same input.
+The emon core is one kin specification generated into Rust, Go, Java and C#. The browser (WebAssembly), the C library, the babashka pod and the CLI are the Rust build, and Dart is a pure-Dart API over the C library. Replaying the same input and recorded responses gives identical bytes across hosts.
 
 | Host | Install | Requirement | Card |
 |---|---|---|---|
 | CLI | archive from [GitHub Releases](https://github.com/3sln/emon/releases) | pdfium and Tesseract bundled | [Command line](?c=cli) |
-| Rust | `cargo add emon` | Rust 2021 edition | [Rust](?c=hosts/rust) |
-| Go | `go get github.com/3sln/emon/go` | no third-party Go dependencies; cgo for pdfium and OCR adapters | [Go](?c=hosts/go) |
-| Java | Maven `com.3sln:emon` | JDK 22 or newer | [Java](?c=hosts/java) |
-| C# | `dotnet add package Emon` | .NET 8 or newer | [C#](?c=hosts/csharp) |
-| JavaScript | `npm install @3sln/emon` | Node 22+; WebAssembly exception handling in browsers | [JavaScript](?c=hosts/js) |
+| Rust | `cargo add emon@0.0.0-dev` | Rust 2021 edition | [Rust](?c=hosts/rust) |
+| Go | `go get github.com/3sln/emon/go@v0.0.0-dev` | no third-party Go dependencies; cgo for pdfium and OCR adapters | [Go](?c=hosts/go) |
+| Java | Maven `com.3sln:emon:0.0.0-dev` | JDK 22 or newer | [Java](?c=hosts/java) |
+| C# | `dotnet add package Emon --version 0.0.0-dev` | .NET 8 or newer | [C#](?c=hosts/csharp) |
+| JavaScript | `npm install @3sln/emon@0.0.0-dev` | Node 22+; WebAssembly exception handling in browsers | [JavaScript](?c=hosts/js) |
 | Dart and Flutter | `emon_core`, `emon`, `emon_flutter` | Dart 3.10 / Flutter 3.38 or newer | [Dart](?c=hosts/dart) |
 | C | `emon-c-<version>-<triple>.tar.gz` from Releases | pdfium and Tesseract bundled | [C](?c=hosts/c) |
 | babashka | `emon-pod-<version>-<triple>.tar.gz` from Releases | pdfium and Tesseract bundled | [babashka pod](?c=hosts/pod) |

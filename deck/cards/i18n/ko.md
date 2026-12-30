@@ -67,11 +67,12 @@ Rust · Go · Java · C# · JavaScript / WASM · C · babashka · CLI
 | | | |
 |---|---|---|
 | [CLI](?c=cli) (EN) | `emon convert report.pdf -o report.html` | GitHub Releases에서 사용하는 플랫폼용 아카이브를 다운로드하세요. |
-| [Rust](?c=hosts/rust) (EN) | `cargo add emon` | Rust 2021 에디션. |
-| [Go](?c=hosts/go) (EN) | `go get github.com/3sln/emon/go` | 타사 Go 의존성이 없습니다. |
-| [Java](?c=hosts/java) (EN) | `com.3sln:emon (Maven)` | JDK 22 이상. |
-| [C#](?c=hosts/csharp) (EN) | `dotnet add package Emon` | .NET 8 이상. |
-| [JavaScript](?c=hosts/js) (EN) | `npm install @3sln/emon` | Node 22 이상. 브라우저에서는 WebAssembly 예외 처리가 필요합니다. |
+| [Rust](?c=hosts/rust) (EN) | `cargo add emon@0.0.0-dev` | Rust 2021 에디션. |
+| [Go](?c=hosts/go) (EN) | `go get github.com/3sln/emon/go@v0.0.0-dev` | 타사 Go 의존성이 없습니다. |
+| [Java](?c=hosts/java) (EN) | `com.3sln:emon:0.0.0-dev (Maven)` | JDK 22 이상. |
+| [C#](?c=hosts/csharp) (EN) | `dotnet add package Emon --version 0.0.0-dev` | .NET 8 이상. |
+| [JavaScript](?c=hosts/js) (EN) | `npm install @3sln/emon@0.0.0-dev` | Node 22 이상. 브라우저에서는 WebAssembly 예외 처리가 필요합니다. |
+| [Dart / Flutter](?c=hosts/dart) (EN) | `dart pub add emon_core:0.0.0-dev` | Dart 3.10+ / Flutter 3.38+ |
 | [C](?c=hosts/c) (EN) | `cc example.c -Iinclude -Llib -lemon -o example` | GitHub Releases에서 C 라이브러리 아카이브를 다운로드하세요. |
 | [babashka](?c=hosts/pod) (EN) | `emon-pod` | GitHub Releases에서 emon-pod 아카이브를 다운로드하세요. |
 

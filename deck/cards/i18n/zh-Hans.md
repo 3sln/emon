@@ -67,11 +67,12 @@ Rust · Go · Java · C# · JavaScript / WASM · C · babashka · CLI
 | | | |
 |---|---|---|
 | [CLI](?c=cli) (EN) | `emon convert report.pdf -o report.html` | 从 GitHub Releases 下载适用于你的平台的归档文件。 |
-| [Rust](?c=hosts/rust) (EN) | `cargo add emon` | Rust 2021 版本。 |
-| [Go](?c=hosts/go) (EN) | `go get github.com/3sln/emon/go` | 无第三方 Go 依赖。 |
-| [Java](?c=hosts/java) (EN) | `com.3sln:emon (Maven)` | JDK 22 或更新版本。 |
-| [C#](?c=hosts/csharp) (EN) | `dotnet add package Emon` | .NET 8 或更新版本。 |
-| [JavaScript](?c=hosts/js) (EN) | `npm install @3sln/emon` | Node 22 或更新版本；浏览器需支持 WebAssembly 异常处理。 |
+| [Rust](?c=hosts/rust) (EN) | `cargo add emon@0.0.0-dev` | Rust 2021 版本。 |
+| [Go](?c=hosts/go) (EN) | `go get github.com/3sln/emon/go@v0.0.0-dev` | 无第三方 Go 依赖。 |
+| [Java](?c=hosts/java) (EN) | `com.3sln:emon:0.0.0-dev (Maven)` | JDK 22 或更新版本。 |
+| [C#](?c=hosts/csharp) (EN) | `dotnet add package Emon --version 0.0.0-dev` | .NET 8 或更新版本。 |
+| [JavaScript](?c=hosts/js) (EN) | `npm install @3sln/emon@0.0.0-dev` | Node 22 或更新版本；浏览器需支持 WebAssembly 异常处理。 |
+| [Dart / Flutter](?c=hosts/dart) (EN) | `dart pub add emon_core:0.0.0-dev` | Dart 3.10+ / Flutter 3.38+ |
 | [C](?c=hosts/c) (EN) | `cc example.c -Iinclude -Llib -lemon -o example` | 从 GitHub Releases 下载 C 库归档文件。 |
 | [babashka](?c=hosts/pod) (EN) | `emon-pod` | 从 GitHub Releases 下载 emon-pod 归档文件。 |
 

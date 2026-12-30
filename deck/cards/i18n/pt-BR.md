@@ -67,11 +67,12 @@ Comece com um PDF criado em formato digital. Adicione pdfium e Tesseract quando 
 | | | |
 |---|---|---|
 | [CLI](?c=cli) (EN) | `emon convert report.pdf -o report.html` | Baixe o arquivo para sua plataforma pelo GitHub Releases. |
-| [Rust](?c=hosts/rust) (EN) | `cargo add emon` | Edição Rust 2021. |
-| [Go](?c=hosts/go) (EN) | `go get github.com/3sln/emon/go` | Sem dependências de terceiros em Go. |
-| [Java](?c=hosts/java) (EN) | `com.3sln:emon (Maven)` | JDK 22 ou mais recente. |
-| [C#](?c=hosts/csharp) (EN) | `dotnet add package Emon` | .NET 8 ou mais recente. |
-| [JavaScript](?c=hosts/js) (EN) | `npm install @3sln/emon` | Node 22 ou mais recente; tratamento de exceções de WebAssembly nos navegadores. |
+| [Rust](?c=hosts/rust) (EN) | `cargo add emon@0.0.0-dev` | Edição Rust 2021. |
+| [Go](?c=hosts/go) (EN) | `go get github.com/3sln/emon/go@v0.0.0-dev` | Sem dependências de terceiros em Go. |
+| [Java](?c=hosts/java) (EN) | `com.3sln:emon:0.0.0-dev (Maven)` | JDK 22 ou mais recente. |
+| [C#](?c=hosts/csharp) (EN) | `dotnet add package Emon --version 0.0.0-dev` | .NET 8 ou mais recente. |
+| [JavaScript](?c=hosts/js) (EN) | `npm install @3sln/emon@0.0.0-dev` | Node 22 ou mais recente; tratamento de exceções de WebAssembly nos navegadores. |
+| [Dart / Flutter](?c=hosts/dart) (EN) | `dart pub add emon_core:0.0.0-dev` | Dart 3.10+ / Flutter 3.38+ |
 | [C](?c=hosts/c) (EN) | `cc example.c -Iinclude -Llib -lemon -o example` | Baixe o arquivo da biblioteca C pelo GitHub Releases. |
 | [babashka](?c=hosts/pod) (EN) | `emon-pod` | Baixe o arquivo do emon-pod pelo GitHub Releases. |
 

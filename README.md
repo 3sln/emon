@@ -1,38 +1,34 @@
+<img src="docs/assets/emon-logo.svg" width="120" alt="emon">
+
 # emon
 
-[Experimental: PP-OCR engine](docs/ppocr.md) is an optional, separately downloaded
-Latin-script OCR add-on. Tesseract fast remains the default.
+emon reads PDFs, scans and photos on your device and turns them into **semantic HTML or structured JSON**.
+It puts paragraphs in reading order, identifies headings, lists, tables and figures, and separates running
+headers, footers and page numbers. You can navigate a report by heading, read a paper across columns or
+extract a table from a form.
 
-**PDFs and images in, semantic HTML out. Built for scraping.**
+> [!CAUTION]
+> emon is pre-release software. APIs, output formats and results can change between previews.
+> Keep it out of production and don't base decisions on its output. Use it at your own risk.
 
-emon reads a PDF (or a PNG, JPEG or TIFF image of a page) and gives you what a scraper wants: the text in
-reading order, headings and sections, lists, tables with their header rows and spans, figures with captions,
-footnotes, links, and the pages and places everything came from. Scans are read with OCR. The result is either
-semantic HTML or a JSON "Model" you can walk, with a confidence on every node.
+[Try it in your browser](https://emon.3sln.com/?c=demos/convert) ·
+[Compare samples side by side](samples/index.html) · [Use the command line](docs/cli.md) ·
+[Interpret financial documents](docs/interpretation.md)
 
-It is one specification, written once and generated into Rust, Go, Java and C#; the browser (WebAssembly), the C
-library, the babashka pod and the command-line tool are the Rust build. **Every host gives the same bytes for the
-same input**, and the project's gates hold them to it.
-
-[Try it in your browser](https://emon.3sln.com/?c=demos/convert) (nothing is uploaded; it runs in WebAssembly) ·
-[the samples](samples/) · [the side-by-side viewer](samples/index.html) · [the command-line tool](docs/cli.md)
-
-**Rust and JavaScript SDK preview** · [Read words, reconstruct a document and interpret its fields](docs/interpretation.md).
-Stop after OCR or compose locale and domain dictionaries with your own labels.
-The identity shard flags sensitive fields for review. Inspect word boxes and
-PDF text operators when available. The SDK does not redact documents.
-Receipt interpretation suggests merchant details, settlement fields and priced
-line items with links to the source words. Review proposed amounts before posting them. [Receipt measurements](tools/context/SDK.md)
-include wrong selections and abstentions.
-
-The standalone marks and financial marks packages are discontinued. Existing
-Model conversion remains available. The Rust SDK exposes all three stages. The [JavaScript API](docs/interpretation.md#browser-interpretation-of-normalized-ocr)
-can stop at normalized words or resolve a PDF or scan in one pass. Both outputs
-can be returned as a transferable UTF-8 buffer.
+- **Input** — PDFs with or without a text layer, PNG, JPEG and TIFF images, including multi-page TIFFs.
+  OCR reads scanned pages and photos locally.
+- **Accessible HTML** — Table headers stay associated with their columns, captions accompany figures
+  and footnote references link to their notes.
+- **JSON** — The [Model](docs/model.md) records document structure, page locations, confidence scores
+  and warnings so you can check the result against the source.
+- **Financial documents** — The [interpretation API](docs/interpretation.md#document-and-index) can suggest
+  merchant names, dates, totals and line items from receipts and invoices, and identify transaction ledgers
+  and balances on bank statements. Check the source words for each value. Sensitive field detection
+  does not redact the document.
 
 ## What you get
 
-A PDF table with grouped headers (`samples/table-spans.pdf`). Plain text extraction (`pdftotext -layout`) gives:
+In [this PDF](samples/table-spans.pdf), each year spans two columns. Here’s how `pdftotext -layout` shows them.
 
 ```text
          Product                            2024                      2025
@@ -41,8 +37,8 @@ A PDF table with grouped headers (`samples/table-spans.pdf`). Plain text extract
  Beta                               1120            $21,311   1190            $24,197
 ```
 
-emon gives the table as a table, with the two header rows and their spans intact (the file is on one line; line
-breaks and indentation are added here):
+emon preserves both header rows and their spans in [the HTML](samples/table-spans.html).
+This excerpt adds indentation for readability.
 
 <!-- excerpt: samples/table-spans.html | <table> | </thead> -->
 ```html
@@ -62,26 +58,23 @@ breaks and indentation are added here):
   </thead>
 ```
 
-Footnotes become `<aside role="doc-footnote">` linked from `<a role="doc-noteref">`, columns are read in order,
-running headers and page numbers are taken out of the flow (and listed in the ledger), drop caps stay whole words,
-and a scan with no text layer is read with OCR. [docs/model.md](docs/model.md) says what the Model holds and how
-HTML comes from it; [samples/](samples/) has nearly thirty real and synthetic documents next to what emon makes of
-them, and [samples/index.html](samples/index.html) shows each source beside its HTML (open it from a checkout; no
-server needed).
+Open the [sample viewer](samples/index.html) from a checkout to compare each source with its HTML.
+The [sample notes](samples/README.md) explain what to look for in the [source files and JSON](samples/).
 
 ## Install and first conversion
 
-Every host converts `report.pdf` to `report.html` in a few lines. These programs are the ones `bb package --check`
-installs from the built artifacts and runs, so they work as printed (Go's is shown without its `package main` and
-`func main() {}`, and C's without the code that reads the file).
+The examples target **`0.3.0-preview.19`** from [version.edn](version.edn). Choose the CLI or the library
+for your language. The examples convert `report.pdf` to `report.html`. The Go excerpt omits the package
+and function declarations, and the C excerpt assumes you have read the file into memory.
 
 ### Command line
 
 One archive per platform holds everything, pdfium and Tesseract included. Download
 `emon-<version>-<platform>.tar.gz` (`.zip` on Windows) from the [GitHub releases](https://github.com/3sln/emon/releases)
-and unpack it ([docs/cli.md](docs/cli.md) has the platforms, the checksums and more languages):
+and unpack it. Keep the archive directories together and add the extracted `bin` directory to your PATH.
+See [docs/cli.md](docs/cli.md) for platforms, checksums and language models.
 
-<!-- unverified: needs a release archive, which does not exist before the first release; docs/cli.md describes what `bb cli --check` runs -->
+<!-- unverified: requires the platform archive, docs/cli.md describes what `bb cli --check` runs -->
 ```sh
 emon convert report.pdf -o report.html
 emon convert report.pdf --format json -o report.json
@@ -90,7 +83,7 @@ emon convert scan.png -o scan.html
 
 ### Rust
 
-`cargo add emon` ([docs/hosts/rust.md](docs/hosts/rust.md))
+`cargo add emon@0.3.0-preview.19` ([docs/hosts/rust.md](docs/hosts/rust.md))
 
 <!-- snippet: docs/snippets/rust/quickstart.rs -->
 ```rust
@@ -106,7 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ### Go
 
-`go get github.com/3sln/emon/go` ([docs/hosts/go.md](docs/hosts/go.md)). On macOS, a program that imports `adapterlib` (the cgo loader of OCR adapter libraries) is killed
+`go get github.com/3sln/emon/go@v0.3.0-preview.19` ([docs/hosts/go.md](docs/hosts/go.md)). On macOS, a program that imports `adapterlib` (the cgo loader of OCR adapter libraries) is killed
 at launch unless it is built with `-ldflags=-w` (or signed again with `codesign -s - -f`); the Go page says why.
 
 <!-- snippet: docs/snippets/go/quickstart.go -->
@@ -131,7 +124,7 @@ err = os.WriteFile("report.html", []byte(model.ToHTML(emon.DefaultHTMLOptions())
 
 ### Java
 
-Maven `com.3sln:emon`, JDK 22 or newer ([docs/hosts/java.md](docs/hosts/java.md))
+Maven `com.3sln:emon:0.3.0-preview.19`, JDK 22 or newer ([docs/hosts/java.md](docs/hosts/java.md))
 
 <!-- snippet: docs/snippets/java/Quickstart.java -->
 ```java
@@ -151,7 +144,7 @@ public class Quickstart {
 
 ### C#
 
-`dotnet add package Emon`, .NET 8 or newer ([docs/hosts/csharp.md](docs/hosts/csharp.md))
+`dotnet add package Emon --version 0.3.0-preview.19`, .NET 8 or newer ([docs/hosts/csharp.md](docs/hosts/csharp.md))
 
 <!-- snippet: docs/snippets/csharp/Quickstart.cs -->
 ```csharp
@@ -166,7 +159,7 @@ File.WriteAllText("report.html", model.ToHtml(new emon.Api.Options.Html()));
 
 ### JavaScript, in Node and in the browser
 
-`npm install @3sln/emon` ([docs/hosts/js.md](docs/hosts/js.md)). Node 22 or newer; below Node 25 run it with
+`npm install @3sln/emon@0.3.0-preview.19` ([docs/hosts/js.md](docs/hosts/js.md)). Node 22 or newer; below Node 25 run it with
 `node --experimental-wasm-exnref`. Browsers need WebAssembly exception handling (Chrome 137, Firefox 131,
 Safari 18.4). In a browser, `Emon.load(fetch('/emon.wasm'))` and `emon.convert(file)` with a `File` or `Blob` do the same.
 
@@ -182,9 +175,31 @@ await writeFile('report.html', model.html());
 model.dispose();
 ```
 
-Scans and figures need the pdfium and Tesseract adapters, `@3sln/emon/pdfium` and `@3sln/emon/tesseract`. pdfium is a package of
-its own, `npm install @3sln/pdfium-wasm` (an optional peer dependency: `@3sln/emon` itself has none, and imports it only when a
-page has to be drawn); Tesseract is `tesseract.js`. See [docs/hosts/js.md](docs/hosts/js.md).
+For rendering, install `@3sln/pdfium-wasm@0.3.0-preview.19`. For OCR, also install `tesseract.js`
+and configure its language data. The [JavaScript guide](docs/hosts/js.md) shows how to register both
+adapters. For [interpretation](docs/interpretation.md#browser-recognition-and-resolution), load
+`@3sln/emon/interpret.wasm`, which also supports conversion.
+
+### Dart and Flutter
+
+Use `dart pub add emon_core:0.3.0-preview.19` for this example. For built-in OCR setup, use
+`emon` in Dart or `emon_flutter` in Flutter. See [Dart and Flutter](docs/hosts/dart.md)
+for supported platforms and model downloads.
+
+<!-- snippet: docs/snippets/dart/quickstart.dart -->
+```dart
+import 'dart:io';
+
+import 'package:emon_core/emon_core.dart';
+
+Future<void> main() async {
+  final emon = await Emon.open();
+  final model = await emon.convert(EmonInput.file('report.pdf'));
+  File('report.html').writeAsStringSync(await model.html());
+  await model.dispose();
+  await emon.close();
+}
+```
 
 ### C
 
@@ -240,9 +255,14 @@ engine*. The engine asks for them through two ports and links neither, so a host
 | Go | `github.com/3sln/emon/go/pdfium`, loaded at run time (needs cgo) | the `libemon_ocr_tesseract` adapter, registered with `emon.NewEngines()` and loaded by `adapterlib` (needs cgo) | the same |
 | Java | `emon.ffi.Pdfium.open`, loaded at run time (`--enable-native-access=ALL-UNNAMED`) | the `libemon_ocr_tesseract` adapter, registered with `new OcrEngines().defaults(options)` | the same |
 | C# | `emon.Ffi.Pdfium.Open`, loaded at run time | the `libemon_ocr_tesseract` adapter, registered with `new OcrEngines().Defaults(options)` | the same |
-| JavaScript | `@3sln/emon/pdfium` over pdfium's WebAssembly build, `npm install @3sln/pdfium-wasm` | `@3sln/emon/tesseract`'s `tesseractAdapter` over [tesseract.js](https://github.com/naptha/tesseract.js), registered with `emon.engines()` | `npm install @3sln/pdfium-wasm tesseract.js` |
+| JavaScript | `@3sln/emon/pdfium` over pdfium's WebAssembly build, `npm install @3sln/pdfium-wasm@0.3.0-preview.19` | `@3sln/emon/tesseract`'s `tesseractAdapter` over [tesseract.js](https://github.com/naptha/tesseract.js), registered with `emon.engines()` | `npm install @3sln/pdfium-wasm@0.3.0-preview.19 tesseract.js` |
+| Dart and Flutter | bundled with `emon_core` | platform defaults in `emon` and `emon_flutter` | [Dart build hooks and on-demand packs](docs/hosts/dart.md) |
 | C | bundled (`lib/libpdfium.*`, loaded at run time), with `emon_engines_defaults` | bundled (the adapter library `libemon_ocr_tesseract`; English and orientation model packs) | nothing to install |
 | pod | bundled (`lib/libpdfium.*`), with `:native true` | bundled (English and orientation models) | nothing to install |
+
+The CLI defaults to Tesseract. [Platform OCR](docs/platform-ocr.md) options include Apple Vision,
+Windows.Media.Ocr and ML Kit on Android through Flutter. Experimental PaddleOCR support is available
+as a separate [PP-OCR add-on](docs/ppocr.md) or [JavaScript package](docs/ppocr-web.md).
 
 The pdfium that emon is tested with is `chromium/8076` of
 [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries). Tesseract models are the
@@ -254,9 +274,7 @@ Fetch additional pinned, SHA-256 checked Apache-2.0 language models with
 Use the downloaded directory with `emon convert scan.pdf --tessdata .cache/tessdata --lang spa+eng`.
 
 The live Rust test driver accepts `--tessdata=.cache/tessdata --lang=spa+eng`.
-The library hosts accept a tessdata directory; the OCR request's language or script list
-selects installed models in kin. Default release bundles continue to carry English and orientation models.
-Never in any build: JBIG2 and JPEG 2000 decoders (see below).
+Release builds omit JBIG2 and JPEG 2000 decoders.
 
 ## Options, the Model, the API
 
@@ -264,12 +282,9 @@ Never in any build: JBIG2 and JPEG 2000 decoders (see below).
 - [docs/model.md](docs/model.md): the JSON Model ([schema/emon-1.json](schema/emon-1.json)) and how HTML is made from it.
 - [docs/hosts/](docs/hosts/): one page per host: [Rust](docs/hosts/rust.md), [Go](docs/hosts/go.md),
   [Java](docs/hosts/java.md), [C#](docs/hosts/csharp.md), [JavaScript](docs/hosts/js.md), [C](docs/hosts/c.md),
-  [pod](docs/hosts/pod.md): opening, converting, ports, errors, limits, and the full API index.
+  [Dart and Flutter](docs/hosts/dart.md), [pod](docs/hosts/pod.md): opening, converting, ports, errors, limits, and the full API index.
 - [docs/cli.md](docs/cli.md): the command-line tool. [docs/releasing.md](docs/releasing.md): how a release is made.
 - [CONTRIBUTING.md](CONTRIBUTING.md): building, testing, and the decision log. A clean clone builds with `bb` and `git` alone: kin is fetched at the SHA pinned in `deps.edn`; a local kin checkout is opt-in.
-
-The public API is frozen at 0.1.0 in `api/surface.edn` and held by `bb api-diff`: until 1.0 a minor release may
-change it, with a note; a patch release may not.
 
 ## How accurate is it
 
@@ -298,11 +313,8 @@ What to expect, from the samples ([samples/README.md](samples/README.md) lists t
 - **Drawn form boxes**: the fields of an AcroForm (checkboxes, radio buttons, text, combo and list fields) are in the
   Model as `field` inlines of the block that holds their label (D548), but a box that is only drawn, on a scan or
   as vector lines with no AcroForm behind it, is read as text and shapes, not as a field. XFA-only forms are not read.
-- **Deferred until after the first release**: code blocks, block quotes and formulas (and MathML), initials read from
-  ink on scans, GPU raster kernels, and the locale extras (per-locale keyword tables, hyphenation dictionaries,
-  Chinese and Japanese segmentation). Hyphens at line ends are kept unless a `locale` hint allows joining.
-- **Not goals**: signature *validation* (a digital signature is reported, never verified), exporters such as hOCR or
-  Markdown, Word, Excel or EPUB inputs, and machine-learning models.
+- **Other limits** — Code blocks, block quotes and formulas are not identified as distinct blocks.
+  Digital signatures are reported without verification. Word, Excel and EPUB inputs are unsupported.
 
 ## Licence
 

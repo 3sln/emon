@@ -7,7 +7,7 @@ slug: demos/interpret
 
 # Interpret a document
 
-Choose a receipt, invoice or statement, or open your own document. Add a locale hint if you have one. **Interpret** runs the candidate SDK in a local worker with the full dictionary and OCR level 2. Image recognition uses English Tesseract. The multilingual samples use PDF text.
+Choose a receipt, invoice or statement, or open your own document. Add a locale hint if you have one. **Interpret** runs the preview SDK in a local worker with the full dictionary and OCR level 2. Image recognition uses English Tesseract. The multilingual samples use PDF text.
 
 <deck-demo id="interpret" src="/demos/interpret.js"></deck-demo>
 

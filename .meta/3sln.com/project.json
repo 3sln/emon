@@ -1,0 +1,12 @@
+{
+  "name": "emon",
+  "type": ["Open source"],
+  "status": "In progress",
+  "description": "A pre-release document reader for developers who need accessible HTML or structured JSON from PDFs, scans and photos.",
+  "detail": "emon reads documents on your device. It puts text in reading order, keeps headings, lists and tables together, and separates running headers and footers. If you build tools for reviewing receipts, invoices or bank statements, you can trace suggested merchant names, dates, totals, line items and transactions back to the page. Check the results against the original before relying on them.",
+  "links": {
+    "github": "https://github.com/3sln/emon",
+    "docs": "https://github.com/3sln/emon/blob/main/docs/interpretation.md",
+    "npm": "https://www.npmjs.com/package/@3sln/emon"
+  }
+}

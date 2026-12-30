@@ -12,7 +12,7 @@ slug: introduction
 emon reads a PDF, or a PNG, JPEG or TIFF image of a page, and gives you what a scraper wants: the text in reading order, headings and sections, lists, tables with their header rows and spans, figures with captions, footnotes, links, and the page and place everything came from. Scans are read with OCR. The result is semantic HTML or a JSON [Model](?c=model) you can walk, with a confidence on every node.
 
 - **Local by design.** Nothing is uploaded. In the browser emon runs as WebAssembly; elsewhere it is a library or a command-line tool on your machine. No telemetry.
-- **One specification, every host.** The core is written once in [kin](https://github.com/3sln/kin) and generated into Rust, Go, Java and C#. The browser (WebAssembly), the C library, the babashka pod and the CLI are the Rust build. Every host gives the same bytes for the same input, and the project's gates hold them to it.
+- **One specification, every host.** The core is written once in [kin](https://github.com/3sln/kin) and generated into Rust, Go, Java and C#. The browser (WebAssembly), the C library, the babashka pod and the CLI are the Rust build. Dart and Flutter use the C library. Replaying the same input and recorded responses gives identical bytes across hosts.
 - **Evidence, not guesses.** Each node carries its page, region (`at`), source (`src`), a calibrated confidence (`conf`) and warning `flags`. What emon dropped (watermarks, page numbers, repeated header rows) is listed in a ledger.
 - **MIT licensed.** No GPL-family code is in any build.
 

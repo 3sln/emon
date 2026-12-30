@@ -32,7 +32,7 @@ The complete tables are generated from `api/surface.edn` and `kin/config.kin` an
 | `ocr-readings` | `disagree`, `all`, `off` (`disagree`) | Where two engines disagree, whether the Model records every reading as a `variant`. |
 | `assets` | `none`, `images`, `figures` (`none`) | Pixels for figures, seals and signatures. `figures` crops from a render and needs a renderer. |
 | `asset-dpi` | integer (`150`) | Resolution of the renders cropped for `assets=figures`. |
-| `furniture` | `policy`, `keep`, `drop` (`policy`) | Running headers, footers and page numbers: keep them as furniture out of the flow, keep them in the flow, or drop them (the ledger says what). |
+| `furniture` | `policy`, `keep`, `drop` (`policy`) | Running headers, footers and page numbers: `policy` drops redundant text and keeps the rest outside the body. `keep` leaves it in the body. `drop` removes it and records it in the ledger. |
 | `capture` | `auto`, `scan`, `photos` (`auto`) | For raster pages: `auto` checks consecutive images for overlap and clipped text, so overlapping photos of a long receipt are joined. |
 | `locale` | BCP 47 tag | A language hint, written to `settings.locale`. |
 | `parallel` | integer (`1`) | Workers one conversion may spread fulfilment over. The Model is byte-identical at any N. |

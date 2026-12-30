@@ -17,5 +17,7 @@ regenerated with `bb samples`. To convert a document yourself, use the
 
 <deck-demo id="samples" src="/demos/gallery.js"></deck-demo>
 
-The real-world documents are public-domain US government publications. The
-synthetic ones were made for emon's tests. Their notes say which is which.
+The gallery includes US government publications, a bank statement with personal details
+replaced, receipt photos and synthetic examples. For the receipt photo sets, use the OCR
+selector to compare Tesseract with PP-OCR alone. See the
+[sample notes](https://github.com/3sln/emon/blob/main/samples/README.md) for sources and licences.

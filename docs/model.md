@@ -18,9 +18,9 @@ A reader must ignore keys it does not know. A minor version only adds (a kind, a
 major version may change the meaning of a field.
 
 The `thermal-receipt` profile describes the long, narrow roll-paper format used by many point-of-sale printers.
-A PDF can carry the same layout. A profiled document uses Model version `1.2` with `"profile":"thermal-receipt"`.
+A PDF can carry the same layout. A profiled document uses Model version `1.2` or later with `"profile":"thermal-receipt"`.
 The Model preserves the recognized text and region of a printed horizontal rule on its `separator` node.
-Ordinary conversions continue to use version `1.1`.
+The writer uses the highest version required by the features present, starting at `1.1`.
 
 ## Reading it
 
@@ -51,7 +51,7 @@ Conventions that hold everywhere:
   agree it is not part of the word; emon prefers an ugly hyphen to a corrupted compound.
 - **Canonical bytes.** The same Model always serialises to the same bytes: a fixed key order for each kind, no
   insignificant whitespace (`pretty` adds a fixed two-space indent), integers and two-decimal geometry only.
-  Every host gives the same bytes for the same input.
+  Replaying the same input and recorded renderer and OCR responses gives identical bytes across hosts.
 
 ## The document
 
@@ -266,6 +266,9 @@ Inline nodes are the runs inside a block's `inlines`. They have no `id`.
 | `variant` | the text of a slot where engines disagree (P13.9); the block's own text, cut in order | `readings` | (only with the writer's `readings` option, not yet written) |
 <!-- bb docs:end model-inline-kinds -->
 
+With the HTML writer's `readings` option, a `variant` displays the chosen text in a span and stores
+alternate OCR readings in inert `<template data-emon-reading>` elements. See [HTML options](options.md).
+
 <!-- bb docs:begin model-inline -->
 | Field | Required | Type | Values | Meaning |
 |---|---|---|---|---|
@@ -294,8 +297,13 @@ Inline nodes are the runs inside a block's `inlines`. They have no `id`.
 
 ## Furniture
 
-Running headers, footers and margin items are kept once, as templates, with the pages they recur on, and
-(with the default `furniture=policy`) left out of the flow. A furniture item has no `kind`: the array says what it is.
+With the default `furniture=policy`, emon separates running headers, footers and margin items from the body.
+It records redundant text in `dropped` and keeps the rest as templates in `furniture`, with the pages they recur on.
+A furniture item has no `kind`.
+
+Look for a printed page number in the page's `label`. When numbers follow the page sequence on at least
+three pages, emon can recognize them even if the PDF tags them as body text. A recurring title on the same
+baseline can go with them. On forms, a running header can still appear in the first row of a ruled table.
 
 <!-- bb docs:begin model-furniture -->
 | Field | Required | Type | Values | Meaning |
