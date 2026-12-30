@@ -591,6 +591,47 @@ fn test_a_wrapped_heading_over_a_booktabs_table_is_one_cell() {
     crate::testport::assert_text(t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row");
 }
 #[test]
+fn test_the_wrapped_lines_of_a_ruled_row_stay_in_its_cells() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    // D1238 (ICDAR eu-007): a lattice whose ruled rows each hold a group's name and its totals, then the brands in its cells, line under
+    // line, each with its share. The lines have figures in two columns, but none in the stub: they are the cells' own, not rows.
+    tt_rule(pa, 7200, 9950, 46000, 10050);
+    tt_rule(pa, 7200, 11350, 46000, 11450);
+    tt_rule(pa, 7200, 16750, 46000, 16850);
+    tt_rule(pa, 7200, 22150, 46000, 22250);
+    tt_rule(pa, 7150, 10000, 7250, 22200);
+    tt_rule(pa, 19950, 10000, 20050, 22200);
+    tt_rule(pa, 32950, 10000, 33050, 22200);
+    tt_rule(pa, 45950, 10000, 46050, 22200);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Groups")[..], 7600, 10300, 11600, 11100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Margarine")[..], 20400, 10300, 25400, 11100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Low-fat")[..], 33400, 10300, 37400, 11100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Astra")[..], 7600, 11700, 11000, 12500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Total: 47%")[..], 20400, 11700, 26000, 12500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Total: 39%")[..], 33400, 11700, 39000, 12500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Fruit (8.4%)")[..], 20400, 13000, 26600, 13800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Effi (10.5%)")[..], 33400, 13000, 40000, 13800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Effi (2.1%)")[..], 20400, 14300, 26600, 15100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Prima (3.3%)")[..], 33400, 14300, 40000, 15100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Astra (6.0%)")[..], 20400, 15600, 26600, 16400, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Hubert (18.7%)")[..], 33400, 15600, 40000, 16400, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Vedial")[..], 7600, 17100, 11000, 17900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Total: 47%")[..], 20400, 17100, 26000, 17900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Total: 39%")[..], 33400, 17100, 39000, 17900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Fruit (8.4%)")[..], 20400, 18400, 26600, 19200, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Effi (10.5%)")[..], 33400, 18400, 40000, 19200, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Effi (2.1%)")[..], 20400, 19700, 26600, 20500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Prima (3.3%)")[..], 33400, 19700, 40000, 20500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Astra (6.0%)")[..], 20400, 21000, 26600, 21800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Hubert (18.7%)")[..], 33400, 21000, 40000, 21800, 0);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "wrapped cells: well formed");
+    crate::testport::assert_text(t, "T3r;Gb;R;Cs[Groups];Cs[Margarine];Cs[Low-fat];R;Cs[Astra];Cs[Total: 47% Fruit (8.4%) Effi (2.1%) Astra (6.0%)];Cs[Total: 39% Effi (10.5%) Prima (3.3%) Hubert (18.7%)];R;Cs[Vedial];Cs[Total: 47% Fruit (8.4%) Effi (2.1%) Astra (6.0%)];Cs[Total: 39% Effi (10.5%) Prima (3.3%) Hubert (18.7%)];", "two body rows, each cell its lines");
+}
+#[test]
 fn test_a_paragraph_across_the_page_parts_two_ruled_tables() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let lw: &mut crate::port::Cells = &mut crate::port::Cells::new();

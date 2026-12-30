@@ -22367,3 +22367,34 @@ it beat the two ruled candidates.
 - [x] cc225 against 224: 4 corpus records changed (no gain or loss);
   res, holdout, receipts and replays the same; 1894 laws in every arm.
 - [ ] **Signed off** (maintainer)
+
+### D1238: a ruled row's wrapped lines stay in its cells
+
+ICDAR eu-007's page 5 rules a market-share table by group: each ruled
+row holds a group's name, its totals (`Total: 47%`), and under them the
+brands, one line each with a share (`Fruit d'or (8.4%)`). The lines have
+figures in two columns, so `tb-split-rows` read each as a row of its
+own, with an empty stub.
+
+- [x] The numbers' test in `tb-split-rows` also asks that at most one in
+  four of the rows of columns, after the first with a word in the stub,
+  has none. Rows a band stacks are each labelled, and a cell's wrapped
+  lines are not.
+  - A header's lines over an empty corner come before the first label
+    and do not count. A stub-only version lost ICDAR us-010's
+    `Launch: / May 21, 2009` header split (38 to 32 true relations).
+- [x] Law `test-the-wrapped-lines-of-a-ruled-row-stay-in-its-cells`:
+  two ruled group rows of brand lines read as two rows, not eight with
+  empty stubs.
+- [x] Table pins: eu-007 is exact (162 of 162, false relations 38 to 0).
+  - Re-pinned: the data sheet's composition table (pdfa-4269341) now
+    reads one row per substance, its CAS, EC and REACH numbers in one
+    cell, as ruled.
+- [x] General layouts:
+  - udhr_6: a Hindi header's wrapped years join their cells.
+  - arxiv_0: VGG's configuration table keeps each ruled block's stacked
+    layers in one cell, as drawn. Debatable: one layer per row aligned
+    better across columns.
+- [x] cc226 against 225: 1 corpus record changed (no gain or loss);
+  res, holdout, receipts and replays the same; 1895 laws in every arm.
+- [ ] **Signed off** (maintainer)

@@ -3889,6 +3889,9 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
     let mut nbd: i32 = 0;
     let mut numtab: i32 = 0;
     let mut lab: i32 = 0;
+    let mut late: i32 = 0;
+    let mut seen: i32 = 0;
+    let mut hasstub: i32 = 0;
     let mut tabok: i32 = 1;
     let mut w: i32 = 0;
     crate::port::cells_drop(so, 0);
@@ -3931,12 +3934,15 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
                 num = 0;
                 numtab = 0;
                 lab = 0;
+                late = 0;
+                seen = 0;
                 tabok = 1;
                 i = 0;
                 while i < nb {
                     prev = -1;
                     ncol = 0;
                     hasnum = 0;
+                    hasstub = 0;
                     k = 0;
                     while k < crate::port::cells_at(rw, (i * RWS) + 1) {
                         w = crate::port::cells_at(wl, crate::port::cells_at(rw, i * RWS) + k);
@@ -3948,10 +3954,19 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
                         if tb_word_digit(wd, et, w) {
                             hasnum = 1;
                         }
+                        if col == 0 {
+                            hasstub = 1;
+                        }
                         k += 1;
                     }
                     if ncol >= 2 {
                         tab += 1;
+                    }
+                    if (ncol >= 2) && ((hasstub == 0) && (seen == 1)) {
+                        late += 1;
+                    }
+                    if (ncol >= 2) && (hasstub == 1) {
+                        seen = 1;
                     }
                     if (ncol >= 2) && (hasnum == 1) {
                         numtab += 1;
@@ -3968,12 +3983,15 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
                     num += hasnum;
                     i += 1;
                 }
+                // D1238 (ICDAR eu-007): and at most one in four of those rows of columns, after the first with a word in the stub, has none: the
+                // rows a band stacks are each labelled, while a cell's wrapped lines (`(Fruit d'or, Plantafin,` under `Total: 47%`) leave the stub
+                // empty. A header's lines over an empty corner (ICDAR us-010's `Launch:` over `May 21, 2009`) come before the first label.
                 // D1222 (backlog 28, ICDAR us-008): or group labels alone in the stub (`3-Year-Old Cohort`) over rows
                 // of numbers: the labels, no more of them than those rows, aside, three in four of the rest are rows of
                 // two columns or more and three in four of those hold a digit. The band opens with a label (not a stub
                 // label centred beside its rows, irs_11's `Single`), and each row of columns has its stub and no word over
                 // a column boundary (not a note's sentence, irs_12's `* The lookback period ...`).
-                if (rows >= TB_SPLIT_MIN) && ((((tab * 4) >= (nb * 3)) && ((num * 4) >= (nb * 3))) || ((lab >= 1) && (lab <= tab) && (tab >= 2) && (tabok == 1) && ((tab * 4) >= ((nb - lab) * 3)) && ((numtab * 4) >= (tab * 3)))) {
+                if (rows >= TB_SPLIT_MIN) && ((((tab * 4) >= (nb * 3)) && (((num * 4) >= (nb * 3)) && ((late * 4) <= tab))) || ((lab >= 1) && (lab <= tab) && (tab >= 2) && (tabok == 1) && ((tab * 4) >= ((nb - lab) * 3)) && ((numtab * 4) >= (tab * 3)))) {
                     crate::port::cells_push(bd, crate::port::cells_at(ys, r));
                     crate::port::cells_push(bd, crate::port::cells_at(ys, r + 1));
                     i = 1;

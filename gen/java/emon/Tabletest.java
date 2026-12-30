@@ -571,6 +571,46 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "wrapped heading: well formed");
         emon.Testport.assertText(t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row");
     }
+    public static void testTheWrappedLinesOfARuledRowStayInItsCells() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        // D1238 (ICDAR eu-007): a lattice whose ruled rows each hold a group's name and its totals, then the brands in its cells, line under
+        // line, each with its share. The lines have figures in two columns, but none in the stub: they are the cells' own, not rows.
+        ttRule(pa, 7200, 9950, 46000, 10050);
+        ttRule(pa, 7200, 11350, 46000, 11450);
+        ttRule(pa, 7200, 16750, 46000, 16850);
+        ttRule(pa, 7200, 22150, 46000, 22250);
+        ttRule(pa, 7150, 10000, 7250, 22200);
+        ttRule(pa, 19950, 10000, 20050, 22200);
+        ttRule(pa, 32950, 10000, 33050, 22200);
+        ttRule(pa, 45950, 10000, 46050, 22200);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Groups"), 7600, 10300, 11600, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Margarine"), 20400, 10300, 25400, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Low-fat"), 33400, 10300, 37400, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Astra"), 7600, 11700, 11000, 12500, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Total: 47%"), 20400, 11700, 26000, 12500, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Total: 39%"), 33400, 11700, 39000, 12500, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Fruit (8.4%)"), 20400, 13000, 26600, 13800, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Effi (10.5%)"), 33400, 13000, 40000, 13800, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Effi (2.1%)"), 20400, 14300, 26600, 15100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Prima (3.3%)"), 33400, 14300, 40000, 15100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Astra (6.0%)"), 20400, 15600, 26600, 16400, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Hubert (18.7%)"), 33400, 15600, 40000, 16400, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Vedial"), 7600, 17100, 11000, 17900, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Total: 47%"), 20400, 17100, 26000, 17900, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Total: 39%"), 33400, 17100, 39000, 17900, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Fruit (8.4%)"), 20400, 18400, 26600, 19200, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Effi (10.5%)"), 33400, 18400, 40000, 19200, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Effi (2.1%)"), 20400, 19700, 26600, 20500, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Prima (3.3%)"), 33400, 19700, 40000, 20500, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Astra (6.0%)"), 20400, 21000, 26600, 21800, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Hubert (18.7%)"), 33400, 21000, 40000, 21800, 0);
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "wrapped cells: well formed");
+        emon.Testport.assertText(t, "T3r;Gb;R;Cs[Groups];Cs[Margarine];Cs[Low-fat];R;Cs[Astra];Cs[Total: 47% Fruit (8.4%) Effi (2.1%) Astra (6.0%)];Cs[Total: 39% Effi (10.5%) Prima (3.3%) Hubert (18.7%)];R;Cs[Vedial];Cs[Total: 47% Fruit (8.4%) Effi (2.1%) Astra (6.0%)];Cs[Total: 39% Effi (10.5%) Prima (3.3%) Hubert (18.7%)];", "two body rows, each cell its lines");
+    }
     public static void testAParagraphAcrossThePagePartsTwoRuledTables() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells lw = emon.Port.newCells();

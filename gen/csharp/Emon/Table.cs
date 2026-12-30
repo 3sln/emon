@@ -3881,6 +3881,9 @@ public static class Table {
         int nbd = 0;
         int numtab = 0;
         int lab = 0;
+        int late = 0;
+        int seen = 0;
+        int hasstub = 0;
         int tabok = 1;
         int w = 0;
         emon.Port.CellsDrop(so, 0);
@@ -3923,12 +3926,15 @@ public static class Table {
                     num = 0;
                     numtab = 0;
                     lab = 0;
+                    late = 0;
+                    seen = 0;
                     tabok = 1;
                     i = 0;
                     while (i < nb) {
                         prev = -1;
                         ncol = 0;
                         hasnum = 0;
+                        hasstub = 0;
                         k = 0;
                         while (k < emon.Port.CellsAt(rw, (i * Rws) + 1)) {
                             w = emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, i * Rws) + k);
@@ -3940,10 +3946,19 @@ public static class Table {
                             if (TbWordDigit(wd, et, w)) {
                                 hasnum = 1;
                             }
+                            if (col == 0) {
+                                hasstub = 1;
+                            }
                             k += 1;
                         }
                         if (ncol >= 2) {
                             tab += 1;
+                        }
+                        if ((ncol >= 2) && ((hasstub == 0) && (seen == 1))) {
+                            late += 1;
+                        }
+                        if ((ncol >= 2) && (hasstub == 1)) {
+                            seen = 1;
                         }
                         if ((ncol >= 2) && (hasnum == 1)) {
                             numtab += 1;
@@ -3960,12 +3975,15 @@ public static class Table {
                         num += hasnum;
                         i += 1;
                     }
+                    // D1238 (ICDAR eu-007): and at most one in four of those rows of columns, after the first with a word in the stub, has none: the
+                    // rows a band stacks are each labelled, while a cell's wrapped lines (`(Fruit d'or, Plantafin,` under `Total: 47%`) leave the stub
+                    // empty. A header's lines over an empty corner (ICDAR us-010's `Launch:` over `May 21, 2009`) come before the first label.
                     // D1222 (backlog 28, ICDAR us-008): or group labels alone in the stub (`3-Year-Old Cohort`) over rows
                     // of numbers: the labels, no more of them than those rows, aside, three in four of the rest are rows of
                     // two columns or more and three in four of those hold a digit. The band opens with a label (not a stub
                     // label centred beside its rows, irs_11's `Single`), and each row of columns has its stub and no word over
                     // a column boundary (not a note's sentence, irs_12's `* The lookback period ...`).
-                    if ((rows >= TbSplitMin) && ((((tab * 4) >= (nb * 3)) && ((num * 4) >= (nb * 3))) || ((lab >= 1) && (lab <= tab) && (tab >= 2) && (tabok == 1) && ((tab * 4) >= ((nb - lab) * 3)) && ((numtab * 4) >= (tab * 3))))) {
+                    if ((rows >= TbSplitMin) && ((((tab * 4) >= (nb * 3)) && (((num * 4) >= (nb * 3)) && ((late * 4) <= tab))) || ((lab >= 1) && (lab <= tab) && (tab >= 2) && (tabok == 1) && ((tab * 4) >= ((nb - lab) * 3)) && ((numtab * 4) >= (tab * 3))))) {
                         emon.Port.CellsPush(bd, emon.Port.CellsAt(ys, r));
                         emon.Port.CellsPush(bd, emon.Port.CellsAt(ys, r + 1));
                         i = 1;

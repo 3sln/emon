@@ -429,9 +429,9 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-eu/eu-007.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-eu/eu-007-str.xml",
-    "tp" : 145,
+    "tp" : 162,
     "gold_relations" : 162,
-    "pred" : 183,
+    "pred" : 162,
     "sha256" : "643d49e88d3a03dc7c360ab1af4d53ecfd0a409cd818aa835e84da38c55c2bef"
   }, {
     "id" : "eu-008",
@@ -727,8 +727,8 @@
     "input" : "corpus/layout/pdfa-eng-wds/4269341.pdf",
     "resolved" : "D1233: a safety data sheet's composition table goes on across its page break",
     "tables" : 39,
-    "rows" : 303,
-    "shape_sha256" : "9bd3842f42a384e29ced46d1cfa0535320c8fe834c099e17040009ef930ac296",
+    "rows" : 295,
+    "shape_sha256" : "12cf71f49f3c2beebbc5bf6a702047c99187985e55ab0569ce6f56952d00c414",
     "sha256" : "89c65b8c8e8183a09e8db708de63c64be1d630595fa775bc4f2a8ffb78a98e6b"
   } ]
 }

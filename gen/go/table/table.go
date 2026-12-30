@@ -4091,6 +4091,9 @@ func tbSplitRows(rm *port.Cells, root int32, wd *port.Cells, et *port.Cells, w0 
 	var nbd int32 = 0
 	var numtab int32 = 0
 	var lab int32 = 0
+	var late int32 = 0
+	var seen int32 = 0
+	var hasstub int32 = 0
 	var tabok int32 = 1
 	var w int32 = 0
 	port.CellsDrop(so, 0)
@@ -4133,12 +4136,15 @@ func tbSplitRows(rm *port.Cells, root int32, wd *port.Cells, et *port.Cells, w0 
 				num = 0
 				numtab = 0
 				lab = 0
+				late = 0
+				seen = 0
 				tabok = 1
 				i = 0
 				for i < nb {
 					prev = -1
 					ncol = 0
 					hasnum = 0
+					hasstub = 0
 					k = 0
 					for k < port.CellsAt(rw, (i*rws)+1) {
 						w = port.CellsAt(wl, port.CellsAt(rw, i*rws)+k)
@@ -4150,10 +4156,19 @@ func tbSplitRows(rm *port.Cells, root int32, wd *port.Cells, et *port.Cells, w0 
 						if tbWordDigit(wd, et, w) {
 							hasnum = 1
 						}
+						if col == 0 {
+							hasstub = 1
+						}
 						k += 1
 					}
 					if ncol >= 2 {
 						tab += 1
+					}
+					if (ncol >= 2) && ((hasstub == 0) && (seen == 1)) {
+						late += 1
+					}
+					if (ncol >= 2) && (hasstub == 1) {
+						seen = 1
 					}
 					if (ncol >= 2) && (hasnum == 1) {
 						numtab += 1
@@ -4170,12 +4185,15 @@ func tbSplitRows(rm *port.Cells, root int32, wd *port.Cells, et *port.Cells, w0 
 					num += hasnum
 					i += 1
 				}
+				// D1238 (ICDAR eu-007): and at most one in four of those rows of columns, after the first with a word in the stub, has none: the
+				// rows a band stacks are each labelled, while a cell's wrapped lines (`(Fruit d'or, Plantafin,` under `Total: 47%`) leave the stub
+				// empty. A header's lines over an empty corner (ICDAR us-010's `Launch:` over `May 21, 2009`) come before the first label.
 				// D1222 (backlog 28, ICDAR us-008): or group labels alone in the stub (`3-Year-Old Cohort`) over rows
 				// of numbers: the labels, no more of them than those rows, aside, three in four of the rest are rows of
 				// two columns or more and three in four of those hold a digit. The band opens with a label (not a stub
 				// label centred beside its rows, irs_11's `Single`), and each row of columns has its stub and no word over
 				// a column boundary (not a note's sentence, irs_12's `* The lookback period ...`).
-				if (rows >= tbSplitMin) && ((((tab * 4) >= (nb * 3)) && ((num * 4) >= (nb * 3))) || ((lab >= 1) && (lab <= tab) && (tab >= 2) && (tabok == 1) && ((tab * 4) >= ((nb - lab) * 3)) && ((numtab * 4) >= (tab * 3)))) {
+				if (rows >= tbSplitMin) && ((((tab * 4) >= (nb * 3)) && (((num * 4) >= (nb * 3)) && ((late * 4) <= tab))) || ((lab >= 1) && (lab <= tab) && (tab >= 2) && (tabok == 1) && ((tab * 4) >= ((nb - lab) * 3)) && ((numtab * 4) >= (tab * 3)))) {
 					port.CellsPush(bd, port.CellsAt(ys, r))
 					port.CellsPush(bd, port.CellsAt(ys, r+1))
 					i = 1
