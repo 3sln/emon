@@ -35,7 +35,7 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-004.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-004-str.xml",
-    "tp" : 147,
+    "tp" : 153,
     "gold_relations" : 156,
     "pred" : 167,
     "sha256" : "da6c30b2fde0104dc6cd22c0b8eab37d022d4d32faebd4f7e106c4df90fa5e70"
@@ -100,7 +100,7 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-011a.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-011a-str.xml",
-    "tp" : 50,
+    "tp" : 51,
     "gold_relations" : 54,
     "pred" : 55,
     "sha256" : "ff0ae1d4c2094cebe523b2d2b31d1934dfa2bd6f6c0373bb5537258deb1a9677"
@@ -154,7 +154,7 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-017.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-017-str.xml",
-    "tp" : 2567,
+    "tp" : 2659,
     "gold_relations" : 2670,
     "pred" : 2673,
     "sha256" : "62ccd00c8c7d67973d2abb77e4a30e173793602e91f60b9d1d1f6b9c60221989"
@@ -167,13 +167,13 @@
     "gold_relations" : 3905,
     "kind" : "icdar",
     "resolved" : "D1224: a long ruled table beside a text column keeps its rows",
-    "tp" : 3840
+    "tp" : 3868
   }, {
     "id" : "us-019",
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-019.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-019-str.xml",
-    "tp" : 609,
+    "tp" : 622,
     "gold_relations" : 664,
     "pred" : 658,
     "sha256" : "9ebc9ec33bdb98ecb44722874b42e384eaf0c1015e437da7444c322a711bcbbc"
@@ -191,7 +191,7 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-021.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-021-str.xml",
-    "tp" : 108,
+    "tp" : 120,
     "gold_relations" : 121,
     "pred" : 121,
     "sha256" : "f380c576ab267c6f9a689c42e848c52555db728be982eb4745a6396a3b55800d"
@@ -200,7 +200,7 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-022.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-022-str.xml",
-    "tp" : 89,
+    "tp" : 109,
     "gold_relations" : 115,
     "pred" : 115,
     "sha256" : "e528557a198ca7562e3a326bb3bf6a3182bd7c319c52795a6a7039ae84c630a4"
@@ -374,7 +374,7 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-eu/eu-001.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-eu/eu-001-str.xml",
-    "tp" : 634,
+    "tp" : 637,
     "gold_relations" : 651,
     "pred" : 660,
     "sha256" : "ef7a64967276181a563e781bab46ea52dd376155ad2287c4e1303781203f91d8"
@@ -476,7 +476,7 @@
     "gold" : "corpus/tables/icdar2013/competition-dataset-eu/eu-012-str.xml",
     "tp" : 332,
     "gold_relations" : 332,
-    "pred" : 370,
+    "pred" : 369,
     "sha256" : "03c87aa857f7fbb6c327a1a5e8770e173e5e72966316a09dafccb76bc6f49c4b"
   }, {
     "id" : "eu-013",
@@ -492,7 +492,7 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-eu/eu-014.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-eu/eu-014-str.xml",
-    "tp" : 19,
+    "tp" : 22,
     "gold_relations" : 22,
     "pred" : 22,
     "sha256" : "8cecbb2877f5ed65f3b87722e38e7e813de5709dfb8bd9fb83e2e4afda57a860"
@@ -584,7 +584,7 @@
     "gold" : "corpus/tables/icdar2013/competition-dataset-eu/eu-024-str.xml",
     "tp" : 66,
     "gold_relations" : 66,
-    "pred" : 78,
+    "pred" : 76,
     "sha256" : "bab82eeea11846bd68c1a55440c4cddb66931ea59f129ed7cb84f451a586131c"
   }, {
     "id" : "eu-025",

@@ -22489,3 +22489,28 @@ paragraphs. The chain asks nothing of a gap before its third rule, and
   res, holdout, receipts, replays (136) and sdk the same; 1897 laws in
   every arm.
 - [ ] **Signed off** (maintainer)
+
+### D1241: the table pins score a section label in either encoding
+
+Measurement only: no change to emon's output. ICDAR us-017 read every
+one of its six tables cell for cell, yet the pins counted 106 false
+relations. emon writes a section label alone in its row (`Actual`,
+`Projected`) across the row, `colspan` the table's width, as D746 gave
+such rows their own spans. us-017's gold puts the label in the stub,
+one column wide. So each column's last header cell had a relation
+down to `Actual` that the gold lacks, and lost the one to the first row
+of figures. us-007's gold spans the row, as emon does.
+
+- [x] `tools/table/pins.clj`: a row whose one cell spans every column is
+  scored both ways (`model-relations` with and without `stub?`). The
+  reading with more true relations net of false ones (2·tp − pred)
+  counts, per document. The two describe one structure; the HTML keeps
+  the span.
+- [x] Re-pinned every ICDAR case with the cc228 driver. Gains: us-017
+  false 106 to 14; us-018 74 to 46; us-019 49 to 36; us-021 13 to 1;
+  us-022 26 to 6; us-004, us-011a, eu-001, eu-012, eu-014 (exact),
+  eu-024. No document scores lower.
+- [ ] Decide whether D746's full-row span should give way to the stub
+  reading in the model itself, since ICDAR's majority puts it there.
+  Left as it is: a label that heads its rows reads better across them.
+- [ ] **Signed off** (maintainer)
