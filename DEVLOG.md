@@ -22750,3 +22750,40 @@ MEXICO S DE RL DE CV`), and D1248 asked a point of the `S`.
   genre without the basket, and must not take an invoice's buyer for its
   merchant.
 - [ ] **Signed off** (maintainer)
+
+### D1250: a page number the tree tags as content is still one; the title beside it goes with it
+
+The IRS's forms (W-4, and five more of the general set) print `Form W-4
+(2026)` and `Page N` at the top of every page but the first, and tag both
+as content. With the tree trusted (865), the tag term (0.6 x trust x
+(artifact - content share)) took 519 from a recurrence of 1000: 481,
+under FU_QUAL. No furniture was found, the pages had no labels, and page
+5's table took the header as its first row (over the header's rule).
+
+- [x] `fu-qualify`: a page-number group (its slot follows the page) on
+  three pages or more loses nothing to content tags. The tags still count
+  against any other recurring line (a repeated table header).
+- [x] `fu-line-partners` (after `fu-chain`): a template group on three
+  pages or more whose every member is on the baseline of a qualified page
+  number, on its page and in its zone (not a table's row: FU_CELLS), is
+  the rest of that line and qualifies.
+- [x] Laws (furnituretest):
+  - `test-a-page-number-tagged-as-content-is-still-a-page-number`.
+  - `test-the-title-beside-a-running-page-number-goes-with-it`.
+- [x] cc236 against 235:
+  - Records, res, holdout, replays, pins and sdk the same.
+  - Six general layouts changed. irs_3, 5, 8, 9 and 10 gain their page
+    labels, with `Page N` and the form's title dropped. pdfa-eng-wds_14
+    gains the footer `PG&E Plan Analysis` beside its page number (kept
+    once, out of the body on pages 2 to 9).
+- [x] Tried and reverted: adding the words of every line taken out to
+  `bh`, which the engine blanks for the ruled tables. It does keep the
+  W-4's header out of page 5's table, but those words are read past the
+  tables too.
+  - 245 records changed: 36 losses, no gains.
+  - Holdout ledgers 90 to 180, res facets 176 to 168.
+  - Two pinned tables regressed; sdk failed.
+- [ ] Open: page 5's table still has the W-4's header as its first row.
+  The table builder needs its own exclusion of words above a page's first
+  rule that the furniture took.
+- [ ] **Signed off** (maintainer)

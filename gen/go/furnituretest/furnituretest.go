@@ -527,6 +527,101 @@ func TestANumberWithATitleBesideItKeepsTheTitleAndGivesThePageItsLabel(emonT *te
 	port.AssertText(emonT, t1, "L1=1;L2=2;L3=3;L4=4;Fh1,3:Meeting of 17-18 September;Dp@2:2;Dr@2:Minutes of the Committee;Dp@4:4;Dr@4:Minutes of the Committee;Dp@1:1;Dp@3:3;P:Minutes of the Committee;P:alpha beta. |alpha beta. |alpha beta. |alpha beta.;", "the number is the label; the date is kept; the title is what the body says")
 }
 
+func flCand(cd *port.Cells, page int32, y0 int32, group int32, state int32) int32 {
+	// A candidate row (CD = 16) in the top zone: line = its index, 10 pt high from y0, one slot, of `group`.
+	port.CellsPush(cd, port.CellsLen(cd)/16)
+	port.CellsPush(cd, page)
+	port.CellsPush(cd, 1)
+	port.CellsPush(cd, y0)
+	port.CellsPush(cd, y0+1000)
+	port.CellsPush(cd, 0)
+	port.CellsPush(cd, 0)
+	port.CellsPush(cd, 1)
+	port.CellsPush(cd, group)
+	port.CellsPush(cd, 2)
+	port.CellsPush(cd, 0)
+	port.CellsPush(cd, 0)
+	port.CellsPush(cd, 0)
+	port.CellsPush(cd, 0)
+	port.CellsPush(cd, 900)
+	port.CellsPush(cd, state)
+	return 0
+}
+
+func flGroup(gr *port.Cells, first int32, m int32, qual int32, pageslot int32, iso int32, against int32) int32 {
+	// A template group row (GR = 16) in the top zone over m pages.
+	port.CellsPush(gr, first)
+	port.CellsPush(gr, m)
+	port.CellsPush(gr, m)
+	port.CellsPush(gr, 1)
+	port.CellsPush(gr, qual)
+	port.CellsPush(gr, 1)
+	port.CellsPush(gr, pageslot)
+	port.CellsPush(gr, -1)
+	port.CellsPush(gr, 0)
+	port.CellsPush(gr, iso)
+	port.CellsPush(gr, 0)
+	port.CellsPush(gr, against)
+	port.CellsPush(gr, 0)
+	port.CellsPush(gr, 1)
+	port.CellsPush(gr, 0)
+	port.CellsPush(gr, 0)
+	return 0
+}
+
+func TestAPageNumberTaggedAsContentIsStillAPageNumber(emonT *testing.T) {
+	var cd *port.Cells = port.NewCells()
+	var gr *port.Cells = port.NewCells()
+	var ord *port.Cells = port.NewCells()
+	var sl *port.Cells = port.NewCells()
+	var tx *port.Cells = port.NewCells()
+	var p int32 = 2
+	// `Page 2` to `Page 5` at the top of an IRS form, whose tree (trust 865) tags them as content.
+	for p <= 5 {
+		port.CellsPush(ord, p-2)
+		flCand(cd, p, 3700, 0, 0)
+		p += 1
+	}
+	flGroup(gr, 0, 4, 0, 0, 0, 4)
+	port.AssertEq(emonT, furniture.FuQualify(ord, cd, sl, tx, gr, 0, 5, 865), 1, "the number follows the page on four pages")
+	// The same tags still count against a line that is no page number.
+	port.CellsDrop(gr, 0)
+	flGroup(gr, 0, 4, 0, -1, 4, 4)
+	port.AssertEq(emonT, furniture.FuQualify(ord, cd, sl, tx, gr, 0, 5, 865), 0, "a recurring line the tree says is content")
+}
+
+func TestTheTitleBesideARunningPageNumberGoesWithIt(emonT *testing.T) {
+	var cd *port.Cells = port.NewCells()
+	var gr *port.Cells = port.NewCells()
+	var ord *port.Cells = port.NewCells()
+	var p int32 = 2
+	// `Form W-4 (2026)` left of `Page N` on pages 2 to 5: the number qualified, the title (not set apart) did not.
+	for p <= 5 {
+		flCand(cd, p, 3700, 1, 0)
+		flCand(cd, p, 3700, 0, 1)
+		p += 1
+	}
+	p = 0
+	for p < 4 {
+		port.CellsPush(ord, (p*2)+1)
+		p += 1
+	}
+	p = 0
+	for p < 4 {
+		port.CellsPush(ord, p*2)
+		p += 1
+	}
+	flGroup(gr, 0, 4, 1, 0, 4, 4)
+	flGroup(gr, 4, 4, 0, -1, 0, 4)
+	port.AssertEq(emonT, furniture.FuLinePartners(cd, gr, ord, 2, 8), 1, "the title is the rest of the header line")
+	port.AssertEq(emonT, port.CellsAt(gr, 16+4), 1, "and qualifies")
+	// Not when one page's title is off the number's baseline: a heading under it.
+	port.CellsSet(gr, 16+4, 0)
+	port.CellsSet(cd, (2*16)+3, 6000)
+	port.CellsSet(cd, (2*16)+4, 7000)
+	port.AssertEq(emonT, furniture.FuLinePartners(cd, gr, ord, 2, 8), 0, "a page whose line is elsewhere")
+}
+
 func TestALineSeenOnOnePageIsNotFurniture(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

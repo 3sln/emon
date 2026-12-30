@@ -1391,7 +1391,7 @@ func fuAnalyze(ord *port.Cells, cd *port.Cells, sl *port.Cells, gr *port.Cells, 
 	return 0
 }
 
-func fuQualify(ord *port.Cells, cd *port.Cells, sl *port.Cells, tx *port.Cells, gr *port.Cells, g int32, npages int32, trust int32) int32 {
+func FuQualify(ord *port.Cells, cd *port.Cells, sl *port.Cells, tx *port.Cells, gr *port.Cells, g int32, npages int32, trust int32) int32 {
 	// SPEC 10.2 step 1 and D076: does the template group qualify as furniture? The score is the recurrence (300 for one
 	// page, 500 + 150 per page beyond, at most 1000) plus FU_TAGW tenths of `trust` times the share of members that are
 	// tagged artifacts in place minus the share that are tagged content; it needs FU_QUAL, and the coverage (at least
@@ -1410,6 +1410,7 @@ func fuQualify(ord *port.Cells, cd *port.Cells, sl *port.Cells, tx *port.Cells, 
 	var pagelike int32 = 0
 	var covok int32 = 0
 	var isook int32 = 0
+	var tagged int32 = 0
 	var tag int32 = 0
 	grSet(gr, g, 4, 0)
 	grSet(gr, g, 8, 0)
@@ -1427,7 +1428,13 @@ func fuQualify(ord *port.Cells, cd *port.Cells, sl *port.Cells, tx *port.Cells, 
 	if c >= 2 {
 		er = fuMin(1000, 500+(150*c))
 	}
-	score = er + ((((trust * (s - o)) / 1000) * fuTagw) / 10)
+	tagged = (((trust * (s - o)) / 1000) * fuTagw) / 10
+	// D1250: a page number that follows the page on three pages or more is one, however the tree tags it: producers (the
+	// IRS's forms) tag the running header as content, and that alone must not outvote the number's shape.
+	if (tagged < 0) && (grGet(gr, g, 6) >= 0) && (c >= 3) {
+		tagged = 0
+	}
+	score = er + tagged
 	grSet(gr, g, 8, fuMax(0, fuMin(1000, score)))
 	if (s >= 800) && (trust >= 300) {
 		tag = 1
@@ -1507,6 +1514,72 @@ func fuChainAdjacent(ln *port.Cells, cd *port.Cells, ncd int32, r int32) int32 {
 	return 0
 }
 
+func fuLinePartner(cd *port.Cells, gr *port.Cells, ncd int32, r int32) int32 {
+	// D1250: 1 when candidate r has, on its page and in its zone, on its own baseline (the centres within its height), a
+	// candidate of a qualified page-number group: `Form W-4 (2026)` left of `Page 2`, the parts of one header line. Not
+	// a cell of a table's row (FU_CELLS candidates on its baseline).
+	var lo int32 = fuMax(0, r-30)
+	var hi int32 = fuMin(ncd, r+31)
+	var h int32 = fuMax(1, cdGet(cd, r, 4)-cdGet(cd, r, 3))
+	var c2 int32 = cdGet(cd, r, 3) + cdGet(cd, r, 4)
+	var q int32 = lo
+	var n int32 = 0
+	var hit int32 = 0
+	var pg int32 = 0
+	for q < hi {
+		if (cdGet(cd, q, 1) == cdGet(cd, r, 1)) && ((cdGet(cd, q, 2) == cdGet(cd, r, 2)) && (fuAbs((cdGet(cd, q, 3)+cdGet(cd, q, 4))-c2) <= h)) {
+			n += 1
+			pg = cdGet(cd, q, 8)
+			if (q != r) && ((cdGet(cd, q, 15) == 1) && ((pg >= 0) && (grGet(gr, pg, 6) >= 0))) {
+				hit = 1
+			}
+		}
+		q += 1
+	}
+	if n >= fuCells {
+		return 0
+	}
+	return hit
+}
+
+func FuLinePartners(cd *port.Cells, gr *port.Cells, ord *port.Cells, ng int32, ncd int32) int32 {
+	// D1250: a template group that did not qualify, on three pages or more, whose every member is a line partner of a
+	// qualified page number (`fu-line-partner`), is the rest of that header or footer line, and qualifies with it.
+	// Answers the groups added.
+	var g int32 = 0
+	var i int32 = 0
+	var adj int32 = 0
+	var f int32 = 0
+	var m int32 = 0
+	var added int32 = 0
+	for g < ng {
+		if (grGet(gr, g, 4) == 0) && ((grGet(gr, g, 5) == 1) && ((grGet(gr, g, 2) >= 3) && ((grGet(gr, g, 3) == 1) || (grGet(gr, g, 3) == 2)))) {
+			f = grGet(gr, g, 0)
+			m = grGet(gr, g, 1)
+			adj = 0
+			i = 0
+			for i < m {
+				adj += fuLinePartner(cd, gr, ncd, port.CellsAt(ord, f+i))
+				i += 1
+			}
+			if adj == m {
+				grSet(gr, g, 4, 1)
+				f = fuMax(grGet(gr, g, 8), fuQual)
+				grSet(gr, g, 8, f)
+				f = grGet(gr, g, 0)
+				i = 0
+				for i < m {
+					cdSet(cd, port.CellsAt(ord, f+i), 15, 1)
+					i += 1
+				}
+				added += 1
+			}
+		}
+		g += 1
+	}
+	return added
+}
+
 func fuChain(ln *port.Cells, ord *port.Cells, cd *port.Cells, sl *port.Cells, tx *port.Cells, gr *port.Cells, ng int32, ncd int32, npages int32, trust int32) int32 {
 	// D583 (smoke review B issue 11): a template group that qualified in everything but its isolation, whose every member (at least 70 per cent) lies directly under or over a member of a group that
 	// qualified, on the same page and in the same zone, is the next line of that header or footer: a two-line running header has its second line against the body, and only
@@ -1547,7 +1620,7 @@ func fuChain(ln *port.Cells, ord *port.Cells, cd *port.Cells, sl *port.Cells, tx
 				if (fewer == 0) && ((adj * 100) >= (m * 70)) {
 					old = grGet(gr, g, 9)
 					grSet(gr, g, 9, m)
-					if fuQualify(ord, cd, sl, tx, gr, g, npages, trust) == 1 {
+					if FuQualify(ord, cd, sl, tx, gr, g, npages, trust) == 1 {
 						i = 0
 						for i < m {
 							cdSet(cd, port.CellsAt(ord, f+i), 15, 1)
@@ -2958,7 +3031,7 @@ func FuFind(wd *port.Cells, ln *port.Cells, et *port.Cells, gl *port.Cells, mk *
 				nn = fuPagenumSlot(tx, cd, sl, r, 1)
 				grSet(gr, g, 6, nn)
 			}
-			fuQualify(ord, cd, sl, tx, gr, g, npages, trust)
+			FuQualify(ord, cd, sl, tx, gr, g, npages, trust)
 			if grGet(gr, g, 4) == 1 {
 				r = 0
 				for r < grGet(gr, g, 1) {
@@ -2969,6 +3042,7 @@ func FuFind(wd *port.Cells, ln *port.Cells, et *port.Cells, gl *port.Cells, mk *
 			g += 1
 		}
 		fuChain(ln, ord, cd, sl, tx, gr, ng, n, npages, trust)
+		FuLinePartners(cd, gr, ord, ng, n)
 		fuBodyHashes(wd, ln, et, cd, n, txt, md, bh)
 		r = 0
 		for r < n {

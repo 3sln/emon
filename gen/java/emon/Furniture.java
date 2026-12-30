@@ -1316,6 +1316,7 @@ public final class Furniture {
         int pagelike = 0;
         int covok = 0;
         int isook = 0;
+        int tagged = 0;
         int tag = 0;
         grSet(gr, g, 4, 0);
         grSet(gr, g, 8, 0);
@@ -1333,7 +1334,13 @@ public final class Furniture {
         if (c >= 2) {
             er = fuMin(1000, 500 + (150 * c));
         }
-        score = er + ((((trust * (s - o)) / 1000) * FU_TAGW) / 10);
+        tagged = (((trust * (s - o)) / 1000) * FU_TAGW) / 10;
+        // D1250: a page number that follows the page on three pages or more is one, however the tree tags it: producers (the
+        // IRS's forms) tag the running header as content, and that alone must not outvote the number's shape.
+        if ((tagged < 0) && (grGet(gr, g, 6) >= 0) && (c >= 3)) {
+            tagged = 0;
+        }
+        score = er + tagged;
         grSet(gr, g, 8, fuMax(0, fuMin(1000, score)));
         if ((s >= 800) && (trust >= 300)) {
             tag = 1;
@@ -1410,6 +1417,70 @@ public final class Furniture {
             q += 1;
         }
         return 0;
+    }
+    public static int fuLinePartner(emon.Port.Cells cd, emon.Port.Cells gr, int ncd, int r) {
+        // D1250: 1 when candidate r has, on its page and in its zone, on its own baseline (the centres within its height), a
+        // candidate of a qualified page-number group: `Form W-4 (2026)` left of `Page 2`, the parts of one header line. Not
+        // a cell of a table's row (FU_CELLS candidates on its baseline).
+        int lo = fuMax(0, r - 30);
+        int hi = fuMin(ncd, r + 31);
+        int h = fuMax(1, cdGet(cd, r, 4) - cdGet(cd, r, 3));
+        int c2 = cdGet(cd, r, 3) + cdGet(cd, r, 4);
+        int q = lo;
+        int n = 0;
+        int hit = 0;
+        int pg = 0;
+        while (q < hi) {
+            if ((cdGet(cd, q, 1) == cdGet(cd, r, 1)) && ((cdGet(cd, q, 2) == cdGet(cd, r, 2)) && (fuAbs((cdGet(cd, q, 3) + cdGet(cd, q, 4)) - c2) <= h))) {
+                n += 1;
+                pg = cdGet(cd, q, 8);
+                if ((q != r) && ((cdGet(cd, q, 15) == 1) && ((pg >= 0) && (grGet(gr, pg, 6) >= 0)))) {
+                    hit = 1;
+                }
+            }
+            q += 1;
+        }
+        if (n >= FU_CELLS) {
+            return 0;
+        }
+        return hit;
+    }
+    public static int fuLinePartners(emon.Port.Cells cd, emon.Port.Cells gr, emon.Port.Cells ord, int ng, int ncd) {
+        // D1250: a template group that did not qualify, on three pages or more, whose every member is a line partner of a
+        // qualified page number (`fu-line-partner`), is the rest of that header or footer line, and qualifies with it.
+        // Answers the groups added.
+        int g = 0;
+        int i = 0;
+        int adj = 0;
+        int f = 0;
+        int m = 0;
+        int added = 0;
+        while (g < ng) {
+            if ((grGet(gr, g, 4) == 0) && ((grGet(gr, g, 5) == 1) && ((grGet(gr, g, 2) >= 3) && ((grGet(gr, g, 3) == 1) || (grGet(gr, g, 3) == 2))))) {
+                f = grGet(gr, g, 0);
+                m = grGet(gr, g, 1);
+                adj = 0;
+                i = 0;
+                while (i < m) {
+                    adj += fuLinePartner(cd, gr, ncd, emon.Port.cellsAt(ord, f + i));
+                    i += 1;
+                }
+                if (adj == m) {
+                    grSet(gr, g, 4, 1);
+                    f = fuMax(grGet(gr, g, 8), FU_QUAL);
+                    grSet(gr, g, 8, f);
+                    f = grGet(gr, g, 0);
+                    i = 0;
+                    while (i < m) {
+                        cdSet(cd, emon.Port.cellsAt(ord, f + i), 15, 1);
+                        i += 1;
+                    }
+                    added += 1;
+                }
+            }
+            g += 1;
+        }
+        return added;
     }
     public static int fuChain(emon.Port.Cells ln, emon.Port.Cells ord, emon.Port.Cells cd, emon.Port.Cells sl, emon.Port.Cells tx, emon.Port.Cells gr, int ng, int ncd, int npages, int trust) {
         // D583 (smoke review B issue 11): a template group that qualified in everything but its isolation, whose every member (at least 70 per cent) lies directly under or over a member of a group that
@@ -2837,6 +2908,7 @@ public final class Furniture {
                 g += 1;
             }
             fuChain(ln, ord, cd, sl, tx, gr, ng, n, npages, trust);
+            fuLinePartners(cd, gr, ord, ng, n);
             fuBodyHashes(wd, ln, et, cd, n, txt, md, bh);
             r = 0;
             while (r < n) {

@@ -1024,7 +1024,7 @@
     (if (and (>= (gr-get gr g 7) 0) (== (gr-get gr g 15) 0)) (gr-set gr g 12 1))
     (return 0)))
 
-(defn ^I32 fu-qualify [^Cells ord ^Cells cd ^Cells sl ^Cells tx ^:mut ^Cells gr ^I32 g ^I32 npages ^I32 trust]
+(defn ^:pub ^I32 fu-qualify [^Cells ord ^Cells cd ^Cells sl ^Cells tx ^:mut ^Cells gr ^I32 g ^I32 npages ^I32 trust]
   (comment "SPEC 10.2 step 1 and D076: does the template group qualify as furniture? The score is the recurrence (300 for one")
   (comment "page, 500 + 150 per page beyond, at most 1000) plus FU_TAGW tenths of `trust` times the share of members that are")
   (comment "tagged artifacts in place minus the share that are tagged content; it needs FU_QUAL, and the coverage (at least")
@@ -1043,6 +1043,7 @@
         ^:mut ^I32 pagelike 0
         ^:mut ^I32 covok 0
         ^:mut ^I32 isook 0
+        ^:mut ^I32 tagged 0
         ^:mut ^I32 tag 0]
     (gr-set gr g 4 0)
     (gr-set gr g 8 0)
@@ -1052,7 +1053,11 @@
     ;; a caption that changes from page to page is content
     (if (and (== (gr-get gr g 12) 1) (== (fu-caption-lead tx cd rep) 1)) (return 0))
     (if (>= c 2) (set er (fu-min 1000 (+ 500 (* 150 c)))))
-    (set score (+ er (quot (* (quot (* trust (- s o)) 1000) FU_TAGW) 10)))
+    (set tagged (quot (* (quot (* trust (- s o)) 1000) FU_TAGW) 10))
+    (comment "D1250: a page number that follows the page on three pages or more is one, however the tree tags it: producers (the")
+    (comment "IRS's forms) tag the running header as content, and that alone must not outvote the number's shape.")
+    (if (and (< tagged 0) (>= (gr-get gr g 6) 0) (>= c 3)) (set tagged 0))
+    (set score (+ er tagged))
     (gr-set gr g 8 (fu-max 0 (fu-min 1000 score)))
     (if (and (>= s 800) (>= trust 300)) (set tag 1))
     (if (>= (gr-get gr g 6) 0) (set pagelike 1))
@@ -1105,6 +1110,64 @@
                         (return (+ (cd-get cd q 8) 1)))))))
           (set q (+ q 1))))
     (return 0)))
+
+(defn ^I32 fu-line-partner [^Cells cd ^Cells gr ^I32 ncd ^I32 r]
+  (comment "D1250: 1 when candidate r has, on its page and in its zone, on its own baseline (the centres within its height), a")
+  (comment "candidate of a qualified page-number group: `Form W-4 (2026)` left of `Page 2`, the parts of one header line. Not")
+  (comment "a cell of a table's row (FU_CELLS candidates on its baseline).")
+  (let [^I32 lo (fu-max 0 (- r 30))
+        ^I32 hi (fu-min ncd (+ r 31))
+        ^I32 h (fu-max 1 (- (cd-get cd r 4) (cd-get cd r 3)))
+        ^I32 c2 (+ (cd-get cd r 3) (cd-get cd r 4))
+        ^:mut ^I32 q lo
+        ^:mut ^I32 n 0
+        ^:mut ^I32 hit 0
+        ^:mut ^I32 pg 0]
+    (while (< q hi)
+      (do (if (and (== (cd-get cd q 1) (cd-get cd r 1))
+                   (and (== (cd-get cd q 2) (cd-get cd r 2))
+                        (<= (fu-abs (- (+ (cd-get cd q 3) (cd-get cd q 4)) c2)) h)))
+            (do (set n (+ n 1))
+                (set pg (cd-get cd q 8))
+                (if (and (!= q r) (and (== (cd-get cd q 15) 1) (and (>= pg 0) (>= (gr-get gr pg 6) 0))))
+                  (set hit 1))))
+          (set q (+ q 1))))
+    (if (>= n FU_CELLS) (return 0))
+    (return hit)))
+
+(defn ^:pub ^I32 fu-line-partners [^:mut ^Cells cd ^:mut ^Cells gr ^Cells ord ^I32 ng ^I32 ncd]
+  (comment "D1250: a template group that did not qualify, on three pages or more, whose every member is a line partner of a")
+  (comment "qualified page number (`fu-line-partner`), is the rest of that header or footer line, and qualifies with it.")
+  (comment "Answers the groups added.")
+  (let [^:mut ^I32 g 0
+        ^:mut ^I32 i 0
+        ^:mut ^I32 adj 0
+        ^:mut ^I32 f 0
+        ^:mut ^I32 m 0
+        ^:mut ^I32 added 0]
+    (while (< g ng)
+      (do (if (and (== (gr-get gr g 4) 0)
+                   (and (== (gr-get gr g 5) 1)
+                        (and (>= (gr-get gr g 2) 3) (or (== (gr-get gr g 3) 1) (== (gr-get gr g 3) 2)))))
+            (do (set f (gr-get gr g 0))
+                (set m (gr-get gr g 1))
+                (set adj 0)
+                (set i 0)
+                (while (< i m)
+                  (do (set adj (+ adj (fu-line-partner cd gr ncd (cells-at ord (+ f i)))))
+                      (set i (+ i 1))))
+                (if (== adj m)
+                  (do (gr-set gr g 4 1)
+                      (set f (fu-max (gr-get gr g 8) FU_QUAL))
+                      (gr-set gr g 8 f)
+                      (set f (gr-get gr g 0))
+                      (set i 0)
+                      (while (< i m)
+                        (do (cd-set cd (cells-at ord (+ f i)) 15 1)
+                            (set i (+ i 1))))
+                      (set added (+ added 1))))))
+          (set g (+ g 1))))
+    (return added)))
 
 (defn ^I32 fu-chain [^Cells ln ^Cells ord ^:mut ^Cells cd ^Cells sl ^Cells tx ^:mut ^Cells gr ^I32 ng ^I32 ncd ^I32 npages ^I32 trust]
   (comment "D583 (smoke review B issue 11): a template group that qualified in everything but its isolation, whose every member (at least 70 per cent) lies directly under or over a member of a group that")
@@ -2192,6 +2255,7 @@
                             (set r (+ r 1))))))
                 (set g (+ g 1))))
           (fu-chain ln ord cd sl tx gr ng n npages trust)
+          (fu-line-partners cd gr ord ng n)
           (fu-body-hashes wd ln et cd n txt md bh)
           ;; the groups that qualified were marked 1 for the body hashes; the emission marks them for removal itself
           (set r 0)

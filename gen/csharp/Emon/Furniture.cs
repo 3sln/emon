@@ -1297,7 +1297,7 @@ public static class Furniture {
         }
         return 0;
     }
-    internal static int FuQualify(emon.Port.Cells ord, emon.Port.Cells cd, emon.Port.Cells sl, emon.Port.Cells tx, emon.Port.Cells gr, int g, int npages, int trust) {
+    public static int FuQualify(emon.Port.Cells ord, emon.Port.Cells cd, emon.Port.Cells sl, emon.Port.Cells tx, emon.Port.Cells gr, int g, int npages, int trust) {
         // SPEC 10.2 step 1 and D076: does the template group qualify as furniture? The score is the recurrence (300 for one
         // page, 500 + 150 per page beyond, at most 1000) plus FU_TAGW tenths of `trust` times the share of members that are
         // tagged artifacts in place minus the share that are tagged content; it needs FU_QUAL, and the coverage (at least
@@ -1316,6 +1316,7 @@ public static class Furniture {
         int pagelike = 0;
         int covok = 0;
         int isook = 0;
+        int tagged = 0;
         int tag = 0;
         GrSet(gr, g, 4, 0);
         GrSet(gr, g, 8, 0);
@@ -1333,7 +1334,13 @@ public static class Furniture {
         if (c >= 2) {
             er = FuMin(1000, 500 + (150 * c));
         }
-        score = er + ((((trust * (s - o)) / 1000) * FuTagw) / 10);
+        tagged = (((trust * (s - o)) / 1000) * FuTagw) / 10;
+        // D1250: a page number that follows the page on three pages or more is one, however the tree tags it: producers (the
+        // IRS's forms) tag the running header as content, and that alone must not outvote the number's shape.
+        if ((tagged < 0) && (GrGet(gr, g, 6) >= 0) && (c >= 3)) {
+            tagged = 0;
+        }
+        score = er + tagged;
         GrSet(gr, g, 8, FuMax(0, FuMin(1000, score)));
         if ((s >= 800) && (trust >= 300)) {
             tag = 1;
@@ -1410,6 +1417,70 @@ public static class Furniture {
             q += 1;
         }
         return 0;
+    }
+    internal static int FuLinePartner(emon.Port.Cells cd, emon.Port.Cells gr, int ncd, int r) {
+        // D1250: 1 when candidate r has, on its page and in its zone, on its own baseline (the centres within its height), a
+        // candidate of a qualified page-number group: `Form W-4 (2026)` left of `Page 2`, the parts of one header line. Not
+        // a cell of a table's row (FU_CELLS candidates on its baseline).
+        int lo = FuMax(0, r - 30);
+        int hi = FuMin(ncd, r + 31);
+        int h = FuMax(1, CdGet(cd, r, 4) - CdGet(cd, r, 3));
+        int c2 = CdGet(cd, r, 3) + CdGet(cd, r, 4);
+        int q = lo;
+        int n = 0;
+        int hit = 0;
+        int pg = 0;
+        while (q < hi) {
+            if ((CdGet(cd, q, 1) == CdGet(cd, r, 1)) && ((CdGet(cd, q, 2) == CdGet(cd, r, 2)) && (FuAbs((CdGet(cd, q, 3) + CdGet(cd, q, 4)) - c2) <= h))) {
+                n += 1;
+                pg = CdGet(cd, q, 8);
+                if ((q != r) && ((CdGet(cd, q, 15) == 1) && ((pg >= 0) && (GrGet(gr, pg, 6) >= 0)))) {
+                    hit = 1;
+                }
+            }
+            q += 1;
+        }
+        if (n >= FuCells) {
+            return 0;
+        }
+        return hit;
+    }
+    public static int FuLinePartners(emon.Port.Cells cd, emon.Port.Cells gr, emon.Port.Cells ord, int ng, int ncd) {
+        // D1250: a template group that did not qualify, on three pages or more, whose every member is a line partner of a
+        // qualified page number (`fu-line-partner`), is the rest of that header or footer line, and qualifies with it.
+        // Answers the groups added.
+        int g = 0;
+        int i = 0;
+        int adj = 0;
+        int f = 0;
+        int m = 0;
+        int added = 0;
+        while (g < ng) {
+            if ((GrGet(gr, g, 4) == 0) && ((GrGet(gr, g, 5) == 1) && ((GrGet(gr, g, 2) >= 3) && ((GrGet(gr, g, 3) == 1) || (GrGet(gr, g, 3) == 2))))) {
+                f = GrGet(gr, g, 0);
+                m = GrGet(gr, g, 1);
+                adj = 0;
+                i = 0;
+                while (i < m) {
+                    adj += FuLinePartner(cd, gr, ncd, emon.Port.CellsAt(ord, f + i));
+                    i += 1;
+                }
+                if (adj == m) {
+                    GrSet(gr, g, 4, 1);
+                    f = FuMax(GrGet(gr, g, 8), FuQual);
+                    GrSet(gr, g, 8, f);
+                    f = GrGet(gr, g, 0);
+                    i = 0;
+                    while (i < m) {
+                        CdSet(cd, emon.Port.CellsAt(ord, f + i), 15, 1);
+                        i += 1;
+                    }
+                    added += 1;
+                }
+            }
+            g += 1;
+        }
+        return added;
     }
     internal static int FuChain(emon.Port.Cells ln, emon.Port.Cells ord, emon.Port.Cells cd, emon.Port.Cells sl, emon.Port.Cells tx, emon.Port.Cells gr, int ng, int ncd, int npages, int trust) {
         // D583 (smoke review B issue 11): a template group that qualified in everything but its isolation, whose every member (at least 70 per cent) lies directly under or over a member of a group that
@@ -2837,6 +2908,7 @@ public static class Furniture {
                 g += 1;
             }
             FuChain(ln, ord, cd, sl, tx, gr, ng, n, npages, trust);
+            FuLinePartners(cd, gr, ord, ng, n);
             FuBodyHashes(wd, ln, et, cd, n, txt, md, bh);
             r = 0;
             while (r < n) {

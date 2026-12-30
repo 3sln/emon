@@ -30,7 +30,7 @@
             [emon.pdfstruct :refer [tg-read tg-join tg-trust]]
             [emon.para :refer [pa-pages pa-build]]
             [emon.columns :refer [lc-copy]]
-            [emon.furniture :refer [fu-find fu-write]]
+            [emon.furniture :refer [fu-find fu-write fu-qualify fu-line-partners]]
             [kin.lang :refer [defn return let set while if do comment
                               + - * < > <= >= == != and or quot rem]]))
 
@@ -414,6 +414,53 @@
     (assert-eq (fl-run wd ln et 4 0 0 txt md lb t1) 0 "number beside: well formed")
     (assert-text t1 "L1=1;L2=2;L3=3;L4=4;Fh1,3:Meeting of 17-18 September;Dp@2:2;Dr@2:Minutes of the Committee;Dp@4:4;Dr@4:Minutes of the Committee;Dp@1:1;Dp@3:3;P:Minutes of the Committee;P:alpha beta. |alpha beta. |alpha beta. |alpha beta.;"
                 "the number is the label; the date is kept; the title is what the body says")))
+
+;; D1250: a producer's content tags do not outvote a page number, and a header line's other part goes with its number.
+(defn ^I32 fl-cand [^:mut ^Cells cd ^I32 page ^I32 y0 ^I32 group ^I32 state]
+  (comment "A candidate row (CD = 16) in the top zone: line = its index, 10 pt high from y0, one slot, of `group`.")
+  (cells-push cd (quot (cells-len cd) 16)) (cells-push cd page) (cells-push cd 1) (cells-push cd y0) (cells-push cd (+ y0 1000))
+  (cells-push cd 0) (cells-push cd 0) (cells-push cd 1) (cells-push cd group) (cells-push cd 2)
+  (cells-push cd 0) (cells-push cd 0) (cells-push cd 0) (cells-push cd 0) (cells-push cd 900) (cells-push cd state)
+  (return 0))
+
+(defn ^I32 fl-group [^:mut ^Cells gr ^I32 first ^I32 m ^I32 qual ^I32 pageslot ^I32 iso ^I32 against]
+  (comment "A template group row (GR = 16) in the top zone over m pages.")
+  (cells-push gr first) (cells-push gr m) (cells-push gr m) (cells-push gr 1) (cells-push gr qual) (cells-push gr 1)
+  (cells-push gr pageslot) (cells-push gr -1) (cells-push gr 0) (cells-push gr iso) (cells-push gr 0) (cells-push gr against)
+  (cells-push gr 0) (cells-push gr 1) (cells-push gr 0) (cells-push gr 0)
+  (return 0))
+
+(deftest test-a-page-number-tagged-as-content-is-still-a-page-number
+  (let [^Cells cd (new-cells) ^Cells gr (new-cells) ^Cells ord (new-cells) ^Cells sl (new-cells) ^Cells tx (new-cells)
+        ^:mut ^I32 p 2]
+    (comment "`Page 2` to `Page 5` at the top of an IRS form, whose tree (trust 865) tags them as content.")
+    (while (<= p 5)
+      (do (cells-push ord (- p 2)) (fl-cand cd p 3700 0 0) (set p (+ p 1))))
+    (fl-group gr 0 4 0 0 0 4)
+    (assert-eq (fu-qualify ord cd sl tx gr 0 5 865) 1 "the number follows the page on four pages")
+    (comment "The same tags still count against a line that is no page number.")
+    (cells-drop gr 0)
+    (fl-group gr 0 4 0 -1 4 4)
+    (assert-eq (fu-qualify ord cd sl tx gr 0 5 865) 0 "a recurring line the tree says is content")))
+
+(deftest test-the-title-beside-a-running-page-number-goes-with-it
+  (let [^Cells cd (new-cells) ^Cells gr (new-cells) ^Cells ord (new-cells)
+        ^:mut ^I32 p 2]
+    (comment "`Form W-4 (2026)` left of `Page N` on pages 2 to 5: the number qualified, the title (not set apart) did not.")
+    (while (<= p 5)
+      (do (fl-cand cd p 3700 1 0) (fl-cand cd p 3700 0 1) (set p (+ p 1))))
+    (set p 0)
+    (while (< p 4) (do (cells-push ord (+ (* p 2) 1)) (set p (+ p 1))))
+    (set p 0)
+    (while (< p 4) (do (cells-push ord (* p 2)) (set p (+ p 1))))
+    (fl-group gr 0 4 1 0 4 4)
+    (fl-group gr 4 4 0 -1 0 4)
+    (assert-eq (fu-line-partners cd gr ord 2 8) 1 "the title is the rest of the header line")
+    (assert-eq (cells-at gr (+ 16 4)) 1 "and qualifies")
+    (comment "Not when one page's title is off the number's baseline: a heading under it.")
+    (cells-set gr (+ 16 4) 0)
+    (cells-set cd (+ (* 2 16) 3) 6000) (cells-set cd (+ (* 2 16) 4) 7000)
+    (assert-eq (fu-line-partners cd gr ord 2 8) 0 "a page whose line is elsewhere")))
 
 ;; -------------------------------------------------------------------- what is NOT furniture
 

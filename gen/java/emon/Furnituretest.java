@@ -494,6 +494,97 @@ public final class Furnituretest {
         emon.Testport.assertEq(flRun(wd, ln, et, 4, 0, 0, txt, md, lb, t1), 0, "number beside: well formed");
         emon.Testport.assertText(t1, "L1=1;L2=2;L3=3;L4=4;Fh1,3:Meeting of 17-18 September;Dp@2:2;Dr@2:Minutes of the Committee;Dp@4:4;Dr@4:Minutes of the Committee;Dp@1:1;Dp@3:3;P:Minutes of the Committee;P:alpha beta. |alpha beta. |alpha beta. |alpha beta.;", "the number is the label; the date is kept; the title is what the body says");
     }
+    public static int flCand(emon.Port.Cells cd, int page, int y0, int group, int state) {
+        // A candidate row (CD = 16) in the top zone: line = its index, 10 pt high from y0, one slot, of `group`.
+        emon.Port.cellsPush(cd, emon.Port.cellsLen(cd) / 16);
+        emon.Port.cellsPush(cd, page);
+        emon.Port.cellsPush(cd, 1);
+        emon.Port.cellsPush(cd, y0);
+        emon.Port.cellsPush(cd, y0 + 1000);
+        emon.Port.cellsPush(cd, 0);
+        emon.Port.cellsPush(cd, 0);
+        emon.Port.cellsPush(cd, 1);
+        emon.Port.cellsPush(cd, group);
+        emon.Port.cellsPush(cd, 2);
+        emon.Port.cellsPush(cd, 0);
+        emon.Port.cellsPush(cd, 0);
+        emon.Port.cellsPush(cd, 0);
+        emon.Port.cellsPush(cd, 0);
+        emon.Port.cellsPush(cd, 900);
+        emon.Port.cellsPush(cd, state);
+        return 0;
+    }
+    public static int flGroup(emon.Port.Cells gr, int first, int m, int qual, int pageslot, int iso, int against) {
+        // A template group row (GR = 16) in the top zone over m pages.
+        emon.Port.cellsPush(gr, first);
+        emon.Port.cellsPush(gr, m);
+        emon.Port.cellsPush(gr, m);
+        emon.Port.cellsPush(gr, 1);
+        emon.Port.cellsPush(gr, qual);
+        emon.Port.cellsPush(gr, 1);
+        emon.Port.cellsPush(gr, pageslot);
+        emon.Port.cellsPush(gr, -1);
+        emon.Port.cellsPush(gr, 0);
+        emon.Port.cellsPush(gr, iso);
+        emon.Port.cellsPush(gr, 0);
+        emon.Port.cellsPush(gr, against);
+        emon.Port.cellsPush(gr, 0);
+        emon.Port.cellsPush(gr, 1);
+        emon.Port.cellsPush(gr, 0);
+        emon.Port.cellsPush(gr, 0);
+        return 0;
+    }
+    public static void testAPageNumberTaggedAsContentIsStillAPageNumber() {
+        emon.Port.Cells cd = emon.Port.newCells();
+        emon.Port.Cells gr = emon.Port.newCells();
+        emon.Port.Cells ord = emon.Port.newCells();
+        emon.Port.Cells sl = emon.Port.newCells();
+        emon.Port.Cells tx = emon.Port.newCells();
+        int p = 2;
+        // `Page 2` to `Page 5` at the top of an IRS form, whose tree (trust 865) tags them as content.
+        while (p <= 5) {
+            emon.Port.cellsPush(ord, p - 2);
+            flCand(cd, p, 3700, 0, 0);
+            p += 1;
+        }
+        flGroup(gr, 0, 4, 0, 0, 0, 4);
+        emon.Testport.assertEq(Furniture.fuQualify(ord, cd, sl, tx, gr, 0, 5, 865), 1, "the number follows the page on four pages");
+        // The same tags still count against a line that is no page number.
+        emon.Port.cellsDrop(gr, 0);
+        flGroup(gr, 0, 4, 0, -1, 4, 4);
+        emon.Testport.assertEq(Furniture.fuQualify(ord, cd, sl, tx, gr, 0, 5, 865), 0, "a recurring line the tree says is content");
+    }
+    public static void testTheTitleBesideARunningPageNumberGoesWithIt() {
+        emon.Port.Cells cd = emon.Port.newCells();
+        emon.Port.Cells gr = emon.Port.newCells();
+        emon.Port.Cells ord = emon.Port.newCells();
+        int p = 2;
+        // `Form W-4 (2026)` left of `Page N` on pages 2 to 5: the number qualified, the title (not set apart) did not.
+        while (p <= 5) {
+            flCand(cd, p, 3700, 1, 0);
+            flCand(cd, p, 3700, 0, 1);
+            p += 1;
+        }
+        p = 0;
+        while (p < 4) {
+            emon.Port.cellsPush(ord, (p * 2) + 1);
+            p += 1;
+        }
+        p = 0;
+        while (p < 4) {
+            emon.Port.cellsPush(ord, p * 2);
+            p += 1;
+        }
+        flGroup(gr, 0, 4, 1, 0, 4, 4);
+        flGroup(gr, 4, 4, 0, -1, 0, 4);
+        emon.Testport.assertEq(Furniture.fuLinePartners(cd, gr, ord, 2, 8), 1, "the title is the rest of the header line");
+        emon.Testport.assertEq(emon.Port.cellsAt(gr, 16 + 4), 1, "and qualifies");
+        // Not when one page's title is off the number's baseline: a heading under it.
+        emon.Port.cellsSet(gr, 16 + 4, 0);
+        emon.Port.cellsSet(cd, (2 * 16) + 3, 6000);
+        emon.Port.cellsSet(cd, (2 * 16) + 4, 7000);
+        emon.Testport.assertEq(Furniture.fuLinePartners(cd, gr, ord, 2, 8), 0, "a page whose line is elsewhere");
+    }
     public static void testALineSeenOnOnePageIsNotFurniture() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

@@ -508,6 +508,99 @@ fn test_a_number_with_a_title_beside_it_keeps_the_title_and_gives_the_page_its_l
     crate::testport::assert_eq(fl_run(wd, ln, et, 4, 0, 0, txt, md, lb, t1), 0, "number beside: well formed");
     crate::testport::assert_text(t1, "L1=1;L2=2;L3=3;L4=4;Fh1,3:Meeting of 17-18 September;Dp@2:2;Dr@2:Minutes of the Committee;Dp@4:4;Dr@4:Minutes of the Committee;Dp@1:1;Dp@3:3;P:Minutes of the Committee;P:alpha beta. |alpha beta. |alpha beta. |alpha beta.;", "the number is the label; the date is kept; the title is what the body says");
 }
+pub(crate) fn fl_cand(mut cd: &mut crate::port::Cells, page: i32, y0: i32, group: i32, state: i32) -> i32 {
+    // A candidate row (CD = 16) in the top zone: line = its index, 10 pt high from y0, one slot, of `group`.
+    crate::port::cells_push(cd, crate::port::cells_len(cd) / 16);
+    crate::port::cells_push(cd, page);
+    crate::port::cells_push(cd, 1);
+    crate::port::cells_push(cd, y0);
+    crate::port::cells_push(cd, y0 + 1000);
+    crate::port::cells_push(cd, 0);
+    crate::port::cells_push(cd, 0);
+    crate::port::cells_push(cd, 1);
+    crate::port::cells_push(cd, group);
+    crate::port::cells_push(cd, 2);
+    crate::port::cells_push(cd, 0);
+    crate::port::cells_push(cd, 0);
+    crate::port::cells_push(cd, 0);
+    crate::port::cells_push(cd, 0);
+    crate::port::cells_push(cd, 900);
+    crate::port::cells_push(cd, state);
+    return 0;
+}
+pub(crate) fn fl_group(mut gr: &mut crate::port::Cells, first: i32, m: i32, qual: i32, pageslot: i32, iso: i32, against: i32) -> i32 {
+    // A template group row (GR = 16) in the top zone over m pages.
+    crate::port::cells_push(gr, first);
+    crate::port::cells_push(gr, m);
+    crate::port::cells_push(gr, m);
+    crate::port::cells_push(gr, 1);
+    crate::port::cells_push(gr, qual);
+    crate::port::cells_push(gr, 1);
+    crate::port::cells_push(gr, pageslot);
+    crate::port::cells_push(gr, -1);
+    crate::port::cells_push(gr, 0);
+    crate::port::cells_push(gr, iso);
+    crate::port::cells_push(gr, 0);
+    crate::port::cells_push(gr, against);
+    crate::port::cells_push(gr, 0);
+    crate::port::cells_push(gr, 1);
+    crate::port::cells_push(gr, 0);
+    crate::port::cells_push(gr, 0);
+    return 0;
+}
+#[test]
+fn test_a_page_number_tagged_as_content_is_still_a_page_number() {
+    let cd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ord: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let sl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tx: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut p: i32 = 2;
+    // `Page 2` to `Page 5` at the top of an IRS form, whose tree (trust 865) tags them as content.
+    while p <= 5 {
+        crate::port::cells_push(ord, p - 2);
+        fl_cand(cd, p, 3700, 0, 0);
+        p += 1;
+    }
+    fl_group(gr, 0, 4, 0, 0, 0, 4);
+    crate::testport::assert_eq(fu_qualify(ord, cd, sl, tx, gr, 0, 5, 865), 1, "the number follows the page on four pages");
+    // The same tags still count against a line that is no page number.
+    crate::port::cells_drop(gr, 0);
+    fl_group(gr, 0, 4, 0, -1, 4, 4);
+    crate::testport::assert_eq(fu_qualify(ord, cd, sl, tx, gr, 0, 5, 865), 0, "a recurring line the tree says is content");
+}
+#[test]
+fn test_the_title_beside_a_running_page_number_goes_with_it() {
+    let cd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let gr: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ord: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut p: i32 = 2;
+    // `Form W-4 (2026)` left of `Page N` on pages 2 to 5: the number qualified, the title (not set apart) did not.
+    while p <= 5 {
+        fl_cand(cd, p, 3700, 1, 0);
+        fl_cand(cd, p, 3700, 0, 1);
+        p += 1;
+    }
+    p = 0;
+    while p < 4 {
+        crate::port::cells_push(ord, (p * 2) + 1);
+        p += 1;
+    }
+    p = 0;
+    while p < 4 {
+        crate::port::cells_push(ord, p * 2);
+        p += 1;
+    }
+    fl_group(gr, 0, 4, 1, 0, 4, 4);
+    fl_group(gr, 4, 4, 0, -1, 0, 4);
+    crate::testport::assert_eq(fu_line_partners(cd, gr, ord, 2, 8), 1, "the title is the rest of the header line");
+    crate::testport::assert_eq(crate::port::cells_at(gr, 16 + 4), 1, "and qualifies");
+    // Not when one page's title is off the number's baseline: a heading under it.
+    crate::port::cells_set(gr, 16 + 4, 0);
+    crate::port::cells_set(cd, (2 * 16) + 3, 6000);
+    crate::port::cells_set(cd, (2 * 16) + 4, 7000);
+    crate::testport::assert_eq(fu_line_partners(cd, gr, ord, 2, 8), 0, "a page whose line is elsewhere");
+}
 #[test]
 fn test_a_line_seen_on_one_page_is_not_furniture() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();

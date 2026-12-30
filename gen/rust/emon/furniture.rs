@@ -1299,7 +1299,7 @@ pub(crate) fn fu_analyze(ord: &mut crate::port::Cells, cd: &mut crate::port::Cel
     }
     return 0;
 }
-pub(crate) fn fu_qualify(ord: &mut crate::port::Cells, cd: &mut crate::port::Cells, sl: &mut crate::port::Cells, tx: &mut crate::port::Cells, mut gr: &mut crate::port::Cells, g: i32, npages: i32, trust: i32) -> i32 {
+pub fn fu_qualify(ord: &mut crate::port::Cells, cd: &mut crate::port::Cells, sl: &mut crate::port::Cells, tx: &mut crate::port::Cells, mut gr: &mut crate::port::Cells, g: i32, npages: i32, trust: i32) -> i32 {
     // SPEC 10.2 step 1 and D076: does the template group qualify as furniture? The score is the recurrence (300 for one
     // page, 500 + 150 per page beyond, at most 1000) plus FU_TAGW tenths of `trust` times the share of members that are
     // tagged artifacts in place minus the share that are tagged content; it needs FU_QUAL, and the coverage (at least
@@ -1318,6 +1318,7 @@ pub(crate) fn fu_qualify(ord: &mut crate::port::Cells, cd: &mut crate::port::Cel
     let mut pagelike: i32 = 0;
     let mut covok: i32 = 0;
     let mut isook: i32 = 0;
+    let mut tagged: i32 = 0;
     let mut tag: i32 = 0;
     gr_set(gr, g, 4, 0);
     gr_set(gr, g, 8, 0);
@@ -1335,7 +1336,13 @@ pub(crate) fn fu_qualify(ord: &mut crate::port::Cells, cd: &mut crate::port::Cel
     if c >= 2 {
         er = fu_min(1000, 500 + (150 * c));
     }
-    score = er + ((((trust * (s - o)) / 1000) * FU_TAGW) / 10);
+    tagged = (((trust * (s - o)) / 1000) * FU_TAGW) / 10;
+    // D1250: a page number that follows the page on three pages or more is one, however the tree tags it: producers (the
+    // IRS's forms) tag the running header as content, and that alone must not outvote the number's shape.
+    if (tagged < 0) && (gr_get(gr, g, 6) >= 0) && (c >= 3) {
+        tagged = 0;
+    }
+    score = er + tagged;
     gr_set(gr, g, 8, fu_max(0, fu_min(1000, score)));
     if (s >= 800) && (trust >= 300) {
         tag = 1;
@@ -1412,6 +1419,70 @@ pub(crate) fn fu_chain_adjacent(ln: &mut crate::port::Cells, cd: &mut crate::por
         q += 1;
     }
     return 0;
+}
+pub(crate) fn fu_line_partner(cd: &mut crate::port::Cells, gr: &mut crate::port::Cells, ncd: i32, r: i32) -> i32 {
+    // D1250: 1 when candidate r has, on its page and in its zone, on its own baseline (the centres within its height), a
+    // candidate of a qualified page-number group: `Form W-4 (2026)` left of `Page 2`, the parts of one header line. Not
+    // a cell of a table's row (FU_CELLS candidates on its baseline).
+    let lo: i32 = fu_max(0, r - 30);
+    let hi: i32 = fu_min(ncd, r + 31);
+    let h: i32 = fu_max(1, cd_get(cd, r, 4) - cd_get(cd, r, 3));
+    let c2: i32 = cd_get(cd, r, 3) + cd_get(cd, r, 4);
+    let mut q: i32 = lo;
+    let mut n: i32 = 0;
+    let mut hit: i32 = 0;
+    let mut pg: i32 = 0;
+    while q < hi {
+        if (cd_get(cd, q, 1) == cd_get(cd, r, 1)) && ((cd_get(cd, q, 2) == cd_get(cd, r, 2)) && (fu_abs((cd_get(cd, q, 3) + cd_get(cd, q, 4)) - c2) <= h)) {
+            n += 1;
+            pg = cd_get(cd, q, 8);
+            if (q != r) && ((cd_get(cd, q, 15) == 1) && ((pg >= 0) && (gr_get(gr, pg, 6) >= 0))) {
+                hit = 1;
+            }
+        }
+        q += 1;
+    }
+    if n >= FU_CELLS {
+        return 0;
+    }
+    return hit;
+}
+pub fn fu_line_partners(mut cd: &mut crate::port::Cells, mut gr: &mut crate::port::Cells, ord: &mut crate::port::Cells, ng: i32, ncd: i32) -> i32 {
+    // D1250: a template group that did not qualify, on three pages or more, whose every member is a line partner of a
+    // qualified page number (`fu-line-partner`), is the rest of that header or footer line, and qualifies with it.
+    // Answers the groups added.
+    let mut g: i32 = 0;
+    let mut i: i32 = 0;
+    let mut adj: i32 = 0;
+    let mut f: i32 = 0;
+    let mut m: i32 = 0;
+    let mut added: i32 = 0;
+    while g < ng {
+        if (gr_get(gr, g, 4) == 0) && ((gr_get(gr, g, 5) == 1) && ((gr_get(gr, g, 2) >= 3) && ((gr_get(gr, g, 3) == 1) || (gr_get(gr, g, 3) == 2)))) {
+            f = gr_get(gr, g, 0);
+            m = gr_get(gr, g, 1);
+            adj = 0;
+            i = 0;
+            while i < m {
+                adj += fu_line_partner(cd, gr, ncd, crate::port::cells_at(ord, f + i));
+                i += 1;
+            }
+            if adj == m {
+                gr_set(gr, g, 4, 1);
+                f = fu_max(gr_get(gr, g, 8), FU_QUAL);
+                gr_set(gr, g, 8, f);
+                f = gr_get(gr, g, 0);
+                i = 0;
+                while i < m {
+                    cd_set(cd, crate::port::cells_at(ord, f + i), 15, 1);
+                    i += 1;
+                }
+                added += 1;
+            }
+        }
+        g += 1;
+    }
+    return added;
 }
 pub(crate) fn fu_chain(ln: &mut crate::port::Cells, ord: &mut crate::port::Cells, mut cd: &mut crate::port::Cells, sl: &mut crate::port::Cells, tx: &mut crate::port::Cells, mut gr: &mut crate::port::Cells, ng: i32, ncd: i32, npages: i32, trust: i32) -> i32 {
     // D583 (smoke review B issue 11): a template group that qualified in everything but its isolation, whose every member (at least 70 per cent) lies directly under or over a member of a group that
@@ -2839,6 +2910,7 @@ pub fn fu_find(wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, et:
             g += 1;
         }
         fu_chain(ln, ord, cd, sl, tx, gr, ng, n, npages, trust);
+        fu_line_partners(cd, gr, ord, ng, n);
         fu_body_hashes(wd, ln, et, cd, n, txt, md, bh);
         r = 0;
         while r < n {
