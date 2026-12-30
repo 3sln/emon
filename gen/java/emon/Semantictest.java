@@ -760,6 +760,16 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siLegalForm(w, s, 5, 6), 0, "a plain SA alone is a word");
         emon.Testport.assertEq(Semantic.siLegalForm(w, s, 6, 7), 1, "a dotted S.A. alone is a form");
         emon.Testport.assertEq(Semantic.siLegalCanonical(w, s, 0, 5, out), 0, "already spelled out");
+        emon.Port.cellsDrop(w, 0);
+        sitLoad(s, emon.Testport.textBlob("SDERLDECV"));
+        sitBasketWord(w, 100, 100, 0, 0, 1);
+        sitBasketWord(w, 600, 100, 0, 1, 2);
+        sitBasketWord(w, 1100, 100, 0, 3, 2);
+        sitBasketWord(w, 1600, 100, 0, 5, 2);
+        sitBasketWord(w, 2100, 100, 0, 7, 2);
+        emon.Testport.assertEq(Semantic.siLegalForm(w, s, 0, 5), 5, "D1249: undotted, the whole Mexican form (Walmart de Mexico: S DE RL DE CV)");
+        emon.Testport.assertEq(Semantic.siLegalForm(w, s, 0, 3), 0, "S DE RL undotted is no form");
+        emon.Testport.assertEq(Semantic.siLegalCanonical(w, s, 0, 5, out), 1, "S. DE R.L. DE C.V.");
     }
     public static void testADateWrappedAfterItsMonthJoinsItsYear() {
         emon.Port.Cells w = emon.Port.newCells();

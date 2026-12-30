@@ -801,6 +801,16 @@ func TestACompanyFormIsTheMerchantsAndIsSpelledOut(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiLegalForm(w, s, 5, 6), 0, "a plain SA alone is a word")
 	port.AssertEq(emonT, semantic.SiLegalForm(w, s, 6, 7), 1, "a dotted S.A. alone is a form")
 	port.AssertEq(emonT, semantic.SiLegalCanonical(w, s, 0, 5, out), 0, "already spelled out")
+	port.CellsDrop(w, 0)
+	sitLoad(s, port.TextBlob("SDERLDECV"))
+	sitBasketWord(w, 100, 100, 0, 0, 1)
+	sitBasketWord(w, 600, 100, 0, 1, 2)
+	sitBasketWord(w, 1100, 100, 0, 3, 2)
+	sitBasketWord(w, 1600, 100, 0, 5, 2)
+	sitBasketWord(w, 2100, 100, 0, 7, 2)
+	port.AssertEq(emonT, semantic.SiLegalForm(w, s, 0, 5), 5, "D1249: undotted, the whole Mexican form (Walmart de Mexico: S DE RL DE CV)")
+	port.AssertEq(emonT, semantic.SiLegalForm(w, s, 0, 3), 0, "S DE RL undotted is no form")
+	port.AssertEq(emonT, semantic.SiLegalCanonical(w, s, 0, 5, out), 1, "S. DE R.L. DE C.V.")
 }
 
 func TestADateWrappedAfterItsMonthJoinsItsYear(emonT *testing.T) {

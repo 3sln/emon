@@ -789,6 +789,16 @@ fn test_a_company_form_is_the_merchants_and_is_spelled_out() {
     crate::testport::assert_eq(si_legal_form(w, s, 5, 6), 0, "a plain SA alone is a word");
     crate::testport::assert_eq(si_legal_form(w, s, 6, 7), 1, "a dotted S.A. alone is a form");
     crate::testport::assert_eq(si_legal_canonical(w, s, 0, 5, out), 0, "already spelled out");
+    crate::port::cells_drop(w, 0);
+    sit_load(s, &crate::testport::text_blob("SDERLDECV")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 1);
+    sit_basket_word(w, 600, 100, 0, 1, 2);
+    sit_basket_word(w, 1100, 100, 0, 3, 2);
+    sit_basket_word(w, 1600, 100, 0, 5, 2);
+    sit_basket_word(w, 2100, 100, 0, 7, 2);
+    crate::testport::assert_eq(si_legal_form(w, s, 0, 5), 5, "D1249: undotted, the whole Mexican form (Walmart de Mexico: S DE RL DE CV)");
+    crate::testport::assert_eq(si_legal_form(w, s, 0, 3), 0, "S DE RL undotted is no form");
+    crate::testport::assert_eq(si_legal_canonical(w, s, 0, 5, out), 1, "S. DE R.L. DE C.V.");
 }
 #[test]
 fn test_a_date_wrapped_after_its_month_joins_its_year() {

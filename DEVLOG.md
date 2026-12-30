@@ -22728,3 +22728,25 @@ outranks it, and none is Mexican. OCR also misreads the form
 - [ ] Open: the private set's small Walmart receipt (`20261219_125021`)
   yields no fields at all.
 - [ ] **Signed off** (maintainer)
+
+### D1249: the undotted `S DE RL DE CV` is a company form too
+
+Walmart de Mexico prints its legal name undotted (`NUEVA WAL MART DE
+MEXICO S DE RL DE CV`), and D1248 asked a point of the `S`.
+
+- [x] `si-legal-form` takes `S DE RL DE CV` whole, without points;
+  `S. de R.L.` alone still needs its point (`S DE RL` is no form).
+- [x] Law: the company-form law asks both, and the respelling
+  `S. DE R.L. DE C.V.`.
+- [x] cc235 against 234: no record, replay, pin or layout changed;
+  res, holdout, receipts (147/72/6) and sdk the same. Go's laws failed to
+  build on an unused local; fixed.
+- [ ] Open: the private set's small Walmart receipt prints its legal name
+  and date at its foot, under the payment block, where `si-header` does
+  not look; and a pen circle over its items leaves Vision without
+  `47.00T` and the totals, so no basket reconciles and no genre is
+  given. A foot fallback (a company-form row names the merchant when the
+  header names none; the date and clock row gives the date) needs a
+  genre without the basket, and must not take an invoice's buyer for its
+  merchant.
+- [ ] **Signed off** (maintainer)

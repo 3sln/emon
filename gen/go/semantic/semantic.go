@@ -3659,7 +3659,6 @@ func SiLegalForm(w *port.Cells, s *port.Cells, i int32, end int32) int32 {
 	// `de C.V.` after it), or a dotted `S.A.`, `S.R.L.`, `S.L.`, `S.A.S.`, `S.C.`. With `de C.V.` after them the dots may be missing
 	// (`SA DE CV`); alone they need one (a plain `SA` is a word).
 	var lead int32 = siLfWord(w, s, i, 115, 97, 0, 0, 2)
-	var n int32 = 0
 	if lead < 0 {
 		lead = siLfWord(w, s, i, 115, 97, 112, 105, 4)
 	}
@@ -3672,12 +3671,14 @@ func SiLegalForm(w *port.Cells, s *port.Cells, i int32, end int32) int32 {
 		}
 		return 0
 	}
-	if (siLfWord(w, s, i, 115, 0, 0, 0, 1) >= 1) && ((i + 2) < end) && (siLfWord(w, s, i+1, 100, 101, 0, 0, 2) >= 0) && (siLfWord(w, s, i+2, 114, 108, 0, 0, 2) >= 0) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, i+2, evidence.HdLine())) {
-		n = 3
+	// D1249: `S DE RL DE CV`, undotted, is one too when the whole of it is there (Walmart de Mexico's); `S. de R.L.` needs its point.
+	if (siLfWord(w, s, i, 115, 0, 0, 0, 1) >= 0) && ((i + 2) < end) && (siLfWord(w, s, i+1, 100, 101, 0, 0, 2) >= 0) && (siLfWord(w, s, i+2, 114, 108, 0, 0, 2) >= 0) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, i+2, evidence.HdLine())) {
 		if ((i + 4) < end) && (siLfWord(w, s, i+3, 100, 101, 0, 0, 2) >= 0) && (siLfWord(w, s, i+4, 99, 118, 0, 0, 2) >= 0) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, i+4, evidence.HdLine())) {
-			n = 5
+			return 5
 		}
-		return n
+		if siLfWord(w, s, i, 115, 0, 0, 0, 1) >= 1 {
+			return 3
+		}
 	}
 	if (siLfWord(w, s, i, 115, 114, 108, 0, 3) >= 2) || (siLfWord(w, s, i, 115, 108, 0, 0, 2) >= 1) || (siLfWord(w, s, i, 115, 97, 115, 0, 3) >= 2) || (siLfWord(w, s, i, 115, 99, 0, 0, 2) >= 1) {
 		return 1

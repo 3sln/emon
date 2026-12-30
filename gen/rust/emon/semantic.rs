@@ -3567,7 +3567,6 @@ pub fn si_legal_form(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: 
     // `de C.V.` after it), or a dotted `S.A.`, `S.R.L.`, `S.L.`, `S.A.S.`, `S.C.`. With `de C.V.` after them the dots may be missing
     // (`SA DE CV`); alone they need one (a plain `SA` is a word).
     let mut lead: i32 = si_lf_word(w, s, i, 115, 97, 0, 0, 2);
-    let mut n: i32 = 0;
     if lead < 0 {
         lead = si_lf_word(w, s, i, 115, 97, 112, 105, 4);
     }
@@ -3580,12 +3579,14 @@ pub fn si_legal_form(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: 
         }
         return 0;
     }
-    if (si_lf_word(w, s, i, 115, 0, 0, 0, 1) >= 1) && ((i + 2) < end) && (si_lf_word(w, s, i + 1, 100, 101, 0, 0, 2) >= 0) && (si_lf_word(w, s, i + 2, 114, 108, 0, 0, 2) >= 0) && (rd_get(w, i, hd_line()) == rd_get(w, i + 2, hd_line())) {
-        n = 3;
+    // D1249: `S DE RL DE CV`, undotted, is one too when the whole of it is there (Walmart de Mexico's); `S. de R.L.` needs its point.
+    if (si_lf_word(w, s, i, 115, 0, 0, 0, 1) >= 0) && ((i + 2) < end) && (si_lf_word(w, s, i + 1, 100, 101, 0, 0, 2) >= 0) && (si_lf_word(w, s, i + 2, 114, 108, 0, 0, 2) >= 0) && (rd_get(w, i, hd_line()) == rd_get(w, i + 2, hd_line())) {
         if ((i + 4) < end) && (si_lf_word(w, s, i + 3, 100, 101, 0, 0, 2) >= 0) && (si_lf_word(w, s, i + 4, 99, 118, 0, 0, 2) >= 0) && (rd_get(w, i, hd_line()) == rd_get(w, i + 4, hd_line())) {
-            n = 5;
+            return 5;
         }
-        return n;
+        if si_lf_word(w, s, i, 115, 0, 0, 0, 1) >= 1 {
+            return 3;
+        }
     }
     if (si_lf_word(w, s, i, 115, 114, 108, 0, 3) >= 2) || (si_lf_word(w, s, i, 115, 108, 0, 0, 2) >= 1) || (si_lf_word(w, s, i, 115, 97, 115, 0, 3) >= 2) || (si_lf_word(w, s, i, 115, 99, 0, 0, 2) >= 1) {
         return 1;

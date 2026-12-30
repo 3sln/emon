@@ -3556,7 +3556,6 @@ public static class Semantic {
         // `de C.V.` after it), or a dotted `S.A.`, `S.R.L.`, `S.L.`, `S.A.S.`, `S.C.`. With `de C.V.` after them the dots may be missing
         // (`SA DE CV`); alone they need one (a plain `SA` is a word).
         int lead = SiLfWord(w, s, i, 115, 97, 0, 0, 2);
-        int n = 0;
         if (lead < 0) {
             lead = SiLfWord(w, s, i, 115, 97, 112, 105, 4);
         }
@@ -3569,12 +3568,14 @@ public static class Semantic {
             }
             return 0;
         }
-        if ((SiLfWord(w, s, i, 115, 0, 0, 0, 1) >= 1) && ((i + 2) < end) && (SiLfWord(w, s, i + 1, 100, 101, 0, 0, 2) >= 0) && (SiLfWord(w, s, i + 2, 114, 108, 0, 0, 2) >= 0) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, i + 2, Evidence.HdLine()))) {
-            n = 3;
+        // D1249: `S DE RL DE CV`, undotted, is one too when the whole of it is there (Walmart de Mexico's); `S. de R.L.` needs its point.
+        if ((SiLfWord(w, s, i, 115, 0, 0, 0, 1) >= 0) && ((i + 2) < end) && (SiLfWord(w, s, i + 1, 100, 101, 0, 0, 2) >= 0) && (SiLfWord(w, s, i + 2, 114, 108, 0, 0, 2) >= 0) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, i + 2, Evidence.HdLine()))) {
             if (((i + 4) < end) && (SiLfWord(w, s, i + 3, 100, 101, 0, 0, 2) >= 0) && (SiLfWord(w, s, i + 4, 99, 118, 0, 0, 2) >= 0) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, i + 4, Evidence.HdLine()))) {
-                n = 5;
+                return 5;
             }
-            return n;
+            if (SiLfWord(w, s, i, 115, 0, 0, 0, 1) >= 1) {
+                return 3;
+            }
         }
         if ((SiLfWord(w, s, i, 115, 114, 108, 0, 3) >= 2) || (SiLfWord(w, s, i, 115, 108, 0, 0, 2) >= 1) || (SiLfWord(w, s, i, 115, 97, 115, 0, 3) >= 2) || (SiLfWord(w, s, i, 115, 99, 0, 0, 2) >= 1)) {
             return 1;

@@ -563,7 +563,17 @@
     (assert-eq (si-legal-form w s 0 5) 5 "S. de R.L. de C.V.")
     (assert-eq (si-legal-form w s 5 6) 0 "a plain SA alone is a word")
     (assert-eq (si-legal-form w s 6 7) 1 "a dotted S.A. alone is a form")
-    (assert-eq (si-legal-canonical w s 0 5 out) 0 "already spelled out")))
+    (assert-eq (si-legal-canonical w s 0 5 out) 0 "already spelled out")
+    (cells-drop w 0)
+    (sit-load s (text-blob "SDERLDECV"))
+    (sit-basket-word w 100 100 0 0 1)
+    (sit-basket-word w 600 100 0 1 2)
+    (sit-basket-word w 1100 100 0 3 2)
+    (sit-basket-word w 1600 100 0 5 2)
+    (sit-basket-word w 2100 100 0 7 2)
+    (assert-eq (si-legal-form w s 0 5) 5 "D1249: undotted, the whole Mexican form (Walmart de Mexico: S DE RL DE CV)")
+    (assert-eq (si-legal-form w s 0 3) 0 "S DE RL undotted is no form")
+    (assert-eq (si-legal-canonical w s 0 5 out) 1 "S. DE R.L. DE C.V.")))
 
 ;; D1248: a date wrapped after its month (`Fecha 19/12` over `/2026`).
 (deftest test-a-date-wrapped-after-its-month-joins-its-year
