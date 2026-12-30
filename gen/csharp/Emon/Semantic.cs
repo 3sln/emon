@@ -3499,6 +3499,154 @@ public static class Semantic {
         }
         return 0;
     }
+    internal static int SiLfWord(emon.Port.Cells w, emon.Port.Cells s, int i, int a, int b, int c, int d, int n) {
+        // The dots in word i (-1 when its letters, its dots and commas left out, are not the n lowercase letters a b c d).
+        // A bracket stands for a c, as OCR reads one (`(.V.`), and a 5 for an s.
+        int st = Reading.RdGet(w, i, Evidence.HdTstart());
+        int wlen = Reading.RdGet(w, i, Evidence.HdTlen());
+        int k = 0;
+        int m = 0;
+        int dots = 0;
+        int ch = 0;
+        int want = 0;
+        if ((wlen <= 0) || (wlen > 12)) {
+            return -1;
+        }
+        while (k < wlen) {
+            ch = emon.Port.CellsAt(s, st + k);
+            if (ch == 46) {
+                dots += 1;
+            } else if (ch != 44) {
+                if ((ch >= 65) && (ch <= 90)) {
+                    ch += 32;
+                }
+                if ((ch == 40) || (ch == 91) || (ch == 123)) {
+                    ch = 99;
+                }
+                if (ch == 53) {
+                    ch = 115;
+                }
+                if (m >= n) {
+                    return -1;
+                }
+                want = a;
+                if (m == 1) {
+                    want = b;
+                }
+                if (m == 2) {
+                    want = c;
+                }
+                if (m == 3) {
+                    want = d;
+                }
+                if (ch != want) {
+                    return -1;
+                }
+                m += 1;
+            }
+            k += 1;
+        }
+        if (m != n) {
+            return -1;
+        }
+        return dots;
+    }
+    public static int SiLegalForm(emon.Port.Cells w, emon.Port.Cells s, int i, int end) {
+        // D1248: how many words from word i are a company form, 0 when none: `S.A. de C.V.`, `S.A.P.I. de C.V.`, `S. de R.L.` (and
+        // `de C.V.` after it), or a dotted `S.A.`, `S.R.L.`, `S.L.`, `S.A.S.`, `S.C.`. With `de C.V.` after them the dots may be missing
+        // (`SA DE CV`); alone they need one (a plain `SA` is a word).
+        int lead = SiLfWord(w, s, i, 115, 97, 0, 0, 2);
+        int n = 0;
+        if (lead < 0) {
+            lead = SiLfWord(w, s, i, 115, 97, 112, 105, 4);
+        }
+        if (lead >= 0) {
+            if (((i + 2) < end) && (SiLfWord(w, s, i + 1, 100, 101, 0, 0, 2) >= 0) && (SiLfWord(w, s, i + 2, 99, 118, 0, 0, 2) >= 0) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, i + 2, Evidence.HdLine()))) {
+                return 3;
+            }
+            if (lead >= 1) {
+                return 1;
+            }
+            return 0;
+        }
+        if ((SiLfWord(w, s, i, 115, 0, 0, 0, 1) >= 1) && ((i + 2) < end) && (SiLfWord(w, s, i + 1, 100, 101, 0, 0, 2) >= 0) && (SiLfWord(w, s, i + 2, 114, 108, 0, 0, 2) >= 0) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, i + 2, Evidence.HdLine()))) {
+            n = 3;
+            if (((i + 4) < end) && (SiLfWord(w, s, i + 3, 100, 101, 0, 0, 2) >= 0) && (SiLfWord(w, s, i + 4, 99, 118, 0, 0, 2) >= 0) && (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, i + 4, Evidence.HdLine()))) {
+                n = 5;
+            }
+            return n;
+        }
+        if ((SiLfWord(w, s, i, 115, 114, 108, 0, 3) >= 2) || (SiLfWord(w, s, i, 115, 108, 0, 0, 2) >= 1) || (SiLfWord(w, s, i, 115, 97, 115, 0, 3) >= 2) || (SiLfWord(w, s, i, 115, 99, 0, 0, 2) >= 1)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int SiDatePiece(emon.Port.Cells w, emon.Port.Cells s, int i, int most) {
+        // 1 when word i is digits and date separators only, one digit and at most `most` characters.
+        int st = Reading.RdGet(w, i, Evidence.HdTstart());
+        int wlen = Reading.RdGet(w, i, Evidence.HdTlen());
+        int k = 0;
+        int digits = 0;
+        int ch = 0;
+        if ((wlen <= 0) || (wlen > most)) {
+            return 0;
+        }
+        while (k < wlen) {
+            ch = emon.Port.CellsAt(s, st + k);
+            if ((ch >= 48) && (ch <= 57)) {
+                digits += 1;
+            } else if ((ch != 47) && (ch != 45) && (ch != 46)) {
+                return 0;
+            }
+            k += 1;
+        }
+        if (digits > 0) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int SiWrappedDate(emon.Port.Cells w, emon.Port.Cells s, int i, int end, emon.Port.Cells q, emon.Port.Cells raw) {
+        // D1248: 1 when word i (`19/12`) is no date alone and, with the word after it, the first of the next line, close under it and
+        // over its span (`/2026`), it is one (`19/12/2026`).
+        int j = i + 1;
+        int k = 0;
+        int h = Reading.RdGet(w, i, Evidence.HdY1()) - Reading.RdGet(w, i, Evidence.HdY0());
+        if ((j >= end) || (h <= 0)) {
+            return 0;
+        }
+        if ((SiDatePiece(w, s, i, 6) == 0) || (SiDatePiece(w, s, j, 5) == 0)) {
+            return 0;
+        }
+        if (Reading.RdGet(w, i, Evidence.HdLine()) == Reading.RdGet(w, j, Evidence.HdLine())) {
+            return 0;
+        }
+        if ((Reading.RdGet(w, j, Evidence.HdY0()) <= Reading.RdGet(w, i, Evidence.HdY0())) || ((Reading.RdGet(w, j, Evidence.HdY0()) - Reading.RdGet(w, i, Evidence.HdY1())) > h)) {
+            return 0;
+        }
+        if ((Reading.RdGet(w, j, Evidence.HdX0()) > (Reading.RdGet(w, i, Evidence.HdX1()) + h)) || (Reading.RdGet(w, j, Evidence.HdX1()) < (Reading.RdGet(w, i, Evidence.HdX0()) - h))) {
+            return 0;
+        }
+        if (((j + 1) > 0) && ((j + 1) < end) && (Reading.RdGet(w, j + 1, Evidence.HdLine()) == Reading.RdGet(w, j, Evidence.HdLine())) && (Reading.RdGet(w, j + 1, Evidence.HdX0()) < Reading.RdGet(w, j, Evidence.HdX0()))) {
+            return 0;
+        }
+        emon.Port.CellsDrop(q, 0);
+        while (k < Reading.RdGet(w, i, Evidence.HdTlen())) {
+            emon.Port.CellsPush(q, emon.Port.CellsAt(s, Reading.RdGet(w, i, Evidence.HdTstart()) + k));
+            k += 1;
+        }
+        if ((Temporal.TmValue(q, 0, emon.Port.CellsLen(q), 1) > 0) || (Temporal.TmValue(q, 0, emon.Port.CellsLen(q), 2) > 0)) {
+            return 0;
+        }
+        k = 0;
+        while (k < Reading.RdGet(w, j, Evidence.HdTlen())) {
+            emon.Port.CellsPush(q, emon.Port.CellsAt(s, Reading.RdGet(w, j, Evidence.HdTstart()) + k));
+            k += 1;
+        }
+        if ((Temporal.TmValue(q, 0, emon.Port.CellsLen(q), 1) > 0) || (Temporal.TmValue(q, 0, emon.Port.CellsLen(q), 2) > 0) || (SiShortDate(q, 0, emon.Port.CellsLen(q), raw) == 1)) {
+            return 1;
+        }
+        return 0;
+    }
     internal static int SiHeader(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int first, int end, int summary, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int i = first;
         int a = 0;
@@ -3560,6 +3708,18 @@ public static class Semantic {
                 if (role == SiMerchantMarker()) {
                     mark = 1;
                     trim = i + 1;
+                }
+                // D1248: a company form marks the merchant too, and its name ends with it.
+                int lf = SiLegalForm(w, s, i, end);
+                if (lf > 0) {
+                    mark = 1;
+                    trim = i + lf;
+                }
+                // D1248: a date wrapped after its month joins the year under it.
+                if ((date < 0) && (SiWrappedDate(w, s, i, end, q, work) == 1)) {
+                    date = i;
+                    dateend = i + 2;
+                    skip = 1;
                 }
                 if ((i > a) && (Reading.RdGet(w, i, Evidence.HdTlen()) >= 6) && (emon.Port.CellsAt(s, Reading.RdGet(w, i, Evidence.HdTstart())) == 40) && (SiLetters(w, s, i) <= 2) && (trim < 0)) {
                     trim = i;
@@ -8252,6 +8412,118 @@ public static class Semantic {
         }
         return from;
     }
+    internal static int SiLfPut(emon.Port.Cells @out, int a, int b, int c, int d, int n) {
+        // D1248: the capitals a b c d (n of them) each with its point (`S.A.P.I.`).
+        int k = 0;
+        int ch = a;
+        while (k < n) {
+            ch = a;
+            if (k == 1) {
+                ch = b;
+            }
+            if (k == 2) {
+                ch = c;
+            }
+            if (k == 3) {
+                ch = d;
+            }
+            emon.Port.CellsPush(@out, ch - 32);
+            emon.Port.CellsPush(@out, 46);
+            k += 1;
+        }
+        return 0;
+    }
+    internal static int SiLfCopy(emon.Port.Cells @out, emon.Port.Cells w, emon.Port.Cells s, int v) {
+        int k = 0;
+        while (k < Reading.RdGet(w, v, Evidence.HdTlen())) {
+            emon.Port.CellsPush(@out, emon.Port.CellsAt(s, Reading.RdGet(w, v, Evidence.HdTstart()) + k));
+            k += 1;
+        }
+        return 0;
+    }
+    public static int SiLegalCanonical(emon.Port.Cells w, emon.Port.Cells s, int a, int b, emon.Port.Cells @out) {
+        // D1248: the words a..b with the company forms among them spelled as they are written: capitals with their points, `de` as
+        // printed (`Costco De Mexico S.A De (.V.` is `Costco De Mexico S.A. De C.V.`). Answers how many forms were respelled: 0 when the
+        // printed words are already so, or hold no form, and `out` is then of no use.
+        int v = a;
+        int n = 0;
+        int changed = 0;
+        int mark = 0;
+        emon.Port.CellsDrop(@out, 0);
+        while (v < b) {
+            if (emon.Port.CellsLen(@out) > 0) {
+                emon.Port.CellsPush(@out, 32);
+            }
+            n = SiLegalForm(w, s, v, b);
+            if (n > 0) {
+                mark = emon.Port.CellsLen(@out);
+                if (n == 1) {
+                    if (SiLfWord(w, s, v, 115, 114, 108, 0, 3) >= 0) {
+                        SiLfPut(@out, 115, 114, 108, 0, 3);
+                    } else if (SiLfWord(w, s, v, 115, 97, 115, 0, 3) >= 0) {
+                        SiLfPut(@out, 115, 97, 115, 0, 3);
+                    } else if (SiLfWord(w, s, v, 115, 108, 0, 0, 2) >= 0) {
+                        SiLfPut(@out, 115, 108, 0, 0, 2);
+                    } else if (SiLfWord(w, s, v, 115, 99, 0, 0, 2) >= 0) {
+                        SiLfPut(@out, 115, 99, 0, 0, 2);
+                    } else {
+                        SiLfPut(@out, 115, 97, 0, 0, 2);
+                    }
+                } else {
+                    if (SiLfWord(w, s, v, 115, 97, 112, 105, 4) >= 0) {
+                        SiLfPut(@out, 115, 97, 112, 105, 4);
+                    } else if (SiLfWord(w, s, v, 115, 97, 0, 0, 2) >= 0) {
+                        SiLfPut(@out, 115, 97, 0, 0, 2);
+                    } else {
+                        SiLfPut(@out, 115, 0, 0, 0, 1);
+                    }
+                    emon.Port.CellsPush(@out, 32);
+                    SiLfCopy(@out, w, s, v + 1);
+                    emon.Port.CellsPush(@out, 32);
+                    if (SiLfWord(w, s, v + 2, 99, 118, 0, 0, 2) >= 0) {
+                        SiLfPut(@out, 99, 118, 0, 0, 2);
+                    } else {
+                        SiLfPut(@out, 114, 108, 0, 0, 2);
+                    }
+                    if (n == 5) {
+                        emon.Port.CellsPush(@out, 32);
+                        SiLfCopy(@out, w, s, v + 3);
+                        emon.Port.CellsPush(@out, 32);
+                        SiLfPut(@out, 99, 118, 0, 0, 2);
+                    }
+                }
+                // Respelled only when the printed words differ from the form's spelling.
+                int p = mark;
+                int q = v;
+                int c = 0;
+                while (q < (v + n)) {
+                    if (q > v) {
+                        if ((p >= emon.Port.CellsLen(@out)) || (emon.Port.CellsAt(@out, p) != 32)) {
+                            changed = 1;
+                        }
+                        p += 1;
+                    }
+                    c = 0;
+                    while (c < Reading.RdGet(w, q, Evidence.HdTlen())) {
+                        if ((p >= emon.Port.CellsLen(@out)) || (emon.Port.CellsAt(@out, p) != emon.Port.CellsAt(s, Reading.RdGet(w, q, Evidence.HdTstart()) + c))) {
+                            changed = 1;
+                        }
+                        p += 1;
+                        c += 1;
+                    }
+                    q += 1;
+                }
+                if (p != emon.Port.CellsLen(@out)) {
+                    changed = 1;
+                }
+                v += n;
+            } else {
+                SiLfCopy(@out, w, s, v);
+                v += 1;
+            }
+        }
+        return changed;
+    }
     internal static int SiRow(System.Text.StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int i, emon.Port.Cells raw, int doc, int fallback, int guessed, emon.Port.Cells trace) {
         int g = 5 * (i / 11);
         int role = 0;
@@ -8394,6 +8666,11 @@ public static class Semantic {
         }
         if ((role == SiOrganization()) && (first == end)) {
             emon.Port.TextAscii(t, ",\"inference\":\"receipt-heading\"");
+        }
+        // D1248: a company form misread or written short is given its spelling beside the printed value.
+        if ((role == SiOrganization()) && (SiLegalCanonical(w, s, emon.Port.CellsAt(rows, i + 6), emon.Port.CellsAt(rows, i + 10), raw) > 0)) {
+            emon.Port.TextAscii(t, ",\"canonical\":");
+            Json.JsStr(t, raw, 0, emon.Port.CellsLen(raw));
         }
         if ((role == SiTime()) && (first == end)) {
             emon.Port.TextAscii(t, ",\"inference\":\"receipt-time\"");

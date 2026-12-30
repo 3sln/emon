@@ -744,6 +744,71 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestACompanyFormIsTheMerchantsAndIsSpelledOut() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells @out = emon.Port.NewCells();
+        emon.Port.Cells want = emon.Port.NewCells();
+        int k = 0;
+        int same = 1;
+        SitLoad(s, emon.Testport.TextBlob("CostcoDeMexicoS.ADe(.V."));
+        SitBasketWord(w, 100, 100, 0, 0, 6);
+        SitBasketWord(w, 600, 100, 0, 6, 2);
+        SitBasketWord(w, 1100, 100, 0, 8, 6);
+        SitBasketWord(w, 1600, 100, 0, 14, 3);
+        SitBasketWord(w, 2100, 100, 0, 17, 2);
+        SitBasketWord(w, 2600, 100, 0, 19, 4);
+        emon.Testport.AssertEq(Semantic.SiLegalForm(w, s, 3, 6), 3, "S.A De (.V. is a company form: OCR read the C of C.V. as a bracket");
+        emon.Testport.AssertEq(Semantic.SiLegalForm(w, s, 0, 6), 0, "the name is no form");
+        emon.Testport.AssertEq(Semantic.SiLegalCanonical(w, s, 0, 6, @out), 1, "the form is respelled");
+        SitLoad(want, emon.Testport.TextBlob("Costco De Mexico S.A. De C.V."));
+        if (emon.Port.CellsLen(@out) != emon.Port.CellsLen(want)) {
+            same = 0;
+        }
+        while ((same == 1) && (k < emon.Port.CellsLen(want))) {
+            if (emon.Port.CellsAt(@out, k) != emon.Port.CellsAt(want, k)) {
+                same = 0;
+            }
+            k += 1;
+        }
+        emon.Testport.AssertEq(same, 1, "Costco De Mexico S.A. De C.V.");
+        emon.Port.CellsDrop(w, 0);
+        SitLoad(s, emon.Testport.TextBlob("S.deR.L.deC.V.SAS.A."));
+        SitBasketWord(w, 100, 100, 0, 0, 2);
+        SitBasketWord(w, 600, 100, 0, 2, 2);
+        SitBasketWord(w, 1100, 100, 0, 4, 4);
+        SitBasketWord(w, 1600, 100, 0, 8, 2);
+        SitBasketWord(w, 2100, 100, 0, 10, 4);
+        SitBasketWord(w, 100, 300, 1, 14, 2);
+        SitBasketWord(w, 100, 500, 2, 16, 4);
+        emon.Testport.AssertEq(Semantic.SiLegalForm(w, s, 0, 5), 5, "S. de R.L. de C.V.");
+        emon.Testport.AssertEq(Semantic.SiLegalForm(w, s, 5, 6), 0, "a plain SA alone is a word");
+        emon.Testport.AssertEq(Semantic.SiLegalForm(w, s, 6, 7), 1, "a dotted S.A. alone is a form");
+        emon.Testport.AssertEq(Semantic.SiLegalCanonical(w, s, 0, 5, @out), 0, "already spelled out");
+    }
+    [Xunit.Fact]
+    public static void TestADateWrappedAfterItsMonthJoinsItsYear() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("19/12/202619/12/2026"));
+        SitBasketWord(w, 100, 100, 0, 0, 5);
+        SitBasketWord(w, 150, 220, 1, 5, 5);
+        emon.Testport.AssertEq(Semantic.SiWrappedDate(w, s, 0, 2, q, raw), 1, "the year under the day and month");
+        emon.Port.CellsSet(w, 19 + 2, 500);
+        emon.Port.CellsSet(w, 19 + 4, 600);
+        emon.Testport.AssertEq(Semantic.SiWrappedDate(w, s, 0, 2, q, raw), 0, "too far under it");
+        emon.Port.CellsSet(w, 19 + 2, 100);
+        emon.Port.CellsSet(w, 19 + 4, 200);
+        emon.Port.CellsSet(w, 19 + 13, 0);
+        emon.Testport.AssertEq(Semantic.SiWrappedDate(w, s, 0, 2, q, raw), 0, "on the same line it is another word");
+        emon.Port.CellsDrop(w, 0);
+        SitBasketWord(w, 100, 100, 0, 10, 10);
+        SitBasketWord(w, 150, 220, 1, 5, 5);
+        emon.Testport.AssertEq(Semantic.SiWrappedDate(w, s, 0, 2, q, raw), 0, "a whole date needs no year");
+    }
+    [Xunit.Fact]
     public static void TestTrailingPrices() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

@@ -3510,6 +3510,154 @@ pub(crate) fn si_header_align(w: &mut crate::port::Cells, a: i32, i: i32) -> i32
     }
     return 0;
 }
+pub(crate) fn si_lf_word(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, a: i32, b: i32, c: i32, d: i32, n: i32) -> i32 {
+    // The dots in word i (-1 when its letters, its dots and commas left out, are not the n lowercase letters a b c d).
+    // A bracket stands for a c, as OCR reads one (`(.V.`), and a 5 for an s.
+    let st: i32 = rd_get(w, i, hd_tstart());
+    let wlen: i32 = rd_get(w, i, hd_tlen());
+    let mut k: i32 = 0;
+    let mut m: i32 = 0;
+    let mut dots: i32 = 0;
+    let mut ch: i32 = 0;
+    let mut want: i32 = 0;
+    if (wlen <= 0) || (wlen > 12) {
+        return -1;
+    }
+    while k < wlen {
+        ch = crate::port::cells_at(s, st + k);
+        if ch == 46 {
+            dots += 1;
+        } else if ch != 44 {
+            if (ch >= 65) && (ch <= 90) {
+                ch += 32;
+            }
+            if (ch == 40) || (ch == 91) || (ch == 123) {
+                ch = 99;
+            }
+            if ch == 53 {
+                ch = 115;
+            }
+            if m >= n {
+                return -1;
+            }
+            want = a;
+            if m == 1 {
+                want = b;
+            }
+            if m == 2 {
+                want = c;
+            }
+            if m == 3 {
+                want = d;
+            }
+            if ch != want {
+                return -1;
+            }
+            m += 1;
+        }
+        k += 1;
+    }
+    if m != n {
+        return -1;
+    }
+    return dots;
+}
+pub fn si_legal_form(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, end: i32) -> i32 {
+    // D1248: how many words from word i are a company form, 0 when none: `S.A. de C.V.`, `S.A.P.I. de C.V.`, `S. de R.L.` (and
+    // `de C.V.` after it), or a dotted `S.A.`, `S.R.L.`, `S.L.`, `S.A.S.`, `S.C.`. With `de C.V.` after them the dots may be missing
+    // (`SA DE CV`); alone they need one (a plain `SA` is a word).
+    let mut lead: i32 = si_lf_word(w, s, i, 115, 97, 0, 0, 2);
+    let mut n: i32 = 0;
+    if lead < 0 {
+        lead = si_lf_word(w, s, i, 115, 97, 112, 105, 4);
+    }
+    if lead >= 0 {
+        if ((i + 2) < end) && (si_lf_word(w, s, i + 1, 100, 101, 0, 0, 2) >= 0) && (si_lf_word(w, s, i + 2, 99, 118, 0, 0, 2) >= 0) && (rd_get(w, i, hd_line()) == rd_get(w, i + 2, hd_line())) {
+            return 3;
+        }
+        if lead >= 1 {
+            return 1;
+        }
+        return 0;
+    }
+    if (si_lf_word(w, s, i, 115, 0, 0, 0, 1) >= 1) && ((i + 2) < end) && (si_lf_word(w, s, i + 1, 100, 101, 0, 0, 2) >= 0) && (si_lf_word(w, s, i + 2, 114, 108, 0, 0, 2) >= 0) && (rd_get(w, i, hd_line()) == rd_get(w, i + 2, hd_line())) {
+        n = 3;
+        if ((i + 4) < end) && (si_lf_word(w, s, i + 3, 100, 101, 0, 0, 2) >= 0) && (si_lf_word(w, s, i + 4, 99, 118, 0, 0, 2) >= 0) && (rd_get(w, i, hd_line()) == rd_get(w, i + 4, hd_line())) {
+            n = 5;
+        }
+        return n;
+    }
+    if (si_lf_word(w, s, i, 115, 114, 108, 0, 3) >= 2) || (si_lf_word(w, s, i, 115, 108, 0, 0, 2) >= 1) || (si_lf_word(w, s, i, 115, 97, 115, 0, 3) >= 2) || (si_lf_word(w, s, i, 115, 99, 0, 0, 2) >= 1) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_date_piece(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, most: i32) -> i32 {
+    // 1 when word i is digits and date separators only, one digit and at most `most` characters.
+    let st: i32 = rd_get(w, i, hd_tstart());
+    let wlen: i32 = rd_get(w, i, hd_tlen());
+    let mut k: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut ch: i32 = 0;
+    if (wlen <= 0) || (wlen > most) {
+        return 0;
+    }
+    while k < wlen {
+        ch = crate::port::cells_at(s, st + k);
+        if (ch >= 48) && (ch <= 57) {
+            digits += 1;
+        } else if (ch != 47) && (ch != 45) && (ch != 46) {
+            return 0;
+        }
+        k += 1;
+    }
+    if digits > 0 {
+        return 1;
+    }
+    return 0;
+}
+pub fn si_wrapped_date(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, end: i32, mut q: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    // D1248: 1 when word i (`19/12`) is no date alone and, with the word after it, the first of the next line, close under it and
+    // over its span (`/2026`), it is one (`19/12/2026`).
+    let j: i32 = i + 1;
+    let mut k: i32 = 0;
+    let h: i32 = rd_get(w, i, hd_y1()) - rd_get(w, i, hd_y0());
+    if (j >= end) || (h <= 0) {
+        return 0;
+    }
+    if (si_date_piece(w, s, i, 6) == 0) || (si_date_piece(w, s, j, 5) == 0) {
+        return 0;
+    }
+    if rd_get(w, i, hd_line()) == rd_get(w, j, hd_line()) {
+        return 0;
+    }
+    if (rd_get(w, j, hd_y0()) <= rd_get(w, i, hd_y0())) || ((rd_get(w, j, hd_y0()) - rd_get(w, i, hd_y1())) > h) {
+        return 0;
+    }
+    if (rd_get(w, j, hd_x0()) > (rd_get(w, i, hd_x1()) + h)) || (rd_get(w, j, hd_x1()) < (rd_get(w, i, hd_x0()) - h)) {
+        return 0;
+    }
+    if ((j + 1) > 0) && ((j + 1) < end) && (rd_get(w, j + 1, hd_line()) == rd_get(w, j, hd_line())) && (rd_get(w, j + 1, hd_x0()) < rd_get(w, j, hd_x0())) {
+        return 0;
+    }
+    crate::port::cells_drop(q, 0);
+    while k < rd_get(w, i, hd_tlen()) {
+        crate::port::cells_push(q, crate::port::cells_at(s, rd_get(w, i, hd_tstart()) + k));
+        k += 1;
+    }
+    if (tm_value(q, 0, crate::port::cells_len(q), 1) > 0) || (tm_value(q, 0, crate::port::cells_len(q), 2) > 0) {
+        return 0;
+    }
+    k = 0;
+    while k < rd_get(w, j, hd_tlen()) {
+        crate::port::cells_push(q, crate::port::cells_at(s, rd_get(w, j, hd_tstart()) + k));
+        k += 1;
+    }
+    if (tm_value(q, 0, crate::port::cells_len(q), 1) > 0) || (tm_value(q, 0, crate::port::cells_len(q), 2) > 0) || (si_short_date(q, 0, crate::port::cells_len(q), raw) == 1) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, first: i32, end: i32, summary: i32, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = first;
     let mut a: i32 = 0;
@@ -3571,6 +3719,18 @@ pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
             if role == si_merchant_marker() {
                 mark = 1;
                 trim = i + 1;
+            }
+            // D1248: a company form marks the merchant too, and its name ends with it.
+            let lf: i32 = si_legal_form(w, s, i, end);
+            if lf > 0 {
+                mark = 1;
+                trim = i + lf;
+            }
+            // D1248: a date wrapped after its month joins the year under it.
+            if (date < 0) && (si_wrapped_date(w, s, i, end, q, work) == 1) {
+                date = i;
+                dateend = i + 2;
+                skip = 1;
             }
             if (i > a) && (rd_get(w, i, hd_tlen()) >= 6) && (crate::port::cells_at(s, rd_get(w, i, hd_tstart())) == 40) && (si_letters(w, s, i) <= 2) && (trim < 0) {
                 trim = i;
@@ -8263,6 +8423,118 @@ pub fn si_printed(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: 
     }
     return from;
 }
+pub(crate) fn si_lf_put(mut out: &mut crate::port::Cells, a: i32, b: i32, c: i32, d: i32, n: i32) -> i32 {
+    // D1248: the capitals a b c d (n of them) each with its point (`S.A.P.I.`).
+    let mut k: i32 = 0;
+    let mut ch: i32 = a;
+    while k < n {
+        ch = a;
+        if k == 1 {
+            ch = b;
+        }
+        if k == 2 {
+            ch = c;
+        }
+        if k == 3 {
+            ch = d;
+        }
+        crate::port::cells_push(out, ch - 32);
+        crate::port::cells_push(out, 46);
+        k += 1;
+    }
+    return 0;
+}
+pub(crate) fn si_lf_copy(mut out: &mut crate::port::Cells, w: &mut crate::port::Cells, s: &mut crate::port::Cells, v: i32) -> i32 {
+    let mut k: i32 = 0;
+    while k < rd_get(w, v, hd_tlen()) {
+        crate::port::cells_push(out, crate::port::cells_at(s, rd_get(w, v, hd_tstart()) + k));
+        k += 1;
+    }
+    return 0;
+}
+pub fn si_legal_canonical(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, b: i32, mut out: &mut crate::port::Cells) -> i32 {
+    // D1248: the words a..b with the company forms among them spelled as they are written: capitals with their points, `de` as
+    // printed (`Costco De Mexico S.A De (.V.` is `Costco De Mexico S.A. De C.V.`). Answers how many forms were respelled: 0 when the
+    // printed words are already so, or hold no form, and `out` is then of no use.
+    let mut v: i32 = a;
+    let mut n: i32 = 0;
+    let mut changed: i32 = 0;
+    let mut mark: i32 = 0;
+    crate::port::cells_drop(out, 0);
+    while v < b {
+        if crate::port::cells_len(out) > 0 {
+            crate::port::cells_push(out, 32);
+        }
+        n = si_legal_form(w, s, v, b);
+        if n > 0 {
+            mark = crate::port::cells_len(out);
+            if n == 1 {
+                if si_lf_word(w, s, v, 115, 114, 108, 0, 3) >= 0 {
+                    si_lf_put(out, 115, 114, 108, 0, 3);
+                } else if si_lf_word(w, s, v, 115, 97, 115, 0, 3) >= 0 {
+                    si_lf_put(out, 115, 97, 115, 0, 3);
+                } else if si_lf_word(w, s, v, 115, 108, 0, 0, 2) >= 0 {
+                    si_lf_put(out, 115, 108, 0, 0, 2);
+                } else if si_lf_word(w, s, v, 115, 99, 0, 0, 2) >= 0 {
+                    si_lf_put(out, 115, 99, 0, 0, 2);
+                } else {
+                    si_lf_put(out, 115, 97, 0, 0, 2);
+                }
+            } else {
+                if si_lf_word(w, s, v, 115, 97, 112, 105, 4) >= 0 {
+                    si_lf_put(out, 115, 97, 112, 105, 4);
+                } else if si_lf_word(w, s, v, 115, 97, 0, 0, 2) >= 0 {
+                    si_lf_put(out, 115, 97, 0, 0, 2);
+                } else {
+                    si_lf_put(out, 115, 0, 0, 0, 1);
+                }
+                crate::port::cells_push(out, 32);
+                si_lf_copy(out, w, s, v + 1);
+                crate::port::cells_push(out, 32);
+                if si_lf_word(w, s, v + 2, 99, 118, 0, 0, 2) >= 0 {
+                    si_lf_put(out, 99, 118, 0, 0, 2);
+                } else {
+                    si_lf_put(out, 114, 108, 0, 0, 2);
+                }
+                if n == 5 {
+                    crate::port::cells_push(out, 32);
+                    si_lf_copy(out, w, s, v + 3);
+                    crate::port::cells_push(out, 32);
+                    si_lf_put(out, 99, 118, 0, 0, 2);
+                }
+            }
+            // Respelled only when the printed words differ from the form's spelling.
+            let mut p: i32 = mark;
+            let mut q: i32 = v;
+            let mut c: i32 = 0;
+            while q < (v + n) {
+                if q > v {
+                    if (p >= crate::port::cells_len(out)) || (crate::port::cells_at(out, p) != 32) {
+                        changed = 1;
+                    }
+                    p += 1;
+                }
+                c = 0;
+                while c < rd_get(w, q, hd_tlen()) {
+                    if (p >= crate::port::cells_len(out)) || (crate::port::cells_at(out, p) != crate::port::cells_at(s, rd_get(w, q, hd_tstart()) + c)) {
+                        changed = 1;
+                    }
+                    p += 1;
+                    c += 1;
+                }
+                q += 1;
+            }
+            if p != crate::port::cells_len(out) {
+                changed = 1;
+            }
+            v += n;
+        } else {
+            si_lf_copy(out, w, s, v);
+            v += 1;
+        }
+    }
+    return changed;
+}
 pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, i: i32, mut raw: &mut crate::port::Cells, doc: i32, fallback: i32, guessed: i32, trace: &mut crate::port::Cells) -> i32 {
     let g: i32 = 5 * (i / 11);
     let mut role: i32 = 0;
@@ -8405,6 +8677,11 @@ pub(crate) fn si_row(mut t: &mut String, w: &mut crate::port::Cells, s: &mut cra
     }
     if (role == si_organization()) && (first == end) {
         crate::port::text_ascii(t, ",\"inference\":\"receipt-heading\"");
+    }
+    // D1248: a company form misread or written short is given its spelling beside the printed value.
+    if (role == si_organization()) && (si_legal_canonical(w, s, crate::port::cells_at(rows, i + 6), crate::port::cells_at(rows, i + 10), raw) > 0) {
+        crate::port::text_ascii(t, ",\"canonical\":");
+        js_str(t, raw, 0, crate::port::cells_len(raw));
     }
     if (role == si_time()) && (first == end) {
         crate::port::text_ascii(t, ",\"inference\":\"receipt-time\"");

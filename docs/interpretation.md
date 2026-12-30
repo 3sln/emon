@@ -110,7 +110,10 @@ printed label and value, score, edits and source word range. Amounts
 and percentages use decimal strings. When available, `currencySource`
 identifies the evidence for `currency`. A fused word can also carry
 `valueStartScalar` or `valueEndScalar`. These offsets count Unicode
-scalars within the word.
+scalars within the word. An `organization` whose value holds a company form
+(`S.A. de C.V.`, `S. de R.L.`, `S.R.L.`) misread or written short also
+carries `canonical`, the same name with the form spelled out (`(.V.` is
+`C.V.`); the printed `value` is unchanged.
 
 Look for records of kind `alternative` on the same node with the same
 `fieldId`. They can have a different source node and source range.

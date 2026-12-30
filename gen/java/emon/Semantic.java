@@ -3499,6 +3499,154 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siLfWord(emon.Port.Cells w, emon.Port.Cells s, int i, int a, int b, int c, int d, int n) {
+        // The dots in word i (-1 when its letters, its dots and commas left out, are not the n lowercase letters a b c d).
+        // A bracket stands for a c, as OCR reads one (`(.V.`), and a 5 for an s.
+        int st = Reading.rdGet(w, i, Evidence.hdTstart());
+        int wlen = Reading.rdGet(w, i, Evidence.hdTlen());
+        int k = 0;
+        int m = 0;
+        int dots = 0;
+        int ch = 0;
+        int want = 0;
+        if ((wlen <= 0) || (wlen > 12)) {
+            return -1;
+        }
+        while (k < wlen) {
+            ch = emon.Port.cellsAt(s, st + k);
+            if (ch == 46) {
+                dots += 1;
+            } else if (ch != 44) {
+                if ((ch >= 65) && (ch <= 90)) {
+                    ch += 32;
+                }
+                if ((ch == 40) || (ch == 91) || (ch == 123)) {
+                    ch = 99;
+                }
+                if (ch == 53) {
+                    ch = 115;
+                }
+                if (m >= n) {
+                    return -1;
+                }
+                want = a;
+                if (m == 1) {
+                    want = b;
+                }
+                if (m == 2) {
+                    want = c;
+                }
+                if (m == 3) {
+                    want = d;
+                }
+                if (ch != want) {
+                    return -1;
+                }
+                m += 1;
+            }
+            k += 1;
+        }
+        if (m != n) {
+            return -1;
+        }
+        return dots;
+    }
+    public static int siLegalForm(emon.Port.Cells w, emon.Port.Cells s, int i, int end) {
+        // D1248: how many words from word i are a company form, 0 when none: `S.A. de C.V.`, `S.A.P.I. de C.V.`, `S. de R.L.` (and
+        // `de C.V.` after it), or a dotted `S.A.`, `S.R.L.`, `S.L.`, `S.A.S.`, `S.C.`. With `de C.V.` after them the dots may be missing
+        // (`SA DE CV`); alone they need one (a plain `SA` is a word).
+        int lead = siLfWord(w, s, i, 115, 97, 0, 0, 2);
+        int n = 0;
+        if (lead < 0) {
+            lead = siLfWord(w, s, i, 115, 97, 112, 105, 4);
+        }
+        if (lead >= 0) {
+            if (((i + 2) < end) && (siLfWord(w, s, i + 1, 100, 101, 0, 0, 2) >= 0) && (siLfWord(w, s, i + 2, 99, 118, 0, 0, 2) >= 0) && (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, i + 2, Evidence.hdLine()))) {
+                return 3;
+            }
+            if (lead >= 1) {
+                return 1;
+            }
+            return 0;
+        }
+        if ((siLfWord(w, s, i, 115, 0, 0, 0, 1) >= 1) && ((i + 2) < end) && (siLfWord(w, s, i + 1, 100, 101, 0, 0, 2) >= 0) && (siLfWord(w, s, i + 2, 114, 108, 0, 0, 2) >= 0) && (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, i + 2, Evidence.hdLine()))) {
+            n = 3;
+            if (((i + 4) < end) && (siLfWord(w, s, i + 3, 100, 101, 0, 0, 2) >= 0) && (siLfWord(w, s, i + 4, 99, 118, 0, 0, 2) >= 0) && (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, i + 4, Evidence.hdLine()))) {
+                n = 5;
+            }
+            return n;
+        }
+        if ((siLfWord(w, s, i, 115, 114, 108, 0, 3) >= 2) || (siLfWord(w, s, i, 115, 108, 0, 0, 2) >= 1) || (siLfWord(w, s, i, 115, 97, 115, 0, 3) >= 2) || (siLfWord(w, s, i, 115, 99, 0, 0, 2) >= 1)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siDatePiece(emon.Port.Cells w, emon.Port.Cells s, int i, int most) {
+        // 1 when word i is digits and date separators only, one digit and at most `most` characters.
+        int st = Reading.rdGet(w, i, Evidence.hdTstart());
+        int wlen = Reading.rdGet(w, i, Evidence.hdTlen());
+        int k = 0;
+        int digits = 0;
+        int ch = 0;
+        if ((wlen <= 0) || (wlen > most)) {
+            return 0;
+        }
+        while (k < wlen) {
+            ch = emon.Port.cellsAt(s, st + k);
+            if ((ch >= 48) && (ch <= 57)) {
+                digits += 1;
+            } else if ((ch != 47) && (ch != 45) && (ch != 46)) {
+                return 0;
+            }
+            k += 1;
+        }
+        if (digits > 0) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siWrappedDate(emon.Port.Cells w, emon.Port.Cells s, int i, int end, emon.Port.Cells q, emon.Port.Cells raw) {
+        // D1248: 1 when word i (`19/12`) is no date alone and, with the word after it, the first of the next line, close under it and
+        // over its span (`/2026`), it is one (`19/12/2026`).
+        int j = i + 1;
+        int k = 0;
+        int h = Reading.rdGet(w, i, Evidence.hdY1()) - Reading.rdGet(w, i, Evidence.hdY0());
+        if ((j >= end) || (h <= 0)) {
+            return 0;
+        }
+        if ((siDatePiece(w, s, i, 6) == 0) || (siDatePiece(w, s, j, 5) == 0)) {
+            return 0;
+        }
+        if (Reading.rdGet(w, i, Evidence.hdLine()) == Reading.rdGet(w, j, Evidence.hdLine())) {
+            return 0;
+        }
+        if ((Reading.rdGet(w, j, Evidence.hdY0()) <= Reading.rdGet(w, i, Evidence.hdY0())) || ((Reading.rdGet(w, j, Evidence.hdY0()) - Reading.rdGet(w, i, Evidence.hdY1())) > h)) {
+            return 0;
+        }
+        if ((Reading.rdGet(w, j, Evidence.hdX0()) > (Reading.rdGet(w, i, Evidence.hdX1()) + h)) || (Reading.rdGet(w, j, Evidence.hdX1()) < (Reading.rdGet(w, i, Evidence.hdX0()) - h))) {
+            return 0;
+        }
+        if (((j + 1) > 0) && ((j + 1) < end) && (Reading.rdGet(w, j + 1, Evidence.hdLine()) == Reading.rdGet(w, j, Evidence.hdLine())) && (Reading.rdGet(w, j + 1, Evidence.hdX0()) < Reading.rdGet(w, j, Evidence.hdX0()))) {
+            return 0;
+        }
+        emon.Port.cellsDrop(q, 0);
+        while (k < Reading.rdGet(w, i, Evidence.hdTlen())) {
+            emon.Port.cellsPush(q, emon.Port.cellsAt(s, Reading.rdGet(w, i, Evidence.hdTstart()) + k));
+            k += 1;
+        }
+        if ((Temporal.tmValue(q, 0, emon.Port.cellsLen(q), 1) > 0) || (Temporal.tmValue(q, 0, emon.Port.cellsLen(q), 2) > 0)) {
+            return 0;
+        }
+        k = 0;
+        while (k < Reading.rdGet(w, j, Evidence.hdTlen())) {
+            emon.Port.cellsPush(q, emon.Port.cellsAt(s, Reading.rdGet(w, j, Evidence.hdTstart()) + k));
+            k += 1;
+        }
+        if ((Temporal.tmValue(q, 0, emon.Port.cellsLen(q), 1) > 0) || (Temporal.tmValue(q, 0, emon.Port.cellsLen(q), 2) > 0) || (siShortDate(q, 0, emon.Port.cellsLen(q), raw) == 1)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int siHeader(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int first, int end, int summary, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int i = first;
         int a = 0;
@@ -3560,6 +3708,18 @@ public final class Semantic {
                 if (role == siMerchantMarker()) {
                     mark = 1;
                     trim = i + 1;
+                }
+                // D1248: a company form marks the merchant too, and its name ends with it.
+                int lf = siLegalForm(w, s, i, end);
+                if (lf > 0) {
+                    mark = 1;
+                    trim = i + lf;
+                }
+                // D1248: a date wrapped after its month joins the year under it.
+                if ((date < 0) && (siWrappedDate(w, s, i, end, q, work) == 1)) {
+                    date = i;
+                    dateend = i + 2;
+                    skip = 1;
                 }
                 if ((i > a) && (Reading.rdGet(w, i, Evidence.hdTlen()) >= 6) && (emon.Port.cellsAt(s, Reading.rdGet(w, i, Evidence.hdTstart())) == 40) && (siLetters(w, s, i) <= 2) && (trim < 0)) {
                     trim = i;
@@ -8252,6 +8412,118 @@ public final class Semantic {
         }
         return from;
     }
+    public static int siLfPut(emon.Port.Cells out, int a, int b, int c, int d, int n) {
+        // D1248: the capitals a b c d (n of them) each with its point (`S.A.P.I.`).
+        int k = 0;
+        int ch = a;
+        while (k < n) {
+            ch = a;
+            if (k == 1) {
+                ch = b;
+            }
+            if (k == 2) {
+                ch = c;
+            }
+            if (k == 3) {
+                ch = d;
+            }
+            emon.Port.cellsPush(out, ch - 32);
+            emon.Port.cellsPush(out, 46);
+            k += 1;
+        }
+        return 0;
+    }
+    public static int siLfCopy(emon.Port.Cells out, emon.Port.Cells w, emon.Port.Cells s, int v) {
+        int k = 0;
+        while (k < Reading.rdGet(w, v, Evidence.hdTlen())) {
+            emon.Port.cellsPush(out, emon.Port.cellsAt(s, Reading.rdGet(w, v, Evidence.hdTstart()) + k));
+            k += 1;
+        }
+        return 0;
+    }
+    public static int siLegalCanonical(emon.Port.Cells w, emon.Port.Cells s, int a, int b, emon.Port.Cells out) {
+        // D1248: the words a..b with the company forms among them spelled as they are written: capitals with their points, `de` as
+        // printed (`Costco De Mexico S.A De (.V.` is `Costco De Mexico S.A. De C.V.`). Answers how many forms were respelled: 0 when the
+        // printed words are already so, or hold no form, and `out` is then of no use.
+        int v = a;
+        int n = 0;
+        int changed = 0;
+        int mark = 0;
+        emon.Port.cellsDrop(out, 0);
+        while (v < b) {
+            if (emon.Port.cellsLen(out) > 0) {
+                emon.Port.cellsPush(out, 32);
+            }
+            n = siLegalForm(w, s, v, b);
+            if (n > 0) {
+                mark = emon.Port.cellsLen(out);
+                if (n == 1) {
+                    if (siLfWord(w, s, v, 115, 114, 108, 0, 3) >= 0) {
+                        siLfPut(out, 115, 114, 108, 0, 3);
+                    } else if (siLfWord(w, s, v, 115, 97, 115, 0, 3) >= 0) {
+                        siLfPut(out, 115, 97, 115, 0, 3);
+                    } else if (siLfWord(w, s, v, 115, 108, 0, 0, 2) >= 0) {
+                        siLfPut(out, 115, 108, 0, 0, 2);
+                    } else if (siLfWord(w, s, v, 115, 99, 0, 0, 2) >= 0) {
+                        siLfPut(out, 115, 99, 0, 0, 2);
+                    } else {
+                        siLfPut(out, 115, 97, 0, 0, 2);
+                    }
+                } else {
+                    if (siLfWord(w, s, v, 115, 97, 112, 105, 4) >= 0) {
+                        siLfPut(out, 115, 97, 112, 105, 4);
+                    } else if (siLfWord(w, s, v, 115, 97, 0, 0, 2) >= 0) {
+                        siLfPut(out, 115, 97, 0, 0, 2);
+                    } else {
+                        siLfPut(out, 115, 0, 0, 0, 1);
+                    }
+                    emon.Port.cellsPush(out, 32);
+                    siLfCopy(out, w, s, v + 1);
+                    emon.Port.cellsPush(out, 32);
+                    if (siLfWord(w, s, v + 2, 99, 118, 0, 0, 2) >= 0) {
+                        siLfPut(out, 99, 118, 0, 0, 2);
+                    } else {
+                        siLfPut(out, 114, 108, 0, 0, 2);
+                    }
+                    if (n == 5) {
+                        emon.Port.cellsPush(out, 32);
+                        siLfCopy(out, w, s, v + 3);
+                        emon.Port.cellsPush(out, 32);
+                        siLfPut(out, 99, 118, 0, 0, 2);
+                    }
+                }
+                // Respelled only when the printed words differ from the form's spelling.
+                int p = mark;
+                int q = v;
+                int c = 0;
+                while (q < (v + n)) {
+                    if (q > v) {
+                        if ((p >= emon.Port.cellsLen(out)) || (emon.Port.cellsAt(out, p) != 32)) {
+                            changed = 1;
+                        }
+                        p += 1;
+                    }
+                    c = 0;
+                    while (c < Reading.rdGet(w, q, Evidence.hdTlen())) {
+                        if ((p >= emon.Port.cellsLen(out)) || (emon.Port.cellsAt(out, p) != emon.Port.cellsAt(s, Reading.rdGet(w, q, Evidence.hdTstart()) + c))) {
+                            changed = 1;
+                        }
+                        p += 1;
+                        c += 1;
+                    }
+                    q += 1;
+                }
+                if (p != emon.Port.cellsLen(out)) {
+                    changed = 1;
+                }
+                v += n;
+            } else {
+                siLfCopy(out, w, s, v);
+                v += 1;
+            }
+        }
+        return changed;
+    }
     public static int siRow(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, int i, emon.Port.Cells raw, int doc, int fallback, int guessed, emon.Port.Cells trace) {
         int g = 5 * (i / 11);
         int role = 0;
@@ -8394,6 +8666,11 @@ public final class Semantic {
         }
         if ((role == siOrganization()) && (first == end)) {
             emon.Port.textAscii(t, ",\"inference\":\"receipt-heading\"");
+        }
+        // D1248: a company form misread or written short is given its spelling beside the printed value.
+        if ((role == siOrganization()) && (siLegalCanonical(w, s, emon.Port.cellsAt(rows, i + 6), emon.Port.cellsAt(rows, i + 10), raw) > 0)) {
+            emon.Port.textAscii(t, ",\"canonical\":");
+            Json.jsStr(t, raw, 0, emon.Port.cellsLen(raw));
         }
         if ((role == siTime()) && (first == end)) {
             emon.Port.textAscii(t, ",\"inference\":\"receipt-time\"");

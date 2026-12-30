@@ -22684,3 +22684,47 @@ the caption.
   res, holdout, receipts, replays (136) and sdk the same; 1902 laws in
   every arm.
 - [ ] **Signed off** (maintainer)
+
+### D1248: a receipt's company form names its merchant; a wrapped date joins its year
+
+Raised by the maintainer, with five Mexican receipts. A logo over the
+merchant's legal name can OCR as gibberish (`CQSICO WHQIESAIE`); under
+it the receipt prints the name again with its company form (`Costco De
+Mexico S.A. de C.V.`). `si-header` took the first header row of three
+letters or more: only an exact `merchant_marker` (Ltd, LLC, GmbH...)
+outranks it, and none is Mexican. OCR also misreads the form
+(`S.A de (.V.`, `C.V,`). And a date can wrap after its month (`Fecha
+19/12` over `/2026`), which no date reading joined.
+
+- [x] `si-legal-form`: how many words from a word are a company form.
+  - `S.A. de C.V.`, `S.A.P.I. de C.V.`, `S. de R.L.` (with `de C.V.`).
+  - Dotted `S.A.`, `S.R.L.`, `S.L.`, `S.A.S.`, `S.C.`.
+  - Dots and commas aside; a bracket read for a C (`(.V.`), a 5 for an S.
+  - With `de C.V.` after it the dots may be missing (`SA DE CV`); a plain
+    `SA` alone is a word.
+  - In `si-header` it marks the row as the merchant's (as a
+    `merchant_marker` does, +20) and ends the name with it.
+- [x] `si-legal-canonical`: the organization's words with each form
+  spelled out (capitals and points, `de` as printed). Annotations carry it
+  as `canonical` beside the printed `value`, when it differs.
+- [x] `si-wrapped-date`: a partial date (`19/12`, no date alone) and the
+  first word of the next line, close under it and over its span
+  (`/2026`), that together read as one, are the header's date.
+- [x] Laws (semantictest):
+  - `test-a-company-form-is-the-merchants-and-is-spelled-out`.
+  - `test-a-date-wrapped-after-its-month-joins-its-year`.
+- [x] Corpus: `corpus/financial/private-mx/2026-12-30` (private, out of
+  Git), five photos with Apple Vision transcripts.
+  - Costco: organization `COSTCO` (the logo) to `COSTCO DE MEXICO SA. DE
+    C.V.`, canonical `... S.A. DE C.V.`.
+  - OXXO: canonical `... S.A. de C.V.` for the printed `C.V,`.
+  - The others the same.
+  - A synthetic receipt (garbled logo, `S.A De (.V.`, `Fecha 19/12` over
+    `/2026`): the legal name and `19/12/2026`, where it was the logo and
+    no date.
+- [x] cc234 against 233: res, holdout, receipts (147/72/6), replays
+  (136), table pins and sdk the same; no general layout changed. Go's
+  laws failed to build on an unused local; fixed.
+- [ ] Open: the private set's small Walmart receipt (`20261219_125021`)
+  yields no fields at all.
+- [ ] **Signed off** (maintainer)

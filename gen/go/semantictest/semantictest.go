@@ -760,6 +760,71 @@ func sitBasketWord(w *port.Cells, x int32, y int32, line int32, off int32, size 
 	return 0
 }
 
+func TestACompanyFormIsTheMerchantsAndIsSpelledOut(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var out *port.Cells = port.NewCells()
+	var want *port.Cells = port.NewCells()
+	var k int32 = 0
+	var same int32 = 1
+	sitLoad(s, port.TextBlob("CostcoDeMexicoS.ADe(.V."))
+	sitBasketWord(w, 100, 100, 0, 0, 6)
+	sitBasketWord(w, 600, 100, 0, 6, 2)
+	sitBasketWord(w, 1100, 100, 0, 8, 6)
+	sitBasketWord(w, 1600, 100, 0, 14, 3)
+	sitBasketWord(w, 2100, 100, 0, 17, 2)
+	sitBasketWord(w, 2600, 100, 0, 19, 4)
+	port.AssertEq(emonT, semantic.SiLegalForm(w, s, 3, 6), 3, "S.A De (.V. is a company form: OCR read the C of C.V. as a bracket")
+	port.AssertEq(emonT, semantic.SiLegalForm(w, s, 0, 6), 0, "the name is no form")
+	port.AssertEq(emonT, semantic.SiLegalCanonical(w, s, 0, 6, out), 1, "the form is respelled")
+	sitLoad(want, port.TextBlob("Costco De Mexico S.A. De C.V."))
+	if port.CellsLen(out) != port.CellsLen(want) {
+		same = 0
+	}
+	for (same == 1) && (k < port.CellsLen(want)) {
+		if port.CellsAt(out, k) != port.CellsAt(want, k) {
+			same = 0
+		}
+		k += 1
+	}
+	port.AssertEq(emonT, same, 1, "Costco De Mexico S.A. De C.V.")
+	port.CellsDrop(w, 0)
+	sitLoad(s, port.TextBlob("S.deR.L.deC.V.SAS.A."))
+	sitBasketWord(w, 100, 100, 0, 0, 2)
+	sitBasketWord(w, 600, 100, 0, 2, 2)
+	sitBasketWord(w, 1100, 100, 0, 4, 4)
+	sitBasketWord(w, 1600, 100, 0, 8, 2)
+	sitBasketWord(w, 2100, 100, 0, 10, 4)
+	sitBasketWord(w, 100, 300, 1, 14, 2)
+	sitBasketWord(w, 100, 500, 2, 16, 4)
+	port.AssertEq(emonT, semantic.SiLegalForm(w, s, 0, 5), 5, "S. de R.L. de C.V.")
+	port.AssertEq(emonT, semantic.SiLegalForm(w, s, 5, 6), 0, "a plain SA alone is a word")
+	port.AssertEq(emonT, semantic.SiLegalForm(w, s, 6, 7), 1, "a dotted S.A. alone is a form")
+	port.AssertEq(emonT, semantic.SiLegalCanonical(w, s, 0, 5, out), 0, "already spelled out")
+}
+
+func TestADateWrappedAfterItsMonthJoinsItsYear(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var q *port.Cells = port.NewCells()
+	var raw *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("19/12/202619/12/2026"))
+	sitBasketWord(w, 100, 100, 0, 0, 5)
+	sitBasketWord(w, 150, 220, 1, 5, 5)
+	port.AssertEq(emonT, semantic.SiWrappedDate(w, s, 0, 2, q, raw), 1, "the year under the day and month")
+	port.CellsSet(w, 19+2, 500)
+	port.CellsSet(w, 19+4, 600)
+	port.AssertEq(emonT, semantic.SiWrappedDate(w, s, 0, 2, q, raw), 0, "too far under it")
+	port.CellsSet(w, 19+2, 100)
+	port.CellsSet(w, 19+4, 200)
+	port.CellsSet(w, 19+13, 0)
+	port.AssertEq(emonT, semantic.SiWrappedDate(w, s, 0, 2, q, raw), 0, "on the same line it is another word")
+	port.CellsDrop(w, 0)
+	sitBasketWord(w, 100, 100, 0, 10, 10)
+	sitBasketWord(w, 150, 220, 1, 5, 5)
+	port.AssertEq(emonT, semantic.SiWrappedDate(w, s, 0, 2, q, raw), 0, "a whole date needs no year")
+}
+
 func TestTrailingPrices(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

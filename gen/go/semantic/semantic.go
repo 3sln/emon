@@ -3601,6 +3601,158 @@ func siHeaderAlign(w *port.Cells, a int32, i int32) int32 {
 	return 0
 }
 
+func siLfWord(w *port.Cells, s *port.Cells, i int32, a int32, b int32, c int32, d int32, n int32) int32 {
+	// The dots in word i (-1 when its letters, its dots and commas left out, are not the n lowercase letters a b c d).
+	// A bracket stands for a c, as OCR reads one (`(.V.`), and a 5 for an s.
+	var st int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var wlen int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var k int32 = 0
+	var m int32 = 0
+	var dots int32 = 0
+	var ch int32 = 0
+	var want int32 = 0
+	if (wlen <= 0) || (wlen > 12) {
+		return -1
+	}
+	for k < wlen {
+		ch = port.CellsAt(s, st+k)
+		if ch == 46 {
+			dots += 1
+		} else if ch != 44 {
+			if (ch >= 65) && (ch <= 90) {
+				ch += 32
+			}
+			if (ch == 40) || (ch == 91) || (ch == 123) {
+				ch = 99
+			}
+			if ch == 53 {
+				ch = 115
+			}
+			if m >= n {
+				return -1
+			}
+			want = a
+			if m == 1 {
+				want = b
+			}
+			if m == 2 {
+				want = c
+			}
+			if m == 3 {
+				want = d
+			}
+			if ch != want {
+				return -1
+			}
+			m += 1
+		}
+		k += 1
+	}
+	if m != n {
+		return -1
+	}
+	return dots
+}
+
+func SiLegalForm(w *port.Cells, s *port.Cells, i int32, end int32) int32 {
+	// D1248: how many words from word i are a company form, 0 when none: `S.A. de C.V.`, `S.A.P.I. de C.V.`, `S. de R.L.` (and
+	// `de C.V.` after it), or a dotted `S.A.`, `S.R.L.`, `S.L.`, `S.A.S.`, `S.C.`. With `de C.V.` after them the dots may be missing
+	// (`SA DE CV`); alone they need one (a plain `SA` is a word).
+	var lead int32 = siLfWord(w, s, i, 115, 97, 0, 0, 2)
+	var n int32 = 0
+	if lead < 0 {
+		lead = siLfWord(w, s, i, 115, 97, 112, 105, 4)
+	}
+	if lead >= 0 {
+		if ((i + 2) < end) && (siLfWord(w, s, i+1, 100, 101, 0, 0, 2) >= 0) && (siLfWord(w, s, i+2, 99, 118, 0, 0, 2) >= 0) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, i+2, evidence.HdLine())) {
+			return 3
+		}
+		if lead >= 1 {
+			return 1
+		}
+		return 0
+	}
+	if (siLfWord(w, s, i, 115, 0, 0, 0, 1) >= 1) && ((i + 2) < end) && (siLfWord(w, s, i+1, 100, 101, 0, 0, 2) >= 0) && (siLfWord(w, s, i+2, 114, 108, 0, 0, 2) >= 0) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, i+2, evidence.HdLine())) {
+		n = 3
+		if ((i + 4) < end) && (siLfWord(w, s, i+3, 100, 101, 0, 0, 2) >= 0) && (siLfWord(w, s, i+4, 99, 118, 0, 0, 2) >= 0) && (reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, i+4, evidence.HdLine())) {
+			n = 5
+		}
+		return n
+	}
+	if (siLfWord(w, s, i, 115, 114, 108, 0, 3) >= 2) || (siLfWord(w, s, i, 115, 108, 0, 0, 2) >= 1) || (siLfWord(w, s, i, 115, 97, 115, 0, 3) >= 2) || (siLfWord(w, s, i, 115, 99, 0, 0, 2) >= 1) {
+		return 1
+	}
+	return 0
+}
+
+func siDatePiece(w *port.Cells, s *port.Cells, i int32, most int32) int32 {
+	// 1 when word i is digits and date separators only, one digit and at most `most` characters.
+	var st int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var wlen int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var k int32 = 0
+	var digits int32 = 0
+	var ch int32 = 0
+	if (wlen <= 0) || (wlen > most) {
+		return 0
+	}
+	for k < wlen {
+		ch = port.CellsAt(s, st+k)
+		if (ch >= 48) && (ch <= 57) {
+			digits += 1
+		} else if (ch != 47) && (ch != 45) && (ch != 46) {
+			return 0
+		}
+		k += 1
+	}
+	if digits > 0 {
+		return 1
+	}
+	return 0
+}
+
+func SiWrappedDate(w *port.Cells, s *port.Cells, i int32, end int32, q *port.Cells, raw *port.Cells) int32 {
+	// D1248: 1 when word i (`19/12`) is no date alone and, with the word after it, the first of the next line, close under it and
+	// over its span (`/2026`), it is one (`19/12/2026`).
+	var j int32 = i + 1
+	var k int32 = 0
+	var h int32 = reading.RdGet(w, i, evidence.HdY1()) - reading.RdGet(w, i, evidence.HdY0())
+	if (j >= end) || (h <= 0) {
+		return 0
+	}
+	if (siDatePiece(w, s, i, 6) == 0) || (siDatePiece(w, s, j, 5) == 0) {
+		return 0
+	}
+	if reading.RdGet(w, i, evidence.HdLine()) == reading.RdGet(w, j, evidence.HdLine()) {
+		return 0
+	}
+	if (reading.RdGet(w, j, evidence.HdY0()) <= reading.RdGet(w, i, evidence.HdY0())) || ((reading.RdGet(w, j, evidence.HdY0()) - reading.RdGet(w, i, evidence.HdY1())) > h) {
+		return 0
+	}
+	if (reading.RdGet(w, j, evidence.HdX0()) > (reading.RdGet(w, i, evidence.HdX1()) + h)) || (reading.RdGet(w, j, evidence.HdX1()) < (reading.RdGet(w, i, evidence.HdX0()) - h)) {
+		return 0
+	}
+	if ((j + 1) > 0) && ((j + 1) < end) && (reading.RdGet(w, j+1, evidence.HdLine()) == reading.RdGet(w, j, evidence.HdLine())) && (reading.RdGet(w, j+1, evidence.HdX0()) < reading.RdGet(w, j, evidence.HdX0())) {
+		return 0
+	}
+	port.CellsDrop(q, 0)
+	for k < reading.RdGet(w, i, evidence.HdTlen()) {
+		port.CellsPush(q, port.CellsAt(s, reading.RdGet(w, i, evidence.HdTstart())+k))
+		k += 1
+	}
+	if (temporal.TmValue(q, 0, port.CellsLen(q), 1) > 0) || (temporal.TmValue(q, 0, port.CellsLen(q), 2) > 0) {
+		return 0
+	}
+	k = 0
+	for k < reading.RdGet(w, j, evidence.HdTlen()) {
+		port.CellsPush(q, port.CellsAt(s, reading.RdGet(w, j, evidence.HdTstart())+k))
+		k += 1
+	}
+	if (temporal.TmValue(q, 0, port.CellsLen(q), 1) > 0) || (temporal.TmValue(q, 0, port.CellsLen(q), 2) > 0) || (siShortDate(q, 0, port.CellsLen(q), raw) == 1) {
+		return 1
+	}
+	return 0
+}
+
 func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, first int32, end int32, summary int32, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var i int32 = first
 	var a int32 = 0
@@ -3662,6 +3814,18 @@ func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 			if role == SiMerchantMarker() {
 				mark = 1
 				trim = i + 1
+			}
+			// D1248: a company form marks the merchant too, and its name ends with it.
+			var lf int32 = SiLegalForm(w, s, i, end)
+			if lf > 0 {
+				mark = 1
+				trim = i + lf
+			}
+			// D1248: a date wrapped after its month joins the year under it.
+			if (date < 0) && (SiWrappedDate(w, s, i, end, q, work) == 1) {
+				date = i
+				dateend = i + 2
+				skip = 1
 			}
 			if (i > a) && (reading.RdGet(w, i, evidence.HdTlen()) >= 6) && (port.CellsAt(s, reading.RdGet(w, i, evidence.HdTstart())) == 40) && (siLetters(w, s, i) <= 2) && (trim < 0) {
 				trim = i
@@ -8464,6 +8628,121 @@ func SiPrinted(w *port.Cells, s *port.Cells, rows *port.Cells, i int32, label in
 	return from
 }
 
+func siLfPut(out *port.Cells, a int32, b int32, c int32, d int32, n int32) int32 {
+	// D1248: the capitals a b c d (n of them) each with its point (`S.A.P.I.`).
+	var k int32 = 0
+	var ch int32 = a
+	for k < n {
+		ch = a
+		if k == 1 {
+			ch = b
+		}
+		if k == 2 {
+			ch = c
+		}
+		if k == 3 {
+			ch = d
+		}
+		port.CellsPush(out, ch-32)
+		port.CellsPush(out, 46)
+		k += 1
+	}
+	return 0
+}
+
+func siLfCopy(out *port.Cells, w *port.Cells, s *port.Cells, v int32) int32 {
+	var k int32 = 0
+	for k < reading.RdGet(w, v, evidence.HdTlen()) {
+		port.CellsPush(out, port.CellsAt(s, reading.RdGet(w, v, evidence.HdTstart())+k))
+		k += 1
+	}
+	return 0
+}
+
+func SiLegalCanonical(w *port.Cells, s *port.Cells, a int32, b int32, out *port.Cells) int32 {
+	// D1248: the words a..b with the company forms among them spelled as they are written: capitals with their points, `de` as
+	// printed (`Costco De Mexico S.A De (.V.` is `Costco De Mexico S.A. De C.V.`). Answers how many forms were respelled: 0 when the
+	// printed words are already so, or hold no form, and `out` is then of no use.
+	var v int32 = a
+	var n int32 = 0
+	var changed int32 = 0
+	var mark int32 = 0
+	port.CellsDrop(out, 0)
+	for v < b {
+		if port.CellsLen(out) > 0 {
+			port.CellsPush(out, 32)
+		}
+		n = SiLegalForm(w, s, v, b)
+		if n > 0 {
+			mark = port.CellsLen(out)
+			if n == 1 {
+				if siLfWord(w, s, v, 115, 114, 108, 0, 3) >= 0 {
+					siLfPut(out, 115, 114, 108, 0, 3)
+				} else if siLfWord(w, s, v, 115, 97, 115, 0, 3) >= 0 {
+					siLfPut(out, 115, 97, 115, 0, 3)
+				} else if siLfWord(w, s, v, 115, 108, 0, 0, 2) >= 0 {
+					siLfPut(out, 115, 108, 0, 0, 2)
+				} else if siLfWord(w, s, v, 115, 99, 0, 0, 2) >= 0 {
+					siLfPut(out, 115, 99, 0, 0, 2)
+				} else {
+					siLfPut(out, 115, 97, 0, 0, 2)
+				}
+			} else {
+				if siLfWord(w, s, v, 115, 97, 112, 105, 4) >= 0 {
+					siLfPut(out, 115, 97, 112, 105, 4)
+				} else if siLfWord(w, s, v, 115, 97, 0, 0, 2) >= 0 {
+					siLfPut(out, 115, 97, 0, 0, 2)
+				} else {
+					siLfPut(out, 115, 0, 0, 0, 1)
+				}
+				port.CellsPush(out, 32)
+				siLfCopy(out, w, s, v+1)
+				port.CellsPush(out, 32)
+				if siLfWord(w, s, v+2, 99, 118, 0, 0, 2) >= 0 {
+					siLfPut(out, 99, 118, 0, 0, 2)
+				} else {
+					siLfPut(out, 114, 108, 0, 0, 2)
+				}
+				if n == 5 {
+					port.CellsPush(out, 32)
+					siLfCopy(out, w, s, v+3)
+					port.CellsPush(out, 32)
+					siLfPut(out, 99, 118, 0, 0, 2)
+				}
+			}
+			// Respelled only when the printed words differ from the form's spelling.
+			var p int32 = mark
+			var q int32 = v
+			var c int32 = 0
+			for q < (v + n) {
+				if q > v {
+					if (p >= port.CellsLen(out)) || (port.CellsAt(out, p) != 32) {
+						changed = 1
+					}
+					p += 1
+				}
+				c = 0
+				for c < reading.RdGet(w, q, evidence.HdTlen()) {
+					if (p >= port.CellsLen(out)) || (port.CellsAt(out, p) != port.CellsAt(s, reading.RdGet(w, q, evidence.HdTstart())+c)) {
+						changed = 1
+					}
+					p += 1
+					c += 1
+				}
+				q += 1
+			}
+			if p != port.CellsLen(out) {
+				changed = 1
+			}
+			v += n
+		} else {
+			siLfCopy(out, w, s, v)
+			v += 1
+		}
+	}
+	return changed
+}
+
 func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, i int32, raw *port.Cells, doc int32, fallback int32, guessed int32, trace *port.Cells) int32 {
 	var g int32 = 5 * (i / 11)
 	var role int32 = 0
@@ -8606,6 +8885,11 @@ func siRow(t *strings.Builder, w *port.Cells, s *port.Cells, rows *port.Cells, g
 	}
 	if (role == SiOrganization()) && (first == end) {
 		port.TextAscii(t, ",\"inference\":\"receipt-heading\"")
+	}
+	// D1248: a company form misread or written short is given its spelling beside the printed value.
+	if (role == SiOrganization()) && (SiLegalCanonical(w, s, port.CellsAt(rows, i+6), port.CellsAt(rows, i+10), raw) > 0) {
+		port.TextAscii(t, ",\"canonical\":")
+		json.JsStr(t, raw, 0, port.CellsLen(raw))
 	}
 	if (role == SiTime()) && (first == end) {
 		port.TextAscii(t, ",\"inference\":\"receipt-time\"")

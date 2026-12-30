@@ -748,6 +748,71 @@ pub(crate) fn sit_basket_word(mut w: &mut crate::port::Cells, x: i32, y: i32, li
     return 0;
 }
 #[test]
+fn test_a_company_form_is_the_merchants_and_is_spelled_out() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let want: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut k: i32 = 0;
+    let mut same: i32 = 1;
+    sit_load(s, (&crate::testport::text_blob("CostcoDeMexicoS.ADe(.V.")[..]));
+    sit_basket_word(w, 100, 100, 0, 0, 6);
+    sit_basket_word(w, 600, 100, 0, 6, 2);
+    sit_basket_word(w, 1100, 100, 0, 8, 6);
+    sit_basket_word(w, 1600, 100, 0, 14, 3);
+    sit_basket_word(w, 2100, 100, 0, 17, 2);
+    sit_basket_word(w, 2600, 100, 0, 19, 4);
+    crate::testport::assert_eq(si_legal_form(w, s, 3, 6), 3, "S.A De (.V. is a company form: OCR read the C of C.V. as a bracket");
+    crate::testport::assert_eq(si_legal_form(w, s, 0, 6), 0, "the name is no form");
+    crate::testport::assert_eq(si_legal_canonical(w, s, 0, 6, out), 1, "the form is respelled");
+    sit_load(want, &crate::testport::text_blob("Costco De Mexico S.A. De C.V.")[..]);
+    if crate::port::cells_len(out) != crate::port::cells_len(want) {
+        same = 0;
+    }
+    while (same == 1) && (k < crate::port::cells_len(want)) {
+        if crate::port::cells_at(out, k) != crate::port::cells_at(want, k) {
+            same = 0;
+        }
+        k += 1;
+    }
+    crate::testport::assert_eq(same, 1, "Costco De Mexico S.A. De C.V.");
+    crate::port::cells_drop(w, 0);
+    sit_load(s, &crate::testport::text_blob("S.deR.L.deC.V.SAS.A.")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 2);
+    sit_basket_word(w, 600, 100, 0, 2, 2);
+    sit_basket_word(w, 1100, 100, 0, 4, 4);
+    sit_basket_word(w, 1600, 100, 0, 8, 2);
+    sit_basket_word(w, 2100, 100, 0, 10, 4);
+    sit_basket_word(w, 100, 300, 1, 14, 2);
+    sit_basket_word(w, 100, 500, 2, 16, 4);
+    crate::testport::assert_eq(si_legal_form(w, s, 0, 5), 5, "S. de R.L. de C.V.");
+    crate::testport::assert_eq(si_legal_form(w, s, 5, 6), 0, "a plain SA alone is a word");
+    crate::testport::assert_eq(si_legal_form(w, s, 6, 7), 1, "a dotted S.A. alone is a form");
+    crate::testport::assert_eq(si_legal_canonical(w, s, 0, 5, out), 0, "already spelled out");
+}
+#[test]
+fn test_a_date_wrapped_after_its_month_joins_its_year() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("19/12/202619/12/2026")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 150, 220, 1, 5, 5);
+    crate::testport::assert_eq(si_wrapped_date(w, s, 0, 2, q, raw), 1, "the year under the day and month");
+    crate::port::cells_set(w, 19 + 2, 500);
+    crate::port::cells_set(w, 19 + 4, 600);
+    crate::testport::assert_eq(si_wrapped_date(w, s, 0, 2, q, raw), 0, "too far under it");
+    crate::port::cells_set(w, 19 + 2, 100);
+    crate::port::cells_set(w, 19 + 4, 200);
+    crate::port::cells_set(w, 19 + 13, 0);
+    crate::testport::assert_eq(si_wrapped_date(w, s, 0, 2, q, raw), 0, "on the same line it is another word");
+    crate::port::cells_drop(w, 0);
+    sit_basket_word(w, 100, 100, 0, 10, 10);
+    sit_basket_word(w, 150, 220, 1, 5, 5);
+    crate::testport::assert_eq(si_wrapped_date(w, s, 0, 2, q, raw), 0, "a whole date needs no year");
+}
+#[test]
 fn test_trailing_prices() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

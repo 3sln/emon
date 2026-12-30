@@ -1382,6 +1382,91 @@
     (return (rd-align w (- i 1) i)))
   (return 0))
 
+;; D1248: a receipt's legal name ends in its company form (`Costco De Mexico S.A De C.V.`), which marks it the merchant
+;; over a logo whose OCR is garbled. OCR reads the C of `C.V.` as a bracket (`(.V.`).
+(defn ^I32 si-lf-word [^Cells w ^Cells s ^I32 i ^I32 a ^I32 b ^I32 c ^I32 d ^I32 n]
+  (comment "The dots in word i (-1 when its letters, its dots and commas left out, are not the n lowercase letters a b c d).")
+  (comment "A bracket stands for a c, as OCR reads one (`(.V.`), and a 5 for an s.")
+  (let [^I32 st (rd-get w i (hd-tstart)) ^I32 wlen (rd-get w i (hd-tlen)) ^:mut ^I32 k 0 ^:mut ^I32 m 0
+        ^:mut ^I32 dots 0 ^:mut ^I32 ch 0 ^:mut ^I32 want 0]
+    (if (or (<= wlen 0) (> wlen 12)) (return -1))
+    (while (< k wlen)
+      (do (set ch (cells-at s (+ st k)))
+          (if (== ch 46) (set dots (+ dots 1))
+            (if (!= ch 44)
+              (do (if (and (>= ch 65) (<= ch 90)) (set ch (+ ch 32)))
+                  (if (or (== ch 40) (== ch 91) (== ch 123)) (set ch 99))
+                  (if (== ch 53) (set ch 115))
+                  (if (>= m n) (return -1))
+                  (set want a)
+                  (if (== m 1) (set want b))
+                  (if (== m 2) (set want c))
+                  (if (== m 3) (set want d))
+                  (if (!= ch want) (return -1))
+                  (set m (+ m 1)))))
+          (set k (+ k 1))))
+    (if (!= m n) (return -1))
+    (return dots)))
+
+(defn ^:pub ^I32 si-legal-form [^Cells w ^Cells s ^I32 i ^I32 end]
+  (comment "D1248: how many words from word i are a company form, 0 when none: `S.A. de C.V.`, `S.A.P.I. de C.V.`, `S. de R.L.` (and")
+  (comment "`de C.V.` after it), or a dotted `S.A.`, `S.R.L.`, `S.L.`, `S.A.S.`, `S.C.`. With `de C.V.` after them the dots may be missing")
+  (comment "(`SA DE CV`); alone they need one (a plain `SA` is a word).")
+  (let [^:mut ^I32 lead (si-lf-word w s i 115 97 0 0 2) ^:mut ^I32 n 0]
+    (if (< lead 0) (set lead (si-lf-word w s i 115 97 112 105 4)))
+    (if (>= lead 0)
+      (do (if (and (< (+ i 2) end) (>= (si-lf-word w s (+ i 1) 100 101 0 0 2) 0) (>= (si-lf-word w s (+ i 2) 99 118 0 0 2) 0)
+                   (== (rd-get w i (hd-line)) (rd-get w (+ i 2) (hd-line))))
+            (return 3))
+          (if (>= lead 1) (return 1))
+          (return 0)))
+    (if (and (>= (si-lf-word w s i 115 0 0 0 1) 1) (< (+ i 2) end) (>= (si-lf-word w s (+ i 1) 100 101 0 0 2) 0)
+             (>= (si-lf-word w s (+ i 2) 114 108 0 0 2) 0) (== (rd-get w i (hd-line)) (rd-get w (+ i 2) (hd-line))))
+      (do (set n 3)
+          (if (and (< (+ i 4) end) (>= (si-lf-word w s (+ i 3) 100 101 0 0 2) 0) (>= (si-lf-word w s (+ i 4) 99 118 0 0 2) 0)
+                   (== (rd-get w i (hd-line)) (rd-get w (+ i 4) (hd-line))))
+            (set n 5))
+          (return n)))
+    (if (or (>= (si-lf-word w s i 115 114 108 0 3) 2) (>= (si-lf-word w s i 115 108 0 0 2) 1)
+            (>= (si-lf-word w s i 115 97 115 0 3) 2) (>= (si-lf-word w s i 115 99 0 0 2) 1))
+      (return 1))
+    (return 0)))
+
+;; D1248: a receipt's date can wrap after its month (`Fecha 19/12` over `/2026`, the year alone on the next line).
+(defn ^I32 si-date-piece [^Cells w ^Cells s ^I32 i ^I32 most]
+  (comment "1 when word i is digits and date separators only, one digit and at most `most` characters.")
+  (let [^I32 st (rd-get w i (hd-tstart)) ^I32 wlen (rd-get w i (hd-tlen)) ^:mut ^I32 k 0 ^:mut ^I32 digits 0 ^:mut ^I32 ch 0]
+    (if (or (<= wlen 0) (> wlen most)) (return 0))
+    (while (< k wlen)
+      (do (set ch (cells-at s (+ st k)))
+          (if (and (>= ch 48) (<= ch 57)) (set digits (+ digits 1))
+            (if (and (!= ch 47) (!= ch 45) (!= ch 46)) (return 0)))
+          (set k (+ k 1))))
+    (if (> digits 0) (return 1))
+    (return 0)))
+
+(defn ^:pub ^I32 si-wrapped-date [^Cells w ^Cells s ^I32 i ^I32 end ^:mut ^Cells q ^:mut ^Cells raw]
+  (comment "D1248: 1 when word i (`19/12`) is no date alone and, with the word after it, the first of the next line, close under it and")
+  (comment "over its span (`/2026`), it is one (`19/12/2026`).")
+  (let [^I32 j (+ i 1) ^:mut ^I32 k 0 ^I32 h (- (rd-get w i (hd-y1)) (rd-get w i (hd-y0)))]
+    (if (or (>= j end) (<= h 0)) (return 0))
+    (if (or (== (si-date-piece w s i 6) 0) (== (si-date-piece w s j 5) 0)) (return 0))
+    (if (== (rd-get w i (hd-line)) (rd-get w j (hd-line))) (return 0))
+    (if (or (<= (rd-get w j (hd-y0)) (rd-get w i (hd-y0))) (> (- (rd-get w j (hd-y0)) (rd-get w i (hd-y1))) h)) (return 0))
+    (if (or (> (rd-get w j (hd-x0)) (+ (rd-get w i (hd-x1)) h)) (< (rd-get w j (hd-x1)) (- (rd-get w i (hd-x0)) h))) (return 0))
+    (if (and (> (+ j 1) 0) (< (+ j 1) end) (== (rd-get w (+ j 1) (hd-line)) (rd-get w j (hd-line)))
+             (< (rd-get w (+ j 1) (hd-x0)) (rd-get w j (hd-x0))))
+      (return 0))
+    (cells-drop q 0)
+    (while (< k (rd-get w i (hd-tlen))) (do (cells-push q (cells-at s (+ (rd-get w i (hd-tstart)) k))) (set k (+ k 1))))
+    (if (or (> (tm-value q 0 (cells-len q) 1) 0) (> (tm-value q 0 (cells-len q) 2) 0)) (return 0))
+    (set k 0)
+    (while (< k (rd-get w j (hd-tlen))) (do (cells-push q (cells-at s (+ (rd-get w j (hd-tstart)) k))) (set k (+ k 1))))
+    (if (or (> (tm-value q 0 (cells-len q) 1) 0) (> (tm-value q 0 (cells-len q) 2) 0)
+            (== (si-short-date q 0 (cells-len q) raw) 1))
+      (return 1))
+    (return 0)))
+
 (defn ^I32 si-header [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells rows ^I32 first ^I32 end ^I32 summary
                       ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 i first ^:mut ^I32 a 0 ^:mut ^I32 role 0 ^:mut ^I32 merchant -1 ^:mut ^I32 stop 0
@@ -1404,6 +1489,12 @@
                 (if (and (== role 0) (< count 10) (== open0 1))
                   (set role (si-header-marker w s i keys idx q work hits)))
                 (if (== role (si-merchant-marker)) (do (set mark 1) (set trim (+ i 1))))
+                (comment "D1248: a company form marks the merchant too, and its name ends with it.")
+                (let [^I32 lf (si-legal-form w s i end)]
+                  (if (> lf 0) (do (set mark 1) (set trim (+ i lf)))))
+                (comment "D1248: a date wrapped after its month joins the year under it.")
+                (if (and (< date 0) (== (si-wrapped-date w s i end q work) 1))
+                  (do (set date i) (set dateend (+ i 2)) (set skip 1)))
                 (if (and (> i a) (>= (rd-get w i (hd-tlen)) 6) (== (cells-at s (rd-get w i (hd-tstart))) 40)
                          (<= (si-letters w s i) 2) (< trim 0)) (set trim i))
                 (if (and (== role (si-month-name)) (> i a) (< (+ i 1) end) (< date 0)
@@ -4325,6 +4416,60 @@
     (if (> from (cells-len raw)) (return (cells-len raw)))
     (return from)))
 
+(defn ^I32 si-lf-put [^:mut ^Cells out ^I32 a ^I32 b ^I32 c ^I32 d ^I32 n]
+  (comment "D1248: the capitals a b c d (n of them) each with its point (`S.A.P.I.`).")
+  (let [^:mut ^I32 k 0 ^:mut ^I32 ch a]
+    (while (< k n)
+      (do (set ch a)
+          (if (== k 1) (set ch b))
+          (if (== k 2) (set ch c))
+          (if (== k 3) (set ch d))
+          (cells-push out (- ch 32)) (cells-push out 46)
+          (set k (+ k 1))))
+    (return 0)))
+
+(defn ^I32 si-lf-copy [^:mut ^Cells out ^Cells w ^Cells s ^I32 v]
+  (let [^:mut ^I32 k 0]
+    (while (< k (rd-get w v (hd-tlen))) (do (cells-push out (cells-at s (+ (rd-get w v (hd-tstart)) k))) (set k (+ k 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 si-legal-canonical [^Cells w ^Cells s ^I32 a ^I32 b ^:mut ^Cells out]
+  (comment "D1248: the words a..b with the company forms among them spelled as they are written: capitals with their points, `de` as")
+  (comment "printed (`Costco De Mexico S.A De (.V.` is `Costco De Mexico S.A. De C.V.`). Answers how many forms were respelled: 0 when the")
+  (comment "printed words are already so, or hold no form, and `out` is then of no use.")
+  (let [^:mut ^I32 v a ^:mut ^I32 n 0 ^:mut ^I32 changed 0 ^:mut ^I32 mark 0]
+    (cells-drop out 0)
+    (while (< v b)
+      (do (if (> (cells-len out) 0) (cells-push out 32))
+          (set n (si-legal-form w s v b))
+          (if (> n 0)
+            (do (set mark (cells-len out))
+                (if (== n 1)
+                  (do (if (>= (si-lf-word w s v 115 114 108 0 3) 0) (si-lf-put out 115 114 108 0 3)
+                        (if (>= (si-lf-word w s v 115 97 115 0 3) 0) (si-lf-put out 115 97 115 0 3)
+                          (if (>= (si-lf-word w s v 115 108 0 0 2) 0) (si-lf-put out 115 108 0 0 2)
+                            (if (>= (si-lf-word w s v 115 99 0 0 2) 0) (si-lf-put out 115 99 0 0 2)
+                              (si-lf-put out 115 97 0 0 2))))))
+                  (do (if (>= (si-lf-word w s v 115 97 112 105 4) 0) (si-lf-put out 115 97 112 105 4)
+                        (if (>= (si-lf-word w s v 115 97 0 0 2) 0) (si-lf-put out 115 97 0 0 2) (si-lf-put out 115 0 0 0 1)))
+                      (cells-push out 32) (si-lf-copy out w s (+ v 1)) (cells-push out 32)
+                      (if (>= (si-lf-word w s (+ v 2) 99 118 0 0 2) 0) (si-lf-put out 99 118 0 0 2) (si-lf-put out 114 108 0 0 2))
+                      (if (== n 5)
+                        (do (cells-push out 32) (si-lf-copy out w s (+ v 3)) (cells-push out 32) (si-lf-put out 99 118 0 0 2)))))
+                (comment "Respelled only when the printed words differ from the form's spelling.")
+                (let [^:mut ^I32 p mark ^:mut ^I32 q v ^:mut ^I32 c 0]
+                  (while (< q (+ v n))
+                    (do (if (> q v) (do (if (or (>= p (cells-len out)) (!= (cells-at out p) 32)) (set changed 1)) (set p (+ p 1))))
+                        (set c 0)
+                        (while (< c (rd-get w q (hd-tlen)))
+                          (do (if (or (>= p (cells-len out)) (!= (cells-at out p) (cells-at s (+ (rd-get w q (hd-tstart)) c)))) (set changed 1))
+                              (set p (+ p 1)) (set c (+ c 1))))
+                        (set q (+ q 1))))
+                  (if (!= p (cells-len out)) (set changed 1)))
+                (set v (+ v n)))
+            (do (si-lf-copy out w s v) (set v (+ v 1))))))
+    (return changed)))
+
 (defn ^I32 si-row [^:mut ^Text t ^Cells w ^Cells s ^Cells rows ^Cells groups ^I32 i ^:mut ^Cells raw ^I32 doc ^I32 fallback ^I32 guessed ^Cells trace]
   (let [^I32 g (* 5 (quot i 11)) ^:mut ^I32 role 0 ^:mut ^I32 first 0 ^:mut ^I32 end 0 ^:mut ^I32 value 0
         ^:mut ^I32 selected 0 ^:mut ^I32 offset 0]
@@ -4387,6 +4532,9 @@
     (if (and (< (cells-at rows (+ i 8)) 0) (== (si-monetary role) 1) (!= role (si-rounding)))
       (si-wide-amount t raw offset role))
     (if (and (== role (si-organization)) (== first end)) (emit-ascii t ",\"inference\":\"receipt-heading\""))
+    (comment "D1248: a company form misread or written short is given its spelling beside the printed value.")
+    (if (and (== role (si-organization)) (> (si-legal-canonical w s (cells-at rows (+ i 6)) (cells-at rows (+ i 10)) raw) 0))
+      (do (emit-ascii t ",\"canonical\":") (js-str t raw 0 (cells-len raw))))
     (if (and (== role (si-time)) (== first end)) (emit-ascii t ",\"inference\":\"receipt-time\""))
     (if (and (== role (si-date)) (== first end)) (emit-ascii t ",\"inference\":\"receipt-date\""))
     (if (and (== role (si-email)) (== first end)) (emit-ascii t ",\"inference\":\"email-pattern\""))
