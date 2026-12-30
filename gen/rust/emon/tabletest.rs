@@ -2109,6 +2109,79 @@ fn test_a_group_label_over_a_short_rule_spans_the_columns_it_covers() {
     crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "cmidrule: well formed");
     crate::testport::assert_text(t, "T7w;Gh;R;Ch[];Cc3h[Public];Cc3h[Private];R;Ch[Year];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Gb;R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];", "each group label spans the columns of its rule");
 }
+#[test]
+fn test_the_cells_of_a_row_cover_the_columns_their_spans_do() {
+    let tc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    // D1246 (ICDAR us-019): a header row of four columns: an empty stub, a label already over columns 1 and 2, an empty cell
+    // in column 3. Its cells in columns 0..3 cover four columns, though there are three of them: a rule under the label covers
+    // the columns 1..3, which its cells cover (three), and the label spans them all.
+    while i < 48 {
+        crate::port::cells_push(tc, 0);
+        i += 1;
+    }
+    crate::port::cells_set(tc, 1, 0);
+    crate::port::cells_set(tc, 2, 1);
+    crate::port::cells_set(tc, 3, 1);
+    crate::port::cells_set(tc, 17, 1);
+    crate::port::cells_set(tc, 18, 1);
+    crate::port::cells_set(tc, 19, 2);
+    crate::port::cells_set(tc, 33, 3);
+    crate::port::cells_set(tc, 34, 1);
+    crate::port::cells_set(tc, 35, 1);
+    crate::testport::assert_eq(tb_row_cells_between(tc, 0, 3, 0, 0, 3), 4, "the row covers its four columns");
+    crate::testport::assert_eq(tb_row_cells_between(tc, 0, 3, 0, 1, 3), 3, "the label's two and the next");
+}
+#[test]
+fn test_a_label_over_a_rule_spans_every_column_of_it() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut r: i32 = 0;
+    let mut c: i32 = 0;
+    let mut x: i32 = 0;
+    // D1246 (ICDAR us-019): `Lead time (years)` over a cmidrule that covers ten year columns. The label's text crosses a gutter,
+    // so it spans two columns already; the rule spans it over all ten, the first too, whose empty cell in the label's row is
+    // wider than its right-aligned figures (it stands where they do). The rule is drawn in pieces, one a column, as us-019's is.
+    tt_rule(pa, 4200, 8400, 57600, 8460);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Lead time (years)")[..], 38500, 9000, 45400, 9800, 0);
+    tt_rule(pa, 26300, 10000, 28800, 10060);
+    tt_rule(pa, 28800, 10000, 32100, 10060);
+    tt_rule(pa, 32100, 10000, 35400, 10060);
+    tt_rule(pa, 35400, 10000, 38700, 10060);
+    tt_rule(pa, 38700, 10000, 42000, 10060);
+    tt_rule(pa, 42000, 10000, 45300, 10060);
+    tt_rule(pa, 45300, 10000, 48600, 10060);
+    tt_rule(pa, 48600, 10000, 51900, 10060);
+    tt_rule(pa, 51900, 10000, 55200, 10060);
+    tt_rule(pa, 55200, 10000, 57600, 10060);
+    tt_at(wd, ln, et, &crate::testport::text_blob("Statistic")[..], 4400, 10600, 0, 0);
+    while c < 10 {
+        x = 27900 + (c * 3300);
+        if c == 9 {
+            tt_at(wd, ln, et, &crate::testport::text_blob("10")[..], x, 10600, 0, 1);
+        } else {
+            tt_at(wd, ln, et, &crate::testport::text_blob("1")[..], x, 10600, 0, 1);
+        }
+        c += 1;
+    }
+    tt_rule(pa, 4200, 11600, 57600, 11660);
+    while r < 5 {
+        tt_at(wd, ln, et, &crate::testport::text_blob("Prekindergarten–12 enrollment")[..], 4400, 12200 + (r * 1100), 0, 0);
+        c = 0;
+        while c < 10 {
+            x = 27900 + (c * 3300);
+            tt_at(wd, ln, et, &crate::testport::text_blob("0.3")[..], x, 12200 + (r * 1100), 0, 1);
+            c += 1;
+        }
+        r += 1;
+    }
+    tt_rule(pa, 4200, 17800, 57600, 17860);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "lead time: well formed");
+    crate::testport::assert_text(t, "T11p;Gh;R;Ch[];Cc10h[Lead time (years)];R;Ch[Statistic];Che[1];Che[1];Che[1];Che[1];Che[1];Che[1];Che[1];Che[1];Che[1];Ch[10];Gb;R;C[Prekindergarten–12 enrollment];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];R;C[Prekindergarten–12 enrollment];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];R;C[Prekindergarten–12 enrollment];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];R;C[Prekindergarten–12 enrollment];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];R;C[Prekindergarten–12 enrollment];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];", "the label spans the ten years");
+}
 pub(crate) fn tt_row3(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, mut et: &mut crate::port::Cells, y: i32, a: &[u8], b: &[u8], c: &[u8]) -> i32 {
     // A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).
     tt_at(wd, ln, et, a, 7600, y, 0, 0);

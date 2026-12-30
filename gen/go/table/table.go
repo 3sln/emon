@@ -11257,17 +11257,30 @@ func tbFrame(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.C
 	return 1
 }
 
-func tbRowCellsBetween(tc *port.Cells, cfirst int32, cend int32, r int32, ca int32, cz int32) int32 {
-	// How many cells of row r start in the columns ca..cz.
+func TbRowCellsBetween(tc *port.Cells, cfirst int32, cend int32, r int32, ca int32, cz int32) int32 {
+	// How many columns the cells of row r that start in the columns ca..cz cover (D1246: a cell's span counts, so that a
+	// label already over two of the columns leaves none of them out).
 	var d int32 = cfirst
 	var n int32 = 0
 	for d < cend {
 		if (port.CellsAt(tc, d*tcs) == r) && (port.CellsAt(tc, (d*tcs)+1) >= ca) && (port.CellsAt(tc, (d*tcs)+1) <= cz) {
-			n += 1
+			n += port.CellsAt(tc, (d*tcs)+3)
 		}
 		d += 1
 	}
 	return n
+}
+
+func tbColTextCx(tc *port.Cells, tw *port.Cells, wd *port.Cells, cfirst int32, cend int32, col int32) int32 {
+	// D1246: the centre of the words of the first cell of column col that has words and spans that column alone; -1 when none.
+	var d int32 = cfirst
+	for d < cend {
+		if (port.CellsAt(tc, (d*tcs)+1) == col) && (port.CellsAt(tc, (d*tcs)+3) == 1) && (port.CellsAt(tc, (d*tcs)+9) > 0) {
+			return (evidence.WdGet(wd, port.CellsAt(tw, port.CellsAt(tc, (d*tcs)+8)), evidence.HdX0()) + evidence.WdGet(wd, port.CellsAt(tw, port.CellsAt(tc, (d*tcs)+8)+(port.CellsAt(tc, (d*tcs)+9)-1)), evidence.HdX1())) / 2
+		}
+		d += 1
+	}
+	return -1
 }
 
 func tbRuleSpans(tb *port.Cells, k int32, wd *port.Cells, tc *port.Cells, tw *port.Cells, rm *port.Cells) int32 {
@@ -11313,7 +11326,9 @@ func tbRuleSpans(tb *port.Cells, k int32, wd *port.Cells, tc *port.Cells, tw *po
 	}
 	c = cfirst
 	for c < cend {
-		if (port.CellsAt(tc, c*tcs) < nhead) && (port.CellsAt(tc, (c*tcs)+9) > 0) && (port.CellsAt(tc, (c*tcs)+3) == 1) && ((port.CellsAt(tc, (c*tcs)+12) & 1) == 0) {
+		// D1246 (ICDAR us-019): a label that spans some of the columns already (`Lead time (years)` over two of its ten
+		// years, from where its text lies) is taken too: the cells under its own span are its own.
+		if (port.CellsAt(tc, c*tcs) < nhead) && (port.CellsAt(tc, (c*tcs)+9) > 0) && ((port.CellsAt(tc, (c*tcs)+12) & 1) == 0) {
 			ly0 = 2000000000
 			ly1 = -2000000000
 			lx0 = 2000000000
@@ -11356,6 +11371,13 @@ func tbRuleSpans(tb *port.Cells, k int32, wd *port.Cells, tc *port.Cells, tw *po
 				for d < cend {
 					if port.CellsAt(tc, d*tcs) == port.CellsAt(tc, c*tcs) {
 						cx = (port.CellsAt(tc, (d*tcs)+4) + port.CellsAt(tc, (d*tcs)+6)) / 2
+						// D1246: an empty cell stands where its column's text does (`1` right-aligned in a column wider than its figures).
+						if (d != c) && (port.CellsAt(tc, (d*tcs)+9) == 0) {
+							var tcx int32 = tbColTextCx(tc, tw, wd, cfirst, cend, port.CellsAt(tc, (d*tcs)+1))
+							if tcx >= 0 {
+								cx = tcx
+							}
+						}
 						if (cx >= port.CellsAt(rm, (best*rls)+2)) && (cx <= port.CellsAt(rm, (best*rls)+3)) {
 							if (a < 0) || (port.CellsAt(tc, (d*tcs)+1) < port.CellsAt(tc, (a*tcs)+1)) {
 								a = d
@@ -11363,14 +11385,14 @@ func tbRuleSpans(tb *port.Cells, k int32, wd *port.Cells, tc *port.Cells, tw *po
 							if (z < 0) || (port.CellsAt(tc, (d*tcs)+1) > port.CellsAt(tc, (z*tcs)+1)) {
 								z = d
 							}
-							if (d != c) && ((port.CellsAt(tc, (d*tcs)+9) > 0) || (port.CellsAt(tc, (d*tcs)+3) != 1) || ((port.CellsAt(tc, (d*tcs)+12) & 1) != 0)) {
+							if (d != c) && !((port.CellsAt(tc, (d*tcs)+1) >= port.CellsAt(tc, (c*tcs)+1)) && (port.CellsAt(tc, (d*tcs)+1) < (port.CellsAt(tc, (c*tcs)+1) + port.CellsAt(tc, (c*tcs)+3))) && (port.CellsAt(tc, (d*tcs)+9) == 0)) && ((port.CellsAt(tc, (d*tcs)+9) > 0) || (port.CellsAt(tc, (d*tcs)+3) != 1) || ((port.CellsAt(tc, (d*tcs)+12) & 1) != 0)) {
 								ok = 0
 							}
 						}
 					}
 					d += 1
 				}
-				if (ok == 1) && (a >= 0) && (a != z) && (port.CellsAt(tc, (a*tcs)+1) <= port.CellsAt(tc, (c*tcs)+1)) && (port.CellsAt(tc, (z*tcs)+1) >= port.CellsAt(tc, (c*tcs)+1)) && ((port.CellsAt(tc, (a*tcs)+1) != port.CellsAt(tc, (c*tcs)+1)) || (((port.CellsAt(tc, (z*tcs)+1) - port.CellsAt(tc, (a*tcs)+1)) + 1) != port.CellsAt(tc, (c*tcs)+3))) && (((port.CellsAt(tc, (z*tcs)+1) - port.CellsAt(tc, (a*tcs)+1)) + 1) == tbRowCellsBetween(tc, cfirst, cend, port.CellsAt(tc, c*tcs), port.CellsAt(tc, (a*tcs)+1), port.CellsAt(tc, (z*tcs)+1))) {
+				if (ok == 1) && (a >= 0) && (a != z) && (port.CellsAt(tc, (a*tcs)+1) <= port.CellsAt(tc, (c*tcs)+1)) && (port.CellsAt(tc, (z*tcs)+1) >= port.CellsAt(tc, (c*tcs)+1)) && ((port.CellsAt(tc, (a*tcs)+1) != port.CellsAt(tc, (c*tcs)+1)) || (((port.CellsAt(tc, (z*tcs)+1) - port.CellsAt(tc, (a*tcs)+1)) + 1) != port.CellsAt(tc, (c*tcs)+3))) && (((port.CellsAt(tc, (z*tcs)+1) - port.CellsAt(tc, (a*tcs)+1)) + 1) == TbRowCellsBetween(tc, cfirst, cend, port.CellsAt(tc, c*tcs), port.CellsAt(tc, (a*tcs)+1), port.CellsAt(tc, (z*tcs)+1))) {
 					d = cfirst
 					for d < cend {
 						if (d != c) && (port.CellsAt(tc, d*tcs) == port.CellsAt(tc, c*tcs)) && (port.CellsAt(tc, (d*tcs)+1) >= port.CellsAt(tc, (a*tcs)+1)) && (port.CellsAt(tc, (d*tcs)+1) <= port.CellsAt(tc, (z*tcs)+1)) {

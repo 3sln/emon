@@ -167,13 +167,13 @@
     "gold_relations" : 3905,
     "kind" : "icdar",
     "resolved" : "D1224: a long ruled table beside a text column keeps its rows",
-    "tp" : 3868
+    "tp" : 3872
   }, {
     "id" : "us-019",
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-019.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-019-str.xml",
-    "tp" : 622,
+    "tp" : 623,
     "gold_relations" : 664,
     "pred" : 658,
     "sha256" : "9ebc9ec33bdb98ecb44722874b42e384eaf0c1015e437da7444c322a711bcbbc"
@@ -222,7 +222,7 @@
     "gold_relations" : 2501,
     "kind" : "icdar",
     "resolved" : "D1227: a long booktabs table is read from its rules",
-    "tp" : 2420
+    "tp" : 2421
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-025-str.xml",
     "id" : "us-025",
@@ -620,7 +620,7 @@
     "resolved" : "D1226, D1227: group-label spans; the `Relative` header row",
     "tables" : 31,
     "rows" : 360,
-    "shape_sha256" : "cc442850da373943ac739584ee159ae96d9aa2f6c2e15eaf917b871812604149",
+    "shape_sha256" : "18b3acac934d4279c84c580e50e349329403c89a8b9f703af7b7ce9c4998859a",
     "sha256" : "97fd272f1fdfc18677462d0292f5fbf26ca86b4d1b485c2dba03269b643a0e83"
   }, {
     "id" : "arxiv-2010.11929",

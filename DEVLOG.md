@@ -22624,3 +22624,38 @@ page's running header, D459). Without the header the two columns score
   regressed (forms' short rules side by side). Spanner labels over
   group underlines need building first.
 - [ ] **Signed off** (maintainer)
+
+### D1246: a label over a rule spans every column of it
+
+ICDAR us-019's `Lead time (years)` stands over a cmidrule that covers
+its ten year columns, but spanned only the two its text crosses.
+`tb-rule-spans` (D1226) widens a label over its rule, and missed this
+one in three ways:
+
+- [x] It took only labels of one column. A label that already spans
+  some columns is taken now, and the cells under its own span are its
+  own.
+- [x] `tb-row-cells-between` counted the row's cells against the
+  columns; it counts the columns they cover (their spans) now.
+- [x] An empty cell of the label's row stood at its box's centre. Year
+  1's box runs left of the rule, as its figures are right-aligned. It
+  stands where its column's text does now (`tb-col-text-cx`).
+- [x] Laws:
+  - `test-the-cells-of-a-row-cover-the-columns-their-spans-do`
+    (direct): fails on the old counting.
+  - `test-a-label-over-a-rule-spans-every-column-of-it`, us-019's
+    layout: holds either way (another pass spans the fixture's label),
+    a guard on the outcome.
+- [x] Table pins: us-018 false 46 to 42, us-019 36 to 35, us-024 64 to
+  63, each one to four more true.
+- [x] Shapes and general layouts:
+  - GPT-3's Table H.1: `Zero-Shot`, `One-Shot`, `Few-Shot` span 8, 8
+    and 9 columns (were 3, 3 and 2), as their rules do.
+  - irs_9's W-4 worksheet: `Married Filing Jointly...` and `Lower
+    Paying Job...` span the twelve wage columns (were 7 and 6). The
+    page's running header, already a row of that table, spans too
+    (`Form W-4 (2026)` over twelve, under the page rule).
+- [x] cc232 against 231: 4 corpus records changed (no gain or loss);
+  res, holdout, receipts, replays (136) and sdk the same; 1901 laws in
+  every arm.
+- [ ] **Signed off** (maintainer)

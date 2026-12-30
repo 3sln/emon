@@ -10856,16 +10856,28 @@ public final class Table {
         return 1;
     }
     public static int tbRowCellsBetween(emon.Port.Cells tc, int cfirst, int cend, int r, int ca, int cz) {
-        // How many cells of row r start in the columns ca..cz.
+        // How many columns the cells of row r that start in the columns ca..cz cover (D1246: a cell's span counts, so that a
+        // label already over two of the columns leaves none of them out).
         int d = cfirst;
         int n = 0;
         while (d < cend) {
             if ((emon.Port.cellsAt(tc, d * TCS) == r) && (emon.Port.cellsAt(tc, (d * TCS) + 1) >= ca) && (emon.Port.cellsAt(tc, (d * TCS) + 1) <= cz)) {
-                n += 1;
+                n += emon.Port.cellsAt(tc, (d * TCS) + 3);
             }
             d += 1;
         }
         return n;
+    }
+    public static int tbColTextCx(emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, int cfirst, int cend, int col) {
+        // D1246: the centre of the words of the first cell of column col that has words and spans that column alone; -1 when none.
+        int d = cfirst;
+        while (d < cend) {
+            if ((emon.Port.cellsAt(tc, (d * TCS) + 1) == col) && (emon.Port.cellsAt(tc, (d * TCS) + 3) == 1) && (emon.Port.cellsAt(tc, (d * TCS) + 9) > 0)) {
+                return (Evidence.wdGet(wd, emon.Port.cellsAt(tw, emon.Port.cellsAt(tc, (d * TCS) + 8)), Evidence.hdX0()) + Evidence.wdGet(wd, emon.Port.cellsAt(tw, emon.Port.cellsAt(tc, (d * TCS) + 8) + (emon.Port.cellsAt(tc, (d * TCS) + 9) - 1)), Evidence.hdX1())) / 2;
+            }
+            d += 1;
+        }
+        return -1;
     }
     public static int tbRuleSpans(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells rm) {
         // D1226 (ICDAR us-018, us-002): in the header of a table that is not ruled throughout, a label set over a short horizontal rule
@@ -10910,7 +10922,9 @@ public final class Table {
         }
         c = cfirst;
         while (c < cend) {
-            if ((emon.Port.cellsAt(tc, c * TCS) < nhead) && (emon.Port.cellsAt(tc, (c * TCS) + 9) > 0) && (emon.Port.cellsAt(tc, (c * TCS) + 3) == 1) && ((emon.Port.cellsAt(tc, (c * TCS) + 12) & 1) == 0)) {
+            // D1246 (ICDAR us-019): a label that spans some of the columns already (`Lead time (years)` over two of its ten
+            // years, from where its text lies) is taken too: the cells under its own span are its own.
+            if ((emon.Port.cellsAt(tc, c * TCS) < nhead) && (emon.Port.cellsAt(tc, (c * TCS) + 9) > 0) && ((emon.Port.cellsAt(tc, (c * TCS) + 12) & 1) == 0)) {
                 ly0 = 2000000000;
                 ly1 = -2000000000;
                 lx0 = 2000000000;
@@ -10953,6 +10967,13 @@ public final class Table {
                     while (d < cend) {
                         if (emon.Port.cellsAt(tc, d * TCS) == emon.Port.cellsAt(tc, c * TCS)) {
                             cx = (emon.Port.cellsAt(tc, (d * TCS) + 4) + emon.Port.cellsAt(tc, (d * TCS) + 6)) / 2;
+                            // D1246: an empty cell stands where its column's text does (`1` right-aligned in a column wider than its figures).
+                            if ((d != c) && (emon.Port.cellsAt(tc, (d * TCS) + 9) == 0)) {
+                                int tcx = tbColTextCx(tc, tw, wd, cfirst, cend, emon.Port.cellsAt(tc, (d * TCS) + 1));
+                                if (tcx >= 0) {
+                                    cx = tcx;
+                                }
+                            }
                             if ((cx >= emon.Port.cellsAt(rm, (best * RLS) + 2)) && (cx <= emon.Port.cellsAt(rm, (best * RLS) + 3))) {
                                 if ((a < 0) || (emon.Port.cellsAt(tc, (d * TCS) + 1) < emon.Port.cellsAt(tc, (a * TCS) + 1))) {
                                     a = d;
@@ -10960,7 +10981,7 @@ public final class Table {
                                 if ((z < 0) || (emon.Port.cellsAt(tc, (d * TCS) + 1) > emon.Port.cellsAt(tc, (z * TCS) + 1))) {
                                     z = d;
                                 }
-                                if ((d != c) && ((emon.Port.cellsAt(tc, (d * TCS) + 9) > 0) || (emon.Port.cellsAt(tc, (d * TCS) + 3) != 1) || ((emon.Port.cellsAt(tc, (d * TCS) + 12) & 1) != 0))) {
+                                if ((d != c) && !((emon.Port.cellsAt(tc, (d * TCS) + 1) >= emon.Port.cellsAt(tc, (c * TCS) + 1)) && (emon.Port.cellsAt(tc, (d * TCS) + 1) < (emon.Port.cellsAt(tc, (c * TCS) + 1) + emon.Port.cellsAt(tc, (c * TCS) + 3))) && (emon.Port.cellsAt(tc, (d * TCS) + 9) == 0)) && ((emon.Port.cellsAt(tc, (d * TCS) + 9) > 0) || (emon.Port.cellsAt(tc, (d * TCS) + 3) != 1) || ((emon.Port.cellsAt(tc, (d * TCS) + 12) & 1) != 0))) {
                                     ok = 0;
                                 }
                             }

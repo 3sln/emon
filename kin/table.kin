@@ -8279,14 +8279,25 @@
       (do (cells-set tc cb (- (cells-at tc cb) 1)) (set cb (+ cb TCS))))
     (return 1)))
 
-(defn ^I32 tb-row-cells-between [^Cells tc ^I32 cfirst ^I32 cend ^I32 r ^I32 ca ^I32 cz]
-  (comment "How many cells of row r start in the columns ca..cz.")
+(defn ^:pub ^I32 tb-row-cells-between [^Cells tc ^I32 cfirst ^I32 cend ^I32 r ^I32 ca ^I32 cz]
+  (comment "How many columns the cells of row r that start in the columns ca..cz cover (D1246: a cell's span counts, so that a")
+  (comment "label already over two of the columns leaves none of them out).")
   (let [^:mut ^I32 d cfirst ^:mut ^I32 n 0]
     (while (< d cend)
       (do (if (and (== (cells-at tc (* d TCS)) r) (>= (cells-at tc (+ (* d TCS) 1)) ca) (<= (cells-at tc (+ (* d TCS) 1)) cz))
-            (set n (+ n 1)))
+            (set n (+ n (cells-at tc (+ (* d TCS) 3)))))
           (set d (+ d 1))))
     (return n)))
+
+(defn ^I32 tb-col-text-cx [^Cells tc ^Cells tw ^Cells wd ^I32 cfirst ^I32 cend ^I32 col]
+  (comment "D1246: the centre of the words of the first cell of column col that has words and spans that column alone; -1 when none.")
+  (let [^:mut ^I32 d cfirst]
+    (while (< d cend)
+      (do (if (and (== (cells-at tc (+ (* d TCS) 1)) col) (== (cells-at tc (+ (* d TCS) 3)) 1) (> (cells-at tc (+ (* d TCS) 9)) 0))
+            (return (quot (+ (wd-get wd (cells-at tw (cells-at tc (+ (* d TCS) 8))) (hd-x0))
+                             (wd-get wd (cells-at tw (+ (cells-at tc (+ (* d TCS) 8)) (- (cells-at tc (+ (* d TCS) 9)) 1))) (hd-x1))) 2)))
+          (set d (+ d 1))))
+    (return -1)))
 
 (defn ^I32 tb-rule-spans [^Cells tb ^I32 k ^Cells wd ^:mut ^Cells tc ^Cells tw ^Cells rm]
   (comment "D1226 (ICDAR us-018, us-002): in the header of a table that is not ruled throughout, a label set over a short horizontal rule")
@@ -8311,7 +8322,9 @@
           (set c (+ c 1))))
     (set c cfirst)
     (while (< c cend)
-      (do (if (and (< (cells-at tc (* c TCS)) nhead) (> (cells-at tc (+ (* c TCS) 9)) 0) (== (cells-at tc (+ (* c TCS) 3)) 1)
+      (do (comment "D1246 (ICDAR us-019): a label that spans some of the columns already (`Lead time (years)` over two of its ten")
+          (comment "years, from where its text lies) is taken too: the cells under its own span are its own.")
+          (if (and (< (cells-at tc (* c TCS)) nhead) (> (cells-at tc (+ (* c TCS) 9)) 0)
                    (== (bit-and (cells-at tc (+ (* c TCS) 12)) 1) 0))
             (do (set ly0 2000000000) (set ly1 -2000000000) (set lx0 2000000000) (set lx1 -2000000000)
                 (set i 0)
@@ -8337,11 +8350,19 @@
                       (while (< d cend)
                         (do (if (== (cells-at tc (* d TCS)) (cells-at tc (* c TCS)))
                               (do (set cx (quot (+ (cells-at tc (+ (* d TCS) 4)) (cells-at tc (+ (* d TCS) 6))) 2))
+                                  (comment "D1246: an empty cell stands where its column's text does (`1` right-aligned in a column wider than its figures).")
+                                  (if (and (!= d c) (== (cells-at tc (+ (* d TCS) 9)) 0))
+                                    (let [^I32 tcx (tb-col-text-cx tc tw wd cfirst cend (cells-at tc (+ (* d TCS) 1)))]
+                                      (if (>= tcx 0) (set cx tcx))))
                                   (if (and (>= cx (cells-at rm (+ (* best RLS) 2))) (<= cx (cells-at rm (+ (* best RLS) 3))))
                                     (do (if (or (< a 0) (< (cells-at tc (+ (* d TCS) 1)) (cells-at tc (+ (* a TCS) 1)))) (set a d))
                                         (if (or (< z 0) (> (cells-at tc (+ (* d TCS) 1)) (cells-at tc (+ (* z TCS) 1)))) (set z d))
-                                        (if (and (!= d c) (or (> (cells-at tc (+ (* d TCS) 9)) 0) (!= (cells-at tc (+ (* d TCS) 3)) 1)
-                                                              (!= (bit-and (cells-at tc (+ (* d TCS) 12)) 1) 0)))
+                                        (if (and (!= d c)
+                                                 (not (and (>= (cells-at tc (+ (* d TCS) 1)) (cells-at tc (+ (* c TCS) 1)))
+                                                           (< (cells-at tc (+ (* d TCS) 1)) (+ (cells-at tc (+ (* c TCS) 1)) (cells-at tc (+ (* c TCS) 3))))
+                                                           (== (cells-at tc (+ (* d TCS) 9)) 0)))
+                                                 (or (> (cells-at tc (+ (* d TCS) 9)) 0) (!= (cells-at tc (+ (* d TCS) 3)) 1)
+                                                     (!= (bit-and (cells-at tc (+ (* d TCS) 12)) 1) 0)))
                                           (set ok 0))))))
                             (set d (+ d 1))))
                       (if (and (== ok 1) (>= a 0) (!= a z)

@@ -10863,17 +10863,29 @@ pub(crate) fn tb_frame(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate::
     }
     return 1;
 }
-pub(crate) fn tb_row_cells_between(tc: &mut crate::port::Cells, cfirst: i32, cend: i32, r: i32, ca: i32, cz: i32) -> i32 {
-    // How many cells of row r start in the columns ca..cz.
+pub fn tb_row_cells_between(tc: &mut crate::port::Cells, cfirst: i32, cend: i32, r: i32, ca: i32, cz: i32) -> i32 {
+    // How many columns the cells of row r that start in the columns ca..cz cover (D1246: a cell's span counts, so that a
+    // label already over two of the columns leaves none of them out).
     let mut d: i32 = cfirst;
     let mut n: i32 = 0;
     while d < cend {
         if (crate::port::cells_at(tc, d * TCS) == r) && (crate::port::cells_at(tc, (d * TCS) + 1) >= ca) && (crate::port::cells_at(tc, (d * TCS) + 1) <= cz) {
-            n += 1;
+            n += crate::port::cells_at(tc, (d * TCS) + 3);
         }
         d += 1;
     }
     return n;
+}
+pub(crate) fn tb_col_text_cx(tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, cfirst: i32, cend: i32, col: i32) -> i32 {
+    // D1246: the centre of the words of the first cell of column col that has words and spans that column alone; -1 when none.
+    let mut d: i32 = cfirst;
+    while d < cend {
+        if (crate::port::cells_at(tc, (d * TCS) + 1) == col) && (crate::port::cells_at(tc, (d * TCS) + 3) == 1) && (crate::port::cells_at(tc, (d * TCS) + 9) > 0) {
+            return (wd_get(wd, crate::port::cells_at(tw, crate::port::cells_at(tc, (d * TCS) + 8)), hd_x0()) + wd_get(wd, crate::port::cells_at(tw, crate::port::cells_at(tc, (d * TCS) + 8) + (crate::port::cells_at(tc, (d * TCS) + 9) - 1)), hd_x1())) / 2;
+        }
+        d += 1;
+    }
+    return -1;
 }
 pub(crate) fn tb_rule_spans(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, rm: &mut crate::port::Cells) -> i32 {
     // D1226 (ICDAR us-018, us-002): in the header of a table that is not ruled throughout, a label set over a short horizontal rule
@@ -10918,7 +10930,9 @@ pub(crate) fn tb_rule_spans(tb: &mut crate::port::Cells, k: i32, wd: &mut crate:
     }
     c = cfirst;
     while c < cend {
-        if (crate::port::cells_at(tc, c * TCS) < nhead) && (crate::port::cells_at(tc, (c * TCS) + 9) > 0) && (crate::port::cells_at(tc, (c * TCS) + 3) == 1) && ((crate::port::cells_at(tc, (c * TCS) + 12) & 1) == 0) {
+        // D1246 (ICDAR us-019): a label that spans some of the columns already (`Lead time (years)` over two of its ten
+        // years, from where its text lies) is taken too: the cells under its own span are its own.
+        if (crate::port::cells_at(tc, c * TCS) < nhead) && (crate::port::cells_at(tc, (c * TCS) + 9) > 0) && ((crate::port::cells_at(tc, (c * TCS) + 12) & 1) == 0) {
             ly0 = 2000000000;
             ly1 = -2000000000;
             lx0 = 2000000000;
@@ -10961,6 +10975,13 @@ pub(crate) fn tb_rule_spans(tb: &mut crate::port::Cells, k: i32, wd: &mut crate:
                 while d < cend {
                     if crate::port::cells_at(tc, d * TCS) == crate::port::cells_at(tc, c * TCS) {
                         cx = (crate::port::cells_at(tc, (d * TCS) + 4) + crate::port::cells_at(tc, (d * TCS) + 6)) / 2;
+                        // D1246: an empty cell stands where its column's text does (`1` right-aligned in a column wider than its figures).
+                        if (d != c) && (crate::port::cells_at(tc, (d * TCS) + 9) == 0) {
+                            let tcx: i32 = tb_col_text_cx(tc, tw, wd, cfirst, cend, crate::port::cells_at(tc, (d * TCS) + 1));
+                            if tcx >= 0 {
+                                cx = tcx;
+                            }
+                        }
                         if (cx >= crate::port::cells_at(rm, (best * RLS) + 2)) && (cx <= crate::port::cells_at(rm, (best * RLS) + 3)) {
                             if (a < 0) || (crate::port::cells_at(tc, (d * TCS) + 1) < crate::port::cells_at(tc, (a * TCS) + 1)) {
                                 a = d;
@@ -10968,7 +10989,7 @@ pub(crate) fn tb_rule_spans(tb: &mut crate::port::Cells, k: i32, wd: &mut crate:
                             if (z < 0) || (crate::port::cells_at(tc, (d * TCS) + 1) > crate::port::cells_at(tc, (z * TCS) + 1)) {
                                 z = d;
                             }
-                            if (d != c) && ((crate::port::cells_at(tc, (d * TCS) + 9) > 0) || (crate::port::cells_at(tc, (d * TCS) + 3) != 1) || ((crate::port::cells_at(tc, (d * TCS) + 12) & 1) != 0)) {
+                            if (d != c) && !((crate::port::cells_at(tc, (d * TCS) + 1) >= crate::port::cells_at(tc, (c * TCS) + 1)) && (crate::port::cells_at(tc, (d * TCS) + 1) < (crate::port::cells_at(tc, (c * TCS) + 1) + crate::port::cells_at(tc, (c * TCS) + 3))) && (crate::port::cells_at(tc, (d * TCS) + 9) == 0)) && ((crate::port::cells_at(tc, (d * TCS) + 9) > 0) || (crate::port::cells_at(tc, (d * TCS) + 3) != 1) || ((crate::port::cells_at(tc, (d * TCS) + 12) & 1) != 0)) {
                                 ok = 0;
                             }
                         }

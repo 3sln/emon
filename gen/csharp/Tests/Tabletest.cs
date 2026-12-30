@@ -2094,6 +2094,79 @@ public static class Tabletest {
         emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "cmidrule: well formed");
         emon.Testport.AssertText(t, "T7w;Gh;R;Ch[];Cc3h[Public];Cc3h[Private];R;Ch[Year];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Che[PK-8];Gb;R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];R;C[1996];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];C[45,611];", "each group label spans the columns of its rule");
     }
+    [Xunit.Fact]
+    public static void TestTheCellsOfARowCoverTheColumnsTheirSpansDo() {
+        emon.Port.Cells tc = emon.Port.NewCells();
+        int i = 0;
+        // D1246 (ICDAR us-019): a header row of four columns: an empty stub, a label already over columns 1 and 2, an empty cell
+        // in column 3. Its cells in columns 0..3 cover four columns, though there are three of them: a rule under the label covers
+        // the columns 1..3, which its cells cover (three), and the label spans them all.
+        while (i < 48) {
+            emon.Port.CellsPush(tc, 0);
+            i += 1;
+        }
+        emon.Port.CellsSet(tc, 1, 0);
+        emon.Port.CellsSet(tc, 2, 1);
+        emon.Port.CellsSet(tc, 3, 1);
+        emon.Port.CellsSet(tc, 17, 1);
+        emon.Port.CellsSet(tc, 18, 1);
+        emon.Port.CellsSet(tc, 19, 2);
+        emon.Port.CellsSet(tc, 33, 3);
+        emon.Port.CellsSet(tc, 34, 1);
+        emon.Port.CellsSet(tc, 35, 1);
+        emon.Testport.AssertEq(Table.TbRowCellsBetween(tc, 0, 3, 0, 0, 3), 4, "the row covers its four columns");
+        emon.Testport.AssertEq(Table.TbRowCellsBetween(tc, 0, 3, 0, 1, 3), 3, "the label's two and the next");
+    }
+    [Xunit.Fact]
+    public static void TestALabelOverARuleSpansEveryColumnOfIt() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells pa = emon.Port.NewCells();
+        System.Text.StringBuilder t = emon.Testport.NewText();
+        int r = 0;
+        int c = 0;
+        int x = 0;
+        // D1246 (ICDAR us-019): `Lead time (years)` over a cmidrule that covers ten year columns. The label's text crosses a gutter,
+        // so it spans two columns already; the rule spans it over all ten, the first too, whose empty cell in the label's row is
+        // wider than its right-aligned figures (it stands where they do). The rule is drawn in pieces, one a column, as us-019's is.
+        TtRule(pa, 4200, 8400, 57600, 8460);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("Lead time (years)"), 38500, 9000, 45400, 9800, 0);
+        TtRule(pa, 26300, 10000, 28800, 10060);
+        TtRule(pa, 28800, 10000, 32100, 10060);
+        TtRule(pa, 32100, 10000, 35400, 10060);
+        TtRule(pa, 35400, 10000, 38700, 10060);
+        TtRule(pa, 38700, 10000, 42000, 10060);
+        TtRule(pa, 42000, 10000, 45300, 10060);
+        TtRule(pa, 45300, 10000, 48600, 10060);
+        TtRule(pa, 48600, 10000, 51900, 10060);
+        TtRule(pa, 51900, 10000, 55200, 10060);
+        TtRule(pa, 55200, 10000, 57600, 10060);
+        TtAt(wd, ln, et, emon.Testport.TextBlob("Statistic"), 4400, 10600, 0, 0);
+        while (c < 10) {
+            x = 27900 + (c * 3300);
+            if (c == 9) {
+                TtAt(wd, ln, et, emon.Testport.TextBlob("10"), x, 10600, 0, 1);
+            } else {
+                TtAt(wd, ln, et, emon.Testport.TextBlob("1"), x, 10600, 0, 1);
+            }
+            c += 1;
+        }
+        TtRule(pa, 4200, 11600, 57600, 11660);
+        while (r < 5) {
+            TtAt(wd, ln, et, emon.Testport.TextBlob("Prekindergarten–12 enrollment"), 4400, 12200 + (r * 1100), 0, 0);
+            c = 0;
+            while (c < 10) {
+                x = 27900 + (c * 3300);
+                TtAt(wd, ln, et, emon.Testport.TextBlob("0.3"), x, 12200 + (r * 1100), 0, 1);
+                c += 1;
+            }
+            r += 1;
+        }
+        TtRule(pa, 4200, 17800, 57600, 17860);
+        emon.Testport.AssertEq(TtRun(wd, ln, et, pa, t), 0, "lead time: well formed");
+        emon.Testport.AssertText(t, "T11p;Gh;R;Ch[];Cc10h[Lead time (years)];R;Ch[Statistic];Che[1];Che[1];Che[1];Che[1];Che[1];Che[1];Che[1];Che[1];Che[1];Ch[10];Gb;R;C[Prekindergarten–12 enrollment];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];R;C[Prekindergarten–12 enrollment];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];R;C[Prekindergarten–12 enrollment];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];R;C[Prekindergarten–12 enrollment];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];R;C[Prekindergarten–12 enrollment];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];C[0.3];", "the label spans the ten years");
+    }
     internal static int TtRow3(emon.Port.Cells wd, emon.Port.Cells ln, emon.Port.Cells et, int y, byte[] a, byte[] b, byte[] c) {
         // A row of three four-letter words at x 7600, 20000 and 30000, 800 tall from y (plain).
         TtAt(wd, ln, et, a, 7600, y, 0, 0);
