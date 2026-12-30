@@ -6363,6 +6363,49 @@ public final class Table {
         }
         return 0;
     }
+    public static boolean tbCaptionLead(emon.Port.Cells wd, emon.Port.Cells et, int w, int w1) {
+        // D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
+        // D1240 (ICDAR us-025): in any case, as small capitals are drawn (`tABLE 5.`, `TABLE 5.`).
+        int s = Evidence.wdGet(wd, w, Evidence.hdTstart());
+        int n = Evidence.wdGet(wd, w, Evidence.hdTlen());
+        int ok = 0;
+        if ((w + 1) >= w1) {
+            return 0 == 1;
+        }
+        if ((n == 5) && ((emon.Port.cellsAt(et, s) | 32) == 116) && ((emon.Port.cellsAt(et, s + 1) | 32) == 97) && ((emon.Port.cellsAt(et, s + 2) | 32) == 98) && ((emon.Port.cellsAt(et, s + 3) | 32) == 108) && ((emon.Port.cellsAt(et, s + 4) | 32) == 101)) {
+            ok = 1;
+        }
+        if ((n == 6) && ((emon.Port.cellsAt(et, s) | 32) == 102) && ((emon.Port.cellsAt(et, s + 1) | 32) == 105) && ((emon.Port.cellsAt(et, s + 2) | 32) == 103) && ((emon.Port.cellsAt(et, s + 3) | 32) == 117) && ((emon.Port.cellsAt(et, s + 4) | 32) == 114) && ((emon.Port.cellsAt(et, s + 5) | 32) == 101)) {
+            ok = 1;
+        }
+        if (ok == 0) {
+            return 0 == 1;
+        }
+        if (Evidence.wdGet(wd, w + 1, Evidence.hdTlen()) <= 0) {
+            return 0 == 1;
+        }
+        // D1240: and the number follows at a word's space, on its line, not across a gutter (arxiv_7's row `Table | 34733`).
+        if (((2 * (Evidence.wdGet(wd, w + 1, Evidence.hdX0()) - Evidence.wdGet(wd, w, Evidence.hdX1()))) > (Evidence.wdGet(wd, w, Evidence.hdY1()) - Evidence.wdGet(wd, w, Evidence.hdY0()))) || (tbAbs(Evidence.wdGet(wd, w + 1, Evidence.hdY1()) - Evidence.wdGet(wd, w, Evidence.hdY1())) > 200)) {
+            return 0 == 1;
+        }
+        return (emon.Port.cellsAt(et, Evidence.wdGet(wd, w + 1, Evidence.hdTstart())) >= 48) && (emon.Port.cellsAt(et, Evidence.wdGet(wd, w + 1, Evidence.hdTstart())) <= 57);
+    }
+    public static boolean tbGapCaption(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int ex0, int ex1, int last, int yj) {
+        // D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent. D1240: over it, as a caption
+        // centred under a narrow table begins left of its rules (arxiv_1's `Table 9.` under the COCO table).
+        int w = w0;
+        int cy = 0;
+        while (w < w1) {
+            if (Evidence.wdGet(wd, w, Evidence.hdTlen()) > 0) {
+                cy = (Evidence.wdGet(wd, w, Evidence.hdY0()) + Evidence.wdGet(wd, w, Evidence.hdY1())) / 2;
+                if ((cy > last) && (cy < yj) && (Evidence.wdGet(wd, w, Evidence.hdX0()) < ex1) && tbCaptionLead(wd, et, w, w1) && (Evidence.wdGet(wd, w + 1, Evidence.hdX1()) > ex0)) {
+                    return 1 == 1;
+                }
+            }
+            w += 1;
+        }
+        return 0 == 1;
+    }
     public static int tbGapProse(emon.Port.Cells wd, int w0, int w1, int ex0, int ex1, int last, int yj) {
         // D1237 (ICDAR eu-007): how many lines between the rules at `last` and `yj` run past both ends of the extent ex0..ex1 (a word that
         // begins before it, and one on its baseline that ends after it) and through one of them (a word on the line that crosses ex0 or ex1):
@@ -6414,6 +6457,11 @@ public final class Table {
             g += 1;
         }
         if (tbGapProse(wd, w0, w1, ex0, ex1, last, yj) >= 2) {
+            return 1;
+        }
+        // D1240 (ICDAR us-025): or a caption's lead (`tb-caption-lead`, `TABLE 5.`): the gap holds the notes of one table and the
+        // caption of the next, whose header rules come close under it.
+        if (tbGapCaption(wd, et, w0, w1, ex0, ex1, last, yj)) {
             return 1;
         }
         if ((g == 0) || (g >= nr)) {
@@ -6614,43 +6662,6 @@ public final class Table {
         }
         return 0 == 1;
     }
-    public static boolean tbCaptionLead(emon.Port.Cells wd, emon.Port.Cells et, int w, int w1) {
-        // D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
-        int s = Evidence.wdGet(wd, w, Evidence.hdTstart());
-        int n = Evidence.wdGet(wd, w, Evidence.hdTlen());
-        int ok = 0;
-        if ((w + 1) >= w1) {
-            return 0 == 1;
-        }
-        if ((n == 5) && (emon.Port.cellsAt(et, s) == 84) && (emon.Port.cellsAt(et, s + 1) == 97) && (emon.Port.cellsAt(et, s + 2) == 98) && (emon.Port.cellsAt(et, s + 3) == 108) && (emon.Port.cellsAt(et, s + 4) == 101)) {
-            ok = 1;
-        }
-        if ((n == 6) && (emon.Port.cellsAt(et, s) == 70) && (emon.Port.cellsAt(et, s + 1) == 105) && (emon.Port.cellsAt(et, s + 2) == 103) && (emon.Port.cellsAt(et, s + 3) == 117) && (emon.Port.cellsAt(et, s + 4) == 114) && (emon.Port.cellsAt(et, s + 5) == 101)) {
-            ok = 1;
-        }
-        if (ok == 0) {
-            return 0 == 1;
-        }
-        if (Evidence.wdGet(wd, w + 1, Evidence.hdTlen()) <= 0) {
-            return 0 == 1;
-        }
-        return (emon.Port.cellsAt(et, Evidence.wdGet(wd, w + 1, Evidence.hdTstart())) >= 48) && (emon.Port.cellsAt(et, Evidence.wdGet(wd, w + 1, Evidence.hdTstart())) <= 57);
-    }
-    public static boolean tbGapCaption(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int ex0, int ex1, int last, int yj) {
-        // D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent.
-        int w = w0;
-        int cy = 0;
-        while (w < w1) {
-            if (Evidence.wdGet(wd, w, Evidence.hdTlen()) > 0) {
-                cy = (Evidence.wdGet(wd, w, Evidence.hdY0()) + Evidence.wdGet(wd, w, Evidence.hdY1())) / 2;
-                if ((cy > last) && (cy < yj) && (Evidence.wdGet(wd, w, Evidence.hdX0()) >= (ex0 - POS_TOL)) && (Evidence.wdGet(wd, w, Evidence.hdX1()) <= (ex1 + POS_TOL)) && tbCaptionLead(wd, et, w, w1)) {
-                    return 1 == 1;
-                }
-            }
-            w += 1;
-        }
-        return 0 == 1;
-    }
     public static boolean tbFarFoot(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, emon.Port.Cells rm, int j, int ex0, int ex1, int last) {
         // D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
         // no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with
@@ -6773,12 +6784,14 @@ public final class Table {
                 j = i + 1;
                 while ((j < nh) && (((emon.Port.cellsAt(rm, (j * RLS) + 1) - last) <= 30000) || (tbFarFoot(wd, et, w0, w1, rm, j, ex0, ex1, last) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, emon.Port.cellsAt(rm, (i * RLS) + 1), last, emon.Port.cellsAt(rm, (j * RLS) + 1), wl, rw, sg) == 0)))) {
                     if (emon.Port.cellsAt(used, j) == 0) {
+                        // D1240 (ICDAR us-025): a caption's lead between the rules parts them, from the second rule on: the
+                        // first table's rows, its notes and the next one's `TABLE 5.` lie under one rule and over the next table's header.
                         int a0 = emon.Port.cellsAt(rm, (j * RLS) + 2);
                         int a1 = emon.Port.cellsAt(rm, (j * RLS) + 3);
                         int ov = tbMin(ex1, a1) - tbMax(ex0, a0);
                         int lj = a1 - a0;
                         if ((lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3))) && !tbRuleAcross(rm, nh, last, emon.Port.cellsAt(rm, (j * RLS) + 1), ex0, ex1)) {
-                            if ((cnt >= 2) && (((cnt >= 3) && (pgap > 0) && ((2 * lj) < (ex1 - ex0)) && (tbAbs(ex1 - a1) <= POS_TOL) && ((emon.Port.cellsAt(rm, (j * RLS) + 1) - last) > (2 * pgap)) && (tbPairedSummaries(wd, et, w0, w1, page, ex0, ex1, a0, last, emon.Port.cellsAt(rm, (j * RLS) + 1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx) == 1)) || (tbBoxBreak(rm, ex0, ex1, emon.Port.cellsAt(rm, (i * RLS) + 1), last, emon.Port.cellsAt(rm, (j * RLS) + 1)) == 1) || (((2 * (emon.Port.cellsAt(rm, (j * RLS) + 1) - last)) > (3 * pgap)) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, emon.Port.cellsAt(rm, (i * RLS) + 1), last, emon.Port.cellsAt(rm, (j * RLS) + 1), wl, rw, sg) == 1)))) {
+                            if (tbGapCaption(wd, et, w0, w1, ex0, ex1, last, emon.Port.cellsAt(rm, (j * RLS) + 1)) || ((cnt >= 2) && (((cnt >= 3) && (pgap > 0) && ((2 * lj) < (ex1 - ex0)) && (tbAbs(ex1 - a1) <= POS_TOL) && ((emon.Port.cellsAt(rm, (j * RLS) + 1) - last) > (2 * pgap)) && (tbPairedSummaries(wd, et, w0, w1, page, ex0, ex1, a0, last, emon.Port.cellsAt(rm, (j * RLS) + 1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx) == 1)) || (tbBoxBreak(rm, ex0, ex1, emon.Port.cellsAt(rm, (i * RLS) + 1), last, emon.Port.cellsAt(rm, (j * RLS) + 1)) == 1) || (((2 * (emon.Port.cellsAt(rm, (j * RLS) + 1) - last)) > (3 * pgap)) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, emon.Port.cellsAt(rm, (i * RLS) + 1), last, emon.Port.cellsAt(rm, (j * RLS) + 1), wl, rw, sg) == 1))))) {
                                 j = nh;
                             } else {
                                 pgap = emon.Port.cellsAt(rm, (j * RLS) + 1) - last;

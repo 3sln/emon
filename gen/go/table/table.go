@@ -6636,6 +6636,51 @@ func tbPartialTry(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32
 	return 0
 }
 
+func tbCaptionLead(wd *port.Cells, et *port.Cells, w int32, w1 int32) bool {
+	// D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
+	// D1240 (ICDAR us-025): in any case, as small capitals are drawn (`tABLE 5.`, `TABLE 5.`).
+	var s int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var n int32 = evidence.WdGet(wd, w, evidence.HdTlen())
+	var ok int32 = 0
+	if (w + 1) >= w1 {
+		return 0 == 1
+	}
+	if (n == 5) && ((port.CellsAt(et, s) | 32) == 116) && ((port.CellsAt(et, s+1) | 32) == 97) && ((port.CellsAt(et, s+2) | 32) == 98) && ((port.CellsAt(et, s+3) | 32) == 108) && ((port.CellsAt(et, s+4) | 32) == 101) {
+		ok = 1
+	}
+	if (n == 6) && ((port.CellsAt(et, s) | 32) == 102) && ((port.CellsAt(et, s+1) | 32) == 105) && ((port.CellsAt(et, s+2) | 32) == 103) && ((port.CellsAt(et, s+3) | 32) == 117) && ((port.CellsAt(et, s+4) | 32) == 114) && ((port.CellsAt(et, s+5) | 32) == 101) {
+		ok = 1
+	}
+	if ok == 0 {
+		return 0 == 1
+	}
+	if evidence.WdGet(wd, w+1, evidence.HdTlen()) <= 0 {
+		return 0 == 1
+	}
+	// D1240: and the number follows at a word's space, on its line, not across a gutter (arxiv_7's row `Table | 34733`).
+	if ((2 * (evidence.WdGet(wd, w+1, evidence.HdX0()) - evidence.WdGet(wd, w, evidence.HdX1()))) > (evidence.WdGet(wd, w, evidence.HdY1()) - evidence.WdGet(wd, w, evidence.HdY0()))) || (tbAbs(evidence.WdGet(wd, w+1, evidence.HdY1())-evidence.WdGet(wd, w, evidence.HdY1())) > 200) {
+		return 0 == 1
+	}
+	return (port.CellsAt(et, evidence.WdGet(wd, w+1, evidence.HdTstart())) >= 48) && (port.CellsAt(et, evidence.WdGet(wd, w+1, evidence.HdTstart())) <= 57)
+}
+
+func TbGapCaption(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, ex0 int32, ex1 int32, last int32, yj int32) bool {
+	// D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent. D1240: over it, as a caption
+	// centred under a narrow table begins left of its rules (arxiv_1's `Table 9.` under the COCO table).
+	var w int32 = w0
+	var cy int32 = 0
+	for w < w1 {
+		if evidence.WdGet(wd, w, evidence.HdTlen()) > 0 {
+			cy = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
+			if (cy > last) && (cy < yj) && (evidence.WdGet(wd, w, evidence.HdX0()) < ex1) && tbCaptionLead(wd, et, w, w1) && (evidence.WdGet(wd, w+1, evidence.HdX1()) > ex0) {
+				return 1 == 1
+			}
+		}
+		w += 1
+	}
+	return 0 == 1
+}
+
 func TbGapProse(wd *port.Cells, w0 int32, w1 int32, ex0 int32, ex1 int32, last int32, yj int32) int32 {
 	// D1237 (ICDAR eu-007): how many lines between the rules at `last` and `yj` run past both ends of the extent ex0..ex1 (a word that
 	// begins before it, and one on its baseline that ends after it) and through one of them (a word on the line that crosses ex0 or ex1):
@@ -6688,6 +6733,11 @@ func tbGapForeign(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, ex0 int32,
 		g += 1
 	}
 	if TbGapProse(wd, w0, w1, ex0, ex1, last, yj) >= 2 {
+		return 1
+	}
+	// D1240 (ICDAR us-025): or a caption's lead (`tb-caption-lead`, `TABLE 5.`): the gap holds the notes of one table and the
+	// caption of the next, whose header rules come close under it.
+	if TbGapCaption(wd, et, w0, w1, ex0, ex1, last, yj) {
 		return 1
 	}
 	if (g == 0) || (g >= nr) {
@@ -6893,45 +6943,6 @@ func tbRuleAcross(rm *port.Cells, nh int32, last int32, yj int32, ex0 int32, ex1
 	return 0 == 1
 }
 
-func tbCaptionLead(wd *port.Cells, et *port.Cells, w int32, w1 int32) bool {
-	// D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.
-	var s int32 = evidence.WdGet(wd, w, evidence.HdTstart())
-	var n int32 = evidence.WdGet(wd, w, evidence.HdTlen())
-	var ok int32 = 0
-	if (w + 1) >= w1 {
-		return 0 == 1
-	}
-	if (n == 5) && (port.CellsAt(et, s) == 84) && (port.CellsAt(et, s+1) == 97) && (port.CellsAt(et, s+2) == 98) && (port.CellsAt(et, s+3) == 108) && (port.CellsAt(et, s+4) == 101) {
-		ok = 1
-	}
-	if (n == 6) && (port.CellsAt(et, s) == 70) && (port.CellsAt(et, s+1) == 105) && (port.CellsAt(et, s+2) == 103) && (port.CellsAt(et, s+3) == 117) && (port.CellsAt(et, s+4) == 114) && (port.CellsAt(et, s+5) == 101) {
-		ok = 1
-	}
-	if ok == 0 {
-		return 0 == 1
-	}
-	if evidence.WdGet(wd, w+1, evidence.HdTlen()) <= 0 {
-		return 0 == 1
-	}
-	return (port.CellsAt(et, evidence.WdGet(wd, w+1, evidence.HdTstart())) >= 48) && (port.CellsAt(et, evidence.WdGet(wd, w+1, evidence.HdTstart())) <= 57)
-}
-
-func tbGapCaption(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, ex0 int32, ex1 int32, last int32, yj int32) bool {
-	// D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent.
-	var w int32 = w0
-	var cy int32 = 0
-	for w < w1 {
-		if evidence.WdGet(wd, w, evidence.HdTlen()) > 0 {
-			cy = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
-			if (cy > last) && (cy < yj) && (evidence.WdGet(wd, w, evidence.HdX0()) >= (ex0 - posTol)) && (evidence.WdGet(wd, w, evidence.HdX1()) <= (ex1 + posTol)) && tbCaptionLead(wd, et, w, w1) {
-				return 1 == 1
-			}
-		}
-		w += 1
-	}
-	return 0 == 1
-}
-
 func tbFarFoot(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cells, j int32, ex0 int32, ex1 int32, last int32) bool {
 	// D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has
 	// no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with
@@ -6956,7 +6967,7 @@ func tbFarFoot(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rm *port.Cell
 		}
 		i += 1
 	}
-	return !tbGapCaption(wd, et, w0, w1, ex0, ex1, last, yj)
+	return !TbGapCaption(wd, et, w0, w1, ex0, ex1, last, yj)
 }
 
 func tbCandNumberRows(tb *port.Cells, u int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
@@ -7057,12 +7068,14 @@ func tbPartialPage(rm *port.Cells, kc *port.Cells, page int32, wd *port.Cells, e
 			j = i + 1
 			for (j < nh) && (((port.CellsAt(rm, (j*rls)+1) - last) <= 30000) || (tbFarFoot(wd, et, w0, w1, rm, j, ex0, ex1, last) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1), wl, rw, sg) == 0))) {
 				if port.CellsAt(used, j) == 0 {
+					// D1240 (ICDAR us-025): a caption's lead between the rules parts them, from the second rule on: the
+					// first table's rows, its notes and the next one's `TABLE 5.` lie under one rule and over the next table's header.
 					var a0 int32 = port.CellsAt(rm, (j*rls)+2)
 					var a1 int32 = port.CellsAt(rm, (j*rls)+3)
 					var ov int32 = tbMin(ex1, a1) - tbMax(ex0, a0)
 					var lj int32 = a1 - a0
 					if (lj >= 2000) && (((ov * 10) >= (lj * 6)) && ((ov * 10) >= ((ex1 - ex0) * 3))) && !tbRuleAcross(rm, nh, last, port.CellsAt(rm, (j*rls)+1), ex0, ex1) {
-						if (cnt >= 2) && (((cnt >= 3) && (pgap > 0) && ((2 * lj) < (ex1 - ex0)) && (tbAbs(ex1-a1) <= posTol) && ((port.CellsAt(rm, (j*rls)+1) - last) > (2 * pgap)) && (tbPairedSummaries(wd, et, w0, w1, page, ex0, ex1, a0, last, port.CellsAt(rm, (j*rls)+1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx) == 1)) || (tbBoxBreak(rm, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1)) == 1) || (((2 * (port.CellsAt(rm, (j*rls)+1) - last)) > (3 * pgap)) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1), wl, rw, sg) == 1))) {
+						if TbGapCaption(wd, et, w0, w1, ex0, ex1, last, port.CellsAt(rm, (j*rls)+1)) || ((cnt >= 2) && (((cnt >= 3) && (pgap > 0) && ((2 * lj) < (ex1 - ex0)) && (tbAbs(ex1-a1) <= posTol) && ((port.CellsAt(rm, (j*rls)+1) - last) > (2 * pgap)) && (tbPairedSummaries(wd, et, w0, w1, page, ex0, ex1, a0, last, port.CellsAt(rm, (j*rls)+1), rm, kc, wl, rw, sg, ch, st, en, rmap, gm, gs, ry, pr, so, tb, tc, tw, tx) == 1)) || (tbBoxBreak(rm, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1)) == 1) || (((2 * (port.CellsAt(rm, (j*rls)+1) - last)) > (3 * pgap)) && (tbGapForeign(wd, et, w0, w1, ex0, ex1, port.CellsAt(rm, (i*rls)+1), last, port.CellsAt(rm, (j*rls)+1), wl, rw, sg) == 1)))) {
 							j = nh
 						} else {
 							pgap = port.CellsAt(rm, (j*rls)+1) - last

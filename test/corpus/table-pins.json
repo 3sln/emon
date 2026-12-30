@@ -14,13 +14,13 @@
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-002-str.xml",
     "id" : "us-002",
-    "pred" : 743,
+    "pred" : 795,
     "sha256" : "a1a3d580afc6313f9ffa2cfa3b9f3d0bb1406046174912cd6eb23d4f6cda8d57",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-002.pdf",
     "gold_relations" : 778,
     "kind" : "icdar",
     "resolved" : "D1227: a long booktabs table is read from its rules",
-    "tp" : 677
+    "tp" : 746
   }, {
     "id" : "us-003",
     "kind" : "icdar",
@@ -209,9 +209,9 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-023.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-023-str.xml",
-    "tp" : 141,
+    "tp" : 164,
     "gold_relations" : 173,
-    "pred" : 152,
+    "pred" : 176,
     "sha256" : "f75b64a8ed07e12b9080956a5b1e26089a9d100edacf93a5c5b7bf3ac2bd62b9"
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-024-str.xml",
@@ -226,13 +226,13 @@
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-025-str.xml",
     "id" : "us-025",
-    "pred" : 1628,
+    "pred" : 1746,
     "sha256" : "3d6ce39e886e2a555bd732d06c32e982b811b302115225ddd56ffdb5207fa588",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-025.pdf",
     "gold_relations" : 1789,
     "kind" : "icdar",
     "resolved" : "D1224, D1228: the far foot; short rules stop at another table",
-    "tp" : 1577
+    "tp" : 1715
   }, {
     "id" : "us-026",
     "kind" : "icdar",
@@ -404,7 +404,7 @@
     "gold" : "corpus/tables/icdar2013/competition-dataset-eu/eu-004-str.xml",
     "tp" : 1446,
     "gold_relations" : 1446,
-    "pred" : 1454,
+    "pred" : 1446,
     "sha256" : "f36f2df28c4cf39a14cd814b4cb31b18d3e2a997a1c08472aa3d39b787819cf4"
   }, {
     "id" : "eu-005",
@@ -628,17 +628,17 @@
     "input" : "corpus/layout/arxiv/2010.11929.pdf",
     "resolved" : "D1227: a far foot does not take `Table 9:` as a row",
     "tables" : 14,
-    "rows" : 119,
-    "shape_sha256" : "07f3d835658711ce8b26441e00f7d5082a1f0bd8c61ac668d46590aec6351979",
+    "rows" : 110,
+    "shape_sha256" : "fc423743e2bc968216640ea2e44ab5a79f3f1e8c2d6d83094034dca5e5f7ce1a",
     "sha256" : "8ce7b83971a14508ca711a27c875c9b6914c4f6767cf3150fb1ca6c07aa056d6"
   }, {
     "id" : "arxiv-1810.04805",
     "kind" : "shape",
     "input" : "corpus/layout/arxiv/1810.04805.pdf",
     "resolved" : "D1228: figure boxes chain across full rules",
-    "tables" : 19,
-    "rows" : 110,
-    "shape_sha256" : "45c22040ac12f20b1af78566dc42ba7fac0252be2599d2a5751a5234cfba5dc8",
+    "tables" : 17,
+    "rows" : 114,
+    "shape_sha256" : "9c5e8e42be64ce3996f7933990d0cf9f7efa4d50df3aaf42a091c7b9ff100c6b",
     "sha256" : "5692a5514787a8c6727b4ff3b726a3385798bc68e12138d1d4af83947e2acf6e"
   }, {
     "id" : "udhr-ru-moscow",

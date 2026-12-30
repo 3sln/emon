@@ -2243,6 +2243,29 @@ public final class Tabletest {
         ttAt(wd, ln, et, amt, 43000, y, 0, 1);
         return 0;
     }
+    public static void testACaptionBetweenTwoRuledTablesPartsThem() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells nw = emon.Port.newCells();
+        emon.Port.Cells nl = emon.Port.newCells();
+        emon.Port.Cells ne = emon.Port.newCells();
+        // D1240 (ICDAR us-025): between the rule under one table's header (y 308) and the next rule of its extent (532) lie its
+        // rows, its notes and the caption of the next table, in small capitals (`tABLE 5.`). The chain asked nothing of a gap
+        // before its third rule; a caption's lead, in any case, now parts it from the second rule on. `Table` and no number is none.
+        ttWord(wd, ln, et, emon.Testport.textBlob("Abbreviation:"), 3700, 45100, 10000, 45900, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("tABLE"), 3675, 49840, 6080, 50688, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("5."), 6412, 49840, 7107, 50688, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("number"), 7439, 49840, 10634, 50688, 0);
+        ttWord(nw, nl, ne, emon.Testport.textBlob("Table"), 3675, 49840, 6080, 50688, 0);
+        ttWord(nw, nl, ne, emon.Testport.textBlob("of"), 6412, 49840, 7107, 50688, 0);
+        ttWord(nw, nl, ne, emon.Testport.textBlob("rates"), 7439, 49840, 10634, 50688, 0);
+        int n = Evidence.wdCount(wd);
+        int m = Evidence.wdCount(nw);
+        emon.Testport.assertThat(Table.tbGapCaption(wd, et, 0, n, 3675, 56892, 30779, 53165), "a small-capital caption's lead lies in the gap");
+        emon.Testport.assertThat(!Table.tbGapCaption(nw, ne, 0, m, 3675, 56892, 30779, 53165), "`Table` and no number after it is no caption");
+        emon.Testport.assertThat(!Table.tbGapCaption(wd, et, 0, n, 3675, 56892, 50700, 53165), "the caption above the gap is not in it");
+    }
     public static void testTheLinesOfAStackedHeaderAreOneRow() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

@@ -2360,6 +2360,30 @@ func ttLeader(wd *port.Cells, ln *port.Cells, et *port.Cells, y int32, label []b
 	return 0
 }
 
+func TestACaptionBetweenTwoRuledTablesPartsThem(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var nw *port.Cells = port.NewCells()
+	var nl *port.Cells = port.NewCells()
+	var ne *port.Cells = port.NewCells()
+	// D1240 (ICDAR us-025): between the rule under one table's header (y 308) and the next rule of its extent (532) lie its
+	// rows, its notes and the caption of the next table, in small capitals (`tABLE 5.`). The chain asked nothing of a gap
+	// before its third rule; a caption's lead, in any case, now parts it from the second rule on. `Table` and no number is none.
+	ttWord(wd, ln, et, port.TextBlob("Abbreviation:"), 3700, 45100, 10000, 45900, 0)
+	ttWord(wd, ln, et, port.TextBlob("tABLE"), 3675, 49840, 6080, 50688, 0)
+	ttWord(wd, ln, et, port.TextBlob("5."), 6412, 49840, 7107, 50688, 0)
+	ttWord(wd, ln, et, port.TextBlob("number"), 7439, 49840, 10634, 50688, 0)
+	ttWord(nw, nl, ne, port.TextBlob("Table"), 3675, 49840, 6080, 50688, 0)
+	ttWord(nw, nl, ne, port.TextBlob("of"), 6412, 49840, 7107, 50688, 0)
+	ttWord(nw, nl, ne, port.TextBlob("rates"), 7439, 49840, 10634, 50688, 0)
+	var n int32 = evidence.WdCount(wd)
+	var m int32 = evidence.WdCount(nw)
+	port.AssertThat(emonT, table.TbGapCaption(wd, et, 0, n, 3675, 56892, 30779, 53165), "a small-capital caption's lead lies in the gap")
+	port.AssertThat(emonT, !table.TbGapCaption(nw, ne, 0, m, 3675, 56892, 30779, 53165), "`Table` and no number after it is no caption")
+	port.AssertThat(emonT, !table.TbGapCaption(wd, et, 0, n, 3675, 56892, 50700, 53165), "the caption above the gap is not in it")
+}
+
 func TestTheLinesOfAStackedHeaderAreOneRow(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

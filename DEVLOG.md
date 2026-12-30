@@ -22446,3 +22446,46 @@ one at build, so later lines read `Weight Controls`.
   res, holdout, receipts the same. Replays: 136 (one SSD timeout, which
   passed when rerun); sdk OK; 1896 laws in every arm.
 - [ ] **Signed off** (maintainer)
+
+### D1240: a caption between two ruled tables parts them
+
+ICDAR us-025's page 3 has three booktabs tables. The chain from the rule
+under the second table's header ran on to the third's header rules. It
+took in the second table's rows, its notes and the third's caption
+(`tABLE 5.`, small capitals). The third table's body was left as
+paragraphs. The chain asks nothing of a gap before its third rule, and
+`tb-caption-lead` only knew `Table` in that case.
+
+- [x] The chain's join asks `tb-gap-caption` from its second rule on.
+  `tb-gap-foreign` asks it too (moved, with `tb-caption-lead`, before
+  `tb-gap-prose`).
+- [x] `tb-caption-lead` now matches:
+  - `Table` and `Figure` in any case;
+  - only when the number follows at a word's space on the same line,
+    not across a gutter (arxiv_7's row `Table | 34733`).
+- [x] `tb-gap-caption` asks that the caption lie over the extent, not
+  inside it: a caption centred under a narrow table begins left of its
+  rules (arxiv_1's `Table 9.` under the COCO table).
+- [x] Law `test-a-caption-between-two-ruled-tables-parts-them`, on
+  `tb-gap-caption`:
+  - a small-capital lead counts;
+  - `Table` without a number after it does not;
+  - a caption above the gap is not in it.
+  A synthetic page read the two tables as one whitespace table, never
+  reaching the chain, so the corpus pins carry the end-to-end case.
+- [x] Table pins:
+  - us-025 true 1577 to 1715, false 51 to 31.
+  - us-002 true 677 to 746, false 66 to 49.
+  - eu-004 exact (8 to 0 false).
+  - us-023 true 141 to 164, false 11 to 12.
+  - ViT drops its Tables 2 and 5 captions from their rows.
+  - BERT's two SQuAD tables are each whole (were two pieces each).
+- [x] General layouts:
+  - VGG's ruled table is read.
+  - arxiv_1's ImageNet table is one table.
+  - A project document's reference and acronym grids are read as ruled.
+  - doclaynet_52's two task tables are two.
+- [x] cc228 against 227: 5 corpus records changed (no gain or loss);
+  res, holdout, receipts, replays (136) and sdk the same; 1897 laws in
+  every arm.
+- [ ] **Signed off** (maintainer)

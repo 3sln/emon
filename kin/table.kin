@@ -4957,6 +4957,40 @@
       (tb-reject tb tc tw tx nt c0 wl0 xl0))
     (return 0)))
 
+(defn ^Bool tb-caption-lead [^Cells wd ^Cells et ^I32 w ^I32 w1]
+  (comment "D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.")
+  (comment "D1240 (ICDAR us-025): in any case, as small capitals are drawn (`tABLE 5.`, `TABLE 5.`).")
+  (let [^I32 s (wd-get wd w (hd-tstart)) ^I32 n (wd-get wd w (hd-tlen)) ^:mut ^I32 ok 0]
+    (if (>= (+ w 1) w1) (return (== 0 1)))
+    (if (and (== n 5) (== (bit-or (cells-at et s) 32) 116) (== (bit-or (cells-at et (+ s 1)) 32) 97)
+             (== (bit-or (cells-at et (+ s 2)) 32) 98) (== (bit-or (cells-at et (+ s 3)) 32) 108)
+             (== (bit-or (cells-at et (+ s 4)) 32) 101))
+      (set ok 1))
+    (if (and (== n 6) (== (bit-or (cells-at et s) 32) 102) (== (bit-or (cells-at et (+ s 1)) 32) 105)
+             (== (bit-or (cells-at et (+ s 2)) 32) 103) (== (bit-or (cells-at et (+ s 3)) 32) 117)
+             (== (bit-or (cells-at et (+ s 4)) 32) 114) (== (bit-or (cells-at et (+ s 5)) 32) 101))
+      (set ok 1))
+    (if (== ok 0) (return (== 0 1)))
+    (if (<= (wd-get wd (+ w 1) (hd-tlen)) 0) (return (== 0 1)))
+    (comment "D1240: and the number follows at a word's space, on its line, not across a gutter (arxiv_7's row `Table | 34733`).")
+    (if (or (> (* 2 (- (wd-get wd (+ w 1) (hd-x0)) (wd-get wd w (hd-x1)))) (- (wd-get wd w (hd-y1)) (wd-get wd w (hd-y0))))
+            (> (tb-abs (- (wd-get wd (+ w 1) (hd-y1)) (wd-get wd w (hd-y1)))) 200))
+      (return (== 0 1)))
+    (return (and (>= (cells-at et (wd-get wd (+ w 1) (hd-tstart))) 48) (<= (cells-at et (wd-get wd (+ w 1) (hd-tstart))) 57)))))
+
+(defn ^:pub ^Bool tb-gap-caption [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 ex0 ^I32 ex1 ^I32 last ^I32 yj]
+  (comment "D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent. D1240: over it, as a caption")
+  (comment "centred under a narrow table begins left of its rules (arxiv_1's `Table 9.` under the COCO table).")
+  (let [^:mut ^I32 w w0 ^:mut ^I32 cy 0]
+    (while (< w w1)
+      (do (if (> (wd-get wd w (hd-tlen)) 0)
+            (do (set cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2))
+                (if (and (> cy last) (< cy yj) (< (wd-get wd w (hd-x0)) ex1) (tb-caption-lead wd et w w1)
+                         (> (wd-get wd (+ w 1) (hd-x1)) ex0))
+                  (return (== 1 1)))))
+          (set w (+ w 1))))
+    (return (== 0 1))))
+
 (defn ^:pub ^I32 tb-gap-prose [^Cells wd ^I32 w0 ^I32 w1 ^I32 ex0 ^I32 ex1 ^I32 last ^I32 yj]
   (comment "D1237 (ICDAR eu-007): how many lines between the rules at `last` and `yj` run past both ends of the extent ex0..ex1 (a word that")
   (comment "begins before it, and one on its baseline that ends after it) and through one of them (a word on the line that crosses ex0 or ex1):")
@@ -4993,6 +5027,9 @@
     (while (and (< g nr) (< (quot (+ (cells-at rw (+ (* g RWS) 6)) (cells-at rw (+ (* g RWS) 7))) 2) last))
       (set g (+ g 1)))
     (if (>= (tb-gap-prose wd w0 w1 ex0 ex1 last yj) 2) (return 1))
+    (comment "D1240 (ICDAR us-025): or a caption's lead (`tb-caption-lead`, `TABLE 5.`): the gap holds the notes of one table and the")
+    (comment "caption of the next, whose header rules come close under it.")
+    (if (tb-gap-caption wd et w0 w1 ex0 ex1 last yj) (return 1))
     (if (or (== g 0) (>= g nr)) (return 0))
     (while (< r g)
       (do (set sum (add64 sum (i64 (cells-at rw (+ (* r RWS) 3)))))
@@ -5138,32 +5175,6 @@
           (set k (+ k 1))))
     (return (== 0 1))))
 
-(defn ^Bool tb-caption-lead [^Cells wd ^Cells et ^I32 w ^I32 w1]
-  (comment "D1227: `Table` or `Figure` followed by a word that starts with a digit (`Table 9:`): a caption's lead.")
-  (let [^I32 s (wd-get wd w (hd-tstart)) ^I32 n (wd-get wd w (hd-tlen)) ^:mut ^I32 ok 0]
-    (if (>= (+ w 1) w1) (return (== 0 1)))
-    (if (and (== n 5) (== (cells-at et s) 84) (== (cells-at et (+ s 1)) 97) (== (cells-at et (+ s 2)) 98)
-             (== (cells-at et (+ s 3)) 108) (== (cells-at et (+ s 4)) 101))
-      (set ok 1))
-    (if (and (== n 6) (== (cells-at et s) 70) (== (cells-at et (+ s 1)) 105) (== (cells-at et (+ s 2)) 103)
-             (== (cells-at et (+ s 3)) 117) (== (cells-at et (+ s 4)) 114) (== (cells-at et (+ s 5)) 101))
-      (set ok 1))
-    (if (== ok 0) (return (== 0 1)))
-    (if (<= (wd-get wd (+ w 1) (hd-tlen)) 0) (return (== 0 1)))
-    (return (and (>= (cells-at et (wd-get wd (+ w 1) (hd-tstart))) 48) (<= (cells-at et (wd-get wd (+ w 1) (hd-tstart))) 57)))))
-
-(defn ^Bool tb-gap-caption [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 ex0 ^I32 ex1 ^I32 last ^I32 yj]
-  (comment "D1227: a caption's lead (`tb-caption-lead`) lies between `last` and `yj`, in the extent.")
-  (let [^:mut ^I32 w w0 ^:mut ^I32 cy 0]
-    (while (< w w1)
-      (do (if (> (wd-get wd w (hd-tlen)) 0)
-            (do (set cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2))
-                (if (and (> cy last) (< cy yj) (>= (wd-get wd w (hd-x0)) (- ex0 POS_TOL)) (<= (wd-get wd w (hd-x1)) (+ ex1 POS_TOL))
-                         (tb-caption-lead wd et w w1))
-                  (return (== 1 1)))))
-          (set w (+ w 1))))
-    (return (== 0 1))))
-
 (defn ^Bool tb-far-foot [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^Cells rm ^I32 j ^I32 ex0 ^I32 ex1 ^I32 last]
   (comment "D1224 (ICDAR us-025): a rule of the chain's own extent, both ends within POS_TOL, closes a long table whose body has")
   (comment "no rules of its own (53 rows over a page, a text column beside them), however far below the last rule it lies. D1227: with")
@@ -5261,13 +5272,16 @@
                 (set j (+ i 1))
                 (while (and (< j nh) (or (<= (- (cells-at rm (+ (* j RLS) 1)) last) 30000) (and (tb-far-foot wd et w0 w1 rm j ex0 ex1 last) (== (tb-gap-foreign wd et w0 w1 ex0 ex1 (cells-at rm (+ (* i RLS) 1)) last (cells-at rm (+ (* j RLS) 1)) wl rw sg) 0))))
                   (do (if (== (cells-at used j) 0)
-                        (do (let [^I32 a0 (cells-at rm (+ (* j RLS) 2))
+                        (do (comment "D1240 (ICDAR us-025): a caption's lead between the rules parts them, from the second rule on: the")
+                            (comment "first table's rows, its notes and the next one's `TABLE 5.` lie under one rule and over the next table's header.")
+                            (let [^I32 a0 (cells-at rm (+ (* j RLS) 2))
                                   ^I32 a1 (cells-at rm (+ (* j RLS) 3))
                                   ^I32 ov (- (tb-min ex1 a1) (tb-max ex0 a0))
                                   ^I32 lj (- a1 a0)]
                               (if (and (>= lj 2000) (and (>= (* ov 10) (* lj 6)) (>= (* ov 10) (* (- ex1 ex0) 3)))
                                        (not (tb-rule-across rm nh last (cells-at rm (+ (* j RLS) 1)) ex0 ex1)))
-                                (if (and (>= cnt 2)
+                                (if (or (tb-gap-caption wd et w0 w1 ex0 ex1 last (cells-at rm (+ (* j RLS) 1)))
+                                        (and (>= cnt 2)
                                          (or (and (>= cnt 3) (> pgap 0) (< (* 2 lj) (- ex1 ex0))
                                                   (<= (tb-abs (- ex1 a1)) POS_TOL)
                                                   (> (- (cells-at rm (+ (* j RLS) 1)) last) (* 2 pgap))
@@ -5275,7 +5289,7 @@
                                                                            rm kc wl rw sg ch st en rmap gm gs ry pr so tb tc tw tx) 1))
                                              (== (tb-box-break rm ex0 ex1 (cells-at rm (+ (* i RLS) 1)) last (cells-at rm (+ (* j RLS) 1))) 1)
                                              (and (> (* 2 (- (cells-at rm (+ (* j RLS) 1)) last)) (* 3 pgap))
-                                              (== (tb-gap-foreign wd et w0 w1 ex0 ex1 (cells-at rm (+ (* i RLS) 1)) last (cells-at rm (+ (* j RLS) 1)) wl rw sg) 1))))
+                                              (== (tb-gap-foreign wd et w0 w1 ex0 ex1 (cells-at rm (+ (* i RLS) 1)) last (cells-at rm (+ (* j RLS) 1)) wl rw sg) 1)))))
                                   (set j nh)
                                   (do (set pgap (- (cells-at rm (+ (* j RLS) 1)) last))
                                       (set cnt (+ cnt 1))

@@ -2307,6 +2307,30 @@ pub(crate) fn tt_leader(mut wd: &mut crate::port::Cells, mut ln: &mut crate::por
     return 0;
 }
 #[test]
+fn test_a_caption_between_two_ruled_tables_parts_them() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let nl: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ne: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    // D1240 (ICDAR us-025): between the rule under one table's header (y 308) and the next rule of its extent (532) lie its
+    // rows, its notes and the caption of the next table, in small capitals (`tABLE 5.`). The chain asked nothing of a gap
+    // before its third rule; a caption's lead, in any case, now parts it from the second rule on. `Table` and no number is none.
+    tt_word(wd, ln, et, &crate::testport::text_blob("Abbreviation:")[..], 3700, 45100, 10000, 45900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("tABLE")[..], 3675, 49840, 6080, 50688, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("5.")[..], 6412, 49840, 7107, 50688, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("number")[..], 7439, 49840, 10634, 50688, 0);
+    tt_word(nw, nl, ne, &crate::testport::text_blob("Table")[..], 3675, 49840, 6080, 50688, 0);
+    tt_word(nw, nl, ne, &crate::testport::text_blob("of")[..], 6412, 49840, 7107, 50688, 0);
+    tt_word(nw, nl, ne, &crate::testport::text_blob("rates")[..], 7439, 49840, 10634, 50688, 0);
+    let n: i32 = wd_count(wd);
+    let m: i32 = wd_count(nw);
+    crate::testport::assert_that(tb_gap_caption(wd, et, 0, n, 3675, 56892, 30779, 53165), "a small-capital caption's lead lies in the gap");
+    crate::testport::assert_that(!tb_gap_caption(nw, ne, 0, m, 3675, 56892, 30779, 53165), "`Table` and no number after it is no caption");
+    crate::testport::assert_that(!tb_gap_caption(wd, et, 0, n, 3675, 56892, 50700, 53165), "the caption above the gap is not in it");
+}
+#[test]
 fn test_the_lines_of_a_stacked_header_are_one_row() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
