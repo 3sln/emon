@@ -9689,6 +9689,357 @@ public final class Table {
         emon.Port.cellsSet(tb, b + 22, nh - skip);
         return skip;
     }
+    public static int tbStackRowStart(emon.Port.Cells tc, int first, int count, int r) {
+        // The index of the first cell of table row r among the cells first..first+count (in row order); first+count when none.
+        int c = first;
+        while (c < (first + count)) {
+            if (emon.Port.cellsAt(tc, c * TCS) >= r) {
+                return c;
+            }
+            c += 1;
+        }
+        return first + count;
+    }
+    public static int tbStackCol(emon.Port.Cells tc, int ref, int cols, int x) {
+        // The column of the reference row (cells ref..ref+cols, one to a column) whose cell holds x: the last whose left is at or
+        // before it, the first when none is.
+        int j = cols - 1;
+        while (j > 0) {
+            if (emon.Port.cellsAt(tc, ((ref + j) * TCS) + 4) <= x) {
+                return j;
+            }
+            j -= 1;
+        }
+        return 0;
+    }
+    public static int tbStackRowBox(emon.Port.Cells wd, emon.Port.Cells tc, emon.Port.Cells tw, int c0, int c1, int ref, int cols, int which) {
+        // The top (which 0) or the bottom (which 1) of the words in the cells c0..c1 (one row), -1 when they have none. With which 2,
+        // 1 when the row is the line of stacked labels, not a tier: no two words next on it fall in different columns of the reference row
+        // `ref` less than half a line's height apart (a label across columns, `Postnatal Day 1`; labels in columns part at a gutter),
+        // and no word is centred over a cut between two columns.
+        int c = c0;
+        int i = 0;
+        int w = 0;
+        int a = 0;
+        int col = 0;
+        int pc = -1;
+        int px = 0;
+        int top = 2000000000;
+        int bot = -2000000000;
+        while (c < c1) {
+            a = c * TCS;
+            i = 0;
+            while (i < emon.Port.cellsAt(tc, a + 9)) {
+                w = emon.Port.cellsAt(tw, emon.Port.cellsAt(tc, a + 8) + i);
+                if (Evidence.wdGet(wd, w, Evidence.hdY0()) < top) {
+                    top = Evidence.wdGet(wd, w, Evidence.hdY0());
+                }
+                if (Evidence.wdGet(wd, w, Evidence.hdY1()) > bot) {
+                    bot = Evidence.wdGet(wd, w, Evidence.hdY1());
+                }
+                if (which == 2) {
+                    col = tbStackCol(tc, ref, cols, (Evidence.wdGet(wd, w, Evidence.hdX0()) + Evidence.wdGet(wd, w, Evidence.hdX1())) / 2);
+                    if ((pc >= 0) && (col != pc) && ((2 * (Evidence.wdGet(wd, w, Evidence.hdX0()) - px)) < (Evidence.wdGet(wd, w, Evidence.hdY1()) - Evidence.wdGet(wd, w, Evidence.hdY0())))) {
+                        return 0;
+                    }
+                    // A word centred over a cut (a third of it or more on each side) is a group label over both columns.
+                    if (col > 0) {
+                        int cut = emon.Port.cellsAt(tc, ((ref + col) * TCS) + 4);
+                        int wx0 = Evidence.wdGet(wd, w, Evidence.hdX0());
+                        int wx1 = Evidence.wdGet(wd, w, Evidence.hdX1());
+                        if (((3 * (cut - wx0)) >= (wx1 - wx0)) && ((3 * (wx1 - cut)) >= (wx1 - wx0))) {
+                            return 0;
+                        }
+                    }
+                    if ((col + 1) < cols) {
+                        int cut = emon.Port.cellsAt(tc, ((ref + (col + 1)) * TCS) + 4);
+                        int wx0 = Evidence.wdGet(wd, w, Evidence.hdX0());
+                        int wx1 = Evidence.wdGet(wd, w, Evidence.hdX1());
+                        if (((3 * (cut - wx0)) >= (wx1 - wx0)) && ((3 * (wx1 - cut)) >= (wx1 - wx0))) {
+                            return 0;
+                        }
+                    }
+                    pc = col;
+                    px = Evidence.wdGet(wd, w, Evidence.hdX1());
+                }
+                i += 1;
+            }
+            c += 1;
+        }
+        if (which == 2) {
+            return 1;
+        }
+        if (top > bot) {
+            return -1;
+        }
+        if (which == 0) {
+            return top;
+        }
+        return bot;
+    }
+    public static int tbStackHas(emon.Port.Cells wd, emon.Port.Cells tc, emon.Port.Cells tw, int first, int count, int ref, int cols, int r, int j) {
+        // 1 when header row r has a word whose centre is in column j of the reference row.
+        int c1 = tbStackRowStart(tc, first, count, r + 1);
+        int c = tbStackRowStart(tc, first, count, r);
+        int i = 0;
+        int w = 0;
+        while (c < c1) {
+            i = 0;
+            while (i < emon.Port.cellsAt(tc, (c * TCS) + 9)) {
+                w = emon.Port.cellsAt(tw, emon.Port.cellsAt(tc, (c * TCS) + 8) + i);
+                if (tbStackCol(tc, ref, cols, (Evidence.wdGet(wd, w, Evidence.hdX0()) + Evidence.wdGet(wd, w, Evidence.hdX1())) / 2) == j) {
+                    return 1;
+                }
+                i += 1;
+            }
+            c += 1;
+        }
+        return 0;
+    }
+    public static int tbStackGap(emon.Port.Cells wd, emon.Port.Cells tc, emon.Port.Cells tw, int first, int count, int ref, int cols, int lo, int hi) {
+        // 1 when some column's words in rows lo..hi are not on consecutive lines: a group label (`Sales` over its columns, then two
+        // blank lines and `Cost`) is not the first line of a stacked label.
+        int j = 0;
+        int r = 0;
+        int seen = 0;
+        int ended = 0;
+        int h = 0;
+        while (j < cols) {
+            seen = 0;
+            ended = 0;
+            r = lo;
+            while (r <= hi) {
+                h = tbStackHas(wd, tc, tw, first, count, ref, cols, r, j);
+                if ((h == 1) && (ended == 1)) {
+                    return 1;
+                }
+                if (h == 1) {
+                    seen = 1;
+                }
+                if ((h == 0) && (seen == 1)) {
+                    ended = 1;
+                }
+                r += 1;
+            }
+            j += 1;
+        }
+        return 0;
+    }
+    public static int tbStackJoins(emon.Port.Cells wd, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells rm, int first, int count, int ref, int cols, int tx0, int tx1, int r) {
+        // 1 when header row r continues row r-1 as the lines of stacked labels: both rows have words and are no tier (`tb-stack-row-box`);
+        // row r begins within half a line's height under row r-1 ends (as `tb-wrap-head`: lines set looser are tiers), and no
+        // horizontal rule over tx0..tx1 lies between them.
+        int p0 = tbStackRowStart(tc, first, count, r - 1);
+        int p1 = tbStackRowStart(tc, first, count, r);
+        int r1 = tbStackRowStart(tc, first, count, r + 1);
+        int q = 0;
+        int ry = 0;
+        if ((tbStackRowBox(wd, tc, tw, p0, p1, ref, cols, 2) == 0) || (tbStackRowBox(wd, tc, tw, p1, r1, ref, cols, 2) == 0)) {
+            return 0;
+        }
+        int pt = tbStackRowBox(wd, tc, tw, p0, p1, ref, cols, 0);
+        int pb = tbStackRowBox(wd, tc, tw, p0, p1, ref, cols, 1);
+        int ct = tbStackRowBox(wd, tc, tw, p1, r1, ref, cols, 0);
+        if ((pt < 0) || (ct < 0) || (ct < pt) || ((2 * (ct - pb)) > (pb - pt))) {
+            return 0;
+        }
+        while (q < tbRowsOf(rm, RLS)) {
+            if (emon.Port.cellsAt(rm, q * RLS) == 0) {
+                ry = emon.Port.cellsAt(rm, (q * RLS) + 1);
+                if ((ry > (pb - 100)) && (ry < (ct + 100)) && (emon.Port.cellsAt(rm, (q * RLS) + 2) < tx1) && (emon.Port.cellsAt(rm, (q * RLS) + 3) > tx0)) {
+                    return 0;
+                }
+            }
+            q += 1;
+        }
+        return 1;
+    }
+    public static int tbStackHead(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells rm, emon.Port.Cells sx) {
+        // D1239 (ICDAR us-037): a header whose labels are stacked a word or two to a line (`Body / Weight / (g)`, `Weight / Relative /
+        // to / Controls / (%)`) is read as a row per line, and a word wider than its column spans the next (`Weight Controls`).
+        // The first run of three header rows or more that each continue the one before (`tb-stack-joins`) is one row, a cell to each
+        // column of a header row that has one (the reference): each word goes to the column that holds its centre, top to bottom. A rule
+        // (booktabs' cmidrule under `Postnatal Day 1`, the rule over the body) or a label across columns is a tier of its own, and parts
+        // the run, and so does a row whose label leaves its column blank before the next line (`tb-stack-gap`): the run starts under it.
+        // Only a table not ruled throughout, and not on a receipt (its key lines, `Receipt C10185674 / Date 25/01/2024 / Item`, are set
+        // as tight, and are read by its own passes). `sx` is scratch. Answers the rows folded away.
+        int b = k * Tagtable.TBS;
+        int cols = emon.Port.cellsAt(tb, b + 8);
+        int first = emon.Port.cellsAt(tb, b + 9);
+        int count = emon.Port.cellsAt(tb, b + 10);
+        int nh = 0;
+        int r = 0;
+        int j = 0;
+        int i = 0;
+        int a = 0;
+        int c = 0;
+        int f = 0;
+        int lo = -1;
+        int hi = -1;
+        int s0 = 0;
+        int ref = -1;
+        int p0 = 0;
+        int p1 = 0;
+        int ok = 0;
+        int tx0 = 2000000000;
+        int tx1 = -2000000000;
+        int ty0 = 2000000000;
+        int ty1 = -2000000000;
+        int start = 0;
+        int lend = 0;
+        int out = 0;
+        int drop = 0;
+        int skip = 0;
+        int w = 0;
+        int dest = 0;
+        int n = 0;
+        if ((emon.Port.cellsAt(tb, b + 5) == PF_RULED) || (cols < 3)) {
+            return 0;
+        }
+        nh = tbHeadRows(tb, k, wd, et, tc, tw);
+        if ((nh < 3) || (cols > (count / nh))) {
+            return 0;
+        }
+        // The reference: the lowest header row with a cell to each column, each one column and one row.
+        r = nh - 1;
+        while ((r >= 0) && (ref < 0)) {
+            p0 = tbStackRowStart(tc, first, count, r);
+            p1 = tbStackRowStart(tc, first, count, r + 1);
+            if ((p1 - p0) == cols) {
+                ok = 1;
+                c = p0;
+                while (c < p1) {
+                    if ((emon.Port.cellsAt(tc, (c * TCS) + 2) != 1) || (emon.Port.cellsAt(tc, (c * TCS) + 3) != 1) || (emon.Port.cellsAt(tc, (c * TCS) + 1) != (c - p0))) {
+                        ok = 0;
+                    }
+                    c += 1;
+                }
+                if (ok == 1) {
+                    ref = p0;
+                }
+            }
+            r -= 1;
+        }
+        if (ref < 0) {
+            return 0;
+        }
+        c = first;
+        while (c < (first + count)) {
+            if (emon.Port.cellsAt(tc, (c * TCS) + 4) < tx0) {
+                tx0 = emon.Port.cellsAt(tc, (c * TCS) + 4);
+            }
+            if (emon.Port.cellsAt(tc, (c * TCS) + 6) > tx1) {
+                tx1 = emon.Port.cellsAt(tc, (c * TCS) + 6);
+            }
+            c += 1;
+        }
+        s0 = 0;
+        r = 1;
+        while ((r <= nh) && (hi < 0)) {
+            if ((r == nh) || (tbStackJoins(wd, tc, tw, rm, first, count, ref, cols, tx0, tx1, r) == 0)) {
+                if ((r - s0) >= 3) {
+                    lo = s0;
+                    hi = r - 1;
+                }
+                s0 = r;
+            }
+            r += 1;
+        }
+        if (hi < 0) {
+            return 0;
+        }
+        while ((lo < hi) && (tbStackGap(wd, tc, tw, first, count, ref, cols, lo, hi) == 1)) {
+            lo += 1;
+        }
+        if ((hi - lo) < 2) {
+            return 0;
+        }
+        start = tbStackRowStart(tc, first, count, lo);
+        lend = tbStackRowStart(tc, first, count, hi + 1);
+        if ((lend - start) < cols) {
+            return 0;
+        }
+        // sx: the reference row's cells, then each column's first word in tw and its count.
+        emon.Port.cellsDrop(sx, 0);
+        i = 0;
+        while (i < (cols * TCS)) {
+            emon.Port.cellsPush(sx, emon.Port.cellsAt(tc, (ref * TCS) + i));
+            i += 1;
+        }
+        c = start;
+        while (c < lend) {
+            if (emon.Port.cellsAt(tc, (c * TCS) + 5) < ty0) {
+                ty0 = emon.Port.cellsAt(tc, (c * TCS) + 5);
+            }
+            if (emon.Port.cellsAt(tc, (c * TCS) + 7) > ty1) {
+                ty1 = emon.Port.cellsAt(tc, (c * TCS) + 7);
+            }
+            c += 1;
+        }
+        j = 0;
+        while (j < cols) {
+            dest = emon.Port.cellsLen(tw);
+            n = 0;
+            c = start;
+            while (c < lend) {
+                a = c * TCS;
+                i = 0;
+                while (i < emon.Port.cellsAt(tc, a + 9)) {
+                    w = emon.Port.cellsAt(tw, emon.Port.cellsAt(tc, a + 8) + i);
+                    if (tbStackCol(tc, ref, cols, (Evidence.wdGet(wd, w, Evidence.hdX0()) + Evidence.wdGet(wd, w, Evidence.hdX1())) / 2) == j) {
+                        emon.Port.cellsPush(tw, w);
+                        n += 1;
+                    }
+                    i += 1;
+                }
+                c += 1;
+            }
+            emon.Port.cellsPush(sx, dest);
+            emon.Port.cellsPush(sx, n);
+            j += 1;
+        }
+        out = lend - cols;
+        j = 0;
+        while (j < cols) {
+            a = (out + j) * TCS;
+            f = 0;
+            while (f < TCS) {
+                emon.Port.cellsSet(tc, a + f, emon.Port.cellsAt(sx, (j * TCS) + f));
+                f += 1;
+            }
+            emon.Port.cellsSet(tc, a, hi);
+            emon.Port.cellsSet(tc, a + 1, j);
+            emon.Port.cellsSet(tc, a + 2, 1);
+            emon.Port.cellsSet(tc, a + 3, 1);
+            emon.Port.cellsSet(tc, a + 5, ty0);
+            emon.Port.cellsSet(tc, a + 7, ty1);
+            emon.Port.cellsSet(tc, a + 8, emon.Port.cellsAt(sx, (cols * TCS) + (2 * j)));
+            emon.Port.cellsSet(tc, a + 9, emon.Port.cellsAt(sx, (cols * TCS) + ((2 * j) + 1)));
+            j += 1;
+        }
+        skip = hi - lo;
+        drop = out - start;
+        i = start * TCS;
+        while (i > (first * TCS)) {
+            i -= 1;
+            emon.Port.cellsSet(tc, i + (drop * TCS), emon.Port.cellsAt(tc, i));
+        }
+        i = out;
+        while (i < (first + count)) {
+            emon.Port.cellsSet(tc, i * TCS, emon.Port.cellsAt(tc, i * TCS) - skip);
+            i += 1;
+        }
+        emon.Port.cellsSet(tb, b + 7, emon.Port.cellsAt(tb, b + 7) - skip);
+        emon.Port.cellsSet(tb, b + 9, first + drop);
+        emon.Port.cellsSet(tb, b + 10, count - drop);
+        if (emon.Port.cellsAt(tb, b + 22) > skip) {
+            emon.Port.cellsSet(tb, b + 22, emon.Port.cellsAt(tb, b + 22) - skip);
+        }
+        if (emon.Port.cellsAt(tb, b + 11) > skip) {
+            emon.Port.cellsSet(tb, b + 11, emon.Port.cellsAt(tb, b + 11) - skip);
+        }
+        return skip;
+    }
     public static int tbHeaderSpans(emon.Port.Cells tb, int k, emon.Port.Cells tc) {
         // Text-based tables have no rules to say where a header cell spans: a header cell whose cell below it is
         // empty spans down (the empty cell is absorbed: flag 1), and a header cell followed by empty cells over cells
@@ -13752,6 +14103,9 @@ public final class Table {
                         tbFitKept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
                     }
                     tbFrame(tb, k, wd, et, tc, tw, ln, li, lj, tq);
+                    if (receipt == 0) {
+                        tbStackHead(tb, k, wd, et, tc, tw, s1, s13);
+                    }
                     int head = tbHeadRows(tb, k, wd, et, tc, tw);
                     emon.Port.cellsSet(tb, (k * Tagtable.TBS) + 11, head);
                     tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4);

@@ -10066,6 +10066,364 @@ func tbWrapHead(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *por
 	return skip
 }
 
+func tbStackRowStart(tc *port.Cells, first int32, count int32, r int32) int32 {
+	// The index of the first cell of table row r among the cells first..first+count (in row order); first+count when none.
+	var c int32 = first
+	for c < (first + count) {
+		if port.CellsAt(tc, c*tcs) >= r {
+			return c
+		}
+		c += 1
+	}
+	return first + count
+}
+
+func tbStackCol(tc *port.Cells, ref int32, cols int32, x int32) int32 {
+	// The column of the reference row (cells ref..ref+cols, one to a column) whose cell holds x: the last whose left is at or
+	// before it, the first when none is.
+	var j int32 = cols - 1
+	for j > 0 {
+		if port.CellsAt(tc, ((ref+j)*tcs)+4) <= x {
+			return j
+		}
+		j -= 1
+	}
+	return 0
+}
+
+func tbStackRowBox(wd *port.Cells, tc *port.Cells, tw *port.Cells, c0 int32, c1 int32, ref int32, cols int32, which int32) int32 {
+	// The top (which 0) or the bottom (which 1) of the words in the cells c0..c1 (one row), -1 when they have none. With which 2,
+	// 1 when the row is the line of stacked labels, not a tier: no two words next on it fall in different columns of the reference row
+	// `ref` less than half a line's height apart (a label across columns, `Postnatal Day 1`; labels in columns part at a gutter),
+	// and no word is centred over a cut between two columns.
+	var c int32 = c0
+	var i int32 = 0
+	var w int32 = 0
+	var a int32 = 0
+	var col int32 = 0
+	var pc int32 = -1
+	var px int32 = 0
+	var top int32 = 2000000000
+	var bot int32 = -2000000000
+	for c < c1 {
+		a = c * tcs
+		i = 0
+		for i < port.CellsAt(tc, a+9) {
+			w = port.CellsAt(tw, port.CellsAt(tc, a+8)+i)
+			if evidence.WdGet(wd, w, evidence.HdY0()) < top {
+				top = evidence.WdGet(wd, w, evidence.HdY0())
+			}
+			if evidence.WdGet(wd, w, evidence.HdY1()) > bot {
+				bot = evidence.WdGet(wd, w, evidence.HdY1())
+			}
+			if which == 2 {
+				col = tbStackCol(tc, ref, cols, (evidence.WdGet(wd, w, evidence.HdX0())+evidence.WdGet(wd, w, evidence.HdX1()))/2)
+				if (pc >= 0) && (col != pc) && ((2 * (evidence.WdGet(wd, w, evidence.HdX0()) - px)) < (evidence.WdGet(wd, w, evidence.HdY1()) - evidence.WdGet(wd, w, evidence.HdY0()))) {
+					return 0
+				}
+				// A word centred over a cut (a third of it or more on each side) is a group label over both columns.
+				if col > 0 {
+					var cut int32 = port.CellsAt(tc, ((ref+col)*tcs)+4)
+					var wx0 int32 = evidence.WdGet(wd, w, evidence.HdX0())
+					var wx1 int32 = evidence.WdGet(wd, w, evidence.HdX1())
+					if ((3 * (cut - wx0)) >= (wx1 - wx0)) && ((3 * (wx1 - cut)) >= (wx1 - wx0)) {
+						return 0
+					}
+				}
+				if (col + 1) < cols {
+					var cut int32 = port.CellsAt(tc, ((ref+(col+1))*tcs)+4)
+					var wx0 int32 = evidence.WdGet(wd, w, evidence.HdX0())
+					var wx1 int32 = evidence.WdGet(wd, w, evidence.HdX1())
+					if ((3 * (cut - wx0)) >= (wx1 - wx0)) && ((3 * (wx1 - cut)) >= (wx1 - wx0)) {
+						return 0
+					}
+				}
+				pc = col
+				px = evidence.WdGet(wd, w, evidence.HdX1())
+			}
+			i += 1
+		}
+		c += 1
+	}
+	if which == 2 {
+		return 1
+	}
+	if top > bot {
+		return -1
+	}
+	if which == 0 {
+		return top
+	}
+	return bot
+}
+
+func tbStackHas(wd *port.Cells, tc *port.Cells, tw *port.Cells, first int32, count int32, ref int32, cols int32, r int32, j int32) int32 {
+	// 1 when header row r has a word whose centre is in column j of the reference row.
+	var c1 int32 = tbStackRowStart(tc, first, count, r+1)
+	var c int32 = tbStackRowStart(tc, first, count, r)
+	var i int32 = 0
+	var w int32 = 0
+	for c < c1 {
+		i = 0
+		for i < port.CellsAt(tc, (c*tcs)+9) {
+			w = port.CellsAt(tw, port.CellsAt(tc, (c*tcs)+8)+i)
+			if tbStackCol(tc, ref, cols, (evidence.WdGet(wd, w, evidence.HdX0())+evidence.WdGet(wd, w, evidence.HdX1()))/2) == j {
+				return 1
+			}
+			i += 1
+		}
+		c += 1
+	}
+	return 0
+}
+
+func tbStackGap(wd *port.Cells, tc *port.Cells, tw *port.Cells, first int32, count int32, ref int32, cols int32, lo int32, hi int32) int32 {
+	// 1 when some column's words in rows lo..hi are not on consecutive lines: a group label (`Sales` over its columns, then two
+	// blank lines and `Cost`) is not the first line of a stacked label.
+	var j int32 = 0
+	var r int32 = 0
+	var seen int32 = 0
+	var ended int32 = 0
+	var h int32 = 0
+	for j < cols {
+		seen = 0
+		ended = 0
+		r = lo
+		for r <= hi {
+			h = tbStackHas(wd, tc, tw, first, count, ref, cols, r, j)
+			if (h == 1) && (ended == 1) {
+				return 1
+			}
+			if h == 1 {
+				seen = 1
+			}
+			if (h == 0) && (seen == 1) {
+				ended = 1
+			}
+			r += 1
+		}
+		j += 1
+	}
+	return 0
+}
+
+func tbStackJoins(wd *port.Cells, tc *port.Cells, tw *port.Cells, rm *port.Cells, first int32, count int32, ref int32, cols int32, tx0 int32, tx1 int32, r int32) int32 {
+	// 1 when header row r continues row r-1 as the lines of stacked labels: both rows have words and are no tier (`tb-stack-row-box`);
+	// row r begins within half a line's height under row r-1 ends (as `tb-wrap-head`: lines set looser are tiers), and no
+	// horizontal rule over tx0..tx1 lies between them.
+	var p0 int32 = tbStackRowStart(tc, first, count, r-1)
+	var p1 int32 = tbStackRowStart(tc, first, count, r)
+	var r1 int32 = tbStackRowStart(tc, first, count, r+1)
+	var q int32 = 0
+	var ry int32 = 0
+	if (tbStackRowBox(wd, tc, tw, p0, p1, ref, cols, 2) == 0) || (tbStackRowBox(wd, tc, tw, p1, r1, ref, cols, 2) == 0) {
+		return 0
+	}
+	var pt int32 = tbStackRowBox(wd, tc, tw, p0, p1, ref, cols, 0)
+	var pb int32 = tbStackRowBox(wd, tc, tw, p0, p1, ref, cols, 1)
+	var ct int32 = tbStackRowBox(wd, tc, tw, p1, r1, ref, cols, 0)
+	if (pt < 0) || (ct < 0) || (ct < pt) || ((2 * (ct - pb)) > (pb - pt)) {
+		return 0
+	}
+	for q < tbRowsOf(rm, rls) {
+		if port.CellsAt(rm, q*rls) == 0 {
+			ry = port.CellsAt(rm, (q*rls)+1)
+			if (ry > (pb - 100)) && (ry < (ct + 100)) && (port.CellsAt(rm, (q*rls)+2) < tx1) && (port.CellsAt(rm, (q*rls)+3) > tx0) {
+				return 0
+			}
+		}
+		q += 1
+	}
+	return 1
+}
+
+func tbStackHead(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, rm *port.Cells, sx *port.Cells) int32 {
+	// D1239 (ICDAR us-037): a header whose labels are stacked a word or two to a line (`Body / Weight / (g)`, `Weight / Relative /
+	// to / Controls / (%)`) is read as a row per line, and a word wider than its column spans the next (`Weight Controls`).
+	// The first run of three header rows or more that each continue the one before (`tb-stack-joins`) is one row, a cell to each
+	// column of a header row that has one (the reference): each word goes to the column that holds its centre, top to bottom. A rule
+	// (booktabs' cmidrule under `Postnatal Day 1`, the rule over the body) or a label across columns is a tier of its own, and parts
+	// the run, and so does a row whose label leaves its column blank before the next line (`tb-stack-gap`): the run starts under it.
+	// Only a table not ruled throughout, and not on a receipt (its key lines, `Receipt C10185674 / Date 25/01/2024 / Item`, are set
+	// as tight, and are read by its own passes). `sx` is scratch. Answers the rows folded away.
+	var b int32 = k * tagtable.Tbs
+	var cols int32 = port.CellsAt(tb, b+8)
+	var first int32 = port.CellsAt(tb, b+9)
+	var count int32 = port.CellsAt(tb, b+10)
+	var nh int32 = 0
+	var r int32 = 0
+	var j int32 = 0
+	var i int32 = 0
+	var a int32 = 0
+	var c int32 = 0
+	var f int32 = 0
+	var lo int32 = -1
+	var hi int32 = -1
+	var s0 int32 = 0
+	var ref int32 = -1
+	var p0 int32 = 0
+	var p1 int32 = 0
+	var ok int32 = 0
+	var tx0 int32 = 2000000000
+	var tx1 int32 = -2000000000
+	var ty0 int32 = 2000000000
+	var ty1 int32 = -2000000000
+	var start int32 = 0
+	var lend int32 = 0
+	var out int32 = 0
+	var drop int32 = 0
+	var skip int32 = 0
+	var w int32 = 0
+	var dest int32 = 0
+	var n int32 = 0
+	if (port.CellsAt(tb, b+5) == pfRuled) || (cols < 3) {
+		return 0
+	}
+	nh = tbHeadRows(tb, k, wd, et, tc, tw)
+	if (nh < 3) || (cols > (count / nh)) {
+		return 0
+	}
+	// The reference: the lowest header row with a cell to each column, each one column and one row.
+	r = nh - 1
+	for (r >= 0) && (ref < 0) {
+		p0 = tbStackRowStart(tc, first, count, r)
+		p1 = tbStackRowStart(tc, first, count, r+1)
+		if (p1 - p0) == cols {
+			ok = 1
+			c = p0
+			for c < p1 {
+				if (port.CellsAt(tc, (c*tcs)+2) != 1) || (port.CellsAt(tc, (c*tcs)+3) != 1) || (port.CellsAt(tc, (c*tcs)+1) != (c - p0)) {
+					ok = 0
+				}
+				c += 1
+			}
+			if ok == 1 {
+				ref = p0
+			}
+		}
+		r -= 1
+	}
+	if ref < 0 {
+		return 0
+	}
+	c = first
+	for c < (first + count) {
+		if port.CellsAt(tc, (c*tcs)+4) < tx0 {
+			tx0 = port.CellsAt(tc, (c*tcs)+4)
+		}
+		if port.CellsAt(tc, (c*tcs)+6) > tx1 {
+			tx1 = port.CellsAt(tc, (c*tcs)+6)
+		}
+		c += 1
+	}
+	s0 = 0
+	r = 1
+	for (r <= nh) && (hi < 0) {
+		if (r == nh) || (tbStackJoins(wd, tc, tw, rm, first, count, ref, cols, tx0, tx1, r) == 0) {
+			if (r - s0) >= 3 {
+				lo = s0
+				hi = r - 1
+			}
+			s0 = r
+		}
+		r += 1
+	}
+	if hi < 0 {
+		return 0
+	}
+	for (lo < hi) && (tbStackGap(wd, tc, tw, first, count, ref, cols, lo, hi) == 1) {
+		lo += 1
+	}
+	if (hi - lo) < 2 {
+		return 0
+	}
+	start = tbStackRowStart(tc, first, count, lo)
+	lend = tbStackRowStart(tc, first, count, hi+1)
+	if (lend - start) < cols {
+		return 0
+	}
+	// sx: the reference row's cells, then each column's first word in tw and its count.
+	port.CellsDrop(sx, 0)
+	i = 0
+	for i < (cols * tcs) {
+		port.CellsPush(sx, port.CellsAt(tc, (ref*tcs)+i))
+		i += 1
+	}
+	c = start
+	for c < lend {
+		if port.CellsAt(tc, (c*tcs)+5) < ty0 {
+			ty0 = port.CellsAt(tc, (c*tcs)+5)
+		}
+		if port.CellsAt(tc, (c*tcs)+7) > ty1 {
+			ty1 = port.CellsAt(tc, (c*tcs)+7)
+		}
+		c += 1
+	}
+	j = 0
+	for j < cols {
+		dest = port.CellsLen(tw)
+		n = 0
+		c = start
+		for c < lend {
+			a = c * tcs
+			i = 0
+			for i < port.CellsAt(tc, a+9) {
+				w = port.CellsAt(tw, port.CellsAt(tc, a+8)+i)
+				if tbStackCol(tc, ref, cols, (evidence.WdGet(wd, w, evidence.HdX0())+evidence.WdGet(wd, w, evidence.HdX1()))/2) == j {
+					port.CellsPush(tw, w)
+					n += 1
+				}
+				i += 1
+			}
+			c += 1
+		}
+		port.CellsPush(sx, dest)
+		port.CellsPush(sx, n)
+		j += 1
+	}
+	out = lend - cols
+	j = 0
+	for j < cols {
+		a = (out + j) * tcs
+		f = 0
+		for f < tcs {
+			port.CellsSet(tc, a+f, port.CellsAt(sx, (j*tcs)+f))
+			f += 1
+		}
+		port.CellsSet(tc, a, hi)
+		port.CellsSet(tc, a+1, j)
+		port.CellsSet(tc, a+2, 1)
+		port.CellsSet(tc, a+3, 1)
+		port.CellsSet(tc, a+5, ty0)
+		port.CellsSet(tc, a+7, ty1)
+		port.CellsSet(tc, a+8, port.CellsAt(sx, (cols*tcs)+(2*j)))
+		port.CellsSet(tc, a+9, port.CellsAt(sx, (cols*tcs)+((2*j)+1)))
+		j += 1
+	}
+	skip = hi - lo
+	drop = out - start
+	i = start * tcs
+	for i > (first * tcs) {
+		i -= 1
+		port.CellsSet(tc, i+(drop*tcs), port.CellsAt(tc, i))
+	}
+	i = out
+	for i < (first + count) {
+		port.CellsSet(tc, i*tcs, port.CellsAt(tc, i*tcs)-skip)
+		i += 1
+	}
+	port.CellsSet(tb, b+7, port.CellsAt(tb, b+7)-skip)
+	port.CellsSet(tb, b+9, first+drop)
+	port.CellsSet(tb, b+10, count-drop)
+	if port.CellsAt(tb, b+22) > skip {
+		port.CellsSet(tb, b+22, port.CellsAt(tb, b+22)-skip)
+	}
+	if port.CellsAt(tb, b+11) > skip {
+		port.CellsSet(tb, b+11, port.CellsAt(tb, b+11)-skip)
+	}
+	return skip
+}
+
 func tbHeaderSpans(tb *port.Cells, k int32, tc *port.Cells) int32 {
 	// Text-based tables have no rules to say where a header cell spans: a header cell whose cell below it is
 	// empty spans down (the empty cell is absorbed: flag 1), and a header cell followed by empty cells over cells
@@ -14193,6 +14551,9 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 					tbFitKept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx)
 				}
 				tbFrame(tb, k, wd, et, tc, tw, ln, li, lj, tq)
+				if receipt == 0 {
+					tbStackHead(tb, k, wd, et, tc, tw, s1, s13)
+				}
 				var head int32 = tbHeadRows(tb, k, wd, et, tc, tw)
 				port.CellsSet(tb, (k*tagtable.Tbs)+11, head)
 				tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4)

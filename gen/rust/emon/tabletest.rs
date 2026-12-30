@@ -2307,6 +2307,91 @@ pub(crate) fn tt_leader(mut wd: &mut crate::port::Cells, mut ln: &mut crate::por
     return 0;
 }
 #[test]
+fn test_the_lines_of_a_stacked_header_are_one_row() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    // D1239 (ICDAR us-037): under a tier of day labels, each over its two columns on a short rule, a header whose labels are stacked
+    // a word to a line (`Body / Weight / (g)`, `Weight / Relative / (%)`), then a rule and rows of figures. The four lines are one row,
+    // each column its own label; the tier over its rule keeps a row of its own.
+    tt_rule(pa, 7000, 9950, 50000, 10050);
+    tt_rule(pa, 20000, 11250, 34000, 11350);
+    tt_rule(pa, 36000, 11250, 50000, 11350);
+    tt_rule(pa, 7000, 16450, 50000, 16550);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Day")[..], 25000, 10200, 27500, 11000, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("1")[..], 27900, 10200, 28500, 11000, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Day")[..], 41000, 10200, 43500, 11000, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("4")[..], 43900, 10200, 44500, 11000, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Weight")[..], 27300, 11600, 30900, 12400, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Weight")[..], 43300, 11600, 46900, 12400, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Body")[..], 20300, 12750, 22700, 13550, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Relative")[..], 27300, 12750, 32100, 13550, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Body")[..], 36300, 12750, 38700, 13550, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Relative")[..], 43300, 12750, 48100, 13550, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Dose")[..], 7300, 13900, 9700, 14700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("No.")[..], 14000, 13900, 15800, 14700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Weight")[..], 20300, 13900, 23900, 14700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("(%)")[..], 27300, 13900, 29100, 14700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Weight")[..], 36300, 13900, 39900, 14700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("(%)")[..], 43300, 13900, 45100, 14700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("(ppm)")[..], 7300, 15050, 10300, 15850, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("(g)")[..], 20300, 15050, 22100, 15850, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("(g)")[..], 36300, 15050, 38100, 15850, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("0.0")[..], 7300, 16800, 9100, 17600, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("3.0")[..], 14000, 16800, 15800, 17600, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("5.9")[..], 20300, 16800, 22100, 17600, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("10.0")[..], 27300, 16800, 29700, 17600, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("8.0")[..], 36300, 16800, 38100, 17600, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("9.9")[..], 43300, 16800, 45100, 17600, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("2.5")[..], 7300, 18100, 9100, 18900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("3.1")[..], 14000, 18100, 15800, 18900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("5.8")[..], 20300, 18100, 22100, 18900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("10.1")[..], 27300, 18100, 29700, 18900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("8.1")[..], 36300, 18100, 38100, 18900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("9.8")[..], 43300, 18100, 45100, 18900, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("5.0")[..], 7300, 19400, 9100, 20200, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("3.2")[..], 14000, 19400, 15800, 20200, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("5.7")[..], 20300, 19400, 22100, 20200, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("10.2")[..], 27300, 19400, 29700, 20200, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("8.2")[..], 36300, 19400, 38100, 20200, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("9.7")[..], 43300, 19400, 45100, 20200, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("7.5")[..], 7300, 20700, 9100, 21500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("3.3")[..], 14000, 20700, 15800, 21500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("5.6")[..], 20300, 20700, 22100, 21500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("10.3")[..], 27300, 20700, 29700, 21500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("8.3")[..], 36300, 20700, 38100, 21500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("9.6")[..], 43300, 20700, 45100, 21500, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("10.0")[..], 7300, 22000, 9700, 22800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("3.4")[..], 14000, 22000, 15800, 22800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("5.5")[..], 20300, 22000, 22100, 22800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("10.4")[..], 27300, 22000, 29700, 22800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("8.4")[..], 36300, 22000, 38100, 22800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("9.5")[..], 43300, 22000, 45100, 22800, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("12.5")[..], 7300, 23300, 9700, 24100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("3.5")[..], 14000, 23300, 15800, 24100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("5.4")[..], 20300, 23300, 22100, 24100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("10.5")[..], 27300, 23300, 29700, 24100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("8.5")[..], 36300, 23300, 38100, 24100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("9.4")[..], 43300, 23300, 45100, 24100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("15.0")[..], 7300, 24600, 9700, 25400, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("3.6")[..], 14000, 24600, 15800, 25400, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("5.3")[..], 20300, 24600, 22100, 25400, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("10.6")[..], 27300, 24600, 29700, 25400, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("8.6")[..], 36300, 24600, 38100, 25400, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("9.3")[..], 43300, 24600, 45100, 25400, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("17.5")[..], 7300, 25900, 9700, 26700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("3.7")[..], 14000, 25900, 15800, 26700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("5.2")[..], 20300, 25900, 22100, 26700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("10.7")[..], 27300, 25900, 29700, 26700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("8.7")[..], 36300, 25900, 38100, 26700, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("9.2")[..], 43300, 25900, 45100, 26700, 0);
+    tt_rule(pa, 7000, 27350, 50000, 27450);
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "stacked header: well formed");
+    crate::testport::assert_text(t, "T6p;Gh;R;Ch[];Ch[];Cc2h[Day 1];Cc2h[Day 4];R;Ch[Dose (ppm)];Ch[No.];Ch[Body Weight (g)];Ch[Weight Relative (%)];Ch[Body Weight (g)];Ch[Weight Relative (%)];Gb;R;Cs[0.0];C[3.0];C[5.9];C[10.0];C[8.0];C[9.9];R;Cs[2.5];C[3.1];C[5.8];C[10.1];C[8.1];C[9.8];R;Cs[5.0];C[3.2];C[5.7];C[10.2];C[8.2];C[9.7];R;Cs[7.5];C[3.3];C[5.6];C[10.3];C[8.3];C[9.6];R;Cs[10.0];C[3.4];C[5.5];C[10.4];C[8.4];C[9.5];R;Cs[12.5];C[3.5];C[5.4];C[10.5];C[8.5];C[9.4];R;Cs[15.0];C[3.6];C[5.3];C[10.6];C[8.6];C[9.3];R;Cs[17.5];C[3.7];C[5.2];C[10.7];C[8.7];C[9.2];", "the tier, then one row of stacked labels");
+}
+#[test]
 fn test_the_rows_above_the_first_row_of_amounts_are_the_header() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -2315,6 +2400,7 @@ fn test_the_rows_above_the_first_row_of_amounts_are_the_header() {
     let t: &mut String = &mut crate::port::new_text();
     // The BLS and BEA tables: a header of cells that wrap into lines (a group's name, `Aug.`, `2026`), in the type of the body and not bold, over rows of
     // amounts with a decimal point: the header is every row above the first of them (before: the first row alone, or none).
+    // D1239: the three lines are one header row, each cell its wrapped lines (`Raw Aug. 2026`).
     tt_at(wd, ln, et, &crate::testport::text_blob("Raw")[..], 20000, 10000, 0, 0);
     tt_at(wd, ln, et, &crate::testport::text_blob("Adj")[..], 30000, 10000, 0, 0);
     tt_at(wd, ln, et, &crate::testport::text_blob("Aug.")[..], 20000, 11200, 0, 0);
@@ -2329,7 +2415,7 @@ fn test_the_rows_above_the_first_row_of_amounts_are_the_header() {
     tt_row3(wd, ln, et, 20800, &crate::testport::text_blob("Tolls")[..], &crate::testport::text_blob("15.5")[..], &crate::testport::text_blob("6.2")[..]);
     tt_row3(wd, ln, et, 22400, &crate::testport::text_blob("Power")[..], &crate::testport::text_blob("16.5")[..], &crate::testport::text_blob("7.7")[..]);
     crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "head: well formed");
-    crate::testport::assert_text(t, "T3w;Gh;R;Ch[];Ch[Raw];Ch[Adj];R;Ch[];Ch[Aug.];Ch[Jul.];R;Ch[Category];Ch[2026];Ch[2026];Gb;R;C[Food];C[13.5];C[2.7];R;C[Fuel];C[11.5];C[3.1];R;C[Rent];C[12.5];C[4.4];R;C[Cars];C[14.5];C[5.9];R;C[Tolls];C[15.5];C[6.2];R;C[Power];C[16.5];C[7.7];", "the three lines above the first row of amounts are the header (before: the first of them, the others rows of the body)");
+    crate::testport::assert_text(t, "T3w;Gh;R;Ch[Category];Ch[Raw Aug. 2026];Ch[Adj Jul. 2026];Gb;R;C[Food];C[13.5];C[2.7];R;C[Fuel];C[11.5];C[3.1];R;C[Rent];C[12.5];C[4.4];R;C[Cars];C[14.5];C[5.9];R;C[Tolls];C[15.5];C[6.2];R;C[Power];C[16.5];C[7.7];", "the three lines above the first row of amounts are the header (before: the first of them, the others rows of the body)");
 }
 #[test]
 fn test_a_block_of_totals_in_the_last_columns_is_no_part_of_a_whitespace_table() {

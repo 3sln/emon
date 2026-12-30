@@ -182,9 +182,9 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-020.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-020-str.xml",
-    "tp" : 1480,
+    "tp" : 1510,
     "gold_relations" : 1510,
-    "pred" : 1562,
+    "pred" : 1510,
     "sha256" : "d884d32bd2a1d620e0c7b5446e4d0b58ba67dab04e884839b2640b9a35749e99"
   }, {
     "id" : "us-021",
@@ -216,13 +216,13 @@
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-024-str.xml",
     "id" : "us-024",
-    "pred" : 2502,
+    "pred" : 2492,
     "sha256" : "8f731f16866f92020bad3d1710974f491df293d96b64085d997154c3e98f05a0",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-024.pdf",
     "gold_relations" : 2501,
     "kind" : "icdar",
     "resolved" : "D1227: a long booktabs table is read from its rules",
-    "tp" : 2400
+    "tp" : 2408
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-025-str.xml",
     "id" : "us-025",
@@ -338,9 +338,9 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-037.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-037-str.xml",
-    "tp" : 262,
+    "tp" : 286,
     "gold_relations" : 303,
-    "pred" : 364,
+    "pred" : 312,
     "sha256" : "d13c727079a1526cd5a82976f3d8b05d85db5433783433c9548ae2f9705d6860"
   }, {
     "id" : "us-038",
@@ -619,8 +619,8 @@
     "input" : "corpus/layout/arxiv/2005.14165.pdf",
     "resolved" : "D1226, D1227: group-label spans; the `Relative` header row",
     "tables" : 31,
-    "rows" : 365,
-    "shape_sha256" : "7ebfb9652e9b1ef418d0d44bef5fdb0e6e2a443affcacaab6e9aef91c625ac35",
+    "rows" : 363,
+    "shape_sha256" : "03a9a6ea8c7a2e8009b488afd987d8880d1a969409874643b1396fb9c615e455",
     "sha256" : "97fd272f1fdfc18677462d0292f5fbf26ca86b4d1b485c2dba03269b643a0e83"
   }, {
     "id" : "arxiv-2010.11929",
@@ -637,8 +637,8 @@
     "input" : "corpus/layout/arxiv/1810.04805.pdf",
     "resolved" : "D1228: figure boxes chain across full rules",
     "tables" : 19,
-    "rows" : 112,
-    "shape_sha256" : "c5aba39002626d572b4f42c61623567accdf1dd0e7d706da3fa815db06708ee6",
+    "rows" : 110,
+    "shape_sha256" : "45c22040ac12f20b1af78566dc42ba7fac0252be2599d2a5751a5234cfba5dc8",
     "sha256" : "5692a5514787a8c6727b4ff3b726a3385798bc68e12138d1d4af83947e2acf6e"
   }, {
     "id" : "udhr-ru-moscow",

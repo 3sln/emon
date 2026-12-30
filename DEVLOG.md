@@ -22398,3 +22398,51 @@ own, with an empty stub.
 - [x] cc226 against 225: 1 corpus record changed (no gain or loss);
   res, holdout, receipts and replays the same; 1895 laws in every arm.
 - [ ] **Signed off** (maintainer)
+
+### D1239: the lines of a stacked header are one row
+
+ICDAR us-037 stacks each header label a word or two to a line under a
+tier of `Postnatal Day N` labels: `Body / Weight / (g)`, `Weight /
+Relative / to / Controls / (%)`. Each line was a header row. A word
+wider than its narrow column (`Controls` over `No.`) spanned the next
+one at build, so later lines read `Weight Controls`.
+
+- [x] `tb-stack-head`, right after `tb-frame`. It folds the first run of
+  three header rows or more that each continue the one before
+  (`tb-stack-joins`) into one row, a cell to each column of a reference
+  header row (the lowest with one plain cell to each column). Each word
+  goes to the column holding its centre, top to bottom. A line continues
+  the one before when all of these hold:
+  - it starts within half a line's height of it, as `tb-wrap-head` asks;
+  - no horizontal rule lies between them (the cmidrule under the tier,
+    the rule over the body);
+  - neither line is a tier (`tb-stack-row-box`): no two words next on it
+    sit in different columns less than half a line apart (`Postnatal
+    Day 1`), and no word is centred over a column cut (a group label
+    over its two columns).
+- [x] A row whose label leaves its column blank before the next line is
+  a group label (`Sales` over three columns), and the run starts under
+  it (`tb-stack-gap`).
+- [x] Not on receipt pages: their key lines (`Receipt C10185674 / Date
+  25/01/2024 / Item`, issue 58's sg-050) are set as tight, and are read
+  by the receipt passes.
+- [x] Laws:
+  - New: `test-the-lines-of-a-stacked-header-are-one-row`.
+  - `test-the-rows-above-the-first-row-of-amounts-are-the-header` now
+    reads its three wrapped lines as one row (`Raw Aug. 2026`), as its
+    comment describes them.
+  - The SDK's `test_wrapped_header_under_column_group` holds as it was.
+- [x] Table pins:
+  - us-020 exact (false relations 82 to 0, true 1480 to 1510).
+  - us-037 false 102 to 26 (true 262 to 286).
+  - us-024 false 102 to 84.
+  - GPT-3's participants table has one header row.
+  - Cost: BERT's `Dev Set` tier (no rule under it, centred on the middle
+    column) folds into `MRPC (Acc)`.
+- [x] General layouts: the half-year statements' column headers (`26
+  weeks ended 31-Dec-20 Unaudited`, `For the three months ended ...`)
+  are one cell each (pdfa-eng-wds_0, pdfa-eng-wds_25).
+- [x] cc227 against 226: 4 corpus records changed (no gain or loss);
+  res, holdout, receipts the same. Replays: 136 (one SSD timeout, which
+  passed when rerun); sdk OK; 1896 laws in every arm.
+- [ ] **Signed off** (maintainer)

@@ -9697,6 +9697,357 @@ pub(crate) fn tb_wrap_head(mut tb: &mut crate::port::Cells, k: i32, wd: &mut cra
     crate::port::cells_set(tb, b + 22, nh - skip);
     return skip;
 }
+pub(crate) fn tb_stack_row_start(tc: &mut crate::port::Cells, first: i32, count: i32, r: i32) -> i32 {
+    // The index of the first cell of table row r among the cells first..first+count (in row order); first+count when none.
+    let mut c: i32 = first;
+    while c < (first + count) {
+        if crate::port::cells_at(tc, c * TCS) >= r {
+            return c;
+        }
+        c += 1;
+    }
+    return first + count;
+}
+pub(crate) fn tb_stack_col(tc: &mut crate::port::Cells, r#ref: i32, cols: i32, x: i32) -> i32 {
+    // The column of the reference row (cells ref..ref+cols, one to a column) whose cell holds x: the last whose left is at or
+    // before it, the first when none is.
+    let mut j: i32 = cols - 1;
+    while j > 0 {
+        if crate::port::cells_at(tc, ((r#ref + j) * TCS) + 4) <= x {
+            return j;
+        }
+        j -= 1;
+    }
+    return 0;
+}
+pub(crate) fn tb_stack_row_box(wd: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, c0: i32, c1: i32, r#ref: i32, cols: i32, which: i32) -> i32 {
+    // The top (which 0) or the bottom (which 1) of the words in the cells c0..c1 (one row), -1 when they have none. With which 2,
+    // 1 when the row is the line of stacked labels, not a tier: no two words next on it fall in different columns of the reference row
+    // `ref` less than half a line's height apart (a label across columns, `Postnatal Day 1`; labels in columns part at a gutter),
+    // and no word is centred over a cut between two columns.
+    let mut c: i32 = c0;
+    let mut i: i32 = 0;
+    let mut w: i32 = 0;
+    let mut a: i32 = 0;
+    let mut col: i32 = 0;
+    let mut pc: i32 = -1;
+    let mut px: i32 = 0;
+    let mut top: i32 = 2000000000;
+    let mut bot: i32 = -2000000000;
+    while c < c1 {
+        a = c * TCS;
+        i = 0;
+        while i < crate::port::cells_at(tc, a + 9) {
+            w = crate::port::cells_at(tw, crate::port::cells_at(tc, a + 8) + i);
+            if wd_get(wd, w, hd_y0()) < top {
+                top = wd_get(wd, w, hd_y0());
+            }
+            if wd_get(wd, w, hd_y1()) > bot {
+                bot = wd_get(wd, w, hd_y1());
+            }
+            if which == 2 {
+                col = tb_stack_col(tc, r#ref, cols, (wd_get(wd, w, hd_x0()) + wd_get(wd, w, hd_x1())) / 2);
+                if (pc >= 0) && (col != pc) && ((2 * (wd_get(wd, w, hd_x0()) - px)) < (wd_get(wd, w, hd_y1()) - wd_get(wd, w, hd_y0()))) {
+                    return 0;
+                }
+                // A word centred over a cut (a third of it or more on each side) is a group label over both columns.
+                if col > 0 {
+                    let cut: i32 = crate::port::cells_at(tc, ((r#ref + col) * TCS) + 4);
+                    let wx0: i32 = wd_get(wd, w, hd_x0());
+                    let wx1: i32 = wd_get(wd, w, hd_x1());
+                    if ((3 * (cut - wx0)) >= (wx1 - wx0)) && ((3 * (wx1 - cut)) >= (wx1 - wx0)) {
+                        return 0;
+                    }
+                }
+                if (col + 1) < cols {
+                    let cut: i32 = crate::port::cells_at(tc, ((r#ref + (col + 1)) * TCS) + 4);
+                    let wx0: i32 = wd_get(wd, w, hd_x0());
+                    let wx1: i32 = wd_get(wd, w, hd_x1());
+                    if ((3 * (cut - wx0)) >= (wx1 - wx0)) && ((3 * (wx1 - cut)) >= (wx1 - wx0)) {
+                        return 0;
+                    }
+                }
+                pc = col;
+                px = wd_get(wd, w, hd_x1());
+            }
+            i += 1;
+        }
+        c += 1;
+    }
+    if which == 2 {
+        return 1;
+    }
+    if top > bot {
+        return -1;
+    }
+    if which == 0 {
+        return top;
+    }
+    return bot;
+}
+pub(crate) fn tb_stack_has(wd: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, first: i32, count: i32, r#ref: i32, cols: i32, r: i32, j: i32) -> i32 {
+    // 1 when header row r has a word whose centre is in column j of the reference row.
+    let c1: i32 = tb_stack_row_start(tc, first, count, r + 1);
+    let mut c: i32 = tb_stack_row_start(tc, first, count, r);
+    let mut i: i32 = 0;
+    let mut w: i32 = 0;
+    while c < c1 {
+        i = 0;
+        while i < crate::port::cells_at(tc, (c * TCS) + 9) {
+            w = crate::port::cells_at(tw, crate::port::cells_at(tc, (c * TCS) + 8) + i);
+            if tb_stack_col(tc, r#ref, cols, (wd_get(wd, w, hd_x0()) + wd_get(wd, w, hd_x1())) / 2) == j {
+                return 1;
+            }
+            i += 1;
+        }
+        c += 1;
+    }
+    return 0;
+}
+pub(crate) fn tb_stack_gap(wd: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, first: i32, count: i32, r#ref: i32, cols: i32, lo: i32, hi: i32) -> i32 {
+    // 1 when some column's words in rows lo..hi are not on consecutive lines: a group label (`Sales` over its columns, then two
+    // blank lines and `Cost`) is not the first line of a stacked label.
+    let mut j: i32 = 0;
+    let mut r: i32 = 0;
+    let mut seen: i32 = 0;
+    let mut ended: i32 = 0;
+    let mut h: i32 = 0;
+    while j < cols {
+        seen = 0;
+        ended = 0;
+        r = lo;
+        while r <= hi {
+            h = tb_stack_has(wd, tc, tw, first, count, r#ref, cols, r, j);
+            if (h == 1) && (ended == 1) {
+                return 1;
+            }
+            if h == 1 {
+                seen = 1;
+            }
+            if (h == 0) && (seen == 1) {
+                ended = 1;
+            }
+            r += 1;
+        }
+        j += 1;
+    }
+    return 0;
+}
+pub(crate) fn tb_stack_joins(wd: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, rm: &mut crate::port::Cells, first: i32, count: i32, r#ref: i32, cols: i32, tx0: i32, tx1: i32, r: i32) -> i32 {
+    // 1 when header row r continues row r-1 as the lines of stacked labels: both rows have words and are no tier (`tb-stack-row-box`);
+    // row r begins within half a line's height under row r-1 ends (as `tb-wrap-head`: lines set looser are tiers), and no
+    // horizontal rule over tx0..tx1 lies between them.
+    let p0: i32 = tb_stack_row_start(tc, first, count, r - 1);
+    let p1: i32 = tb_stack_row_start(tc, first, count, r);
+    let r1: i32 = tb_stack_row_start(tc, first, count, r + 1);
+    let mut q: i32 = 0;
+    let mut ry: i32 = 0;
+    if (tb_stack_row_box(wd, tc, tw, p0, p1, r#ref, cols, 2) == 0) || (tb_stack_row_box(wd, tc, tw, p1, r1, r#ref, cols, 2) == 0) {
+        return 0;
+    }
+    let pt: i32 = tb_stack_row_box(wd, tc, tw, p0, p1, r#ref, cols, 0);
+    let pb: i32 = tb_stack_row_box(wd, tc, tw, p0, p1, r#ref, cols, 1);
+    let ct: i32 = tb_stack_row_box(wd, tc, tw, p1, r1, r#ref, cols, 0);
+    if (pt < 0) || (ct < 0) || (ct < pt) || ((2 * (ct - pb)) > (pb - pt)) {
+        return 0;
+    }
+    while q < tb_rows_of(rm, RLS) {
+        if crate::port::cells_at(rm, q * RLS) == 0 {
+            ry = crate::port::cells_at(rm, (q * RLS) + 1);
+            if (ry > (pb - 100)) && (ry < (ct + 100)) && (crate::port::cells_at(rm, (q * RLS) + 2) < tx1) && (crate::port::cells_at(rm, (q * RLS) + 3) > tx0) {
+                return 0;
+            }
+        }
+        q += 1;
+    }
+    return 1;
+}
+pub(crate) fn tb_stack_head(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, rm: &mut crate::port::Cells, mut sx: &mut crate::port::Cells) -> i32 {
+    // D1239 (ICDAR us-037): a header whose labels are stacked a word or two to a line (`Body / Weight / (g)`, `Weight / Relative /
+    // to / Controls / (%)`) is read as a row per line, and a word wider than its column spans the next (`Weight Controls`).
+    // The first run of three header rows or more that each continue the one before (`tb-stack-joins`) is one row, a cell to each
+    // column of a header row that has one (the reference): each word goes to the column that holds its centre, top to bottom. A rule
+    // (booktabs' cmidrule under `Postnatal Day 1`, the rule over the body) or a label across columns is a tier of its own, and parts
+    // the run, and so does a row whose label leaves its column blank before the next line (`tb-stack-gap`): the run starts under it.
+    // Only a table not ruled throughout, and not on a receipt (its key lines, `Receipt C10185674 / Date 25/01/2024 / Item`, are set
+    // as tight, and are read by its own passes). `sx` is scratch. Answers the rows folded away.
+    let b: i32 = k * TBS;
+    let cols: i32 = crate::port::cells_at(tb, b + 8);
+    let first: i32 = crate::port::cells_at(tb, b + 9);
+    let count: i32 = crate::port::cells_at(tb, b + 10);
+    let mut nh: i32 = 0;
+    let mut r: i32 = 0;
+    let mut j: i32 = 0;
+    let mut i: i32 = 0;
+    let mut a: i32 = 0;
+    let mut c: i32 = 0;
+    let mut f: i32 = 0;
+    let mut lo: i32 = -1;
+    let mut hi: i32 = -1;
+    let mut s0: i32 = 0;
+    let mut r#ref: i32 = -1;
+    let mut p0: i32 = 0;
+    let mut p1: i32 = 0;
+    let mut ok: i32 = 0;
+    let mut tx0: i32 = 2000000000;
+    let mut tx1: i32 = -2000000000;
+    let mut ty0: i32 = 2000000000;
+    let mut ty1: i32 = -2000000000;
+    let mut start: i32 = 0;
+    let mut lend: i32 = 0;
+    let mut out: i32 = 0;
+    let mut drop: i32 = 0;
+    let mut skip: i32 = 0;
+    let mut w: i32 = 0;
+    let mut dest: i32 = 0;
+    let mut n: i32 = 0;
+    if (crate::port::cells_at(tb, b + 5) == PF_RULED) || (cols < 3) {
+        return 0;
+    }
+    nh = tb_head_rows(tb, k, wd, et, tc, tw);
+    if (nh < 3) || (cols > (count / nh)) {
+        return 0;
+    }
+    // The reference: the lowest header row with a cell to each column, each one column and one row.
+    r = nh - 1;
+    while (r >= 0) && (r#ref < 0) {
+        p0 = tb_stack_row_start(tc, first, count, r);
+        p1 = tb_stack_row_start(tc, first, count, r + 1);
+        if (p1 - p0) == cols {
+            ok = 1;
+            c = p0;
+            while c < p1 {
+                if (crate::port::cells_at(tc, (c * TCS) + 2) != 1) || (crate::port::cells_at(tc, (c * TCS) + 3) != 1) || (crate::port::cells_at(tc, (c * TCS) + 1) != (c - p0)) {
+                    ok = 0;
+                }
+                c += 1;
+            }
+            if ok == 1 {
+                r#ref = p0;
+            }
+        }
+        r -= 1;
+    }
+    if r#ref < 0 {
+        return 0;
+    }
+    c = first;
+    while c < (first + count) {
+        if crate::port::cells_at(tc, (c * TCS) + 4) < tx0 {
+            tx0 = crate::port::cells_at(tc, (c * TCS) + 4);
+        }
+        if crate::port::cells_at(tc, (c * TCS) + 6) > tx1 {
+            tx1 = crate::port::cells_at(tc, (c * TCS) + 6);
+        }
+        c += 1;
+    }
+    s0 = 0;
+    r = 1;
+    while (r <= nh) && (hi < 0) {
+        if (r == nh) || (tb_stack_joins(wd, tc, tw, rm, first, count, r#ref, cols, tx0, tx1, r) == 0) {
+            if (r - s0) >= 3 {
+                lo = s0;
+                hi = r - 1;
+            }
+            s0 = r;
+        }
+        r += 1;
+    }
+    if hi < 0 {
+        return 0;
+    }
+    while (lo < hi) && (tb_stack_gap(wd, tc, tw, first, count, r#ref, cols, lo, hi) == 1) {
+        lo += 1;
+    }
+    if (hi - lo) < 2 {
+        return 0;
+    }
+    start = tb_stack_row_start(tc, first, count, lo);
+    lend = tb_stack_row_start(tc, first, count, hi + 1);
+    if (lend - start) < cols {
+        return 0;
+    }
+    // sx: the reference row's cells, then each column's first word in tw and its count.
+    crate::port::cells_drop(sx, 0);
+    i = 0;
+    while i < (cols * TCS) {
+        crate::port::cells_push(sx, crate::port::cells_at(tc, (r#ref * TCS) + i));
+        i += 1;
+    }
+    c = start;
+    while c < lend {
+        if crate::port::cells_at(tc, (c * TCS) + 5) < ty0 {
+            ty0 = crate::port::cells_at(tc, (c * TCS) + 5);
+        }
+        if crate::port::cells_at(tc, (c * TCS) + 7) > ty1 {
+            ty1 = crate::port::cells_at(tc, (c * TCS) + 7);
+        }
+        c += 1;
+    }
+    j = 0;
+    while j < cols {
+        dest = crate::port::cells_len(tw);
+        n = 0;
+        c = start;
+        while c < lend {
+            a = c * TCS;
+            i = 0;
+            while i < crate::port::cells_at(tc, a + 9) {
+                w = crate::port::cells_at(tw, crate::port::cells_at(tc, a + 8) + i);
+                if tb_stack_col(tc, r#ref, cols, (wd_get(wd, w, hd_x0()) + wd_get(wd, w, hd_x1())) / 2) == j {
+                    crate::port::cells_push(tw, w);
+                    n += 1;
+                }
+                i += 1;
+            }
+            c += 1;
+        }
+        crate::port::cells_push(sx, dest);
+        crate::port::cells_push(sx, n);
+        j += 1;
+    }
+    out = lend - cols;
+    j = 0;
+    while j < cols {
+        a = (out + j) * TCS;
+        f = 0;
+        while f < TCS {
+            crate::port::cells_set(tc, a + f, crate::port::cells_at(sx, (j * TCS) + f));
+            f += 1;
+        }
+        crate::port::cells_set(tc, a, hi);
+        crate::port::cells_set(tc, a + 1, j);
+        crate::port::cells_set(tc, a + 2, 1);
+        crate::port::cells_set(tc, a + 3, 1);
+        crate::port::cells_set(tc, a + 5, ty0);
+        crate::port::cells_set(tc, a + 7, ty1);
+        crate::port::cells_set(tc, a + 8, crate::port::cells_at(sx, (cols * TCS) + (2 * j)));
+        crate::port::cells_set(tc, a + 9, crate::port::cells_at(sx, (cols * TCS) + ((2 * j) + 1)));
+        j += 1;
+    }
+    skip = hi - lo;
+    drop = out - start;
+    i = start * TCS;
+    while i > (first * TCS) {
+        i -= 1;
+        crate::port::cells_set(tc, i + (drop * TCS), crate::port::cells_at(tc, i));
+    }
+    i = out;
+    while i < (first + count) {
+        crate::port::cells_set(tc, i * TCS, crate::port::cells_at(tc, i * TCS) - skip);
+        i += 1;
+    }
+    crate::port::cells_set(tb, b + 7, crate::port::cells_at(tb, b + 7) - skip);
+    crate::port::cells_set(tb, b + 9, first + drop);
+    crate::port::cells_set(tb, b + 10, count - drop);
+    if crate::port::cells_at(tb, b + 22) > skip {
+        crate::port::cells_set(tb, b + 22, crate::port::cells_at(tb, b + 22) - skip);
+    }
+    if crate::port::cells_at(tb, b + 11) > skip {
+        crate::port::cells_set(tb, b + 11, crate::port::cells_at(tb, b + 11) - skip);
+    }
+    return skip;
+}
 pub(crate) fn tb_header_spans(tb: &mut crate::port::Cells, k: i32, mut tc: &mut crate::port::Cells) -> i32 {
     // Text-based tables have no rules to say where a header cell spans: a header cell whose cell below it is
     // empty spans down (the empty cell is absorbed: flag 1), and a header cell followed by empty cells over cells
@@ -13760,6 +14111,9 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
                     tb_fit_kept(p, wd, et, wi, wj, s1, an, tbo, tbk, s0, s10, s11, s12, s13, s14, s15, s16, s6, s17, s18, s7, s3, tb, k, tc, tw, tx);
                 }
                 tb_frame(tb, k, wd, et, tc, tw, ln, li, lj, tq);
+                if receipt == 0 {
+                    tb_stack_head(tb, k, wd, et, tc, tw, s1, s13);
+                }
                 let head: i32 = tb_head_rows(tb, k, wd, et, tc, tw);
                 crate::port::cells_set(tb, (k * TBS) + 11, head);
                 tb_model(tb, k, wd, et, tc, tw, tx, tbk, g4);
