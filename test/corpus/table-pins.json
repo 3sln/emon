@@ -10,7 +10,7 @@
     "gold_relations" : 750,
     "kind" : "icdar",
     "resolved" : "D1225: a label flush with an unruled band edge stays in it",
-    "tp" : 680
+    "tp" : 747
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-002-str.xml",
     "id" : "us-002",

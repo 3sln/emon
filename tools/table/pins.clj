@@ -14,6 +14,7 @@
               ones than pinned; a gain is reported and passes (re-pin with --write). A row whose one cell
               spans every column (a section label, `Actual`) is scored both across the row, as emon writes it,
               and in the stub, as some golds have it (D1241): the reading that agrees better counts.
+              Dot leaders (three dots or more, or ellipses) are taken out of both texts (D1243).
      \"shape\"  a document with no gold: the SHA-256 of its tables' shapes (page, profile, and each row's
               cells: text, rowspan, colspan). Any change fails: look at it, then --write.
 
@@ -43,6 +44,8 @@
   (-> (nfc/normalize (str s))
       (str/replace #"[\uFB00-\uFB06\u00A0\u2007\u202F]" compat)
       (str/replace #"\s+" "")
+      ;; D1243: dot leaders are layout, not content: us-001's gold keeps `With a disability............`, emon does not.
+      (str/replace #"(?:\.|\u2026|\u00B7){3,}" "")
       str/lower-case))
 
 ;; ---- adjacency relations ------------------------------------------------------------------------

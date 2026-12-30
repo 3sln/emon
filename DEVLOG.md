@@ -22548,3 +22548,16 @@ three lines or more, so these stayed two header rows, each half a label.
 - [x] cc229 against 228: 7 corpus records changed (no gain or loss);
   res, holdout, receipts and sdk the same; 1897 laws in every arm.
 - [ ] **Signed off** (maintainer)
+
+### D1243: the table pins leave dot leaders out of the texts they compare
+
+Measurement only: no change to emon's output. ICDAR us-001's gold keeps
+its stub labels' dot leaders (`With a disability............`). emon
+writes the label without them, as it does every leader. So the pins
+counted 67 false relations and 70 missed in a table read cell for cell.
+
+- [x] `tools/table/pins.clj`'s `norm` drops runs of three dots or more
+  (and ellipses, middle dots) from both texts.
+- [x] Re-pinned: us-001 true 680 to 747 of 750, false 67 to 0. No other
+  document moves.
+- [ ] **Signed off** (maintainer)
