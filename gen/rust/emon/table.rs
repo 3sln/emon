@@ -3228,9 +3228,35 @@ pub(crate) fn tb_rows(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, 
     let ppm: i32 = tb_tilt(wd, wl, n);
     return tb_row_chunks(wd, et, wl, rw, sg, n, ppm, -1);
 }
+pub(crate) fn tb_head_covers(wd: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, ra: i32, rb: i32, x: i32) -> bool {
+    // D1235: do words of the tabular rows ra..rb (two chunks or more) cover x, and only words of the first six of them, in a run of twice
+    // as many: a header's lines over the white between two columns, not a body's long descriptions (a receipt's).
+    let mut r: i32 = ra;
+    let mut k: i32 = 0;
+    let mut last: i32 = -1;
+    let mut w: i32 = 0;
+    while r < rb {
+        if crate::port::cells_at(rw, (r * RWS) + 9) >= 2 {
+            k = 0;
+            while k < crate::port::cells_at(rw, (r * RWS) + 1) {
+                w = crate::port::cells_at(wl, crate::port::cells_at(rw, r * RWS) + k);
+                if (wd_get(wd, w, hd_x0()) <= x) && (wd_get(wd, w, hd_x1()) > x) {
+                    last = r;
+                }
+                k += 1;
+            }
+        }
+        r += 1;
+    }
+    return (last >= 0) && (((last - ra) < 6) && ((rb - ra) >= (2 * ((last - ra) + 1))));
+}
 pub(crate) fn tb_channels(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, ra: i32, rb: i32, allow: i32, minw: i32, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells) -> i32 {
     // The channels of rows ra..rb: the stretches of the x axis, at least minw wide, that at most `allow` of the
     // tabular rows' words (rows of two chunks or more) cover. `st` and `en` are scratch. Answers how many.
+    // D1235 (ICDAR us-020, eu-001): a channel that some words cross (a header set right over its figures, `National desired` reaching
+    // left from the column's right edge) is cut through its widest stretch no word covers, when that is minw wide: its midpoint is no
+    // gutter, and `tb-col-of` put the crossing words in the column before. Only a channel whose midpoint the header's lines cover
+    // (`tb-head-covers`): elsewhere the cut and the columns' extents are what they were (a spanning `December 31,`'s alignment, a receipt's boxes).
     let mut r: i32 = ra;
     let mut k: i32 = 0;
     let mut sty: i32 = 0;
@@ -3240,6 +3266,10 @@ pub(crate) fn tb_channels(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
     let mut prev: i32 = 0;
     let mut cs: i32 = -1;
     let mut ce: i32 = 0;
+    let mut zbs: i32 = -1;
+    let mut zbe: i32 = -1;
+    let mut zs: i32 = -1;
+    let mut mixed: i32 = 0;
     crate::port::cells_drop(ch, 0);
     crate::port::cells_drop(st, 0);
     crate::port::cells_drop(en, 0);
@@ -3289,13 +3319,36 @@ pub(crate) fn tb_channels(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
         if cov <= allow {
             if cs < 0 {
                 cs = prev;
+                zbs = -1;
+                zbe = -1;
+                zs = -1;
+                mixed = 0;
             }
             ce = x;
+            if cov == 0 {
+                if zs < 0 {
+                    zs = prev;
+                }
+                if (x - zs) > (zbe - zbs) {
+                    zbs = zs;
+                    zbe = x;
+                }
+            } else {
+                zs = -1;
+                if x > prev {
+                    mixed = 1;
+                }
+            }
         } else {
             if cs >= 0 {
                 if (ce - cs) >= minw {
-                    crate::port::cells_push(ch, cs);
-                    crate::port::cells_push(ch, ce);
+                    if (mixed == 1) && ((zbs >= 0) && (((zbe - zbs) >= minw) && tb_head_covers(wd, wl, rw, ra, rb, (cs + ce) / 2))) {
+                        crate::port::cells_push(ch, zbs);
+                        crate::port::cells_push(ch, zbe);
+                    } else {
+                        crate::port::cells_push(ch, cs);
+                        crate::port::cells_push(ch, ce);
+                    }
                 }
                 cs = -1;
             }
@@ -3311,8 +3364,13 @@ pub(crate) fn tb_channels(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
         prev = x;
     }
     if (cs >= 0) && ((ce - cs) >= minw) {
-        crate::port::cells_push(ch, cs);
-        crate::port::cells_push(ch, ce);
+        if (mixed == 1) && ((zbs >= 0) && (((zbe - zbs) >= minw) && tb_head_covers(wd, wl, rw, ra, rb, (cs + ce) / 2))) {
+            crate::port::cells_push(ch, zbs);
+            crate::port::cells_push(ch, zbe);
+        } else {
+            crate::port::cells_push(ch, cs);
+            crate::port::cells_push(ch, ce);
+        }
     }
     return crate::port::cells_len(ch) / 2;
 }

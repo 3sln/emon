@@ -22256,3 +22256,46 @@ lines, us-021's and many arxiv tables' were body rows.
   general layouts arxiv_2, 3, 4 and 7 changed, each a header now told;
   every other check passed.
 - [ ] **Signed off** (maintainer)
+
+### D1235: a channel crossed by a header is cut through its clear white
+
+A whitespace channel between two columns is a stretch that at most a
+sixth of the tabular rows' words cover, and `tb-col-of` cuts it at its
+midpoint. A header set flush right over its figures reaches left over
+most of that white: ICDAR us-020's `National desired population overall
+exclusion rate` starts at x 222 in a channel of 208..273. The midpoint,
+240, put `National` in the column before (`international National`).
+
+- [x] `tb-channels`: a channel some words cross is pushed as its widest
+  stretch no word covers, when that is `minw` wide. This applies only
+  when the words over the channel's midpoint lie in the first six
+  tabular rows of a run at least twice as long (`tb-head-covers`): a
+  header's lines, not a body's long descriptions.
+  - Narrowing every crossed channel did more (ICDAR eu-001, 26 false
+    relations to none). But it also widened the columns' extents, which
+    lost a spanning `December 31,`'s end alignment in four laws.
+    Follow-up: read that alignment from the words, not the extents.
+- [x] Law `test-a-header-set-right-over-its-figures-is-in-their-column`.
+  Before the change it read `Covered National rate` in one cell and an
+  empty third column.
+- [x] Table pins: us-020 false relations 140 to 82, true 1456 to 1480;
+  us-018 75 to 74.
+  - The shape cases re-pinned, each a column now told: GPT-3's
+    `410 billion`, its two `Top 10 Most…` lists, a Form 990's officer
+    columns, a data sheet's `:` column.
+- [x] General layouts:
+  - arxiv_1: ResNet's `56×56` is its own column.
+  - pdfa-eng-wds_11: `Sampling depth range (m)` is split from
+    `Target/peak depth (m)`.
+  - pdfa-eng-wds_28: a 990's Yes and No columns are told apart.
+  - arxiv_6: a chart's axis labels, wrong both before and after.
+- [x] Golden `table-spans-partial`: the cut between 2025's `Units` and
+  `Revenue` moves from x 462 (through the `2025` heading) to 479.
+- [x] Four receipt replays (issues 33, 46, 49) relocked: only their
+  first column's box changes, to the end of its own longest line
+  (`Feb23' 19 10:23AM`).
+- [x] cc223 against 222: 33 corpus records changed (1 gain, no loss);
+  res, holdout and receipts the same; 136 replays ok.
+  - One replay run hit an I/O error reading the external corpus SSD;
+    the case passed when rerun.
+- [ ] **Signed off** (maintainer)

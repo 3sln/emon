@@ -613,6 +613,29 @@ func TestAWrappedHeadingOverABooktabsTableIsOneCell(emonT *testing.T) {
 	port.AssertText(emonT, t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row")
 }
 
+func TestAHeaderSetRightOverItsFiguresIsInTheirColumn(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var ln *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var pa *port.Cells = port.NewCells()
+	var t *strings.Builder = port.NewText()
+	var r int32 = 0
+	// D1235 (ICDAR us-020, eu-001): two columns of figures set flush right, and each heading set flush right over its column. The second
+	// heading reaches left over most of the white between the columns: the cut goes through the white no word crosses, not its middle.
+	ttWord(wd, ln, et, port.TextBlob("System"), 7600, 10300, 11600, 11100, 0)
+	ttWord(wd, ln, et, port.TextBlob("Covered"), 18000, 10300, 22000, 11100, 0)
+	ttWord(wd, ln, et, port.TextBlob("National"), 23000, 10300, 27000, 11100, 0)
+	ttWord(wd, ln, et, port.TextBlob("rate"), 27400, 10300, 32000, 11100, 0)
+	for r < 8 {
+		ttWord(wd, ln, et, port.TextBlob("Ohio"), 7600, 12000+(r*1100), 10200, 12800+(r*1100), 0)
+		ttWord(wd, ln, et, port.TextBlob("100"), 19800, 12000+(r*1100), 22000, 12800+(r*1100), 0)
+		ttWord(wd, ln, et, port.TextBlob("96"), 30400, 12000+(r*1100), 32000, 12800+(r*1100), 0)
+		r += 1
+	}
+	port.AssertEq(emonT, ttRun(wd, ln, et, pa, t), 0, "flush right heading: well formed")
+	port.AssertText(emonT, t, "T3w;Gh;R;Ch[System];Ch[Covered];Ch[National rate];Gb;R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];", "`National rate` heads the second column of figures")
+}
+
 func TestTheRowsOverABooktabsMidRuleAreItsHeader(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

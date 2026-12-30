@@ -591,6 +591,29 @@ fn test_a_wrapped_heading_over_a_booktabs_table_is_one_cell() {
     crate::testport::assert_text(t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row");
 }
 #[test]
+fn test_a_header_set_right_over_its_figures_is_in_their_column() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let pa: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let t: &mut String = &mut crate::port::new_text();
+    let mut r: i32 = 0;
+    // D1235 (ICDAR us-020, eu-001): two columns of figures set flush right, and each heading set flush right over its column. The second
+    // heading reaches left over most of the white between the columns: the cut goes through the white no word crosses, not its middle.
+    tt_word(wd, ln, et, &crate::testport::text_blob("System")[..], 7600, 10300, 11600, 11100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("Covered")[..], 18000, 10300, 22000, 11100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("National")[..], 23000, 10300, 27000, 11100, 0);
+    tt_word(wd, ln, et, &crate::testport::text_blob("rate")[..], 27400, 10300, 32000, 11100, 0);
+    while r < 8 {
+        tt_word(wd, ln, et, &crate::testport::text_blob("Ohio")[..], 7600, 12000 + (r * 1100), 10200, 12800 + (r * 1100), 0);
+        tt_word(wd, ln, et, &crate::testport::text_blob("100")[..], 19800, 12000 + (r * 1100), 22000, 12800 + (r * 1100), 0);
+        tt_word(wd, ln, et, &crate::testport::text_blob("96")[..], 30400, 12000 + (r * 1100), 32000, 12800 + (r * 1100), 0);
+        r += 1;
+    }
+    crate::testport::assert_eq(tt_run(wd, ln, et, pa, t), 0, "flush right heading: well formed");
+    crate::testport::assert_text(t, "T3w;Gh;R;Ch[System];Ch[Covered];Ch[National rate];Gb;R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];", "`National rate` heads the second column of figures");
+}
+#[test]
 fn test_the_rows_over_a_booktabs_mid_rule_are_its_header() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

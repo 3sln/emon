@@ -3220,9 +3220,35 @@ public final class Table {
         int ppm = tbTilt(wd, wl, n);
         return tbRowChunks(wd, et, wl, rw, sg, n, ppm, -1);
     }
+    public static boolean tbHeadCovers(emon.Port.Cells wd, emon.Port.Cells wl, emon.Port.Cells rw, int ra, int rb, int x) {
+        // D1235: do words of the tabular rows ra..rb (two chunks or more) cover x, and only words of the first six of them, in a run of twice
+        // as many: a header's lines over the white between two columns, not a body's long descriptions (a receipt's).
+        int r = ra;
+        int k = 0;
+        int last = -1;
+        int w = 0;
+        while (r < rb) {
+            if (emon.Port.cellsAt(rw, (r * RWS) + 9) >= 2) {
+                k = 0;
+                while (k < emon.Port.cellsAt(rw, (r * RWS) + 1)) {
+                    w = emon.Port.cellsAt(wl, emon.Port.cellsAt(rw, r * RWS) + k);
+                    if ((Evidence.wdGet(wd, w, Evidence.hdX0()) <= x) && (Evidence.wdGet(wd, w, Evidence.hdX1()) > x)) {
+                        last = r;
+                    }
+                    k += 1;
+                }
+            }
+            r += 1;
+        }
+        return (last >= 0) && (((last - ra) < 6) && ((rb - ra) >= (2 * ((last - ra) + 1))));
+    }
     public static int tbChannels(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int ra, int rb, int allow, int minw, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en) {
         // The channels of rows ra..rb: the stretches of the x axis, at least minw wide, that at most `allow` of the
         // tabular rows' words (rows of two chunks or more) cover. `st` and `en` are scratch. Answers how many.
+        // D1235 (ICDAR us-020, eu-001): a channel that some words cross (a header set right over its figures, `National desired` reaching
+        // left from the column's right edge) is cut through its widest stretch no word covers, when that is minw wide: its midpoint is no
+        // gutter, and `tb-col-of` put the crossing words in the column before. Only a channel whose midpoint the header's lines cover
+        // (`tb-head-covers`): elsewhere the cut and the columns' extents are what they were (a spanning `December 31,`'s alignment, a receipt's boxes).
         int r = ra;
         int k = 0;
         int sty = 0;
@@ -3232,6 +3258,10 @@ public final class Table {
         int prev = 0;
         int cs = -1;
         int ce = 0;
+        int zbs = -1;
+        int zbe = -1;
+        int zs = -1;
+        int mixed = 0;
         emon.Port.cellsDrop(ch, 0);
         emon.Port.cellsDrop(st, 0);
         emon.Port.cellsDrop(en, 0);
@@ -3281,13 +3311,36 @@ public final class Table {
             if (cov <= allow) {
                 if (cs < 0) {
                     cs = prev;
+                    zbs = -1;
+                    zbe = -1;
+                    zs = -1;
+                    mixed = 0;
                 }
                 ce = x;
+                if (cov == 0) {
+                    if (zs < 0) {
+                        zs = prev;
+                    }
+                    if ((x - zs) > (zbe - zbs)) {
+                        zbs = zs;
+                        zbe = x;
+                    }
+                } else {
+                    zs = -1;
+                    if (x > prev) {
+                        mixed = 1;
+                    }
+                }
             } else {
                 if (cs >= 0) {
                     if ((ce - cs) >= minw) {
-                        emon.Port.cellsPush(ch, cs);
-                        emon.Port.cellsPush(ch, ce);
+                        if ((mixed == 1) && ((zbs >= 0) && (((zbe - zbs) >= minw) && tbHeadCovers(wd, wl, rw, ra, rb, (cs + ce) / 2)))) {
+                            emon.Port.cellsPush(ch, zbs);
+                            emon.Port.cellsPush(ch, zbe);
+                        } else {
+                            emon.Port.cellsPush(ch, cs);
+                            emon.Port.cellsPush(ch, ce);
+                        }
                     }
                     cs = -1;
                 }
@@ -3303,8 +3356,13 @@ public final class Table {
             prev = x;
         }
         if ((cs >= 0) && ((ce - cs) >= minw)) {
-            emon.Port.cellsPush(ch, cs);
-            emon.Port.cellsPush(ch, ce);
+            if ((mixed == 1) && ((zbs >= 0) && (((zbe - zbs) >= minw) && tbHeadCovers(wd, wl, rw, ra, rb, (cs + ce) / 2)))) {
+                emon.Port.cellsPush(ch, zbs);
+                emon.Port.cellsPush(ch, zbe);
+            } else {
+                emon.Port.cellsPush(ch, cs);
+                emon.Port.cellsPush(ch, ce);
+            }
         }
         return emon.Port.cellsLen(ch) / 2;
     }

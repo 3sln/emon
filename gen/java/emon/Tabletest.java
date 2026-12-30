@@ -571,6 +571,28 @@ public final class Tabletest {
         emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "wrapped heading: well formed");
         emon.Testport.assertText(t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row");
     }
+    public static void testAHeaderSetRightOverItsFiguresIsInTheirColumn() {
+        emon.Port.Cells wd = emon.Port.newCells();
+        emon.Port.Cells ln = emon.Port.newCells();
+        emon.Port.Cells et = emon.Port.newCells();
+        emon.Port.Cells pa = emon.Port.newCells();
+        StringBuilder t = emon.Testport.newText();
+        int r = 0;
+        // D1235 (ICDAR us-020, eu-001): two columns of figures set flush right, and each heading set flush right over its column. The second
+        // heading reaches left over most of the white between the columns: the cut goes through the white no word crosses, not its middle.
+        ttWord(wd, ln, et, emon.Testport.textBlob("System"), 7600, 10300, 11600, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("Covered"), 18000, 10300, 22000, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("National"), 23000, 10300, 27000, 11100, 0);
+        ttWord(wd, ln, et, emon.Testport.textBlob("rate"), 27400, 10300, 32000, 11100, 0);
+        while (r < 8) {
+            ttWord(wd, ln, et, emon.Testport.textBlob("Ohio"), 7600, 12000 + (r * 1100), 10200, 12800 + (r * 1100), 0);
+            ttWord(wd, ln, et, emon.Testport.textBlob("100"), 19800, 12000 + (r * 1100), 22000, 12800 + (r * 1100), 0);
+            ttWord(wd, ln, et, emon.Testport.textBlob("96"), 30400, 12000 + (r * 1100), 32000, 12800 + (r * 1100), 0);
+            r += 1;
+        }
+        emon.Testport.assertEq(ttRun(wd, ln, et, pa, t), 0, "flush right heading: well formed");
+        emon.Testport.assertText(t, "T3w;Gh;R;Ch[System];Ch[Covered];Ch[National rate];Gb;R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];R;C[Ohio];C[100];C[96];", "`National rate` heads the second column of figures");
+    }
     public static void testTheRowsOverABooktabsMidRuleAreItsHeader() {
         emon.Port.Cells wd = emon.Port.newCells();
         emon.Port.Cells ln = emon.Port.newCells();

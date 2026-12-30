@@ -2675,10 +2675,28 @@
   (let [^I32 n (tb-row-words wd w0 w1 rx0 ry0 rx1 ry1 wl) ^I32 ppm (tb-tilt wd wl n)]
     (return (tb-row-chunks wd et wl rw sg n ppm -1))))
 
+(defn ^Bool tb-head-covers [^Cells wd ^Cells wl ^Cells rw ^I32 ra ^I32 rb ^I32 x]
+  (comment "D1235: do words of the tabular rows ra..rb (two chunks or more) cover x, and only words of the first six of them, in a run of twice")
+  (comment "as many: a header's lines over the white between two columns, not a body's long descriptions (a receipt's).")
+  (let [^:mut ^I32 r ra ^:mut ^I32 k 0 ^:mut ^I32 last -1 ^:mut ^I32 w 0]
+    (while (< r rb)
+      (do (if (>= (cells-at rw (+ (* r RWS) 9)) 2)
+            (do (set k 0)
+                (while (< k (cells-at rw (+ (* r RWS) 1)))
+                  (do (set w (cells-at wl (+ (cells-at rw (* r RWS)) k)))
+                      (if (and (<= (wd-get wd w (hd-x0)) x) (> (wd-get wd w (hd-x1)) x)) (set last r))
+                      (set k (+ k 1))))))
+          (set r (+ r 1))))
+    (return (and (>= last 0) (and (< (- last ra) 6) (>= (- rb ra) (* 2 (+ (- last ra) 1))))))))
+
 (defn ^I32 tb-channels [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 ra ^I32 rb ^I32 allow ^I32 minw
                         ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en]
   (comment "The channels of rows ra..rb: the stretches of the x axis, at least minw wide, that at most `allow` of the")
   (comment "tabular rows' words (rows of two chunks or more) cover. `st` and `en` are scratch. Answers how many.")
+  (comment "D1235 (ICDAR us-020, eu-001): a channel that some words cross (a header set right over its figures, `National desired` reaching")
+  (comment "left from the column's right edge) is cut through its widest stretch no word covers, when that is minw wide: its midpoint is no")
+  (comment "gutter, and `tb-col-of` put the crossing words in the column before. Only a channel whose midpoint the header's lines cover")
+  (comment "(`tb-head-covers`): elsewhere the cut and the columns' extents are what they were (a spanning `December 31,`'s alignment, a receipt's boxes).")
   (let [^:mut ^I32 r ra
         ^:mut ^I32 k 0
         ^:mut ^I32 sty 0
@@ -2687,7 +2705,8 @@
         ^:mut ^I32 cov 0
         ^:mut ^I32 prev 0
         ^:mut ^I32 cs -1
-        ^:mut ^I32 ce 0]
+        ^:mut ^I32 ce 0
+        ^:mut ^I32 zbs -1 ^:mut ^I32 zbe -1 ^:mut ^I32 zs -1 ^:mut ^I32 mixed 0]
     (cells-drop ch 0)
     (cells-drop st 0)
     (cells-drop en 0)
@@ -2727,12 +2746,18 @@
               (if (and (< j n) (< (cells-at en j) x)) (set x (cells-at en j)))
               ;; the piece (prev, x) has coverage cov
               (if (<= cov allow)
-                (do (if (< cs 0) (set cs prev))
-                    (set ce x))
+                (do (if (< cs 0) (do (set cs prev) (set zbs -1) (set zbe -1) (set zs -1) (set mixed 0)))
+                    (set ce x)
+                    (if (== cov 0)
+                      (do (if (< zs 0) (set zs prev))
+                          (if (> (- x zs) (- zbe zbs)) (do (set zbs zs) (set zbe x))))
+                      (do (set zs -1)
+                          (if (> x prev) (set mixed 1)))))
                 (do (if (>= cs 0)
                       (do (if (>= (- ce cs) minw)
-                            (do (cells-push ch cs)
-                                (cells-push ch ce)))
+                            (if (and (== mixed 1) (and (>= zbs 0) (and (>= (- zbe zbs) minw) (tb-head-covers wd wl rw ra rb (quot (+ cs ce) 2)))))
+                              (do (cells-push ch zbs) (cells-push ch zbe))
+                              (do (cells-push ch cs) (cells-push ch ce))))
                           (set cs -1)))))
               (while (and (< i n) (== (cells-at st i) x))
                 (do (set cov (+ cov 1))
@@ -2742,8 +2767,9 @@
                     (set j (+ j 1))))
               (set prev x))))
     (if (and (>= cs 0) (>= (- ce cs) minw))
-      (do (cells-push ch cs)
-          (cells-push ch ce)))
+      (if (and (== mixed 1) (and (>= zbs 0) (and (>= (- zbe zbs) minw) (tb-head-covers wd wl rw ra rb (quot (+ cs ce) 2)))))
+        (do (cells-push ch zbs) (cells-push ch zbe))
+        (do (cells-push ch cs) (cells-push ch ce))))
     (return (quot (cells-len ch) 2)))))
 
 (defn ^I32 tb-col-of [^Cells ch ^I32 x]

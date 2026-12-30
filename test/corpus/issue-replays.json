@@ -756,7 +756,7 @@
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "f90acd269f32fc81b3c1eb28d181b192c1d207b02669927b1a4c8dcec6cbd577",
+      "model_sha256": "a4cc7a05b5a3b59821290c6b57e6c5d61c89bb8648f691be8a528a8ebe407b3e",
       "sha256": {
         "inputs/expressexpense-001.jpg": "91d9ab470e100cb7d988af4d6c487e50cd1d0d467d66c74cc4efd0320f40d67a",
         "model.html": "36eb5643842369b64ee20526c8cfb8d1a7de8acb03f63fb2c5fddf8f5a687402",
@@ -1615,7 +1615,7 @@
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "65937208b88a53eb9dc0290812a8fd9ca96dafc18f7cc1f037577122c7c5f3da",
+      "model_sha256": "730be4e535ac59325adca0b3664ccd6d68513f291b0565123386a0c1c286e7e7",
       "sha256": {
         "inputs/cord033-original.jpg": "954eab4aa70b19d8b01c0a614bdc6a69777b7e3118ca156e44b7bfdd20f0741f",
         "model.html": "a73232c73a802f6dfd23febc3e1125b5f338aae8e5aa26083c9d1617ddc51e99",
@@ -1715,7 +1715,7 @@
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "a69be5ff45164411f43834d5c4b3a008fc4cc63dd643cca7084dbb641831cd63",
+      "model_sha256": "c7add50e28c126f145cf4068c97bf9e0ef9207feaaac7207e32ad74580d1b8de",
       "sha256": {
         "inputs/final-cord-059-single-p1.jpg": "0c2a5de6e76dc2110fef5e8cd49d06f7466ff424e08d6c2680e6d3893db5911e",
         "model.html": "e9c5202a99dd25d35cc986f1b61241f67d643810fb87c6c7699faac1fa80edbe",
@@ -2051,7 +2051,7 @@
         "--ocr=4",
         "--ocr-engine=mlkit-text"
       ],
-      "model_sha256": "3569c36d18a74a364319cc58df103e4ad0c792e91a28d4772b6db4e4c67ff815",
+      "model_sha256": "2d516a5dc06065dba23d2a5d7c839feac87bca970f5c7c360b4f66042bfa3adc",
       "sha256": {
         "inputs/final-cord-033-single-p1.jpg": "9fcd5bbb7c9562934b339f161c13d34e33e50429c6e08d66d046ec45218cf1d7",
         "model.html": "8eb5539a0f63a5914a1cd123472eeb0a8a96a9d011e4c0be8fc609e3de182955",

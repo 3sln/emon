@@ -3410,9 +3410,36 @@ func tbRows(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, rx0 int32, ry0 i
 	return tbRowChunks(wd, et, wl, rw, sg, n, ppm, -1)
 }
 
+func tbHeadCovers(wd *port.Cells, wl *port.Cells, rw *port.Cells, ra int32, rb int32, x int32) bool {
+	// D1235: do words of the tabular rows ra..rb (two chunks or more) cover x, and only words of the first six of them, in a run of twice
+	// as many: a header's lines over the white between two columns, not a body's long descriptions (a receipt's).
+	var r int32 = ra
+	var k int32 = 0
+	var last int32 = -1
+	var w int32 = 0
+	for r < rb {
+		if port.CellsAt(rw, (r*rws)+9) >= 2 {
+			k = 0
+			for k < port.CellsAt(rw, (r*rws)+1) {
+				w = port.CellsAt(wl, port.CellsAt(rw, r*rws)+k)
+				if (evidence.WdGet(wd, w, evidence.HdX0()) <= x) && (evidence.WdGet(wd, w, evidence.HdX1()) > x) {
+					last = r
+				}
+				k += 1
+			}
+		}
+		r += 1
+	}
+	return (last >= 0) && (((last - ra) < 6) && ((rb - ra) >= (2 * ((last - ra) + 1))))
+}
+
 func tbChannels(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ra int32, rb int32, allow int32, minw int32, ch *port.Cells, st *port.Cells, en *port.Cells) int32 {
 	// The channels of rows ra..rb: the stretches of the x axis, at least minw wide, that at most `allow` of the
 	// tabular rows' words (rows of two chunks or more) cover. `st` and `en` are scratch. Answers how many.
+	// D1235 (ICDAR us-020, eu-001): a channel that some words cross (a header set right over its figures, `National desired` reaching
+	// left from the column's right edge) is cut through its widest stretch no word covers, when that is minw wide: its midpoint is no
+	// gutter, and `tb-col-of` put the crossing words in the column before. Only a channel whose midpoint the header's lines cover
+	// (`tb-head-covers`): elsewhere the cut and the columns' extents are what they were (a spanning `December 31,`'s alignment, a receipt's boxes).
 	var r int32 = ra
 	var k int32 = 0
 	var sty int32 = 0
@@ -3422,6 +3449,10 @@ func tbChannels(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 	var prev int32 = 0
 	var cs int32 = -1
 	var ce int32 = 0
+	var zbs int32 = -1
+	var zbe int32 = -1
+	var zs int32 = -1
+	var mixed int32 = 0
 	port.CellsDrop(ch, 0)
 	port.CellsDrop(st, 0)
 	port.CellsDrop(en, 0)
@@ -3471,13 +3502,36 @@ func tbChannels(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 		if cov <= allow {
 			if cs < 0 {
 				cs = prev
+				zbs = -1
+				zbe = -1
+				zs = -1
+				mixed = 0
 			}
 			ce = x
+			if cov == 0 {
+				if zs < 0 {
+					zs = prev
+				}
+				if (x - zs) > (zbe - zbs) {
+					zbs = zs
+					zbe = x
+				}
+			} else {
+				zs = -1
+				if x > prev {
+					mixed = 1
+				}
+			}
 		} else {
 			if cs >= 0 {
 				if (ce - cs) >= minw {
-					port.CellsPush(ch, cs)
-					port.CellsPush(ch, ce)
+					if (mixed == 1) && ((zbs >= 0) && (((zbe - zbs) >= minw) && tbHeadCovers(wd, wl, rw, ra, rb, (cs+ce)/2))) {
+						port.CellsPush(ch, zbs)
+						port.CellsPush(ch, zbe)
+					} else {
+						port.CellsPush(ch, cs)
+						port.CellsPush(ch, ce)
+					}
 				}
 				cs = -1
 			}
@@ -3493,8 +3547,13 @@ func tbChannels(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 		prev = x
 	}
 	if (cs >= 0) && ((ce - cs) >= minw) {
-		port.CellsPush(ch, cs)
-		port.CellsPush(ch, ce)
+		if (mixed == 1) && ((zbs >= 0) && (((zbe - zbs) >= minw) && tbHeadCovers(wd, wl, rw, ra, rb, (cs+ce)/2))) {
+			port.CellsPush(ch, zbs)
+			port.CellsPush(ch, zbe)
+		} else {
+			port.CellsPush(ch, cs)
+			port.CellsPush(ch, ce)
+		}
 	}
 	return port.CellsLen(ch) / 2
 }

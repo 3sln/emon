@@ -161,13 +161,13 @@
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-018-str.xml",
     "id" : "us-018",
-    "pred" : 3910,
+    "pred" : 3914,
     "sha256" : "67f2e2e83b3d19006f949b38a4fd2a2c2ef96d725cdfd3ad6e9f463798d57297",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-018.pdf",
     "gold_relations" : 3905,
     "kind" : "icdar",
     "resolved" : "D1224: a long ruled table beside a text column keeps its rows",
-    "tp" : 3835
+    "tp" : 3840
   }, {
     "id" : "us-019",
     "kind" : "icdar",
@@ -182,9 +182,9 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-020.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-020-str.xml",
-    "tp" : 1456,
+    "tp" : 1480,
     "gold_relations" : 1510,
-    "pred" : 1596,
+    "pred" : 1562,
     "sha256" : "d884d32bd2a1d620e0c7b5446e4d0b58ba67dab04e884839b2640b9a35749e99"
   }, {
     "id" : "us-021",
@@ -620,7 +620,7 @@
     "resolved" : "D1226, D1227: group-label spans; the `Relative` header row",
     "tables" : 31,
     "rows" : 365,
-    "shape_sha256" : "7a80ba405cc96612318ae686ce849c31d1c3db29ac9ad7bbf62db6cae29381ee",
+    "shape_sha256" : "7ebfb9652e9b1ef418d0d44bef5fdb0e6e2a443affcacaab6e9aef91c625ac35",
     "sha256" : "97fd272f1fdfc18677462d0292f5fbf26ca86b4d1b485c2dba03269b643a0e83"
   }, {
     "id" : "arxiv-2010.11929",
@@ -674,7 +674,7 @@
     "resolved" : "D1230: Schedule A's question lines; its public-support lines kept",
     "tables" : 87,
     "rows" : 574,
-    "shape_sha256" : "d60025653d8d79154341a74800cb649b0cfd3b9ebe773fdb086c19e33ea67f44",
+    "shape_sha256" : "91e117ec1d3582832061b7d904447c45c246198194de1c465f4b7c3b25720265",
     "sha256" : "7989e2deba542cc8076e234ec5b7ecca88056f77a869c9cba813366d3f1b114c"
   }, {
     "id" : "irs-f1040",
@@ -728,7 +728,7 @@
     "resolved" : "D1233: a safety data sheet's composition table goes on across its page break",
     "tables" : 39,
     "rows" : 303,
-    "shape_sha256" : "4a63d70613d58fcd4736781a797992b0c1d5ce06d20ca4ade392495d0fc0e80c",
+    "shape_sha256" : "9bd3842f42a384e29ced46d1cfa0535320c8fe834c099e17040009ef930ac296",
     "sha256" : "89c65b8c8e8183a09e8db708de63c64be1d630595fa775bc4f2a8ffb78a98e6b"
   } ]
 }
