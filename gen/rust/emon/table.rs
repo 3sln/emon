@@ -6353,12 +6353,48 @@ pub(crate) fn tb_partial_try(wd: &mut crate::port::Cells, et: &mut crate::port::
     }
     return 0;
 }
+pub fn tb_gap_prose(wd: &mut crate::port::Cells, w0: i32, w1: i32, ex0: i32, ex1: i32, last: i32, yj: i32) -> i32 {
+    // D1237 (ICDAR eu-007): how many lines between the rules at `last` and `yj` run past both ends of the extent ex0..ex1 (a word that
+    // begins before it, and one on its baseline that ends after it) and through one of them (a word on the line that crosses ex0 or ex1):
+    // a paragraph set across the page between two tables. A table's own rows stay inside its rules, the labels beside a ruled block (D1230)
+    // stand on one side of it, and the tables set beside it (a tax table's blocks, IRS) leave a gutter at its ends.
+    let mut w: i32 = w0;
+    let mut v: i32 = 0;
+    let mut n: i32 = 0;
+    let mut cy: i32 = 0;
+    let mut right: i32 = 0;
+    let mut through: i32 = 0;
+    while w < w1 {
+        cy = (wd_get(wd, w, hd_y0()) + wd_get(wd, w, hd_y1())) / 2;
+        if (cy > last) && ((cy < yj) && (wd_get(wd, w, hd_x0()) < (ex0 - POS_TOL))) {
+            v = w0;
+            right = 0;
+            through = 0;
+            while v < w1 {
+                if tb_abs(wd_get(wd, v, hd_y1()) - wd_get(wd, w, hd_y1())) <= 200 {
+                    if wd_get(wd, v, hd_x1()) > (ex1 + POS_TOL) {
+                        right = 1;
+                    }
+                    if ((wd_get(wd, v, hd_x0()) < ex0) && (wd_get(wd, v, hd_x1()) > ex0)) || ((wd_get(wd, v, hd_x0()) < ex1) && (wd_get(wd, v, hd_x1()) > ex1)) {
+                        through = 1;
+                    }
+                }
+                v += 1;
+            }
+            if (right == 1) && (through == 1) {
+                n += 1;
+            }
+        }
+        w += 1;
+    }
+    return n;
+}
 pub(crate) fn tb_gap_foreign(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w0: i32, w1: i32, ex0: i32, ex1: i32, ytop: i32, last: i32, yj: i32, mut wl: &mut crate::port::Cells, mut rw: &mut crate::port::Cells, mut sg: &mut crate::port::Cells) -> i32 {
     // D559: 1 when what lies between the rules at `last` and `yj`, in the extent ex0..ex1, is not the chain's own (the chain begins at the rule
     // ytop and has its rows down to `last`): a heading or a label (a row in type `TB_GAP_SIZE` hundredths of the rows' or more), a row of
     // two chunks or more that lines up with no other row's columns (another grid's; the first twelve rows are asked), or a band of white deeper than `TB_GAP_BAND`
     // tenths of a size between a row and the one before it (the last of the chain's own included). A chain of rules is one table; two tables whose
-    // rules are near enough to chain are two.
+    // rules are near enough to chain are two. D1237: or two lines of a paragraph that runs past both ends of the extent (`tb-gap-prose`).
     let nr: i32 = tb_rows(wd, et, w0, w1, ex0 - POS_TOL, ytop, ex1 + POS_TOL, yj, wl, rw, sg);
     let mut g: i32 = 0;
     let mut r: i32 = 0;
@@ -6366,6 +6402,9 @@ pub(crate) fn tb_gap_foreign(wd: &mut crate::port::Cells, et: &mut crate::port::
     let mut size: i32 = 0;
     while (g < nr) && (((crate::port::cells_at(rw, (g * RWS) + 6) + crate::port::cells_at(rw, (g * RWS) + 7)) / 2) < last) {
         g += 1;
+    }
+    if tb_gap_prose(wd, w0, w1, ex0, ex1, last, yj) >= 2 {
+        return 1;
     }
     if (g == 0) || (g >= nr) {
         return 0;

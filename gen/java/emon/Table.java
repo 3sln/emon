@@ -6345,12 +6345,48 @@ public final class Table {
         }
         return 0;
     }
+    public static int tbGapProse(emon.Port.Cells wd, int w0, int w1, int ex0, int ex1, int last, int yj) {
+        // D1237 (ICDAR eu-007): how many lines between the rules at `last` and `yj` run past both ends of the extent ex0..ex1 (a word that
+        // begins before it, and one on its baseline that ends after it) and through one of them (a word on the line that crosses ex0 or ex1):
+        // a paragraph set across the page between two tables. A table's own rows stay inside its rules, the labels beside a ruled block (D1230)
+        // stand on one side of it, and the tables set beside it (a tax table's blocks, IRS) leave a gutter at its ends.
+        int w = w0;
+        int v = 0;
+        int n = 0;
+        int cy = 0;
+        int right = 0;
+        int through = 0;
+        while (w < w1) {
+            cy = (Evidence.wdGet(wd, w, Evidence.hdY0()) + Evidence.wdGet(wd, w, Evidence.hdY1())) / 2;
+            if ((cy > last) && ((cy < yj) && (Evidence.wdGet(wd, w, Evidence.hdX0()) < (ex0 - POS_TOL)))) {
+                v = w0;
+                right = 0;
+                through = 0;
+                while (v < w1) {
+                    if (tbAbs(Evidence.wdGet(wd, v, Evidence.hdY1()) - Evidence.wdGet(wd, w, Evidence.hdY1())) <= 200) {
+                        if (Evidence.wdGet(wd, v, Evidence.hdX1()) > (ex1 + POS_TOL)) {
+                            right = 1;
+                        }
+                        if (((Evidence.wdGet(wd, v, Evidence.hdX0()) < ex0) && (Evidence.wdGet(wd, v, Evidence.hdX1()) > ex0)) || ((Evidence.wdGet(wd, v, Evidence.hdX0()) < ex1) && (Evidence.wdGet(wd, v, Evidence.hdX1()) > ex1))) {
+                            through = 1;
+                        }
+                    }
+                    v += 1;
+                }
+                if ((right == 1) && (through == 1)) {
+                    n += 1;
+                }
+            }
+            w += 1;
+        }
+        return n;
+    }
     public static int tbGapForeign(emon.Port.Cells wd, emon.Port.Cells et, int w0, int w1, int ex0, int ex1, int ytop, int last, int yj, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg) {
         // D559: 1 when what lies between the rules at `last` and `yj`, in the extent ex0..ex1, is not the chain's own (the chain begins at the rule
         // ytop and has its rows down to `last`): a heading or a label (a row in type `TB_GAP_SIZE` hundredths of the rows' or more), a row of
         // two chunks or more that lines up with no other row's columns (another grid's; the first twelve rows are asked), or a band of white deeper than `TB_GAP_BAND`
         // tenths of a size between a row and the one before it (the last of the chain's own included). A chain of rules is one table; two tables whose
-        // rules are near enough to chain are two.
+        // rules are near enough to chain are two. D1237: or two lines of a paragraph that runs past both ends of the extent (`tb-gap-prose`).
         int nr = tbRows(wd, et, w0, w1, ex0 - POS_TOL, ytop, ex1 + POS_TOL, yj, wl, rw, sg);
         int g = 0;
         int r = 0;
@@ -6358,6 +6394,9 @@ public final class Table {
         int size = 0;
         while ((g < nr) && (((emon.Port.cellsAt(rw, (g * RWS) + 6) + emon.Port.cellsAt(rw, (g * RWS) + 7)) / 2) < last)) {
             g += 1;
+        }
+        if (tbGapProse(wd, w0, w1, ex0, ex1, last, yj) >= 2) {
+            return 1;
         }
         if ((g == 0) || (g >= nr)) {
             return 0;

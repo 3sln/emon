@@ -576,6 +576,104 @@ public static class Tabletest {
         emon.Testport.AssertText(t, "T4p;Gh;R;Ch[State];Ch[Race/ ethnicity];Ch[Asian/ Pacific];Ch[Total count];Gb;R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];R;C[Ohio];C[1,204];C[312];C[1,516];", "each heading is one cell of one header row");
     }
     [Xunit.Fact]
+    public static void TestAParagraphAcrossThePagePartsTwoRuledTables() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells lw = emon.Port.NewCells();
+        emon.Port.Cells ln = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        // D1237 (ICDAR eu-007, eu-006): between the rules of two tables at y 248 and 480, extent 102..493, a paragraph set across the page
+        // runs past both ends of the extent: each of its lines is one `tb-gap-prose` counts, and two of them part the chain (`tb-gap-foreign`).
+        // Labels that stand to the left of a ruled block (D1230) run past one end only, and are none.
+        TtWord(wd, ln, et, emon.Testport.TextBlob("The"), 7200, 30900, 9900, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("two"), 10300, 30900, 13000, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("main"), 13400, 30900, 17000, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("producers"), 17400, 30900, 25500, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 25900, 30900, 27700, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("roast"), 28100, 30900, 32600, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("coffee"), 33000, 30900, 38400, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("hold"), 38800, 30900, 42400, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("most"), 42800, 30900, 46400, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 46800, 30900, 48600, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("the"), 49000, 30900, 51700, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("market"), 52100, 30900, 57500, 31700, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("The"), 7200, 32250, 9900, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("two"), 10300, 32250, 13000, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("main"), 13400, 32250, 17000, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("producers"), 17400, 32250, 25500, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 25900, 32250, 27700, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("roast"), 28100, 32250, 32600, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("coffee"), 33000, 32250, 38400, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("hold"), 38800, 32250, 42400, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("most"), 42800, 32250, 46400, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 46800, 32250, 48600, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("the"), 49000, 32250, 51700, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("market"), 52100, 32250, 57500, 33050, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("The"), 7200, 33600, 9900, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("two"), 10300, 33600, 13000, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("main"), 13400, 33600, 17000, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("producers"), 17400, 33600, 25500, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 25900, 33600, 27700, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("roast"), 28100, 33600, 32600, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("coffee"), 33000, 33600, 38400, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("hold"), 38800, 33600, 42400, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("most"), 42800, 33600, 46400, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 46800, 33600, 48600, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("the"), 49000, 33600, 51700, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("market"), 52100, 33600, 57500, 34400, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("The"), 7200, 34950, 9900, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("two"), 10300, 34950, 13000, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("main"), 13400, 34950, 17000, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("producers"), 17400, 34950, 25500, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 25900, 34950, 27700, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("roast"), 28100, 34950, 32600, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("coffee"), 33000, 34950, 38400, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("hold"), 38800, 34950, 42400, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("most"), 42800, 34950, 46400, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 46800, 34950, 48600, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("the"), 49000, 34950, 51700, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("market"), 52100, 34950, 57500, 35750, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("The"), 7200, 36300, 9900, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("two"), 10300, 36300, 13000, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("main"), 13400, 36300, 17000, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("producers"), 17400, 36300, 25500, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 25900, 36300, 27700, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("roast"), 28100, 36300, 32600, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("coffee"), 33000, 36300, 38400, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("hold"), 38800, 36300, 42400, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("most"), 42800, 36300, 46400, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 46800, 36300, 48600, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("the"), 49000, 36300, 51700, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("market"), 52100, 36300, 57500, 37100, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("The"), 7200, 37650, 9900, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("two"), 10300, 37650, 13000, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("main"), 13400, 37650, 17000, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("producers"), 17400, 37650, 25500, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 25900, 37650, 27700, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("roast"), 28100, 37650, 32600, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("coffee"), 33000, 37650, 38400, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("hold"), 38800, 37650, 42400, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("most"), 42800, 37650, 46400, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("of"), 46800, 37650, 48600, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("the"), 49000, 37650, 51700, 38450, 0);
+        TtWord(wd, ln, et, emon.Testport.TextBlob("market"), 52100, 37650, 57500, 38450, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("Salaries"), 2000, 30900, 7000, 31700, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("94,000"), 12000, 30900, 15000, 31700, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("Salaries"), 2000, 32250, 7000, 33050, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("94,000"), 12000, 32250, 15000, 33050, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("Salaries"), 2000, 33600, 7000, 34400, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("94,000"), 12000, 33600, 15000, 34400, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("Salaries"), 2000, 34950, 7000, 35750, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("94,000"), 12000, 34950, 15000, 35750, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("Salaries"), 2000, 36300, 7000, 37100, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("94,000"), 12000, 36300, 15000, 37100, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("Salaries"), 2000, 37650, 7000, 38450, 0);
+        TtWord(lw, ln, et, emon.Testport.TextBlob("94,000"), 12000, 37650, 15000, 38450, 0);
+        int nw = Evidence.WdCount(wd);
+        int nl = Evidence.WdCount(lw);
+        emon.Testport.AssertEq(Table.TbGapProse(wd, 0, nw, 10200, 49300, 24800, 48000), 6, "each line of the paragraph across the extent counts");
+        emon.Testport.AssertEq(Table.TbGapProse(lw, 0, nl, 10200, 49300, 24800, 48000), 0, "labels beside the extent are no paragraph across it");
+    }
+    [Xunit.Fact]
     public static void TestTheTicksAroundABarChartAreNoTable() {
         emon.Port.Cells wd = emon.Port.NewCells();
         emon.Port.Cells ln = emon.Port.NewCells();

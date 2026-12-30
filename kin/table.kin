@@ -4947,13 +4947,34 @@
       (tb-reject tb tc tw tx nt c0 wl0 xl0))
     (return 0)))
 
+(defn ^:pub ^I32 tb-gap-prose [^Cells wd ^I32 w0 ^I32 w1 ^I32 ex0 ^I32 ex1 ^I32 last ^I32 yj]
+  (comment "D1237 (ICDAR eu-007): how many lines between the rules at `last` and `yj` run past both ends of the extent ex0..ex1 (a word that")
+  (comment "begins before it, and one on its baseline that ends after it) and through one of them (a word on the line that crosses ex0 or ex1):")
+  (comment "a paragraph set across the page between two tables. A table's own rows stay inside its rules, the labels beside a ruled block (D1230)")
+  (comment "stand on one side of it, and the tables set beside it (a tax table's blocks, IRS) leave a gutter at its ends.")
+  (let [^:mut ^I32 w w0 ^:mut ^I32 v 0 ^:mut ^I32 n 0 ^:mut ^I32 cy 0 ^:mut ^I32 right 0 ^:mut ^I32 through 0]
+    (while (< w w1)
+      (do (set cy (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2))
+          (if (and (> cy last) (and (< cy yj) (< (wd-get wd w (hd-x0)) (- ex0 POS_TOL))))
+            (do (set v w0) (set right 0) (set through 0)
+                (while (< v w1)
+                  (do (if (<= (tb-abs (- (wd-get wd v (hd-y1)) (wd-get wd w (hd-y1)))) 200)
+                        (do (if (> (wd-get wd v (hd-x1)) (+ ex1 POS_TOL)) (set right 1))
+                            (if (or (and (< (wd-get wd v (hd-x0)) ex0) (> (wd-get wd v (hd-x1)) ex0))
+                                    (and (< (wd-get wd v (hd-x0)) ex1) (> (wd-get wd v (hd-x1)) ex1)))
+                              (set through 1))))
+                      (set v (+ v 1))))
+                (if (and (== right 1) (== through 1)) (set n (+ n 1)))))
+          (set w (+ w 1))))
+    (return n)))
+
 (defn ^I32 tb-gap-foreign [^Cells wd ^Cells et ^I32 w0 ^I32 w1 ^I32 ex0 ^I32 ex1 ^I32 ytop ^I32 last ^I32 yj
                            ^:mut ^Cells wl ^:mut ^Cells rw ^:mut ^Cells sg]
   (comment "D559: 1 when what lies between the rules at `last` and `yj`, in the extent ex0..ex1, is not the chain's own (the chain begins at the rule")
   (comment "ytop and has its rows down to `last`): a heading or a label (a row in type `TB_GAP_SIZE` hundredths of the rows' or more), a row of")
   (comment "two chunks or more that lines up with no other row's columns (another grid's; the first twelve rows are asked), or a band of white deeper than `TB_GAP_BAND`")
   (comment "tenths of a size between a row and the one before it (the last of the chain's own included). A chain of rules is one table; two tables whose")
-  (comment "rules are near enough to chain are two.")
+  (comment "rules are near enough to chain are two. D1237: or two lines of a paragraph that runs past both ends of the extent (`tb-gap-prose`).")
   (let [^I32 nr (tb-rows wd et w0 w1 (- ex0 POS_TOL) ytop (+ ex1 POS_TOL) yj wl rw sg)
         ^:mut ^I32 g 0
         ^:mut ^I32 r 0
@@ -4961,6 +4982,7 @@
         ^:mut ^I32 size 0]
     (while (and (< g nr) (< (quot (+ (cells-at rw (+ (* g RWS) 6)) (cells-at rw (+ (* g RWS) 7))) 2) last))
       (set g (+ g 1)))
+    (if (>= (tb-gap-prose wd w0 w1 ex0 ex1 last yj) 2) (return 1))
     (if (or (== g 0) (>= g nr)) (return 0))
     (while (< r g)
       (do (set sum (add64 sum (i64 (cells-at rw (+ (* r RWS) 3)))))

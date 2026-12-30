@@ -6618,12 +6618,49 @@ func tbPartialTry(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, page int32
 	return 0
 }
 
+func TbGapProse(wd *port.Cells, w0 int32, w1 int32, ex0 int32, ex1 int32, last int32, yj int32) int32 {
+	// D1237 (ICDAR eu-007): how many lines between the rules at `last` and `yj` run past both ends of the extent ex0..ex1 (a word that
+	// begins before it, and one on its baseline that ends after it) and through one of them (a word on the line that crosses ex0 or ex1):
+	// a paragraph set across the page between two tables. A table's own rows stay inside its rules, the labels beside a ruled block (D1230)
+	// stand on one side of it, and the tables set beside it (a tax table's blocks, IRS) leave a gutter at its ends.
+	var w int32 = w0
+	var v int32 = 0
+	var n int32 = 0
+	var cy int32 = 0
+	var right int32 = 0
+	var through int32 = 0
+	for w < w1 {
+		cy = (evidence.WdGet(wd, w, evidence.HdY0()) + evidence.WdGet(wd, w, evidence.HdY1())) / 2
+		if (cy > last) && ((cy < yj) && (evidence.WdGet(wd, w, evidence.HdX0()) < (ex0 - posTol))) {
+			v = w0
+			right = 0
+			through = 0
+			for v < w1 {
+				if tbAbs(evidence.WdGet(wd, v, evidence.HdY1())-evidence.WdGet(wd, w, evidence.HdY1())) <= 200 {
+					if evidence.WdGet(wd, v, evidence.HdX1()) > (ex1 + posTol) {
+						right = 1
+					}
+					if ((evidence.WdGet(wd, v, evidence.HdX0()) < ex0) && (evidence.WdGet(wd, v, evidence.HdX1()) > ex0)) || ((evidence.WdGet(wd, v, evidence.HdX0()) < ex1) && (evidence.WdGet(wd, v, evidence.HdX1()) > ex1)) {
+						through = 1
+					}
+				}
+				v += 1
+			}
+			if (right == 1) && (through == 1) {
+				n += 1
+			}
+		}
+		w += 1
+	}
+	return n
+}
+
 func tbGapForeign(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, ex0 int32, ex1 int32, ytop int32, last int32, yj int32, wl *port.Cells, rw *port.Cells, sg *port.Cells) int32 {
 	// D559: 1 when what lies between the rules at `last` and `yj`, in the extent ex0..ex1, is not the chain's own (the chain begins at the rule
 	// ytop and has its rows down to `last`): a heading or a label (a row in type `TB_GAP_SIZE` hundredths of the rows' or more), a row of
 	// two chunks or more that lines up with no other row's columns (another grid's; the first twelve rows are asked), or a band of white deeper than `TB_GAP_BAND`
 	// tenths of a size between a row and the one before it (the last of the chain's own included). A chain of rules is one table; two tables whose
-	// rules are near enough to chain are two.
+	// rules are near enough to chain are two. D1237: or two lines of a paragraph that runs past both ends of the extent (`tb-gap-prose`).
 	var nr int32 = tbRows(wd, et, w0, w1, ex0-posTol, ytop, ex1+posTol, yj, wl, rw, sg)
 	var g int32 = 0
 	var r int32 = 0
@@ -6631,6 +6668,9 @@ func tbGapForeign(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, ex0 int32,
 	var size int32 = 0
 	for (g < nr) && (((port.CellsAt(rw, (g*rws)+6) + port.CellsAt(rw, (g*rws)+7)) / 2) < last) {
 		g += 1
+	}
+	if TbGapProse(wd, w0, w1, ex0, ex1, last, yj) >= 2 {
+		return 1
 	}
 	if (g == 0) || (g >= nr) {
 		return 0

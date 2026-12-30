@@ -22328,3 +22328,42 @@ read from its rules (47 false relations), and the chart no figure.
 - [x] cc224 against 223: 1 corpus record changed (no gain or loss); no
   general layout changed; every check passed.
 - [ ] **Signed off** (maintainer)
+
+### D1237: a paragraph across the page parts two ruled tables
+
+ICDAR eu-007's page 3 sets two ruled grids: Table 8.20 at y 221..248
+(extent 102..493) and Table 8.21 at 480..694 (88..506). Between them are
+a source line, a paragraph set across the page (72..524) and the second
+caption. The partial chain took the rules of both. `tb-gap-foreign` asks
+the gap only about the rows inside the extent, and the paragraph's are
+in body type, one chunk each. So one 23-row table with the paragraph in
+it beat the two ruled candidates.
+
+- [x] `tb-gap-prose`: the lines between two rules that run past both
+  ends of the extent (a word before it, one after it on the same
+  baseline) and through one of its ends (a word that crosses ex0 or
+  ex1). Two of them make the gap foreign.
+  - A table's rows stay inside its rules, and the labels beside a ruled
+    block (D1230) stand on one side.
+  - Tables set side by side (a tax table's blocks, irs_11) leave a
+    gutter at the ends. Without the through-an-end test, irs_11's
+    45-row tax table broke into pieces.
+- [x] Law `test-a-paragraph-across-the-page-parts-two-ruled-tables`, on
+  `tb-gap-prose` itself: six lines of a paragraph across the extent
+  count, labels to its left do not. A synthetic page did not reproduce
+  the chain's win over the ruled candidates; the corpus pins carry the
+  end-to-end case.
+- [x] Table pins: eu-006 false relations 9 to 0 (true 155 to 157);
+  eu-007 51 to 38; us-001 72 to 67.
+  - Shape pins re-pinned: udhr-ru-moscow drops a prose "table"; a
+    monthly return form drops a heading fragment.
+- [x] General layouts:
+  - arxiv_1: Faster R-CNN's two ruled tables are no longer one.
+  - Prose and equation "tables" dropped: cuad_2, irs_12, udhr_13,
+    pdfa-eng-wds_29.
+  - pdfa-eng-wds_25: a debt table keeps its total row.
+  - Cost: udhr_5 gains a 2-column read of Hebrew prose on its first
+    page. arxiv_7's chart legend has two more columns (neutral).
+- [x] cc225 against 224: 4 corpus records changed (no gain or loss);
+  res, holdout, receipts and replays the same; 1894 laws in every arm.
+- [ ] **Signed off** (maintainer)

@@ -4,7 +4,7 @@
   "cases" : [ {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-001-str.xml",
     "id" : "us-001",
-    "pred" : 752,
+    "pred" : 747,
     "sha256" : "294a46dab2f06a99f03979c8084b71945f23ce6c12ecb1f565efcda040e7a84f",
     "input" : "corpus/tables/icdar2013/competition-dataset-us/us-001.pdf",
     "gold_relations" : 750,
@@ -420,9 +420,9 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-eu/eu-006.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-eu/eu-006-str.xml",
-    "tp" : 155,
+    "tp" : 157,
     "gold_relations" : 157,
-    "pred" : 164,
+    "pred" : 157,
     "sha256" : "be2aeede6566affd93df92875930d30ad1979e1c96b351a19ff563381f4ec2f3"
   }, {
     "id" : "eu-007",
@@ -431,7 +431,7 @@
     "gold" : "corpus/tables/icdar2013/competition-dataset-eu/eu-007-str.xml",
     "tp" : 145,
     "gold_relations" : 162,
-    "pred" : 196,
+    "pred" : 183,
     "sha256" : "643d49e88d3a03dc7c360ab1af4d53ecfd0a409cd818aa835e84da38c55c2bef"
   }, {
     "id" : "eu-008",
@@ -645,9 +645,9 @@
     "kind" : "shape",
     "input" : "corpus/multilingual/udhr/ru-wikipedia-moscow.pdf",
     "resolved" : "D1228: a prose passage on page 49 is no table",
-    "tables" : 23,
-    "rows" : 138,
-    "shape_sha256" : "45ea6bfa470057d0071dd7c017d7720946fa595a4edad7e92252de7929c6348b",
+    "tables" : 22,
+    "rows" : 136,
+    "shape_sha256" : "ae47351dcaa42cf7465d5782f9f22da3286cf522cbcf7e48eb3750b0407b0bb1",
     "sha256" : "1da8d191834984ec4464b811da0f678cfcf9f7871b2cf935c7a23cbe126e4c61"
   }, {
     "id" : "pdfa-0975792",
@@ -663,9 +663,9 @@
     "kind" : "shape",
     "input" : "corpus/layout/pdfa-eng-wds/1316100.pdf",
     "resolved" : "D1228: no table of date-field placeholders",
-    "tables" : 4,
-    "rows" : 37,
-    "shape_sha256" : "7cec39020871f9a82be426fb227fe2dfd0815e5eecbdf44e164225048be62d75",
+    "tables" : 3,
+    "rows" : 33,
+    "shape_sha256" : "638e43739c1c9b24501a44b43a13277ec651cea13d6d03327ddaa83a9bcb428f",
     "sha256" : "2a702f5d31d791ec30afdd8c393aaf050d4e7f6a37acb385177d043b6168e28c"
   }, {
     "id" : "pdfa-3766304",
