@@ -3605,7 +3605,49 @@ public static class Table {
         }
         return 0 == 1;
     }
-    internal static int TbRowMap(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, int ra, int rb, int ncols, int wrap, emon.Port.Cells rmap, emon.Port.Cells occ) {
+    internal static bool TbRuleBetween(emon.Port.Cells wd, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells rm, int a, int b) {
+        // D1274: a horizontal rule lies between the middles of rows a and b and under the first word of b.
+        int ya = (emon.Port.CellsAt(rw, (a * Rws) + 6) + emon.Port.CellsAt(rw, (a * Rws) + 7)) / 2;
+        int yb = (emon.Port.CellsAt(rw, (b * Rws) + 6) + emon.Port.CellsAt(rw, (b * Rws) + 7)) / 2;
+        int x = Evidence.WdGet(wd, emon.Port.CellsAt(wl, emon.Port.CellsAt(rw, b * Rws)), Evidence.HdX0());
+        int k = 0;
+        int n = TbRowsOf(rm, Rls);
+        while ((k < n) && (emon.Port.CellsAt(rm, k * Rls) == 0)) {
+            if ((emon.Port.CellsAt(rm, (k * Rls) + 1) > ya) && (emon.Port.CellsAt(rm, (k * Rls) + 1) < yb) && (emon.Port.CellsAt(rm, (k * Rls) + 2) <= (x + PosTol)) && (emon.Port.CellsAt(rm, (k * Rls) + 3) >= x)) {
+                return 1 == 1;
+            }
+            k += 1;
+        }
+        return 0 == 1;
+    }
+    internal static int TbBandRuled(emon.Port.Cells wd, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells rm, int ra, int rb, int profile) {
+        // D1274: 1 when a partial candidate's rules part its records: a rule lies between every pair, three at least, of
+        // the pairs of consecutive rows of two chunks or more (a card statement ruled under every transaction).
+        int r = ra;
+        int prev = -1;
+        int pairs = 0;
+        int ruled = 0;
+        if ((profile != PfPartial) || (TbRowsOf(rm, Rls) == 0)) {
+            return 0;
+        }
+        while (r < rb) {
+            if (emon.Port.CellsAt(rw, (r * Rws) + 9) >= 2) {
+                if (prev >= 0) {
+                    pairs += 1;
+                    if (TbRuleBetween(wd, wl, rw, rm, prev, r)) {
+                        ruled += 1;
+                    }
+                }
+                prev = r;
+            }
+            r += 1;
+        }
+        if ((ruled >= 3) && (ruled == pairs)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int TbRowMap(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, emon.Port.Cells ch, int ra, int rb, int ncols, int wrap, emon.Port.Cells rmap, emon.Port.Cells occ, emon.Port.Cells rm, int banded) {
         // The table row of each baseline row ra..rb (rmap[r - ra]): a baseline row goes on the row above when
         // it is a continuation of a wrapped cell: a tight line pitch (at most wrap twentieths of the size and 4/5 of the
         // mean pitch, or the pitch of a table whose rows are a gap apart, `tb-gaps-over`), no chunk with a span, and chunks only in columns the row above
@@ -3620,6 +3662,7 @@ public static class Table {
         int s = 0;
         int mean = 0;
         bool field = 0 == 1;
+        int joined = 0;
         if ((rb - ra) > 1) {
             mean = (emon.Port.CellsAt(rw, ((rb - 1) * Rws) + 2) - emon.Port.CellsAt(rw, (ra * Rws) + 2)) / ((rb - ra) - 1);
         }
@@ -3668,6 +3711,21 @@ public static class Table {
                         cont = ok;
                     }
                 }
+            }
+            // D1274: where the rules part the records, the lines between two rules are one row: a line that fills at most
+            // half the columns of the row above, with no rule between them, goes on it (a card's `$801.00`, `MXN`, rate).
+            // Only one chunk, in neither the first column nor the last, and four such lines at most.
+            if ((banded == 1) && (cont == 0) && (rows > -1) && (r > ra) && (emon.Port.CellsAt(rw, (r * Rws) + 9) == 1) && (joined < 4) && !TbRuleBetween(wd, wl, rw, rm, r - 1, r)) {
+                int si = emon.Port.CellsAt(rw, (r * Rws) + 8);
+                int a = TbChunkA(wd, et, wl, sg, ch, si);
+                int b = TbChunkB(wd, wl, sg, ch, si);
+                if ((a > 0) && (b < (ncols - 1)) && (emon.Port.CellsAt(occ, 0) > 0) && (emon.Port.CellsAt(occ, a) > 0)) {
+                    cont = 1;
+                    joined += 1;
+                }
+            }
+            if (cont == 0) {
+                joined = 0;
             }
             if ((r > ra) && ((r + 1) < rb) && TbReceiptProductAbove(wd, et, wl, rw, r + 1)) {
                 cont = 0;
@@ -4033,7 +4091,7 @@ public static class Table {
                         TbChannelAdd(ch, emon.Port.CellsAt(xs, c));
                         c += 1;
                     }
-                    rows = TbRowMap(wd, et, wl, rw, sg, ch, 0, nb, nc, 27, rmap, occ);
+                    rows = TbRowMap(wd, et, wl, rw, sg, ch, 0, nb, nc, 27, rmap, occ, rm, 0);
                     tab = 0;
                     num = 0;
                     numtab = 0;
@@ -4865,7 +4923,8 @@ public static class Table {
             return -1;
         }
         if ((ext == 0) || (ext == 3) || (ext == 4) || (ext == 5)) {
-            nrows = TbRowMap(wd, et, wl, rw, sg, ch, ra, rb, ncols, wrap, rmap, st);
+            int banded = TbBandRuled(wd, wl, rw, rm, ra, rb, profile);
+            nrows = TbRowMap(wd, et, wl, rw, sg, ch, ra, rb, ncols, wrap, rmap, st, rm, banded);
         } else {
             nrows = 0;
             r = 0;

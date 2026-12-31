@@ -23451,3 +23451,36 @@ session; tested only on synthetic copies.
   0. Those rows were wrapped descriptions. Reverted. Next: decide by
   the ruled bands, since the lines between two rules are one row.
 - [ ] **Signed off** (maintainer)
+
+### D1274: the lines between two rules are one row, where the rules part the records
+
+A Capital One card statement draws a rule under every transaction.
+A foreign charge prints the amount, the currency and the rate on three
+lines under its description, between the same two rules. `tb-row-map`
+refused `$801.00` as a continuation: a lone amount under a filled column
+is how a receipt's next price starts. The lines became rows of their
+own. Then the whole-chain candidate scored under the bands cut from it,
+and the page fell into fifteen pieces and loose paragraphs. Supplied by
+the Miser session; tested on synthetic copies.
+
+- [x] `tb-band-ruled`: a partial-rules candidate whose rules lie between
+  every pair, three at least, of its consecutive rows of two chunks or
+  more. `tb-rule-between` tests one pair.
+- [x] `tb-row-map` takes the rules and that flag. Where the rules part
+  the records, a line of one chunk with no rule above it goes on the row
+  above, up to four lines. Its chunk is neither in the first column nor
+  in the last, and lies under a column the row filled.
+- [x] Not landed that way (cc273): four lines in four in five ruled
+  pairs, any chunk count. Four table pins regressed (us-004, eu-025,
+  udhr-ru-moscow, pdfa-3766304), holdout complete went 19 to 16. Every
+  pair, one chunk, inner columns only.
+- [x] SDK test `test_lines_between_two_rules_are_one_row` (synthetic
+  ruled statement): one table, eleven rows, the rates in it. It fails on
+  the driver before the change.
+- [x] The statement from Miser (counts only): transactions in tables of
+  30, 21 and 16 rows where there were fifteen pieces; headings 54 to
+  13. Its two other layouts, 06 and 07, are unchanged.
+- [x] cc274 against 272: no record changed. res, holdout, 137 replays,
+  81 pins, general layouts, receipts (147/72/6), sdk, and 1,922 laws on
+  four targets; no drift.
+- [ ] **Signed off** (maintainer)

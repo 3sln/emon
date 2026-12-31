@@ -3613,7 +3613,49 @@ pub(crate) fn tb_receipt_unit_lead(wd: &mut crate::port::Cells, et: &mut crate::
     }
     return 0 == 1;
 }
-pub(crate) fn tb_row_map(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, ch: &mut crate::port::Cells, ra: i32, rb: i32, ncols: i32, wrap: i32, mut rmap: &mut crate::port::Cells, mut occ: &mut crate::port::Cells) -> i32 {
+pub(crate) fn tb_rule_between(wd: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, rm: &mut crate::port::Cells, a: i32, b: i32) -> bool {
+    // D1274: a horizontal rule lies between the middles of rows a and b and under the first word of b.
+    let ya: i32 = (crate::port::cells_at(rw, (a * RWS) + 6) + crate::port::cells_at(rw, (a * RWS) + 7)) / 2;
+    let yb: i32 = (crate::port::cells_at(rw, (b * RWS) + 6) + crate::port::cells_at(rw, (b * RWS) + 7)) / 2;
+    let x: i32 = wd_get(wd, crate::port::cells_at(wl, crate::port::cells_at(rw, b * RWS)), hd_x0());
+    let mut k: i32 = 0;
+    let n: i32 = tb_rows_of(rm, RLS);
+    while (k < n) && (crate::port::cells_at(rm, k * RLS) == 0) {
+        if (crate::port::cells_at(rm, (k * RLS) + 1) > ya) && (crate::port::cells_at(rm, (k * RLS) + 1) < yb) && (crate::port::cells_at(rm, (k * RLS) + 2) <= (x + POS_TOL)) && (crate::port::cells_at(rm, (k * RLS) + 3) >= x) {
+            return 1 == 1;
+        }
+        k += 1;
+    }
+    return 0 == 1;
+}
+pub(crate) fn tb_band_ruled(wd: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, rm: &mut crate::port::Cells, ra: i32, rb: i32, profile: i32) -> i32 {
+    // D1274: 1 when a partial candidate's rules part its records: a rule lies between every pair, three at least, of
+    // the pairs of consecutive rows of two chunks or more (a card statement ruled under every transaction).
+    let mut r: i32 = ra;
+    let mut prev: i32 = -1;
+    let mut pairs: i32 = 0;
+    let mut ruled: i32 = 0;
+    if (profile != PF_PARTIAL) || (tb_rows_of(rm, RLS) == 0) {
+        return 0;
+    }
+    while r < rb {
+        if crate::port::cells_at(rw, (r * RWS) + 9) >= 2 {
+            if prev >= 0 {
+                pairs += 1;
+                if tb_rule_between(wd, wl, rw, rm, prev, r) {
+                    ruled += 1;
+                }
+            }
+            prev = r;
+        }
+        r += 1;
+    }
+    if (ruled >= 3) && (ruled == pairs) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn tb_row_map(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, ch: &mut crate::port::Cells, ra: i32, rb: i32, ncols: i32, wrap: i32, mut rmap: &mut crate::port::Cells, mut occ: &mut crate::port::Cells, rm: &mut crate::port::Cells, banded: i32) -> i32 {
     // The table row of each baseline row ra..rb (rmap[r - ra]): a baseline row goes on the row above when
     // it is a continuation of a wrapped cell: a tight line pitch (at most wrap twentieths of the size and 4/5 of the
     // mean pitch, or the pitch of a table whose rows are a gap apart, `tb-gaps-over`), no chunk with a span, and chunks only in columns the row above
@@ -3628,6 +3670,7 @@ pub(crate) fn tb_row_map(wd: &mut crate::port::Cells, et: &mut crate::port::Cell
     let mut s: i32 = 0;
     let mut mean: i32 = 0;
     let mut field: bool = 0 == 1;
+    let mut joined: i32 = 0;
     if (rb - ra) > 1 {
         mean = (crate::port::cells_at(rw, ((rb - 1) * RWS) + 2) - crate::port::cells_at(rw, (ra * RWS) + 2)) / ((rb - ra) - 1);
     }
@@ -3676,6 +3719,21 @@ pub(crate) fn tb_row_map(wd: &mut crate::port::Cells, et: &mut crate::port::Cell
                     cont = ok;
                 }
             }
+        }
+        // D1274: where the rules part the records, the lines between two rules are one row: a line that fills at most
+        // half the columns of the row above, with no rule between them, goes on it (a card's `$801.00`, `MXN`, rate).
+        // Only one chunk, in neither the first column nor the last, and four such lines at most.
+        if (banded == 1) && (cont == 0) && (rows > -1) && (r > ra) && (crate::port::cells_at(rw, (r * RWS) + 9) == 1) && (joined < 4) && !tb_rule_between(wd, wl, rw, rm, r - 1, r) {
+            let si: i32 = crate::port::cells_at(rw, (r * RWS) + 8);
+            let a: i32 = tb_chunk_a(wd, et, wl, sg, ch, si);
+            let b: i32 = tb_chunk_b(wd, wl, sg, ch, si);
+            if (a > 0) && (b < (ncols - 1)) && (crate::port::cells_at(occ, 0) > 0) && (crate::port::cells_at(occ, a) > 0) {
+                cont = 1;
+                joined += 1;
+            }
+        }
+        if cont == 0 {
+            joined = 0;
         }
         if (r > ra) && ((r + 1) < rb) && tb_receipt_product_above(wd, et, wl, rw, r + 1) {
             cont = 0;
@@ -4041,7 +4099,7 @@ pub(crate) fn tb_split_rows(rm: &mut crate::port::Cells, root: i32, wd: &mut cra
                     tb_channel_add(ch, crate::port::cells_at(xs, c));
                     c += 1;
                 }
-                rows = tb_row_map(wd, et, wl, rw, sg, ch, 0, nb, nc, 27, rmap, occ);
+                rows = tb_row_map(wd, et, wl, rw, sg, ch, 0, nb, nc, 27, rmap, occ, rm, 0);
                 tab = 0;
                 num = 0;
                 numtab = 0;
@@ -4873,7 +4931,8 @@ pub(crate) fn tb_text_grid(wd: &mut crate::port::Cells, et: &mut crate::port::Ce
         return -1;
     }
     if (ext == 0) || (ext == 3) || (ext == 4) || (ext == 5) {
-        nrows = tb_row_map(wd, et, wl, rw, sg, ch, ra, rb, ncols, wrap, rmap, st);
+        let banded: i32 = tb_band_ruled(wd, wl, rw, rm, ra, rb, profile);
+        nrows = tb_row_map(wd, et, wl, rw, sg, ch, ra, rb, ncols, wrap, rmap, st, rm, banded);
     } else {
         nrows = 0;
         r = 0;

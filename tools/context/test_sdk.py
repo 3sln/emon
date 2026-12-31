@@ -1864,6 +1864,43 @@ class SDK(unittest.TestCase):
         for i in range(7): self.assertIn("EXAMPLE MERCHANT %d CITY" % i, text)
         self.assertIn("Exchange Rate", text)
 
+    def test_lines_between_two_rules_are_one_row(self):
+        # D1274: a card statement ruled under every transaction prints a foreign charge's amount, currency and
+        # rate under its description, between the same two rules. They are lines of the description cell.
+        segments, words, rules = [(45, 105), (105, 164), (164, 487), (487, 591)], [], []
+        y = 98.25
+        rules.append(y - 10.6)
+        words += [(45.12, y, "Trans Date"), (105.12, y, "Post Date"), (163.92, y, "Description"), (560.4, y, "Amount")]
+        y += 16.8
+        foreign = ("$801.00", "MXN", "18.387521968 Exchange Rate")
+        for i in range(10):
+            sub = foreign if i in (1, 2, 3, 7) else ()
+            rules.append(y - 10.6)
+            amount = "$%d.25" % (i + 9)
+            words += [(45.12, y, "Nov %d" % (i + 3)), (105.12, y, "Nov %d" % (i + 4)),
+                      (163.92, y, "EXAMPLE MERCHANT %d CITY" % i), (587.5 - 4.6*len(amount), y, amount)]
+            last = y
+            for k, t in enumerate(sub):
+                last = y + 13.2 + 9.6*k
+                words.append((163.92, last, t))
+            y = last + 16.8
+        rules.append(y - 10.6)
+        stream = b"q 0.5 w " + b" ".join(b"%.1f %.1f m %.1f %.1f l S" % (a, 792 - r, b, 792 - r)
+                                         for r in rules for a, b in segments) + b" Q BT /F1 9.47 Tf "
+        stream += b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - y, t.encode("latin1")) for x, y, t in words) + b" ET"
+        doc = self.folder/"ruled.pdf"
+        doc.write_bytes(stream_pdf(stream))
+        model = json.loads(subprocess.check_output([DRIVER, "--out=json", doc]))
+        tables, rows = [], []
+        def walk(n, into):
+            if n.get("kind") == "table": tables.append(n); into = True
+            if into and n.get("kind") == "row": rows.append(n)
+            for c in n.get("children", []): walk(c, into)
+        walk(model["body"], False)
+        self.assertEqual(len(tables), 1)
+        self.assertEqual(len(rows), 11)
+        self.assertEqual(json.dumps(tables[0]).count("Exchange Rate"), 4)
+
     def test_grouped_amount_spans_and_attached_tax_rate(self):
         row, = self.interpret(["Closing Balance 2 363,55"])["rows"]
         self.assertEqual((row["role"], row["amount"]), ("closing_balance", "2363.55"))

@@ -3807,7 +3807,51 @@ func tbReceiptUnitLead(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.
 	return 0 == 1
 }
 
-func tbRowMap(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, ra int32, rb int32, ncols int32, wrap int32, rmap *port.Cells, occ *port.Cells) int32 {
+func tbRuleBetween(wd *port.Cells, wl *port.Cells, rw *port.Cells, rm *port.Cells, a int32, b int32) bool {
+	// D1274: a horizontal rule lies between the middles of rows a and b and under the first word of b.
+	var ya int32 = (port.CellsAt(rw, (a*rws)+6) + port.CellsAt(rw, (a*rws)+7)) / 2
+	var yb int32 = (port.CellsAt(rw, (b*rws)+6) + port.CellsAt(rw, (b*rws)+7)) / 2
+	var x int32 = evidence.WdGet(wd, port.CellsAt(wl, port.CellsAt(rw, b*rws)), evidence.HdX0())
+	var k int32 = 0
+	var n int32 = tbRowsOf(rm, rls)
+	for (k < n) && (port.CellsAt(rm, k*rls) == 0) {
+		if (port.CellsAt(rm, (k*rls)+1) > ya) && (port.CellsAt(rm, (k*rls)+1) < yb) && (port.CellsAt(rm, (k*rls)+2) <= (x + posTol)) && (port.CellsAt(rm, (k*rls)+3) >= x) {
+			return 1 == 1
+		}
+		k += 1
+	}
+	return 0 == 1
+}
+
+func tbBandRuled(wd *port.Cells, wl *port.Cells, rw *port.Cells, rm *port.Cells, ra int32, rb int32, profile int32) int32 {
+	// D1274: 1 when a partial candidate's rules part its records: a rule lies between every pair, three at least, of
+	// the pairs of consecutive rows of two chunks or more (a card statement ruled under every transaction).
+	var r int32 = ra
+	var prev int32 = -1
+	var pairs int32 = 0
+	var ruled int32 = 0
+	if (profile != pfPartial) || (tbRowsOf(rm, rls) == 0) {
+		return 0
+	}
+	for r < rb {
+		if port.CellsAt(rw, (r*rws)+9) >= 2 {
+			if prev >= 0 {
+				pairs += 1
+				if tbRuleBetween(wd, wl, rw, rm, prev, r) {
+					ruled += 1
+				}
+			}
+			prev = r
+		}
+		r += 1
+	}
+	if (ruled >= 3) && (ruled == pairs) {
+		return 1
+	}
+	return 0
+}
+
+func tbRowMap(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ch *port.Cells, ra int32, rb int32, ncols int32, wrap int32, rmap *port.Cells, occ *port.Cells, rm *port.Cells, banded int32) int32 {
 	// The table row of each baseline row ra..rb (rmap[r - ra]): a baseline row goes on the row above when
 	// it is a continuation of a wrapped cell: a tight line pitch (at most wrap twentieths of the size and 4/5 of the
 	// mean pitch, or the pitch of a table whose rows are a gap apart, `tb-gaps-over`), no chunk with a span, and chunks only in columns the row above
@@ -3822,6 +3866,7 @@ func tbRowMap(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg
 	var s int32 = 0
 	var mean int32 = 0
 	var field bool = 0 == 1
+	var joined int32 = 0
 	if (rb - ra) > 1 {
 		mean = (port.CellsAt(rw, ((rb-1)*rws)+2) - port.CellsAt(rw, (ra*rws)+2)) / ((rb - ra) - 1)
 	}
@@ -3870,6 +3915,21 @@ func tbRowMap(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg
 					cont = ok
 				}
 			}
+		}
+		// D1274: where the rules part the records, the lines between two rules are one row: a line that fills at most
+		// half the columns of the row above, with no rule between them, goes on it (a card's `$801.00`, `MXN`, rate).
+		// Only one chunk, in neither the first column nor the last, and four such lines at most.
+		if (banded == 1) && (cont == 0) && (rows > -1) && (r > ra) && (port.CellsAt(rw, (r*rws)+9) == 1) && (joined < 4) && !tbRuleBetween(wd, wl, rw, rm, r-1, r) {
+			var si int32 = port.CellsAt(rw, (r*rws)+8)
+			var a int32 = tbChunkA(wd, et, wl, sg, ch, si)
+			var b int32 = tbChunkB(wd, wl, sg, ch, si)
+			if (a > 0) && (b < (ncols - 1)) && (port.CellsAt(occ, 0) > 0) && (port.CellsAt(occ, a) > 0) {
+				cont = 1
+				joined += 1
+			}
+		}
+		if cont == 0 {
+			joined = 0
 		}
 		if (r > ra) && ((r + 1) < rb) && tbReceiptProductAbove(wd, et, wl, rw, r+1) {
 			cont = 0
@@ -4246,7 +4306,7 @@ func tbSplitRows(rm *port.Cells, root int32, wd *port.Cells, et *port.Cells, w0 
 					tbChannelAdd(ch, port.CellsAt(xs, c))
 					c += 1
 				}
-				rows = tbRowMap(wd, et, wl, rw, sg, ch, 0, nb, nc, 27, rmap, occ)
+				rows = tbRowMap(wd, et, wl, rw, sg, ch, 0, nb, nc, 27, rmap, occ, rm, 0)
 				tab = 0
 				num = 0
 				numtab = 0
@@ -5098,7 +5158,8 @@ func tbTextGrid(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 		return -1
 	}
 	if (ext == 0) || (ext == 3) || (ext == 4) || (ext == 5) {
-		nrows = tbRowMap(wd, et, wl, rw, sg, ch, ra, rb, ncols, wrap, rmap, st)
+		var banded int32 = tbBandRuled(wd, wl, rw, rm, ra, rb, profile)
+		nrows = tbRowMap(wd, et, wl, rw, sg, ch, ra, rb, ncols, wrap, rmap, st, rm, banded)
 	} else {
 		nrows = 0
 		r = 0
