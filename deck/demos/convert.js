@@ -2,6 +2,7 @@
 // emon converts it in a Worker in this page and shows the document beside its HTML, its JSON Model and the details.
 import { h, store, mount } from './lib/dom.js';
 import { convert, fetchFile, runtimeUrl, supported, unsupportedText } from './lib/emon-client.js';
+import { pdfPages, PDF_CSS } from './lib/pdf-pages.js';
 
 const SAMPLES = [
   { file: 'invoice.pdf', label: 'Invoice', note: 'born-digital: its own text, no pdfium and no OCR' },
@@ -66,7 +67,7 @@ export default (driver) => {
     const status = h('p', { class: 'status', role: 'status', 'aria-live': 'polite' });
     const buttons = SAMPLES.map((x) => h('button', { title: x.note, onclick: () => sample(x).catch((e) => s.set({ error: true, status: e.message })) }, x.label));
     const source = h('div', { class: 'source' });
-    mount(root, CSS, h('div', { class: 'wrap' }, drop, file,
+    mount(root, CSS + PDF_CSS, h('div', { class: 'wrap' }, drop, file,
       h('div', { class: 'row' }, h('span', {}, 'Or try a sample:'), buttons),
       h('details', {}, h('summary', {}, 'Options'),
         h('label', { class: 'row' }, 'Text recognition (OCR) ', ocr),
@@ -74,6 +75,8 @@ export default (driver) => {
       status, h('progress', { hidden: true }), source));
     const progress = root.querySelector('progress');
     let shown = null;
+    let drawing = null;
+    signal.addEventListener('abort', () => drawing?.abort());
     s.use(signal, (st) => {
       status.textContent = st.status;
       status.className = st.error ? 'status error' : 'status';
@@ -83,8 +86,10 @@ export default (driver) => {
       for (const b of buttons) b.disabled = st.busy || !supported;
       if (shown === st.input) return;
       shown = st.input;
+      drawing?.abort();
+      drawing = new AbortController();
       source.replaceChildren(...(st.input ? (Array.isArray(st.input) ? st.input : [st.input]) : []).map((f) =>
-        f.type === 'application/pdf' ? h('iframe', { title: `The document: ${st.name}`, src: blobUrl(f, 'application/pdf') }) : h('img', { alt: `The document: ${st.name}`, src: blobUrl(f, f.type || 'image/png') })));
+        f.type === 'application/pdf' ? pdfPages(f, { title: `The document: ${st.name}`, href: blobUrl(f, 'application/pdf'), signal: drawing.signal }) : h('img', { alt: `The document: ${st.name}`, src: blobUrl(f, f.type || 'image/png') })));
     });
   });
 

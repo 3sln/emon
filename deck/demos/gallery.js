@@ -3,6 +3,7 @@
 // `?sample=ID` opens one sample (the old /samples/ID/ pages redirect here).
 import { h, store, mount } from './lib/dom.js';
 import { runtimeUrl } from './lib/emon-client.js';
+import { pdfPages, PDF_CSS } from './lib/pdf-pages.js';
 
 const sampleUrl = (f) => runtimeUrl(`samples/${f}`);
 // `code` in the catalogue's notes, as <code>
@@ -46,7 +47,7 @@ export default (driver) => {
               h('option', { value: 'tesseract', selected: st.variant === 'tesseract' }, 'Tesseract'),
               h('option', { value: 'ppocr', selected: st.variant === 'ppocr' }, 'PP-OCR alone'))) : null),
           h('p', { class: 'small muted' }, 'See the Document, Output, HTML and JSON tabs.')) : null,
-        groups.map((g) => h('section', {}, h('h4', {}, g), h('div', { class: 'grid' },
+        ...groups.map((g) => h('section', {}, h('h4', {}, g), h('div', { class: 'grid' },
           st.catalog.filter((c) => c.group === g).map((c) => h('button', { class: 'card', 'aria-pressed': String(c.id === st.current), onclick: () => s.set({ current: c.id, variant: 'tesseract' }) },
             h('strong', {}, c.title), h('span', { class: 'small muted' }, c.note)))))));
     });
@@ -54,12 +55,20 @@ export default (driver) => {
 
   panel('Document', (root, signal) => {
     const body = h('div');
-    mount(root, CSS, h('div', { class: 'wrap' }, body));
+    mount(root, CSS + PDF_CSS, h('div', { class: 'wrap' }, body));
+    let shown = null;
+    let drawing = null;
+    signal.addEventListener('abort', () => drawing?.abort());
     s.use(signal, (st) => {
       const x = st.catalog.find((c) => c.id === st.current);
+      if (x?.id === shown) return;
+      shown = x?.id ?? null;
+      drawing?.abort();
+      drawing = new AbortController();
       if (!x) return body.replaceChildren();
+      // pdfium draws a PDF's pages: an <iframe> of one is an inert "Open" box where the browser does not embed PDFs
       body.replaceChildren(...(x.srcs || [x.src]).map((f) => (/\.pdf$/i.test(f)
-        ? h('iframe', { src: sampleUrl(f), title: `${x.title}: the source` })
+        ? pdfPages(sampleUrl(f), { title: `${x.title}: the source`, href: sampleUrl(f), signal: drawing.signal })
         : h('img', { src: sampleUrl(f), alt: `${x.title}: the source`, loading: 'lazy' }))));
     });
   }, { pane: 'right' });
