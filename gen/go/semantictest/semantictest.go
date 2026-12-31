@@ -834,6 +834,17 @@ func TestAMinusThenAFigureIsASignedFigure(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiMinusNumber(w, s, 5), 1, "D1267: -$2,428.24")
 }
 
+func TestALeadingMinusKeepsTheCurrency(emonT *testing.T) {
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("-$2,428.24"))
+	port.AssertEq(emonT, money.MnCode(s, 0, port.CellsLen(s)), money.MnCode(s, 1, port.CellsLen(s)-1), "-$ is $")
+	port.AssertEq(emonT, money.MnCode(s, 0, port.CellsLen(s)), -1, "the dollar family")
+	sitLoad(s, port.TextBlob("-12,00€"))
+	port.AssertEq(emonT, money.MnCode(s, 0, port.CellsLen(s)), 1141458, "a trailing euro after a minus")
+	sitLoad(s, port.TextBlob("-5"))
+	port.AssertEq(emonT, money.MnCode(s, 0, port.CellsLen(s)), 0, "no currency")
+}
+
 func TestALabelledRowEndsTheAddress(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

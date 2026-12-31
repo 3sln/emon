@@ -87,6 +87,10 @@ public static class Money {
         if (n <= 0) {
             return 0;
         }
+        // D1268: a leading minus is the figure's sign, not its currency: -$2,428.24.
+        if ((n > 2) && ((emon.Port.CellsAt(text, a) == 45) || (emon.Port.CellsAt(text, a) == 8722))) {
+            return MnCode(text, a + 1, n - 1);
+        }
         int c = emon.Port.CellsAt(text, a);
         int z = emon.Port.CellsAt(text, a + n + -1);
         int i = 0;

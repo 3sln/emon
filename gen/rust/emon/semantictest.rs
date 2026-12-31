@@ -822,6 +822,17 @@ fn test_a_minus_then_a_figure_is_a_signed_figure() {
     crate::testport::assert_eq(si_minus_number(w, s, 5), 1, "D1267: -$2,428.24");
 }
 #[test]
+fn test_a_leading_minus_keeps_the_currency() {
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("-$2,428.24")[..]);
+    crate::testport::assert_eq(mn_code(s, 0, crate::port::cells_len(s)), mn_code(s, 1, crate::port::cells_len(s) - 1), "-$ is $");
+    crate::testport::assert_eq(mn_code(s, 0, crate::port::cells_len(s)), -1, "the dollar family");
+    sit_load(s, &crate::testport::text_blob("-12,00€")[..]);
+    crate::testport::assert_eq(mn_code(s, 0, crate::port::cells_len(s)), 1141458, "a trailing euro after a minus");
+    sit_load(s, &crate::testport::text_blob("-5")[..]);
+    crate::testport::assert_eq(mn_code(s, 0, crate::port::cells_len(s)), 0, "no currency");
+}
+#[test]
 fn test_a_labelled_row_ends_the_address() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

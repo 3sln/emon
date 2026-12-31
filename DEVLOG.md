@@ -23310,3 +23310,21 @@ them were captions the lexicon lacked:
   - `Date de facture` / `Fecha de factura` take the column heading
     `Montant` / `Importe` as a date on the remittance advices.
 - [ ] **Signed off** (maintainer)
+
+### D1268: a leading minus does not hide a figure's currency
+
+`mn-code` reads a figure's currency from its first and last characters.
+In `-$2,428.24` the first character is the sign, so the figure had no
+currency. `si-local` then refused it as the price left of `Payments and
+Credits` (syn-credit-card-statement-08).
+
+- [x] `mn-code` (`kin/money.kin`): a leading `-` or `−` is skipped
+  before the currency is read.
+- [x] Law `test-a-leading-minus-keeps-the-currency` (semantictest now
+  refers `mn-code`), 1,920 per target.
+- [x] Diverse dev split: payments 13 right, none wrong, 2 missing.
+- [x] cc263 against 262: no record changes. res, holdout, 137 replays,
+  81 table pins, general layouts, receipts and sdk are unchanged.
+- [ ] Open: the last payments with no row are bsb-002 (`Payment,
+  Credits`) and the Japanese utility bill (`ご入金額`).
+- [ ] **Signed off** (maintainer)

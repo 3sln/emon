@@ -789,6 +789,16 @@ public final class Semantictest {
         sitBasketWord(w, 100, 1100, 5, 0, 10);
         emon.Testport.assertEq(Semantic.siMinusNumber(w, s, 5), 1, "D1267: -$2,428.24");
     }
+    public static void testALeadingMinusKeepsTheCurrency() {
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("-$2,428.24"));
+        emon.Testport.assertEq(Money.mnCode(s, 0, emon.Port.cellsLen(s)), Money.mnCode(s, 1, emon.Port.cellsLen(s) - 1), "-$ is $");
+        emon.Testport.assertEq(Money.mnCode(s, 0, emon.Port.cellsLen(s)), -1, "the dollar family");
+        sitLoad(s, emon.Testport.textBlob("-12,00€"));
+        emon.Testport.assertEq(Money.mnCode(s, 0, emon.Port.cellsLen(s)), 1141458, "a trailing euro after a minus");
+        sitLoad(s, emon.Testport.textBlob("-5"));
+        emon.Testport.assertEq(Money.mnCode(s, 0, emon.Port.cellsLen(s)), 0, "no currency");
+    }
     public static void testALabelledRowEndsTheAddress() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

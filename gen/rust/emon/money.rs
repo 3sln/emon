@@ -85,6 +85,10 @@ pub fn mn_code(text: &mut crate::port::Cells, a: i32, n: i32) -> i32 {
     if n <= 0 {
         return 0;
     }
+    // D1268: a leading minus is the figure's sign, not its currency: -$2,428.24.
+    if (n > 2) && ((crate::port::cells_at(text, a) == 45) || (crate::port::cells_at(text, a) == 8722)) {
+        return mn_code(text, a + 1, n - 1);
+    }
     let c: i32 = crate::port::cells_at(text, a);
     let z: i32 = crate::port::cells_at(text, a + n + -1);
     let mut i: i32 = 0;

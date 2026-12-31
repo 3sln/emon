@@ -74,6 +74,8 @@
 (defn ^:pub ^I32 mn-code [^Cells text ^I32 a ^I32 n]
   (comment "Positive ISO code, negative unresolved currency family, zero no evidence.")
   (if (<= n 0) (return 0))
+  (comment "D1268: a leading minus is the figure's sign, not its currency: -$2,428.24.")
+  (if (and (> n 2) (or (== (cells-at text a) 45) (== (cells-at text a) 8722))) (return (mn-code text (+ a 1) (- n 1))))
   (let [^I32 c (cells-at text a) ^I32 z (cells-at text (+ a n -1))
         ^:mut ^I32 i 0 ^:mut ^I32 b a ^:mut ^I32 code 0]
     (if (or (== c 8364) (== z 8364)) (return 1141458))

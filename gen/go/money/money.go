@@ -95,6 +95,10 @@ func MnCode(text *port.Cells, a int32, n int32) int32 {
 	if n <= 0 {
 		return 0
 	}
+	// D1268: a leading minus is the figure's sign, not its currency: -$2,428.24.
+	if (n > 2) && ((port.CellsAt(text, a) == 45) || (port.CellsAt(text, a) == 8722)) {
+		return MnCode(text, a+1, n-1)
+	}
 	var c int32 = port.CellsAt(text, a)
 	var z int32 = port.CellsAt(text, a+n+-1)
 	var i int32 = 0

@@ -818,6 +818,17 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiMinusNumber(w, s, 5), 1, "D1267: -$2,428.24");
     }
     [Xunit.Fact]
+    public static void TestALeadingMinusKeepsTheCurrency() {
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("-$2,428.24"));
+        emon.Testport.AssertEq(Money.MnCode(s, 0, emon.Port.CellsLen(s)), Money.MnCode(s, 1, emon.Port.CellsLen(s) - 1), "-$ is $");
+        emon.Testport.AssertEq(Money.MnCode(s, 0, emon.Port.CellsLen(s)), -1, "the dollar family");
+        SitLoad(s, emon.Testport.TextBlob("-12,00€"));
+        emon.Testport.AssertEq(Money.MnCode(s, 0, emon.Port.CellsLen(s)), 1141458, "a trailing euro after a minus");
+        SitLoad(s, emon.Testport.TextBlob("-5"));
+        emon.Testport.AssertEq(Money.MnCode(s, 0, emon.Port.CellsLen(s)), 0, "no currency");
+    }
+    [Xunit.Fact]
     public static void TestALabelledRowEndsTheAddress() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();
