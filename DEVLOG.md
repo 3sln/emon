@@ -23484,3 +23484,40 @@ the Miser session; tested on synthetic copies.
   81 pins, general layouts, receipts (147/72/6), sdk, and 1,922 laws on
   four targets; no drift.
 - [ ] **Signed off** (maintainer)
+
+### D1275: a card statement's table is its transactions
+
+A transactions facet came only from a running-balance column
+(`si-grid-ledger`). A card statement has none: a date, maybe a post
+date, a description and one amount. Its tables stayed "table" facets
+and a reader had to guess the roles. Asked for by the Miser session;
+these are additive records on the existing index (columns and cells),
+not a new schema.
+
+- [x] `si-grid-card` (kin): at least three body rows, nine in ten with a
+  month and day in the first column (`Nov 3`, `11/03`; `si-grid-mmdd`)
+  and, in the second, a post date. The amount is the rightmost column
+  with money in nine rows in ten. The description is the text column,
+  among those with text in nine rows in ten, with the most text (a
+  `Type` column of `Transfer` is shorter than the Description).
+- [x] Host (`structural_tables`): such a table, when no ledger,
+  is keyed "transactions". Column records `date`/`post_date` (type
+  date), `description` (text), `amount` (amount). Cells per dated row:
+  dates with `value` and `monthDay`, description, amount.
+- [x] The sign: where the document's card tables, together, show
+  unsigned amounts and at least one minus, fewer than the unsigned, the
+  amount column carries `defaultSign: -1` and `check: card_convention`.
+  Taken over the document, as a continued page may hold no payment.
+- [x] Not landed that way (cc275): the first text column was the
+  description; it took arq-fictional's Type column. The Go build also
+  refused two unused counters.
+- [x] SDK test `test_a_card_statement_table_is_its_transactions`
+  (synthetic ruled statement with a payment).
+- [x] Miser's five statements (index-only scorer, counts): 28 to 83 of
+  96 signed amounts; 02 from no transactions to 54 of 56 rows; 06 holds
+  17 of 17. Dates need a year next (period end or due date).
+- [x] cc276 against 274: one record changed, arq-fictional, now two
+  transaction tables with the USD amount and Description columns.
+  res, holdout, 137 replays, 81 pins, general layouts, receipts
+  (147/72/6), sdk, 1,922 laws on four targets; no drift.
+- [ ] **Signed off** (maintainer)

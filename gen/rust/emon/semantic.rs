@@ -12357,6 +12357,214 @@ pub fn si_grid_ledger(nodes: &mut crate::port::Cells, attrs: &mut crate::port::C
     si_grid_direction(nodes, text, ids, vals, width, result);
     return 1;
 }
+pub(crate) fn si_grid_month(text: &mut crate::port::Cells, a: i32) -> i32 {
+    let c0: i32 = crate::port::cells_at(text, a) | 32;
+    let c1: i32 = crate::port::cells_at(text, a + 1) | 32;
+    let c2: i32 = crate::port::cells_at(text, a + 2) | 32;
+    if (c0 == 106) && (c1 == 97) && (c2 == 110) {
+        return 1;
+    }
+    if (c0 == 102) && (c1 == 101) && (c2 == 98) {
+        return 2;
+    }
+    if (c0 == 109) && (c1 == 97) && (c2 == 114) {
+        return 3;
+    }
+    if (c0 == 97) && (c1 == 112) && (c2 == 114) {
+        return 4;
+    }
+    if (c0 == 109) && (c1 == 97) && (c2 == 121) {
+        return 5;
+    }
+    if (c0 == 106) && (c1 == 117) && (c2 == 110) {
+        return 6;
+    }
+    if (c0 == 106) && (c1 == 117) && (c2 == 108) {
+        return 7;
+    }
+    if (c0 == 97) && (c1 == 117) && (c2 == 103) {
+        return 8;
+    }
+    if (c0 == 115) && (c1 == 101) && (c2 == 112) {
+        return 9;
+    }
+    if (c0 == 111) && (c1 == 99) && (c2 == 116) {
+        return 10;
+    }
+    if (c0 == 110) && (c1 == 111) && (c2 == 118) {
+        return 11;
+    }
+    if (c0 == 100) && (c1 == 101) && (c2 == 99) {
+        return 12;
+    }
+    return 0;
+}
+pub fn si_grid_mmdd(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, cell: i32) -> i32 {
+    // `Nov 3`, `Nov. 03`, `11/03`, `11/03/26` or `11/03/2026`: month times 100 plus the day. A year is read elsewhere.
+    let start: i32 = node_text_start(nodes, cell);
+    let end: i32 = start + node_text_len(nodes, cell);
+    let mut a: i32 = start;
+    let mut m: i32 = 0;
+    let mut d: i32 = 0;
+    let mut n: i32 = 0;
+    let mut c: i32 = 0;
+    while (a < end) && (crate::port::cells_at(text, a) == 32) {
+        a += 1;
+    }
+    if (a + 4) >= (end + 1) {
+        return 0;
+    }
+    c = crate::port::cells_at(text, a);
+    if (c >= 48) && (c <= 57) {
+        while (a < end) && (crate::port::cells_at(text, a) >= 48) && (crate::port::cells_at(text, a) <= 57) && (n < 3) {
+            m = (m * 10) + (crate::port::cells_at(text, a) - 48);
+            a += 1;
+            n += 1;
+        }
+        if (n > 2) || (a >= end) || (crate::port::cells_at(text, a) != 47) {
+            return 0;
+        }
+        a += 1;
+    } else {
+        m = si_grid_month(text, a);
+        if m == 0 {
+            return 0;
+        }
+        a += 3;
+        while (a < end) && ((((crate::port::cells_at(text, a) | 32) >= 97) && ((crate::port::cells_at(text, a) | 32) <= 122)) || (crate::port::cells_at(text, a) == 46)) {
+            a += 1;
+        }
+        if (a >= end) || (crate::port::cells_at(text, a) != 32) {
+            return 0;
+        }
+        while (a < end) && (crate::port::cells_at(text, a) == 32) {
+            a += 1;
+        }
+    }
+    n = 0;
+    while (a < end) && (crate::port::cells_at(text, a) >= 48) && (crate::port::cells_at(text, a) <= 57) && (n < 3) {
+        d = (d * 10) + (crate::port::cells_at(text, a) - 48);
+        a += 1;
+        n += 1;
+    }
+    if (n == 0) || (n > 2) || (m < 1) || (m > 12) || (d < 1) || (d > 31) {
+        return 0;
+    }
+    if (a < end) && (crate::port::cells_at(text, a) == 47) {
+        a += 1;
+        n = 0;
+        while (a < end) && (crate::port::cells_at(text, a) >= 48) && (crate::port::cells_at(text, a) <= 57) {
+            a += 1;
+            n += 1;
+        }
+        if (n != 2) && (n != 4) {
+            return 0;
+        }
+    }
+    while (a < end) && (crate::port::cells_at(text, a) == 32) {
+        a += 1;
+    }
+    if a < end {
+        return 0;
+    }
+    return (m * 100) + d;
+}
+pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, table: i32, scope: i32, mut result: &mut crate::port::Cells) -> i32 {
+    let width: i32 = node_attr_int_or(nodes, attrs, table, fk_columns(), 0);
+    let dates: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let money: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let words: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let chars: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut g: i32 = node_first_child(nodes, table);
+    let mut row: i32 = 0;
+    let mut c: i32 = 0;
+    let mut pos: i32 = 0;
+    let mut rows: i32 = 0;
+    let mut seen: i32 = 0;
+    let mut j: i32 = 0;
+    let mut date: i32 = -1;
+    let mut post: i32 = -1;
+    let mut desc: i32 = -1;
+    let mut amount: i32 = -1;
+    let mut best: i32 = 0;
+    crate::port::cells_drop(result, 0);
+    if (scope < 0) || (width < 3) || (width > 12) {
+        return 0;
+    }
+    crate::port::cells_grow(dates, width, 0);
+    crate::port::cells_grow(money, width, 0);
+    crate::port::cells_grow(words, width, 0);
+    crate::port::cells_grow(chars, width, 0);
+    while (g >= 0) && (seen < 200) {
+        if (node_kind(nodes, g) == nk_rowgroup()) && (node_sub(nodes, g) == rl_body()) {
+            row = node_first_child(nodes, g);
+            while (row >= 0) && (seen < 200) {
+                seen += 1;
+                c = node_first_child(nodes, row);
+                if (si_grid_row(nodes, attrs, row, width) == 1) && (node_text_len(nodes, c) > 0) {
+                    rows += 1;
+                    pos = 0;
+                    while c >= 0 {
+                        if node_text_len(nodes, c) > 0 {
+                            if si_grid_mmdd(nodes, text, c) > 0 {
+                                crate::port::cells_set(dates, pos, crate::port::cells_at(dates, pos) + 1);
+                            } else if si_grid_money(nodes, text, c) != si_grid_missing() {
+                                crate::port::cells_set(money, pos, crate::port::cells_at(money, pos) + 1);
+                            } else {
+                                crate::port::cells_set(words, pos, crate::port::cells_at(words, pos) + 1);
+                                crate::port::cells_set(chars, pos, crate::port::cells_at(chars, pos) + node_text_len(nodes, c));
+                            }
+                        }
+                        pos += 1;
+                        c = node_next(nodes, c);
+                    }
+                }
+                row = node_next(nodes, row);
+            }
+        }
+        g = node_next(nodes, g);
+    }
+    if rows < 3 {
+        return 0;
+    }
+    // Nine in ten of the rows that begin with text have a date in the first column, and an amount in one column.
+    if (10 * crate::port::cells_at(dates, 0)) < (9 * rows) {
+        return 0;
+    }
+    date = 0;
+    if (10 * crate::port::cells_at(dates, 1)) >= (9 * rows) {
+        post = 1;
+    }
+    j = width - 1;
+    while (j >= 0) && (amount < 0) {
+        if (j != date) && (j != post) && ((10 * crate::port::cells_at(money, j)) >= (9 * rows)) {
+            amount = j;
+        }
+        j -= 1;
+    }
+    if amount < 0 {
+        return 0;
+    }
+    // D1275: of the columns with text in nine rows in ten, the one with the most text describes: a Type column
+    // (`Transfer`, `USDs sale`) is shorter than the Description beside it.
+    j = 0;
+    while j < width {
+        if (j != date) && (j != post) && (j != amount) && ((10 * crate::port::cells_at(words, j)) >= (9 * rows)) && (crate::port::cells_at(chars, j) > best) {
+            best = crate::port::cells_at(chars, j);
+            desc = j;
+        }
+        j += 1;
+    }
+    if desc < 0 {
+        return 0;
+    }
+    crate::port::cells_push(result, date);
+    crate::port::cells_push(result, post);
+    crate::port::cells_push(result, desc);
+    crate::port::cells_push(result, amount);
+    crate::port::cells_push(result, rows);
+    return 1;
+}
 pub fn si_statement_fields(rows: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut account: i32 = 0;

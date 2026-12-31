@@ -3547,6 +3547,91 @@ pub mod interpretation {
             cells_set(&mut self.counts, node, count + 1);
         }
 
+        // D1274: a card statement's table has yearless dates and one amount column, and no balance to verify.
+        fn card_column(card: &Cells, pos: i32, signed: bool) -> Annotations {
+            use Annotation::{Integer, Text};
+            let key = if pos == cells_at(card, 0) { "date" } else if pos == cells_at(card, 1) { "post_date" }
+                else if pos == cells_at(card, 2) { "description" } else if pos == cells_at(card, 3) { "amount" }
+                else { return record("column", "column"); };
+            let mut meta = record("column", key);
+            meta.insert("type".into(), Text((match key { "date" | "post_date" => "date", "amount" => "amount", _ => "text" }).into()));
+            if key == "amount" && signed {
+                meta.insert("defaultSign".into(), Integer(-1));
+                meta.insert("check".into(), Text("card_convention".into()));
+            }
+            meta
+        }
+
+        // Unsigned amounts are spent and a payment is marked: the card convention. Both must be seen, over all the
+        // document's card tables (a continued page may hold no payment). Answers (plain, minus) for one table.
+        fn card_signed(a: &mut Arenas, table: i32, card: &Cells, width: i32) -> (i32, i32) {
+            use crate::emon::semantic::{si_grid_missing, si_grid_money, si_grid_mmdd, si_grid_row};
+            let (date, amount) = (cells_at(card, 0), cells_at(card, 3));
+            let (mut plain, mut minus) = (0, 0);
+            let mut group = node_first_child(&mut a.nodes, table);
+            while group >= 0 {
+                if node_kind(&mut a.nodes, group) == nk_rowgroup() && node_sub(&mut a.nodes, group) == rl_body() {
+                    let mut row = node_first_child(&mut a.nodes, group);
+                    while row >= 0 {
+                        if si_grid_row(&mut a.nodes, &mut a.attrs, row, width) == 1 {
+                            let (mut d, mut m, mut pos) = (-1, -1, 0);
+                            let mut cell = node_first_child(&mut a.nodes, row);
+                            while cell >= 0 { if pos == date { d = cell; } if pos == amount { m = cell; } pos += 1; cell = node_next(&mut a.nodes, cell); }
+                            if d >= 0 && m >= 0 && si_grid_mmdd(&mut a.nodes, &mut a.text, d) > 0 {
+                                let v = si_grid_money(&mut a.nodes, &mut a.text, m);
+                                if v != si_grid_missing() { if v < 0 { minus += 1; } else { plain += 1; } }
+                            }
+                        }
+                        row = node_next(&mut a.nodes, row);
+                    }
+                }
+                group = node_next(&mut a.nodes, group);
+            }
+            (plain, minus)
+        }
+
+        fn card_values(&mut self, a: &mut Arenas, group: i32, id: i32, width: i32, card: &Cells, offset: &mut i32) {
+            use crate::emon::semantic::{si_grid_missing, si_grid_money, si_grid_mmdd, si_grid_row};
+            use Annotation::{Integer, Text};
+            let decimal = |v: i64| format!("{}{}.{:02}", if v < 0 { "-" } else { "" }, v.abs()/100, v.abs()%100);
+            let mut row = node_first_child(&mut a.nodes, group);
+            while row >= 0 {
+                if si_grid_row(&mut a.nodes, &mut a.attrs, row, width) == 1 {
+                    let mut cells = Vec::new();
+                    let mut cell = node_first_child(&mut a.nodes, row);
+                    while cell >= 0 { cells.push(cell); cell = node_next(&mut a.nodes, cell); }
+                    let date = cells[cells_at(card, 0) as usize];
+                    let amount = cells[cells_at(card, 3) as usize];
+                    let v = si_grid_money(&mut a.nodes, &mut a.text, amount);
+                    if si_grid_mmdd(&mut a.nodes, &mut a.text, date) > 0 && v != si_grid_missing() {
+                        for (key, slot) in [("date", 0), ("post_date", 1), ("description", 2), ("amount", 3)] {
+                            let pos = cells_at(card, slot);
+                            if pos < 0 { continue; }
+                            let c = cells[pos as usize];
+                            let len = node_text_len(&mut a.nodes, c);
+                            if len == 0 { continue; }
+                            let mut meta = record("cell", key);
+                            meta.insert("tableId".into(), Integer(id));
+                            meta.insert("row".into(), Integer(*offset));
+                            if key == "amount" {
+                                meta.insert("amount".into(), Text(decimal(v)));
+                            } else {
+                                let start = node_text_start(&mut a.nodes, c);
+                                meta.insert("value".into(), Text(string_of_cells(&a.text, start, len)));
+                                if key != "description" {
+                                    let md = si_grid_mmdd(&mut a.nodes, &mut a.text, c);
+                                    if md > 0 { meta.insert("monthDay".into(), Text(format!("{:02}-{:02}", md / 100, md % 100))); }
+                                }
+                            }
+                            self.attach(a, c, meta, None);
+                        }
+                        *offset += 1;
+                    }
+                }
+                row = node_next(&mut a.nodes, row);
+            }
+        }
+
         fn grid_column(a: &mut Arenas, schema: &Cells, pos: i32) -> Annotations {
             use Annotation::{Integer, Text};
             if cells_len(schema) == 0 { return record("column", "column"); }
@@ -3699,12 +3784,30 @@ pub mod interpretation {
                 }
             }
             let mut schema = Cells::new();
+            let (mut plain, mut minus) = (0, 0);
+            for &table in tables.keys() {
+                let mut card = Cells::new();
+                if crate::emon::semantic::si_grid_ledger(&mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut schema) == 1 { continue; }
+                if crate::emon::semantic::si_grid_card(&mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut card) == 1 {
+                    let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
+                    let (p, m) = Self::card_signed(a, table, &card, width);
+                    plain += p; minus += m;
+                }
+            }
+            let card_convention = minus >= 1 && plain > minus;
             for (table, first) in tables {
                 let ledger = crate::emon::semantic::si_grid_ledger(
                     &mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut schema,
                 ) == 1;
-                let key = if ledger { "transactions" } else { "table" };
+                let mut card = Cells::new();
+                let carded = !ledger && crate::emon::semantic::si_grid_card(
+                    &mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut card,
+                ) == 1;
+                let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
+                let signed = carded && card_convention;
+                let key = if ledger || carded { "transactions" } else { "table" };
                 let mut meta = record("table", key);
+                if carded { meta.insert("datedRows".into(), Integer(cells_at(&card, 4))); }
                 if ledger {
                     meta.insert("balanceMatches".into(), Integer(cells_at(&schema, 3)));
                 }
@@ -3720,6 +3823,10 @@ pub mod interpretation {
                         let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
                         self.ledger_values(a, group, id, width, &schema, &mut offset);
                     }
+                    if carded && node_kind(&mut a.nodes, group) == nk_rowgroup()
+                        && node_sub(&mut a.nodes, group) == rl_body() {
+                        self.card_values(a, group, id, width, &card, &mut offset);
+                    }
                     let head = node_kind(&mut a.nodes, group) == nk_rowgroup()
                         && node_sub(&mut a.nodes, group) == rl_head();
                     // Multiple header rows may interact through row spans.
@@ -3731,7 +3838,8 @@ pub mod interpretation {
                         let mut pos = 0;
                         while cell >= 0 {
                             let span = node_attr_int_or(&mut a.nodes, &mut a.attrs, cell, fk_colspan(), 1);
-                            let mut column = Self::grid_column(a, &schema, pos);
+                            let mut column = if carded { Self::card_column(&card, pos, signed) }
+                                else { Self::grid_column(a, &schema, pos) };
                             column.insert("tableId".into(), Integer(id));
                             column.insert("physicalColumn".into(), Integer(pos));
                             column.insert("headerNode".into(), Integer(cell));
@@ -3743,10 +3851,10 @@ pub mod interpretation {
                     }
                     group = node_next(&mut a.nodes, group);
                 }
-                if ledger && !headers {
-                    let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
+                if (ledger || carded) && !headers {
                     for pos in 0..width {
-                        let mut column = Self::grid_column(a, &schema, pos);
+                        let mut column = if carded { Self::card_column(&card, pos, signed) }
+                            else { Self::grid_column(a, &schema, pos) };
                         column.insert("tableId".into(), Integer(id));
                         column.insert("physicalColumn".into(), Integer(pos));
                         self.attach(a, table, column, None);

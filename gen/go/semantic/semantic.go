@@ -12665,6 +12665,217 @@ func SiGridLedger(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table 
 	return 1
 }
 
+func siGridMonth(text *port.Cells, a int32) int32 {
+	var c0 int32 = port.CellsAt(text, a) | 32
+	var c1 int32 = port.CellsAt(text, a+1) | 32
+	var c2 int32 = port.CellsAt(text, a+2) | 32
+	if (c0 == 106) && (c1 == 97) && (c2 == 110) {
+		return 1
+	}
+	if (c0 == 102) && (c1 == 101) && (c2 == 98) {
+		return 2
+	}
+	if (c0 == 109) && (c1 == 97) && (c2 == 114) {
+		return 3
+	}
+	if (c0 == 97) && (c1 == 112) && (c2 == 114) {
+		return 4
+	}
+	if (c0 == 109) && (c1 == 97) && (c2 == 121) {
+		return 5
+	}
+	if (c0 == 106) && (c1 == 117) && (c2 == 110) {
+		return 6
+	}
+	if (c0 == 106) && (c1 == 117) && (c2 == 108) {
+		return 7
+	}
+	if (c0 == 97) && (c1 == 117) && (c2 == 103) {
+		return 8
+	}
+	if (c0 == 115) && (c1 == 101) && (c2 == 112) {
+		return 9
+	}
+	if (c0 == 111) && (c1 == 99) && (c2 == 116) {
+		return 10
+	}
+	if (c0 == 110) && (c1 == 111) && (c2 == 118) {
+		return 11
+	}
+	if (c0 == 100) && (c1 == 101) && (c2 == 99) {
+		return 12
+	}
+	return 0
+}
+
+func SiGridMmdd(nodes *port.Cells, text *port.Cells, cell int32) int32 {
+	// `Nov 3`, `Nov. 03`, `11/03`, `11/03/26` or `11/03/2026`: month times 100 plus the day. A year is read elsewhere.
+	var start int32 = model.NodeTextStart(nodes, cell)
+	var end int32 = start + model.NodeTextLen(nodes, cell)
+	var a int32 = start
+	var m int32 = 0
+	var d int32 = 0
+	var n int32 = 0
+	var c int32 = 0
+	for (a < end) && (port.CellsAt(text, a) == 32) {
+		a += 1
+	}
+	if (a + 4) >= (end + 1) {
+		return 0
+	}
+	c = port.CellsAt(text, a)
+	if (c >= 48) && (c <= 57) {
+		for (a < end) && (port.CellsAt(text, a) >= 48) && (port.CellsAt(text, a) <= 57) && (n < 3) {
+			m = (m * 10) + (port.CellsAt(text, a) - 48)
+			a += 1
+			n += 1
+		}
+		if (n > 2) || (a >= end) || (port.CellsAt(text, a) != 47) {
+			return 0
+		}
+		a += 1
+	} else {
+		m = siGridMonth(text, a)
+		if m == 0 {
+			return 0
+		}
+		a += 3
+		for (a < end) && ((((port.CellsAt(text, a) | 32) >= 97) && ((port.CellsAt(text, a) | 32) <= 122)) || (port.CellsAt(text, a) == 46)) {
+			a += 1
+		}
+		if (a >= end) || (port.CellsAt(text, a) != 32) {
+			return 0
+		}
+		for (a < end) && (port.CellsAt(text, a) == 32) {
+			a += 1
+		}
+	}
+	n = 0
+	for (a < end) && (port.CellsAt(text, a) >= 48) && (port.CellsAt(text, a) <= 57) && (n < 3) {
+		d = (d * 10) + (port.CellsAt(text, a) - 48)
+		a += 1
+		n += 1
+	}
+	if (n == 0) || (n > 2) || (m < 1) || (m > 12) || (d < 1) || (d > 31) {
+		return 0
+	}
+	if (a < end) && (port.CellsAt(text, a) == 47) {
+		a += 1
+		n = 0
+		for (a < end) && (port.CellsAt(text, a) >= 48) && (port.CellsAt(text, a) <= 57) {
+			a += 1
+			n += 1
+		}
+		if (n != 2) && (n != 4) {
+			return 0
+		}
+	}
+	for (a < end) && (port.CellsAt(text, a) == 32) {
+		a += 1
+	}
+	if a < end {
+		return 0
+	}
+	return (m * 100) + d
+}
+
+func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table int32, scope int32, result *port.Cells) int32 {
+	var width int32 = model.NodeAttrIntOr(nodes, attrs, table, model.FkColumns(), 0)
+	var dates *port.Cells = port.NewCells()
+	var money *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var chars *port.Cells = port.NewCells()
+	var g int32 = model.NodeFirstChild(nodes, table)
+	var row int32 = 0
+	var c int32 = 0
+	var pos int32 = 0
+	var rows int32 = 0
+	var seen int32 = 0
+	var j int32 = 0
+	var date int32 = -1
+	var post int32 = -1
+	var desc int32 = -1
+	var amount int32 = -1
+	var best int32 = 0
+	port.CellsDrop(result, 0)
+	if (scope < 0) || (width < 3) || (width > 12) {
+		return 0
+	}
+	port.CellsGrow(dates, width, 0)
+	port.CellsGrow(money, width, 0)
+	port.CellsGrow(words, width, 0)
+	port.CellsGrow(chars, width, 0)
+	for (g >= 0) && (seen < 200) {
+		if (model.NodeKind(nodes, g) == model.NkRowgroup()) && (model.NodeSub(nodes, g) == model.RlBody()) {
+			row = model.NodeFirstChild(nodes, g)
+			for (row >= 0) && (seen < 200) {
+				seen += 1
+				c = model.NodeFirstChild(nodes, row)
+				if (SiGridRow(nodes, attrs, row, width) == 1) && (model.NodeTextLen(nodes, c) > 0) {
+					rows += 1
+					pos = 0
+					for c >= 0 {
+						if model.NodeTextLen(nodes, c) > 0 {
+							if SiGridMmdd(nodes, text, c) > 0 {
+								port.CellsSet(dates, pos, port.CellsAt(dates, pos)+1)
+							} else if SiGridMoney(nodes, text, c) != SiGridMissing() {
+								port.CellsSet(money, pos, port.CellsAt(money, pos)+1)
+							} else {
+								port.CellsSet(words, pos, port.CellsAt(words, pos)+1)
+								port.CellsSet(chars, pos, port.CellsAt(chars, pos)+model.NodeTextLen(nodes, c))
+							}
+						}
+						pos += 1
+						c = model.NodeNext(nodes, c)
+					}
+				}
+				row = model.NodeNext(nodes, row)
+			}
+		}
+		g = model.NodeNext(nodes, g)
+	}
+	if rows < 3 {
+		return 0
+	}
+	// Nine in ten of the rows that begin with text have a date in the first column, and an amount in one column.
+	if (10 * port.CellsAt(dates, 0)) < (9 * rows) {
+		return 0
+	}
+	date = 0
+	if (10 * port.CellsAt(dates, 1)) >= (9 * rows) {
+		post = 1
+	}
+	j = width - 1
+	for (j >= 0) && (amount < 0) {
+		if (j != date) && (j != post) && ((10 * port.CellsAt(money, j)) >= (9 * rows)) {
+			amount = j
+		}
+		j -= 1
+	}
+	if amount < 0 {
+		return 0
+	}
+	// D1275: of the columns with text in nine rows in ten, the one with the most text describes: a Type column
+	// (`Transfer`, `USDs sale`) is shorter than the Description beside it.
+	j = 0
+	for j < width {
+		if (j != date) && (j != post) && (j != amount) && ((10 * port.CellsAt(words, j)) >= (9 * rows)) && (port.CellsAt(chars, j) > best) {
+			best = port.CellsAt(chars, j)
+			desc = j
+		}
+		j += 1
+	}
+	if desc < 0 {
+		return 0
+	}
+	port.CellsPush(result, date)
+	port.CellsPush(result, post)
+	port.CellsPush(result, desc)
+	port.CellsPush(result, amount)
+	port.CellsPush(result, rows)
+	return 1
+}
+
 func SiStatementFields(rows *port.Cells) int32 {
 	var i int32 = 0
 	var account int32 = 0

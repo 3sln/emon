@@ -12346,6 +12346,214 @@ public static class Semantic {
         SiGridDirection(nodes, text, ids, vals, width, result);
         return 1;
     }
+    internal static int SiGridMonth(emon.Port.Cells text, int a) {
+        int c0 = emon.Port.CellsAt(text, a) | 32;
+        int c1 = emon.Port.CellsAt(text, a + 1) | 32;
+        int c2 = emon.Port.CellsAt(text, a + 2) | 32;
+        if ((c0 == 106) && (c1 == 97) && (c2 == 110)) {
+            return 1;
+        }
+        if ((c0 == 102) && (c1 == 101) && (c2 == 98)) {
+            return 2;
+        }
+        if ((c0 == 109) && (c1 == 97) && (c2 == 114)) {
+            return 3;
+        }
+        if ((c0 == 97) && (c1 == 112) && (c2 == 114)) {
+            return 4;
+        }
+        if ((c0 == 109) && (c1 == 97) && (c2 == 121)) {
+            return 5;
+        }
+        if ((c0 == 106) && (c1 == 117) && (c2 == 110)) {
+            return 6;
+        }
+        if ((c0 == 106) && (c1 == 117) && (c2 == 108)) {
+            return 7;
+        }
+        if ((c0 == 97) && (c1 == 117) && (c2 == 103)) {
+            return 8;
+        }
+        if ((c0 == 115) && (c1 == 101) && (c2 == 112)) {
+            return 9;
+        }
+        if ((c0 == 111) && (c1 == 99) && (c2 == 116)) {
+            return 10;
+        }
+        if ((c0 == 110) && (c1 == 111) && (c2 == 118)) {
+            return 11;
+        }
+        if ((c0 == 100) && (c1 == 101) && (c2 == 99)) {
+            return 12;
+        }
+        return 0;
+    }
+    public static int SiGridMmdd(emon.Port.Cells nodes, emon.Port.Cells text, int cell) {
+        // `Nov 3`, `Nov. 03`, `11/03`, `11/03/26` or `11/03/2026`: month times 100 plus the day. A year is read elsewhere.
+        int start = Model.NodeTextStart(nodes, cell);
+        int end = start + Model.NodeTextLen(nodes, cell);
+        int a = start;
+        int m = 0;
+        int d = 0;
+        int n = 0;
+        int c = 0;
+        while ((a < end) && (emon.Port.CellsAt(text, a) == 32)) {
+            a += 1;
+        }
+        if ((a + 4) >= (end + 1)) {
+            return 0;
+        }
+        c = emon.Port.CellsAt(text, a);
+        if ((c >= 48) && (c <= 57)) {
+            while ((a < end) && (emon.Port.CellsAt(text, a) >= 48) && (emon.Port.CellsAt(text, a) <= 57) && (n < 3)) {
+                m = (m * 10) + (emon.Port.CellsAt(text, a) - 48);
+                a += 1;
+                n += 1;
+            }
+            if ((n > 2) || (a >= end) || (emon.Port.CellsAt(text, a) != 47)) {
+                return 0;
+            }
+            a += 1;
+        } else {
+            m = SiGridMonth(text, a);
+            if (m == 0) {
+                return 0;
+            }
+            a += 3;
+            while ((a < end) && ((((emon.Port.CellsAt(text, a) | 32) >= 97) && ((emon.Port.CellsAt(text, a) | 32) <= 122)) || (emon.Port.CellsAt(text, a) == 46))) {
+                a += 1;
+            }
+            if ((a >= end) || (emon.Port.CellsAt(text, a) != 32)) {
+                return 0;
+            }
+            while ((a < end) && (emon.Port.CellsAt(text, a) == 32)) {
+                a += 1;
+            }
+        }
+        n = 0;
+        while ((a < end) && (emon.Port.CellsAt(text, a) >= 48) && (emon.Port.CellsAt(text, a) <= 57) && (n < 3)) {
+            d = (d * 10) + (emon.Port.CellsAt(text, a) - 48);
+            a += 1;
+            n += 1;
+        }
+        if ((n == 0) || (n > 2) || (m < 1) || (m > 12) || (d < 1) || (d > 31)) {
+            return 0;
+        }
+        if ((a < end) && (emon.Port.CellsAt(text, a) == 47)) {
+            a += 1;
+            n = 0;
+            while ((a < end) && (emon.Port.CellsAt(text, a) >= 48) && (emon.Port.CellsAt(text, a) <= 57)) {
+                a += 1;
+                n += 1;
+            }
+            if ((n != 2) && (n != 4)) {
+                return 0;
+            }
+        }
+        while ((a < end) && (emon.Port.CellsAt(text, a) == 32)) {
+            a += 1;
+        }
+        if (a < end) {
+            return 0;
+        }
+        return (m * 100) + d;
+    }
+    public static int SiGridCard(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int table, int scope, emon.Port.Cells result) {
+        int width = Model.NodeAttrIntOr(nodes, attrs, table, Model.FkColumns(), 0);
+        emon.Port.Cells dates = emon.Port.NewCells();
+        emon.Port.Cells money = emon.Port.NewCells();
+        emon.Port.Cells words = emon.Port.NewCells();
+        emon.Port.Cells chars = emon.Port.NewCells();
+        int g = Model.NodeFirstChild(nodes, table);
+        int row = 0;
+        int c = 0;
+        int pos = 0;
+        int rows = 0;
+        int seen = 0;
+        int j = 0;
+        int date = -1;
+        int post = -1;
+        int desc = -1;
+        int amount = -1;
+        int best = 0;
+        emon.Port.CellsDrop(result, 0);
+        if ((scope < 0) || (width < 3) || (width > 12)) {
+            return 0;
+        }
+        emon.Port.CellsGrow(dates, width, 0);
+        emon.Port.CellsGrow(money, width, 0);
+        emon.Port.CellsGrow(words, width, 0);
+        emon.Port.CellsGrow(chars, width, 0);
+        while ((g >= 0) && (seen < 200)) {
+            if ((Model.NodeKind(nodes, g) == Model.NkRowgroup()) && (Model.NodeSub(nodes, g) == Model.RlBody())) {
+                row = Model.NodeFirstChild(nodes, g);
+                while ((row >= 0) && (seen < 200)) {
+                    seen += 1;
+                    c = Model.NodeFirstChild(nodes, row);
+                    if ((SiGridRow(nodes, attrs, row, width) == 1) && (Model.NodeTextLen(nodes, c) > 0)) {
+                        rows += 1;
+                        pos = 0;
+                        while (c >= 0) {
+                            if (Model.NodeTextLen(nodes, c) > 0) {
+                                if (SiGridMmdd(nodes, text, c) > 0) {
+                                    emon.Port.CellsSet(dates, pos, emon.Port.CellsAt(dates, pos) + 1);
+                                } else if (SiGridMoney(nodes, text, c) != SiGridMissing()) {
+                                    emon.Port.CellsSet(money, pos, emon.Port.CellsAt(money, pos) + 1);
+                                } else {
+                                    emon.Port.CellsSet(words, pos, emon.Port.CellsAt(words, pos) + 1);
+                                    emon.Port.CellsSet(chars, pos, emon.Port.CellsAt(chars, pos) + Model.NodeTextLen(nodes, c));
+                                }
+                            }
+                            pos += 1;
+                            c = Model.NodeNext(nodes, c);
+                        }
+                    }
+                    row = Model.NodeNext(nodes, row);
+                }
+            }
+            g = Model.NodeNext(nodes, g);
+        }
+        if (rows < 3) {
+            return 0;
+        }
+        // Nine in ten of the rows that begin with text have a date in the first column, and an amount in one column.
+        if ((10 * emon.Port.CellsAt(dates, 0)) < (9 * rows)) {
+            return 0;
+        }
+        date = 0;
+        if ((10 * emon.Port.CellsAt(dates, 1)) >= (9 * rows)) {
+            post = 1;
+        }
+        j = width - 1;
+        while ((j >= 0) && (amount < 0)) {
+            if ((j != date) && (j != post) && ((10 * emon.Port.CellsAt(money, j)) >= (9 * rows))) {
+                amount = j;
+            }
+            j -= 1;
+        }
+        if (amount < 0) {
+            return 0;
+        }
+        // D1275: of the columns with text in nine rows in ten, the one with the most text describes: a Type column
+        // (`Transfer`, `USDs sale`) is shorter than the Description beside it.
+        j = 0;
+        while (j < width) {
+            if ((j != date) && (j != post) && (j != amount) && ((10 * emon.Port.CellsAt(words, j)) >= (9 * rows)) && (emon.Port.CellsAt(chars, j) > best)) {
+                best = emon.Port.CellsAt(chars, j);
+                desc = j;
+            }
+            j += 1;
+        }
+        if (desc < 0) {
+            return 0;
+        }
+        emon.Port.CellsPush(result, date);
+        emon.Port.CellsPush(result, post);
+        emon.Port.CellsPush(result, desc);
+        emon.Port.CellsPush(result, amount);
+        emon.Port.CellsPush(result, rows);
+        return 1;
+    }
     public static int SiStatementFields(emon.Port.Cells rows) {
         int i = 0;
         int account = 0;
