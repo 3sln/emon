@@ -847,6 +847,24 @@ fn test_a_bare_count_is_no_discount() {
     crate::testport::assert_eq(si_bare_count(raw), 0, "a currency mark");
 }
 #[test]
+fn test_a_split_figure_ends_its_line() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("Valisumma11430,73€Koulutus11760,318363,41")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 9);
+    sit_basket_word(w, 600, 100, 0, 9, 2);
+    sit_basket_word(w, 1060, 100, 0, 11, 6);
+    sit_basket_word(w, 1500, 100, 0, 17, 1);
+    sit_basket_word(w, 100, 300, 1, 18, 8);
+    sit_basket_word(w, 600, 300, 1, 26, 2);
+    sit_basket_word(w, 1060, 300, 1, 28, 6);
+    sit_basket_word(w, 1600, 300, 1, 34, 1);
+    sit_basket_word(w, 2060, 300, 1, 35, 6);
+    crate::testport::assert_eq(si_group_ends_line(w, s, 1, 2), 1, "a summary figure and its currency");
+    crate::testport::assert_eq(si_group_ends_line(w, s, 5, 6), 0, "a quantity before a price");
+    crate::testport::assert_eq(si_group_ends_line(w, s, 7, 8), 0, "a number before the amount");
+}
+#[test]
 fn test_a_labelled_row_ends_the_address() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

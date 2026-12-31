@@ -23401,3 +23401,25 @@ its counts (`6`, `5`, `3`). `Laskun summa` and `Summe brutto`
   conflict it raised. res, holdout, 137 replays, 81 table pins, general
   layouts, receipts (147/72/6) and sdk are unchanged.
 - [ ] **Signed off** (maintainer)
+
+### D1272: an OCR'd thousands group joins when the figure ends its line
+
+Tesseract reads the thin space in `Välisumma 11 430,73 €` as an ordinary
+gap, from 0.4 to 0.75 of the line height in the diverse scans. The value
+was `11`.
+
+- [x] New `si-group-ends-line`: no number just before the figure, and
+  after it at most a currency mark. `si-money-end` joins a gap up to
+  four fifths of the line height only then. An item row (`Koulutus 11
+  760,31 8 363,41`) stays apart.
+  - A first limit of one and a half line heights joined
+    `Total 2    363,55` (four PDF spaces, two columns). The SDK test
+    caught it (cc268), and it was narrowed.
+- [x] Law `test-a-split-figure-ends-its-line`, 1,922 per target.
+- [x] Diverse dev scans, Tesseract with pinned models (first scored
+  here): right 57 to 59 and wrong 12 to 10, of 136 fields. The native
+  PDFs are unchanged.
+- [x] cc269 against 267: two lintvoice records read `1 025,00` for `1`.
+  res, holdout, 137 replays, 81 table pins, general layouts, receipts
+  (147/72/6) and sdk are unchanged. No drift.
+- [ ] **Signed off** (maintainer)

@@ -1234,6 +1234,25 @@ public final class Semantic {
         }
         return lang;
     }
+    public static int siGroupEndsLine(emon.Port.Cells w, emon.Port.Cells s, int value, int stop) {
+        // D1272: 1 when value and stop are the only figure at the end of their line: no number just before value, and
+        // after stop at most a currency mark. An item row's quantity, price and amount fail it.
+        int prev = value - 1;
+        int next = stop + 1;
+        int line = Reading.rdGet(w, value, Evidence.hdLine());
+        if ((prev >= 0) && (Reading.rdGet(w, prev, Evidence.hdLine()) == line) && (Physical.rdNumber(w, s, prev) > 0)) {
+            return 0;
+        }
+        if ((next < Reading.rdCount(w)) && (Reading.rdGet(w, next, Evidence.hdLine()) == line)) {
+            if ((siCode(w, s, next) == 0) || (Reading.rdGet(w, next, Evidence.hdTlen()) > 3)) {
+                return 0;
+            }
+            if (((next + 1) < Reading.rdCount(w)) && (Reading.rdGet(w, next + 1, Evidence.hdLine()) == line)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
     public static int siMoneyEnd(emon.Port.Cells w, emon.Port.Cells s, int value, int stop) {
         // A thin space may split 2 363,55. Require a full group, cents and a narrow gap on the same baseline.
         if ((stop != (value + 1)) || (Physical.rdNeighbor(w, value, stop) == 0)) {
@@ -1246,10 +1265,20 @@ public final class Semantic {
         int j = 0;
         int c = 0;
         int lead = 0;
-        if (((2 * gap) > h) || (gap < (0 - h))) {
+        int wide = 0;
+        if (gap < (0 - h)) {
             return stop;
         }
-        if ((n == 1) && (siCode(w, s, stop) != 0) && (siCode(w, s, value) == 0)) {
+        // D1272: OCR reads the thin space as an ordinary gap (`Välisumma 11 430,73 €`), 0.4 to 0.75 of the line height
+        // in the diverse scans. Up to four fifths of it, join only a figure that ends its line alone. Four PDF spaces
+        // (`Total 2    363,55`) are two columns.
+        if ((2 * gap) > h) {
+            if (((5 * gap) > (4 * h)) || (siGroupEndsLine(w, s, value, stop) == 0)) {
+                return stop;
+            }
+            wide = 1;
+        }
+        if ((wide == 0) && (n == 1) && (siCode(w, s, stop) != 0) && (siCode(w, s, value) == 0)) {
             return stop + 1;
         }
         // A minus sign may lead the first group: -2 766,65.

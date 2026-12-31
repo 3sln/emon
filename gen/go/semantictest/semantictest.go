@@ -859,6 +859,24 @@ func TestABareCountIsNoDiscount(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiBareCount(raw), 0, "a currency mark")
 }
 
+func TestASplitFigureEndsItsLine(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("Valisumma11430,73€Koulutus11760,318363,41"))
+	sitBasketWord(w, 100, 100, 0, 0, 9)
+	sitBasketWord(w, 600, 100, 0, 9, 2)
+	sitBasketWord(w, 1060, 100, 0, 11, 6)
+	sitBasketWord(w, 1500, 100, 0, 17, 1)
+	sitBasketWord(w, 100, 300, 1, 18, 8)
+	sitBasketWord(w, 600, 300, 1, 26, 2)
+	sitBasketWord(w, 1060, 300, 1, 28, 6)
+	sitBasketWord(w, 1600, 300, 1, 34, 1)
+	sitBasketWord(w, 2060, 300, 1, 35, 6)
+	port.AssertEq(emonT, semantic.SiGroupEndsLine(w, s, 1, 2), 1, "a summary figure and its currency")
+	port.AssertEq(emonT, semantic.SiGroupEndsLine(w, s, 5, 6), 0, "a quantity before a price")
+	port.AssertEq(emonT, semantic.SiGroupEndsLine(w, s, 7, 8), 0, "a number before the amount")
+}
+
 func TestALabelledRowEndsTheAddress(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

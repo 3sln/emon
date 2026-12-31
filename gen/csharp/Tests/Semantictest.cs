@@ -843,6 +843,24 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiBareCount(raw), 0, "a currency mark");
     }
     [Xunit.Fact]
+    public static void TestASplitFigureEndsItsLine() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("Valisumma11430,73€Koulutus11760,318363,41"));
+        SitBasketWord(w, 100, 100, 0, 0, 9);
+        SitBasketWord(w, 600, 100, 0, 9, 2);
+        SitBasketWord(w, 1060, 100, 0, 11, 6);
+        SitBasketWord(w, 1500, 100, 0, 17, 1);
+        SitBasketWord(w, 100, 300, 1, 18, 8);
+        SitBasketWord(w, 600, 300, 1, 26, 2);
+        SitBasketWord(w, 1060, 300, 1, 28, 6);
+        SitBasketWord(w, 1600, 300, 1, 34, 1);
+        SitBasketWord(w, 2060, 300, 1, 35, 6);
+        emon.Testport.AssertEq(Semantic.SiGroupEndsLine(w, s, 1, 2), 1, "a summary figure and its currency");
+        emon.Testport.AssertEq(Semantic.SiGroupEndsLine(w, s, 5, 6), 0, "a quantity before a price");
+        emon.Testport.AssertEq(Semantic.SiGroupEndsLine(w, s, 7, 8), 0, "a number before the amount");
+    }
+    [Xunit.Fact]
     public static void TestALabelledRowEndsTheAddress() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

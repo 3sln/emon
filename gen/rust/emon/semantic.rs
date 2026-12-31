@@ -1245,6 +1245,25 @@ pub(crate) fn si_language(votes: &mut crate::port::Cells) -> i32 {
     }
     return lang;
 }
+pub fn si_group_ends_line(w: &mut crate::port::Cells, s: &mut crate::port::Cells, value: i32, stop: i32) -> i32 {
+    // D1272: 1 when value and stop are the only figure at the end of their line: no number just before value, and
+    // after stop at most a currency mark. An item row's quantity, price and amount fail it.
+    let prev: i32 = value - 1;
+    let next: i32 = stop + 1;
+    let line: i32 = rd_get(w, value, hd_line());
+    if (prev >= 0) && (rd_get(w, prev, hd_line()) == line) && (rd_number(w, s, prev) > 0) {
+        return 0;
+    }
+    if (next < rd_count(w)) && (rd_get(w, next, hd_line()) == line) {
+        if (si_code(w, s, next) == 0) || (rd_get(w, next, hd_tlen()) > 3) {
+            return 0;
+        }
+        if ((next + 1) < rd_count(w)) && (rd_get(w, next + 1, hd_line()) == line) {
+            return 0;
+        }
+    }
+    return 1;
+}
 pub(crate) fn si_money_end(w: &mut crate::port::Cells, s: &mut crate::port::Cells, value: i32, stop: i32) -> i32 {
     // A thin space may split 2 363,55. Require a full group, cents and a narrow gap on the same baseline.
     if (stop != (value + 1)) || (rd_neighbor(w, value, stop) == 0) {
@@ -1257,10 +1276,20 @@ pub(crate) fn si_money_end(w: &mut crate::port::Cells, s: &mut crate::port::Cell
     let mut j: i32 = 0;
     let mut c: i32 = 0;
     let mut lead: i32 = 0;
-    if ((2 * gap) > h) || (gap < (0 - h)) {
+    let mut wide: i32 = 0;
+    if gap < (0 - h) {
         return stop;
     }
-    if (n == 1) && (si_code(w, s, stop) != 0) && (si_code(w, s, value) == 0) {
+    // D1272: OCR reads the thin space as an ordinary gap (`Välisumma 11 430,73 €`), 0.4 to 0.75 of the line height
+    // in the diverse scans. Up to four fifths of it, join only a figure that ends its line alone. Four PDF spaces
+    // (`Total 2    363,55`) are two columns.
+    if (2 * gap) > h {
+        if ((5 * gap) > (4 * h)) || (si_group_ends_line(w, s, value, stop) == 0) {
+            return stop;
+        }
+        wide = 1;
+    }
+    if (wide == 0) && (n == 1) && (si_code(w, s, stop) != 0) && (si_code(w, s, value) == 0) {
         return stop + 1;
     }
     // A minus sign may lead the first group: -2 766,65.

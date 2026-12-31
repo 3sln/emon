@@ -211,15 +211,31 @@
     (return lang)))
 
 ;; A row has role, edits, language, score, label start/end, value, local currency, integer minor units, support, value end.
+(defn ^:pub ^I32 si-group-ends-line [^Cells w ^Cells s ^I32 value ^I32 stop]
+  (comment "D1272: 1 when value and stop are the only figure at the end of their line: no number just before value, and")
+  (comment "after stop at most a currency mark. An item row's quantity, price and amount fail it.")
+  (let [^I32 prev (- value 1) ^I32 next (+ stop 1) ^I32 line (rd-get w value (hd-line))]
+    (if (and (>= prev 0) (== (rd-get w prev (hd-line)) line) (> (rd-number w s prev) 0)) (return 0))
+    (if (and (< next (rd-count w)) (== (rd-get w next (hd-line)) line))
+      (do (if (or (== (si-code w s next) 0) (> (rd-get w next (hd-tlen)) 3)) (return 0))
+          (if (and (< (+ next 1) (rd-count w)) (== (rd-get w (+ next 1) (hd-line)) line)) (return 0))))
+    (return 1)))
+
 (defn ^I32 si-money-end [^Cells w ^Cells s ^I32 value ^I32 stop]
   (comment "A thin space may split 2 363,55. Require a full group, cents and a narrow gap on the same baseline.")
   (if (or (!= stop (+ value 1)) (== (rd-neighbor w value stop) 0)) (return stop))
   (let [^I32 h (- (rd-get w value (hd-y1)) (rd-get w value (hd-y0)))
         ^I32 gap (- (rd-get w stop (hd-x0)) (rd-get w value (hd-x1)))
         ^I32 n (rd-get w stop (hd-tlen)) ^I32 a (rd-get w stop (hd-tstart))
-        ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 lead 0]
-    (if (or (> (* 2 gap) h) (< gap (- 0 h))) (return stop))
-    (if (and (== n 1) (!= (si-code w s stop) 0) (== (si-code w s value) 0)) (return (+ stop 1)))
+        ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 lead 0 ^:mut ^I32 wide 0]
+    (if (< gap (- 0 h)) (return stop))
+    (comment "D1272: OCR reads the thin space as an ordinary gap (`Välisumma 11 430,73 €`), 0.4 to 0.75 of the line height")
+    (comment "in the diverse scans. Up to four fifths of it, join only a figure that ends its line alone. Four PDF spaces")
+    (comment "(`Total 2    363,55`) are two columns.")
+    (if (> (* 2 gap) h)
+      (do (if (or (> (* 5 gap) (* 4 h)) (== (si-group-ends-line w s value stop) 0)) (return stop))
+          (set wide 1)))
+    (if (and (== wide 0) (== n 1) (!= (si-code w s stop) 0) (== (si-code w s value) 0)) (return (+ stop 1)))
     (comment "A minus sign may lead the first group: -2 766,65.")
     (if (and (> (rd-get w value (hd-tlen)) 1)
              (or (== (cells-at s (rd-get w value (hd-tstart))) 45) (== (cells-at s (rd-get w value (hd-tstart))) 8722)))
