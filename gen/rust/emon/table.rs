@@ -7629,7 +7629,12 @@ pub(crate) fn tb_run_tail(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
         if (pitch * 10) > (size * 30) {
             stop = 1;
         } else {
-            if ((pitch * 20) > (size * 27)) || !tb_under(rw, sg, k - 1, m) {
+            // D1273: a card's foreign sub-lines (`$801.00`, `MXN`, `18.38 Exchange Rate`) start up to two sizes under
+            // their row, then follow tight.
+            if ((pitch * 20) > (size * 27)) && ((m != k) || ((pitch * 10) > (size * 20))) {
+                tight = 0;
+            }
+            if !tb_under(rw, sg, k - 1, m) {
                 tight = 0;
             }
             m += 1;

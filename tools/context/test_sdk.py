@@ -1837,6 +1837,33 @@ class SDK(unittest.TestCase):
         self.assertNotIn("check", self.interpret(lines+["Cash 200.00", "Change 50.00"])["rows"][3])
         self.assertFalse(self.interpret(["Total 12:43", "Tax 10%"])["rows"])
 
+    def test_foreign_sub_lines_stay_in_the_transaction_table(self):
+        # D1273: a card's foreign transaction prints the amount, the currency and the rate on three lines
+        # under its description, the first a little further below the row than the lines that follow.
+        def row(y, date, desc, amount, sub=()):
+            out = [(45, y, date), (164, y, desc), (540, y, amount)]
+            return out + [(164, y + 13.2 + 9.6*k, t) for k, t in enumerate(sub)]
+        words, y = [(45, 100, "Date"), (164, 100, "Description"), (540, 100, "Amount")], 124
+        foreign = ("$801.00", "MXN", "18.387521968 Exchange Rate")
+        for i in range(7):
+            sub = foreign if i % 3 == 1 else ()
+            words += row(y, "Nov %d" % (i + 3), "EXAMPLE MERCHANT %d CITY" % i, "$%d.25" % (i + 9), sub)
+            y += (13.2 + 9.6*2 + 16.8) if sub else 24
+        stream = b"BT /F1 8 Tf " + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 800 - y, t.encode("latin1"))
+                                            for x, y, t in words) + b" ET"
+        doc = self.folder/"sublines.pdf"
+        doc.write_bytes(stream_pdf(stream))
+        model = json.loads(subprocess.check_output([DRIVER, "--out=json", doc]))
+        tables = []
+        def walk(n):
+            if n.get("kind") == "table": tables.append(n)
+            for c in n.get("children", []): walk(c)
+        walk(model["body"])
+        self.assertEqual(len(tables), 1)
+        text = json.dumps(tables[0])
+        for i in range(7): self.assertIn("EXAMPLE MERCHANT %d CITY" % i, text)
+        self.assertIn("Exchange Rate", text)
+
     def test_grouped_amount_spans_and_attached_tax_rate(self):
         row, = self.interpret(["Closing Balance 2 363,55"])["rows"]
         self.assertEqual((row["role"], row["amount"]), ("closing_balance", "2363.55"))

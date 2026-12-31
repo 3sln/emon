@@ -23423,3 +23423,31 @@ was `11`.
   res, holdout, 137 replays, 81 table pins, general layouts, receipts
   (147/72/6) and sdk are unchanged. No drift.
 - [ ] **Signed off** (maintainer)
+
+### D1273: a foreign transaction's sub-lines stay in an unruled table
+
+For a foreign charge, a card statement prints three lines under the
+description: the amount, the currency and the rate (`$801.00`, `MXN`,
+`18.387521968 Exchange Rate`). The first sits about 1.4 to 1.65 font
+sizes below its row. `tb-run-tail` took continuation lines only within
+1.35 sizes, so the whitespace run, and the table with it, ended at the
+first foreign row. Found on a Capital One statement supplied by the Miser
+session; tested only on synthetic copies.
+
+- [x] `tb-run-tail`: the first continuation line may sit up to two sizes
+  under its row. The lines after it must still be tight and under a
+  chunk of the row.
+- [x] SDK test `test_foreign_sub_lines_stay_in_the_transaction_table`
+  (synthetic, fake merchants): one table holds every row and the
+  sub-lines. It fails without the change.
+- [x] cc272 against 269: no record changed. pdfa-eng-wds_0 gains a
+  4-row cash-flow table whose label wraps ("Balances as above", "Bank
+  overdraft"). res, holdout, 137 replays, 81 table pins, receipts
+  (147/72/6), sdk and 1,922 laws on four targets are unchanged; no drift.
+- [ ] Not landed: the ruled Capital One table still splits. A trial
+  (cc270, cc271) let `tb-block-below` skip single-cell rows under a
+  filled column. It merged two ICDAR tables and, on 100 Agami
+  statements, the header block with the ledger: holdout complete 19 to
+  0. Those rows were wrapped descriptions. Reverted. Next: decide by
+  the ruled bands, since the lines between two rules are one row.
+- [ ] **Signed off** (maintainer)

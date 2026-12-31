@@ -5926,7 +5926,10 @@
                 ^I32 size (cells-at rw (+ (* m RWS) 3))]
             (if (> (* pitch 10) (* size 30))
               (set stop 1)
-              (do (if (or (> (* pitch 20) (* size 27)) (not (tb-under rw sg (- k 1) m))) (set tight 0))
+              (do (comment "D1273: a card's foreign sub-lines (`$801.00`, `MXN`, `18.38 Exchange Rate`) start up to two sizes under")
+                  (comment "their row, then follow tight.")
+                  (if (and (> (* pitch 20) (* size 27)) (or (!= m k) (> (* pitch 10) (* size 20)))) (set tight 0))
+                  (if (not (tb-under rw sg (- k 1) m)) (set tight 0))
                   (set m (+ m 1)))))))
     (if (and (== stop 0) (< m nr) (== (tb-stub-tail wd et wl rw sg k m) 1)) (return m))
     (if (and (== stop 0) (< m nr))
