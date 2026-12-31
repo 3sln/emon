@@ -732,6 +732,20 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siBareLongDigits(w, s, 2, 3), 0, "eight digits");
         emon.Testport.assertEq(Semantic.siBareLongDigits(w, s, 0, 2), 0, "a value of two words");
     }
+    public static void testALabelledRowEndsTheAddress() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("17861BISCAYNEAventura,Server:Valerie"));
+        sitBasketWord(w, 100, 100, 0, 0, 5);
+        sitBasketWord(w, 600, 100, 0, 5, 8);
+        sitBasketWord(w, 100, 300, 1, 13, 9);
+        sitBasketWord(w, 100, 500, 2, 22, 7);
+        sitBasketWord(w, 600, 500, 2, 29, 7);
+        emon.Testport.assertEq(Semantic.siLabelEndsAddress(w, s, 0, 3), 1, "Server: ends the address");
+        emon.Testport.assertEq(Semantic.siLabelEndsAddress(w, s, 0, 2), 0, "the city row goes on");
+        emon.Testport.assertEq(Semantic.siLabelEndsAddress(w, s, 3, 3), 0, "the address's own first row");
+        emon.Testport.assertEq(Semantic.siLabelEndsAddress(w, s, -1, 3), 0, "no address yet");
+    }
     public static void testConsecutiveItemsMakeTheSubtotal() {
         emon.Port.Cells a = emon.Port.newCells();
         emon.Port.cellsPush(a, 107);

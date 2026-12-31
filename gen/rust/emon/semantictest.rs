@@ -762,6 +762,21 @@ fn test_a_bare_run_of_nine_digits_is_no_ledger_amount() {
     crate::testport::assert_eq(si_bare_long_digits(w, s, 0, 2), 0, "a value of two words");
 }
 #[test]
+fn test_a_labelled_row_ends_the_address() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("17861BISCAYNEAventura,Server:Valerie")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 5);
+    sit_basket_word(w, 600, 100, 0, 5, 8);
+    sit_basket_word(w, 100, 300, 1, 13, 9);
+    sit_basket_word(w, 100, 500, 2, 22, 7);
+    sit_basket_word(w, 600, 500, 2, 29, 7);
+    crate::testport::assert_eq(si_label_ends_address(w, s, 0, 3), 1, "Server: ends the address");
+    crate::testport::assert_eq(si_label_ends_address(w, s, 0, 2), 0, "the city row goes on");
+    crate::testport::assert_eq(si_label_ends_address(w, s, 3, 3), 0, "the address's own first row");
+    crate::testport::assert_eq(si_label_ends_address(w, s, -1, 3), 0, "no address yet");
+}
+#[test]
 fn test_consecutive_items_make_the_subtotal() {
     let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
     crate::port::cells_push(a, 107);

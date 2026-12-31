@@ -3779,6 +3779,14 @@ func SiWrappedDate(w *port.Cells, s *port.Cells, i int32, end int32, q *port.Cel
 	return 0
 }
 
+func SiLabelEndsAddress(w *port.Cells, s *port.Cells, address int32, a int32) int32 {
+	// D1262: 1 when the header row from word a comes after the address's first row and opens with a label word.
+	if (address >= 0) && (a > address) && (physical.RdColon(w, s, a) == 1) {
+		return 1
+	}
+	return 0
+}
+
 func SiRowRank(y0 int32, top int32, least int32, h int32, count int32) int32 {
 	// D1257: the rank of a receipt header's row among those before it: its count, or 0 for the page's first line read late,
 	// a row above all of them (top being the highest of theirs) with no word of the page above it by half a line (least
@@ -4005,6 +4013,11 @@ func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 		}
 		if a == i {
 			i += 1
+		}
+		// D1262 (SRD 1046): a labelled row under the address (`Server: Valerie P`, `Table:`) ends it; the address ran on
+		// into the items. The address's own first row may carry a label.
+		if SiLabelEndsAddress(w, s, address, a) == 1 {
+			skip = 1
 		}
 		// A price at the end of an unlabeled item row cannot serve as a merchant heading.
 		if (mark == 0) && ((i - a) > 1) && (physical.RdNumber(w, s, i-1) == 1) && ((siCode(w, s, i-1) != 0) || (((i - a) > 2) && (physical.RdNumber(w, s, i-2) == 1) && (reading.RdGet(w, i-1, evidence.HdTlen()) >= 4))) {

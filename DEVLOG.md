@@ -23146,3 +23146,23 @@ line was the organization, because no English address marker matched
   - The SDK composition test failed until `lexicons.rs` was
     regenerated. It passes now.
 - [ ] **Signed off** (maintainer)
+
+### D1262: a labelled row ends a receipt's address
+
+SRD 1046 (Araxi Burger, Aventura FL): the address ran on past its city
+line. It took `Server: Valerie P Check #33` and the first item names
+(`2 Vanilla Bean Classic Burger 4oz`).
+
+- [x] `si-label-ends-address` (`kin/semantic.kin`): in `si-header`, a
+  row after the address's first row ends the address when its first
+  word is a label, ending with a colon (`Server:`, `Table:`).
+  - The address's own first row may carry a label (`Address: ...`).
+- [x] Law (semantictest): `test-a-labelled-row-ends-the-address`.
+- [x] Results (cc255 against 254): no record changes, and res, holdout,
+  issue replays, table pins, general layouts, receipts and sdk are the
+  same.
+  - SRD 1046's address is now `17861 BISCAYNE BLVD Aventura, FL 33160`.
+  - The addresses of SRD 1022, 1096, 1112 and 1182 are unchanged.
+- [ ] Open: 1046's organization is still the card advert `It pays to
+  DISCOVER®` over the name `Araxi Burger Aventura`.
+- [ ] **Signed off** (maintainer)

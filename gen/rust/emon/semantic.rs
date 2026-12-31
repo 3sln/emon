@@ -3683,6 +3683,13 @@ pub fn si_wrapped_date(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i
     }
     return 0;
 }
+pub fn si_label_ends_address(w: &mut crate::port::Cells, s: &mut crate::port::Cells, address: i32, a: i32) -> i32 {
+    // D1262: 1 when the header row from word a comes after the address's first row and opens with a label word.
+    if (address >= 0) && (a > address) && (rd_colon(w, s, a) == 1) {
+        return 1;
+    }
+    return 0;
+}
 pub fn si_row_rank(y0: i32, top: i32, least: i32, h: i32, count: i32) -> i32 {
     // D1257: the rank of a receipt header's row among those before it: its count, or 0 for the page's first line read late,
     // a row above all of them (top being the highest of theirs) with no word of the page above it by half a line (least
@@ -3905,6 +3912,11 @@ pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
         }
         if a == i {
             i += 1;
+        }
+        // D1262 (SRD 1046): a labelled row under the address (`Server: Valerie P`, `Table:`) ends it; the address ran on
+        // into the items. The address's own first row may carry a label.
+        if si_label_ends_address(w, s, address, a) == 1 {
+            skip = 1;
         }
         // A price at the end of an unlabeled item row cannot serve as a merchant heading.
         if (mark == 0) && ((i - a) > 1) && (rd_number(w, s, i - 1) == 1) && ((si_code(w, s, i - 1) != 0) || (((i - a) > 2) && (rd_number(w, s, i - 2) == 1) && (rd_get(w, i - 1, hd_tlen()) >= 4))) {

@@ -758,6 +758,21 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiBareLongDigits(w, s, 0, 2), 0, "a value of two words");
     }
     [Xunit.Fact]
+    public static void TestALabelledRowEndsTheAddress() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("17861BISCAYNEAventura,Server:Valerie"));
+        SitBasketWord(w, 100, 100, 0, 0, 5);
+        SitBasketWord(w, 600, 100, 0, 5, 8);
+        SitBasketWord(w, 100, 300, 1, 13, 9);
+        SitBasketWord(w, 100, 500, 2, 22, 7);
+        SitBasketWord(w, 600, 500, 2, 29, 7);
+        emon.Testport.AssertEq(Semantic.SiLabelEndsAddress(w, s, 0, 3), 1, "Server: ends the address");
+        emon.Testport.AssertEq(Semantic.SiLabelEndsAddress(w, s, 0, 2), 0, "the city row goes on");
+        emon.Testport.AssertEq(Semantic.SiLabelEndsAddress(w, s, 3, 3), 0, "the address's own first row");
+        emon.Testport.AssertEq(Semantic.SiLabelEndsAddress(w, s, -1, 3), 0, "no address yet");
+    }
+    [Xunit.Fact]
     public static void TestConsecutiveItemsMakeTheSubtotal() {
         emon.Port.Cells a = emon.Port.NewCells();
         emon.Port.CellsPush(a, 107);

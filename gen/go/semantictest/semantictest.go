@@ -774,6 +774,21 @@ func TestABareRunOfNineDigitsIsNoLedgerAmount(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiBareLongDigits(w, s, 0, 2), 0, "a value of two words")
 }
 
+func TestALabelledRowEndsTheAddress(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("17861BISCAYNEAventura,Server:Valerie"))
+	sitBasketWord(w, 100, 100, 0, 0, 5)
+	sitBasketWord(w, 600, 100, 0, 5, 8)
+	sitBasketWord(w, 100, 300, 1, 13, 9)
+	sitBasketWord(w, 100, 500, 2, 22, 7)
+	sitBasketWord(w, 600, 500, 2, 29, 7)
+	port.AssertEq(emonT, semantic.SiLabelEndsAddress(w, s, 0, 3), 1, "Server: ends the address")
+	port.AssertEq(emonT, semantic.SiLabelEndsAddress(w, s, 0, 2), 0, "the city row goes on")
+	port.AssertEq(emonT, semantic.SiLabelEndsAddress(w, s, 3, 3), 0, "the address's own first row")
+	port.AssertEq(emonT, semantic.SiLabelEndsAddress(w, s, -1, 3), 0, "no address yet")
+}
+
 func TestConsecutiveItemsMakeTheSubtotal(emonT *testing.T) {
 	var a *port.Cells = port.NewCells()
 	port.CellsPush(a, 107)
