@@ -266,6 +266,9 @@ en	identity	address_marker	suite
 en	identity	address_marker	lane
 en	identity	address_marker	blvd
 en	identity	address_marker	drive
+en	identity	address_marker	ave
+en	identity	address_marker	hwy
+en	identity	address_marker	pkwy
 ms	identity	address_marker	jalan
 ms	identity	address_marker	jln
 ms	identity	address_marker	taman

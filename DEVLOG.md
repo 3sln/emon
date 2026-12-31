@@ -23125,3 +23125,24 @@ run-2 subtotal of `$5.50` (an item price) is also selected.
   cut-short reading of another selected value as overlapping. This
   needs its own measurement across CORD.
 - [ ] **Signed off** (maintainer)
+
+### D1261: `Ave`, `Hwy` and `Pkwy` mark an English address
+
+SRD 1096 (Covina, CA) prints no name: its first lines are a street,
+`223 N. Citrus Ave`, a logo glyph read as `OE`, and the city. The street
+line was the organization, because no English address marker matched
+`Ave`. The lexicon had `avenue` and `blvd`, but not the short forms.
+
+- [x] `lexicons/identity.tsv` gains three English `address_marker`
+  entries: `ave`, `hwy` and `pkwy`. `host/rust/src/lexicons.rs` is
+  regenerated (`tools/compose_lexicon.py --rust`).
+  - `st` and `dr` stay out: they are also Saint and Doctor in merchant
+    names.
+- [x] SRD 1096: there is no organization now, and the address is
+  `OE 223 N. Citrus Ave Covina, CA 91723`. The leading logo glyph is
+  still open.
+- [x] Results (cc254 against 251): no record changes, and res, holdout,
+  issue replays, table pins, general layouts and receipts are the same.
+  - The SDK composition test failed until `lexicons.rs` was
+    regenerated. It passes now.
+- [ ] **Signed off** (maintainer)
