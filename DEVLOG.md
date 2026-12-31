@@ -23256,3 +23256,31 @@ for it.
 - [x] cc260 against 259: no record changes. res, holdout, 137 replays,
   81 table pins, general layouts, receipts and sdk are unchanged.
 - [ ] **Signed off** (maintainer)
+
+### D1266: payments keep their printed sign
+
+On the diverse dev split, 8 of 15 payments were wrong and 7 missing. All
+8 wrong ones had the right value (`-$6,259.84`, `-25.307,29`,
+`-1.482,49€`) and no amount. A payment set against the amount owed
+prints its minus, and `si-number` refused a minus on any role that was
+not signed.
+
+- [x] `si-signed-role` includes payment. Arithmetic still uses
+  magnitudes. The public amount keeps the sign.
+- [x] `si-change-minus`: a minus may come before a currency symbol
+  (`-$`, `-£`, `-¥`, `-€`, `-₹`).
+- [x] `si-number`: the trailing currency trim also applies when the
+  figure starts with a minus (`-1.482,49€`).
+- [x] Law cases in `test-signed-balances` (D1183's law), 1,919 per
+  target.
+- [x] Diverse dev split: 6 more fields correct, none lost. All 8
+  payments that bind are now right. One discount (`Rabatt`) and one
+  debits total (`Otot yhteensä`) are also fixed.
+- [x] cc261 against 260: one record changed, a gain. On
+  bank-statement-benchmark_a5cc2a7d210bc657 (CA-FR), `Total Débits (18)
+  -6 886,21 $` is now a `debits_total` field with amount `-6886.21`, in
+  a term and definition. res, holdout, 137 replays, 81 table pins,
+  general layouts, receipts and sdk are unchanged.
+- [ ] Open: the 7 payments with no row (utility bills, remittance
+  advices, bsb-002, Japanese captions).
+- [ ] **Signed off** (maintainer)

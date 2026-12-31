@@ -2947,6 +2947,15 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siNumber(raw, 68), 4630156, "bare signed closing balance");
         emon.Testport.assertEq(Semantic.siChangeMinus(raw, 0, 12), 0, "a ledger balance column is not signed here");
         emon.Testport.assertEq(Semantic.siChangeMinus(raw, 0, 4), 0, "cash remains unsigned");
+        emon.Testport.assertEq(Semantic.siNumber(raw, 69), 4630156, "D1266: a payment's magnitude");
+        emon.Testport.assertEq(Semantic.siChangeMinus(raw, 0, 69), 1, "D1266: a payment keeps its printed sign");
+        sitLoad(raw, emon.Testport.textBlob("-$6,259.84"));
+        emon.Testport.assertEq(Semantic.siNumber(raw, 69), 625984, "D1266: a minus before the dollar sign");
+        emon.Testport.assertEq(Semantic.siChangeMinus(raw, 0, 69), 1, "D1266: its sign");
+        sitLoad(raw, emon.Testport.textBlob("-1.482,49€"));
+        emon.Testport.assertEq(Semantic.siNumber(raw, 69), 148249, "D1266: a minus and a trailing euro sign");
+        emon.Testport.assertEq(Semantic.siChangeMinus(raw, 0, 69), 1, "D1266: its sign");
+        emon.Testport.assertEq(Semantic.siNumber(raw, 1), -1, "D1266: a total stays unsigned");
         sitLoad(raw, emon.Testport.textBlob("-"));
         emon.Testport.assertEq(Semantic.siNumber(raw, 68), -1, "a dash placeholder is no amount");
         sitLoad(raw, emon.Testport.textBlob("Rs.--5.00"));

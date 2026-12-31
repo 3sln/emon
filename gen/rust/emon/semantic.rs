@@ -1311,7 +1311,8 @@ pub(crate) fn si_signed_role(role: i32) -> i32 {
     // a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column
     // (si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.
     // A statement's credits and debits totals print their sign the same way: `Total débit -2 766,65 €`.
-    if (role == si_change()) || (role == si_opening_balance()) || (role == si_closing_balance()) || (role == si_credits_total()) || (role == si_debits_total()) {
+    // D1266: so does a payment set against the amount owed: `Deposit Paid -$6,259.84`.
+    if (role == si_change()) || (role == si_opening_balance()) || (role == si_closing_balance()) || (role == si_credits_total()) || (role == si_debits_total()) || (role == si_payment()) {
         return 1;
     }
     return 0;
@@ -1319,8 +1320,17 @@ pub(crate) fn si_signed_role(role: i32) -> i32 {
 pub fn si_change_minus(raw: &mut crate::port::Cells, start: i32, role: i32) -> i32 {
     // Settlement arithmetic uses change and balances as magnitudes. Preserve a printed negative sign, directly
     // before the digits or after a currency prefix (`Rs.-645,561.79`), in the public amount (D1183).
+    // D1266: or before a currency symbol: `-$6,259.84`, `-€12,00`.
     let k: i32 = si_amount_start(raw, start, crate::port::cells_len(raw));
-    if (si_signed_role(role) == 1) && ((k + 1) < crate::port::cells_len(raw)) && ((crate::port::cells_at(raw, k) == 45) || (crate::port::cells_at(raw, k) == 8722)) && (crate::port::cells_at(raw, k + 1) >= 48) && (crate::port::cells_at(raw, k + 1) <= 57) {
+    let mut d: i32 = k + 1;
+    let mut c: i32 = 0;
+    if (k + 2) < crate::port::cells_len(raw) {
+        c = crate::port::cells_at(raw, k + 1);
+        if (c == 36) || (c == 163) || (c == 165) || (c == 8364) || (c == 8377) {
+            d = k + 2;
+        }
+    }
+    if (si_signed_role(role) == 1) && (d < crate::port::cells_len(raw)) && ((crate::port::cells_at(raw, k) == 45) || (crate::port::cells_at(raw, k) == 8722)) && (crate::port::cells_at(raw, d) >= 48) && (crate::port::cells_at(raw, d) <= 57) {
         return 1;
     }
     return 0;
@@ -1346,7 +1356,7 @@ pub fn si_number(s: &mut crate::port::Cells, role: i32) -> i32 {
         if (end > 0) && (crate::port::cells_at(s, end - 1) == 32) {
             end -= 1;
         }
-    } else if (end > 1) && (crate::port::cells_at(s, 0) >= 48) && (crate::port::cells_at(s, 0) <= 57) && (mn_code(s, 0, end) != 0) {
+    } else if (end > 1) && (mn_code(s, 0, end) != 0) && (((crate::port::cells_at(s, 0) >= 48) && (crate::port::cells_at(s, 0) <= 57)) || ((end > 2) && ((crate::port::cells_at(s, 0) == 45) || (crate::port::cells_at(s, 0) == 8722)) && (crate::port::cells_at(s, 1) >= 48) && (crate::port::cells_at(s, 1) <= 57))) {
         if (crate::port::cells_at(s, end - 1) >= 65) && (crate::port::cells_at(s, end - 1) <= 122) {
             end -= 3;
         } else {

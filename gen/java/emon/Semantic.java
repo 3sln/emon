@@ -1300,7 +1300,8 @@ public final class Semantic {
         // a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column
         // (si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.
         // A statement's credits and debits totals print their sign the same way: `Total débit -2 766,65 €`.
-        if ((role == siChange()) || (role == siOpeningBalance()) || (role == siClosingBalance()) || (role == siCreditsTotal()) || (role == siDebitsTotal())) {
+        // D1266: so does a payment set against the amount owed: `Deposit Paid -$6,259.84`.
+        if ((role == siChange()) || (role == siOpeningBalance()) || (role == siClosingBalance()) || (role == siCreditsTotal()) || (role == siDebitsTotal()) || (role == siPayment())) {
             return 1;
         }
         return 0;
@@ -1308,8 +1309,17 @@ public final class Semantic {
     public static int siChangeMinus(emon.Port.Cells raw, int start, int role) {
         // Settlement arithmetic uses change and balances as magnitudes. Preserve a printed negative sign, directly
         // before the digits or after a currency prefix (`Rs.-645,561.79`), in the public amount (D1183).
+        // D1266: or before a currency symbol: `-$6,259.84`, `-€12,00`.
         int k = siAmountStart(raw, start, emon.Port.cellsLen(raw));
-        if ((siSignedRole(role) == 1) && ((k + 1) < emon.Port.cellsLen(raw)) && ((emon.Port.cellsAt(raw, k) == 45) || (emon.Port.cellsAt(raw, k) == 8722)) && (emon.Port.cellsAt(raw, k + 1) >= 48) && (emon.Port.cellsAt(raw, k + 1) <= 57)) {
+        int d = k + 1;
+        int c = 0;
+        if ((k + 2) < emon.Port.cellsLen(raw)) {
+            c = emon.Port.cellsAt(raw, k + 1);
+            if ((c == 36) || (c == 163) || (c == 165) || (c == 8364) || (c == 8377)) {
+                d = k + 2;
+            }
+        }
+        if ((siSignedRole(role) == 1) && (d < emon.Port.cellsLen(raw)) && ((emon.Port.cellsAt(raw, k) == 45) || (emon.Port.cellsAt(raw, k) == 8722)) && (emon.Port.cellsAt(raw, d) >= 48) && (emon.Port.cellsAt(raw, d) <= 57)) {
             return 1;
         }
         return 0;
@@ -1335,7 +1345,7 @@ public final class Semantic {
             if ((end > 0) && (emon.Port.cellsAt(s, end - 1) == 32)) {
                 end -= 1;
             }
-        } else if ((end > 1) && (emon.Port.cellsAt(s, 0) >= 48) && (emon.Port.cellsAt(s, 0) <= 57) && (Money.mnCode(s, 0, end) != 0)) {
+        } else if ((end > 1) && (Money.mnCode(s, 0, end) != 0) && (((emon.Port.cellsAt(s, 0) >= 48) && (emon.Port.cellsAt(s, 0) <= 57)) || ((end > 2) && ((emon.Port.cellsAt(s, 0) == 45) || (emon.Port.cellsAt(s, 0) == 8722)) && (emon.Port.cellsAt(s, 1) >= 48) && (emon.Port.cellsAt(s, 1) <= 57)))) {
             if ((emon.Port.cellsAt(s, end - 1) >= 65) && (emon.Port.cellsAt(s, end - 1) <= 122)) {
                 end -= 3;
             } else {

@@ -3059,6 +3059,15 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiNumber(raw, 68), 4630156, "bare signed closing balance");
         emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 12), 0, "a ledger balance column is not signed here");
         emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 4), 0, "cash remains unsigned");
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 69), 4630156, "D1266: a payment's magnitude");
+        emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 69), 1, "D1266: a payment keeps its printed sign");
+        SitLoad(raw, emon.Testport.TextBlob("-$6,259.84"));
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 69), 625984, "D1266: a minus before the dollar sign");
+        emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 69), 1, "D1266: its sign");
+        SitLoad(raw, emon.Testport.TextBlob("-1.482,49€"));
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 69), 148249, "D1266: a minus and a trailing euro sign");
+        emon.Testport.AssertEq(Semantic.SiChangeMinus(raw, 0, 69), 1, "D1266: its sign");
+        emon.Testport.AssertEq(Semantic.SiNumber(raw, 1), -1, "D1266: a total stays unsigned");
         SitLoad(raw, emon.Testport.TextBlob("-"));
         emon.Testport.AssertEq(Semantic.SiNumber(raw, 68), -1, "a dash placeholder is no amount");
         SitLoad(raw, emon.Testport.TextBlob("Rs.--5.00"));

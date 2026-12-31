@@ -1332,7 +1332,8 @@ func siSignedRole(role int32) int32 {
 	// a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column
 	// (si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.
 	// A statement's credits and debits totals print their sign the same way: `Total débit -2 766,65 €`.
-	if (role == SiChange()) || (role == SiOpeningBalance()) || (role == SiClosingBalance()) || (role == SiCreditsTotal()) || (role == SiDebitsTotal()) {
+	// D1266: so does a payment set against the amount owed: `Deposit Paid -$6,259.84`.
+	if (role == SiChange()) || (role == SiOpeningBalance()) || (role == SiClosingBalance()) || (role == SiCreditsTotal()) || (role == SiDebitsTotal()) || (role == SiPayment()) {
 		return 1
 	}
 	return 0
@@ -1341,8 +1342,17 @@ func siSignedRole(role int32) int32 {
 func SiChangeMinus(raw *port.Cells, start int32, role int32) int32 {
 	// Settlement arithmetic uses change and balances as magnitudes. Preserve a printed negative sign, directly
 	// before the digits or after a currency prefix (`Rs.-645,561.79`), in the public amount (D1183).
+	// D1266: or before a currency symbol: `-$6,259.84`, `-€12,00`.
 	var k int32 = siAmountStart(raw, start, port.CellsLen(raw))
-	if (siSignedRole(role) == 1) && ((k + 1) < port.CellsLen(raw)) && ((port.CellsAt(raw, k) == 45) || (port.CellsAt(raw, k) == 8722)) && (port.CellsAt(raw, k+1) >= 48) && (port.CellsAt(raw, k+1) <= 57) {
+	var d int32 = k + 1
+	var c int32 = 0
+	if (k + 2) < port.CellsLen(raw) {
+		c = port.CellsAt(raw, k+1)
+		if (c == 36) || (c == 163) || (c == 165) || (c == 8364) || (c == 8377) {
+			d = k + 2
+		}
+	}
+	if (siSignedRole(role) == 1) && (d < port.CellsLen(raw)) && ((port.CellsAt(raw, k) == 45) || (port.CellsAt(raw, k) == 8722)) && (port.CellsAt(raw, d) >= 48) && (port.CellsAt(raw, d) <= 57) {
 		return 1
 	}
 	return 0
@@ -1369,7 +1379,7 @@ func SiNumber(s *port.Cells, role int32) int32 {
 		if (end > 0) && (port.CellsAt(s, end-1) == 32) {
 			end -= 1
 		}
-	} else if (end > 1) && (port.CellsAt(s, 0) >= 48) && (port.CellsAt(s, 0) <= 57) && (money.MnCode(s, 0, end) != 0) {
+	} else if (end > 1) && (money.MnCode(s, 0, end) != 0) && (((port.CellsAt(s, 0) >= 48) && (port.CellsAt(s, 0) <= 57)) || ((end > 2) && ((port.CellsAt(s, 0) == 45) || (port.CellsAt(s, 0) == 8722)) && (port.CellsAt(s, 1) >= 48) && (port.CellsAt(s, 1) <= 57))) {
 		if (port.CellsAt(s, end-1) >= 65) && (port.CellsAt(s, end-1) <= 122) {
 			end -= 3
 		} else {

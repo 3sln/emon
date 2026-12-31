@@ -251,17 +251,22 @@
   (comment "a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column")
   (comment "(si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.")
   (comment "A statement's credits and debits totals print their sign the same way: `Total débit -2 766,65 €`.")
+  (comment "D1266: so does a payment set against the amount owed: `Deposit Paid -$6,259.84`.")
   (if (or (== role (si-change)) (== role (si-opening-balance)) (== role (si-closing-balance))
-          (== role (si-credits-total)) (== role (si-debits-total))) (return 1))
+          (== role (si-credits-total)) (== role (si-debits-total)) (== role (si-payment))) (return 1))
   (return 0))
 
 (defn ^:pub ^I32 si-change-minus [^Cells raw ^I32 start ^I32 role]
   (comment "Settlement arithmetic uses change and balances as magnitudes. Preserve a printed negative sign, directly")
   (comment "before the digits or after a currency prefix (`Rs.-645,561.79`), in the public amount (D1183).")
-  (let [^I32 k (si-amount-start raw start (cells-len raw))]
-    (if (and (== (si-signed-role role) 1) (< (+ k 1) (cells-len raw))
+  (comment "D1266: or before a currency symbol: `-$6,259.84`, `-€12,00`.")
+  (let [^I32 k (si-amount-start raw start (cells-len raw)) ^:mut ^I32 d (+ k 1) ^:mut ^I32 c 0]
+    (if (< (+ k 2) (cells-len raw))
+      (do (set c (cells-at raw (+ k 1)))
+          (if (or (== c 36) (== c 163) (== c 165) (== c 8364) (== c 8377)) (set d (+ k 2)))))
+    (if (and (== (si-signed-role role) 1) (< d (cells-len raw))
              (or (== (cells-at raw k) 45) (== (cells-at raw k) 8722))
-             (>= (cells-at raw (+ k 1)) 48) (<= (cells-at raw (+ k 1)) 57)) (return 1))
+             (>= (cells-at raw d) 48) (<= (cells-at raw d) 57)) (return 1))
     (return 0)))
 
 (defn ^:pub ^I32 si-number [^Cells s ^I32 role]
@@ -273,7 +278,10 @@
           (while (and (< end (cells-len s)) (!= (cells-at s end) 37)) (set end (+ end 1)))
           (if (== end (cells-len s)) (return -1))
           (if (and (> end 0) (== (cells-at s (- end 1)) 32)) (set end (- end 1))))
-      (if (and (> end 1) (>= (cells-at s 0) 48) (<= (cells-at s 0) 57) (!= (mn-code s 0 end) 0))
+      (if (and (> end 1) (!= (mn-code s 0 end) 0)
+               (or (and (>= (cells-at s 0) 48) (<= (cells-at s 0) 57))
+                   (and (> end 2) (or (== (cells-at s 0) 45) (== (cells-at s 0) 8722))
+                        (>= (cells-at s 1) 48) (<= (cells-at s 1) 57))))
         (if (and (>= (cells-at s (- end 1)) 65) (<= (cells-at s (- end 1)) 122))
           (set end (- end 3)) (set end (- end 1)))))
     (set j (si-amount-start s 0 end))

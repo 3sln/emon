@@ -3063,6 +3063,15 @@ fn test_signed_balances() {
     crate::testport::assert_eq(si_number(raw, 68), 4630156, "bare signed closing balance");
     crate::testport::assert_eq(si_change_minus(raw, 0, 12), 0, "a ledger balance column is not signed here");
     crate::testport::assert_eq(si_change_minus(raw, 0, 4), 0, "cash remains unsigned");
+    crate::testport::assert_eq(si_number(raw, 69), 4630156, "D1266: a payment's magnitude");
+    crate::testport::assert_eq(si_change_minus(raw, 0, 69), 1, "D1266: a payment keeps its printed sign");
+    sit_load(raw, &crate::testport::text_blob("-$6,259.84")[..]);
+    crate::testport::assert_eq(si_number(raw, 69), 625984, "D1266: a minus before the dollar sign");
+    crate::testport::assert_eq(si_change_minus(raw, 0, 69), 1, "D1266: its sign");
+    sit_load(raw, &crate::testport::text_blob("-1.482,49€")[..]);
+    crate::testport::assert_eq(si_number(raw, 69), 148249, "D1266: a minus and a trailing euro sign");
+    crate::testport::assert_eq(si_change_minus(raw, 0, 69), 1, "D1266: its sign");
+    crate::testport::assert_eq(si_number(raw, 1), -1, "D1266: a total stays unsigned");
     sit_load(raw, &crate::testport::text_blob("-")[..]);
     crate::testport::assert_eq(si_number(raw, 68), -1, "a dash placeholder is no amount");
     sit_load(raw, &crate::testport::text_blob("Rs.--5.00")[..]);
