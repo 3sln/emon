@@ -23166,3 +23166,24 @@ line. It took `Server: Valerie P Check #33` and the first item names
 - [ ] Open: 1046's organization is still the card advert `It pays to
   DISCOVER®` over the name `Araxi Burger Aventura`.
 - [ ] **Signed off** (maintainer)
+
+### D1263: not landed: a card advert at a receipt's head
+
+SRD 1046's organization is `It pays to DISCOVER®`. That is a card
+network's slogan, over three lines (`whereve`, `ypu gom`), above the
+name `Araxi Burger Aventura`.
+
+- [x] Tried:
+  - Add English card brands as `card_payment` (`discover`, `amex`,
+    `american express`).
+  - In `si-header`, skip a row with a card brand after its first word,
+    and the lower-case rows that run on from it.
+  - This gave `Araxi Burger Aventura`.
+- [x] Why it did not land: `discover` matched fuzzily. In issue 58's
+  `58-sg-066-pp`, `III Cover 5` became a card payment (cc256). Only
+  keys of four capitals or fewer are strict (`lx-acronym`), so the key
+  cannot demand an exact reading.
+- [ ] Next: a strict mark for longer brand keys in the lexicon format.
+  Or a `®` sign inside a header row as advert evidence, measured
+  against chain names that print it.
+- [ ] **Signed off** (maintainer)
