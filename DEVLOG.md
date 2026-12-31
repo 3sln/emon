@@ -23076,3 +23076,28 @@ its seven items sum to the 86.50 subtotal, and 86.50 + 7.68 is the
 - [ ] Open: an invoice genre. Today invoices are null by design, so a
   consumer cannot tell an invoice from an unclassified page.
 - [ ] **Signed off** (maintainer)
+
+### D1259: a bare run of nine digits is no ledger amount
+
+SRD 1176 (Hedley's) is a card terminal slip. Its genre was statement,
+and its only field was a statement `credit` of `715615506682`. The
+`CREDIT SALE` line had taken the terminal's UID as its amount, and that
+credit voted for statement.
+
+- [x] `si-fill` drops a balance, credit or debit whose value is one word
+  of nine digits or more and nothing else (`si-bare-long-digits`,
+  `kin/semantic.kin`). That is an identifier.
+  - An amount with a separator, a shorter number, or a value of two
+    words stays.
+  - Receipt money roles are untouched, because CORD writes large rupiah
+    amounts.
+- [x] Not landed: adding `credit sale` to the lexicon as a receipt
+  title. `si-match` binds only value roles, so a title never outranks
+  `credit` there.
+- [x] Law (semantictest): `test-a-bare-run-of-nine-digits-is-no-ledger-amount`.
+- [x] Results (cc251 against 250): no record changes, and res, holdout,
+  issue replays, table pins, general layouts, receipts and sdk are the
+  same. SRD 1176's genre is now null, with no fields.
+- [ ] Open: the slip's `$41.45` is printed above its `AMOUNT` label, so
+  no amount binds. The value comes before its label.
+- [ ] **Signed off** (maintainer)

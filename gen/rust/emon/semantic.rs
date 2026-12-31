@@ -2461,6 +2461,24 @@ pub fn si_keyed_ids(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys
     }
     return found;
 }
+pub fn si_bare_long_digits(w: &mut crate::port::Cells, s: &mut crate::port::Cells, value: i32, stop: i32) -> i32 {
+    // D1259: 1 when the value is one word of nine digits or more and nothing else.
+    let a: i32 = rd_get(w, value, hd_tstart());
+    let n: i32 = rd_get(w, value, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    if (stop != (value + 1)) || (n < 9) {
+        return 0;
+    }
+    while j < n {
+        c = crate::port::cells_at(s, a + j);
+        if (c < 48) || (c > 57) {
+            return 0;
+        }
+        j += 1;
+    }
+    return 1;
+}
 pub fn si_numeric_id(role: i32) -> i32 {
     if (role == si_account_number()) || (role == si_card_number()) || (role == si_routing_number()) || (role == si_ifsc()) || (role == si_micr()) || (role == si_transaction_id()) {
         return 1;
@@ -2736,6 +2754,12 @@ pub fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &m
         // An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
         // The same holds for every identifier read from digits, such as a transaction id (D1185).
         if (si_numeric_id(role) == 1) && (si_has_digit(w, s, value, stop) == 0) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
+        }
+        // D1259 (SRD 1176, a card slip): `CREDIT SALE` took the terminal's 12-digit UID as a statement credit. A ledger
+        // amount (balance, credit, debit) is no bare run of nine digits or more: that is an identifier.
+        if (role >= 12) && (role <= 14) && (si_bare_long_digits(w, s, value, stop) == 1) {
             crate::port::cells_drop(rows, base);
             role = 0;
         }

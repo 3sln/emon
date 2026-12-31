@@ -748,6 +748,20 @@ pub(crate) fn sit_basket_word(mut w: &mut crate::port::Cells, x: i32, y: i32, li
     return 0;
 }
 #[test]
+fn test_a_bare_run_of_nine_digits_is_no_ledger_amount() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("7156155066821,250.0012345678USD")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 12);
+    sit_basket_word(w, 100, 300, 1, 12, 8);
+    sit_basket_word(w, 100, 500, 2, 20, 8);
+    sit_basket_word(w, 600, 500, 2, 28, 3);
+    crate::testport::assert_eq(si_bare_long_digits(w, s, 0, 1), 1, "715615506682");
+    crate::testport::assert_eq(si_bare_long_digits(w, s, 1, 2), 0, "1,250.00");
+    crate::testport::assert_eq(si_bare_long_digits(w, s, 2, 3), 0, "eight digits");
+    crate::testport::assert_eq(si_bare_long_digits(w, s, 0, 2), 0, "a value of two words");
+}
+#[test]
 fn test_consecutive_items_make_the_subtotal() {
     let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
     crate::port::cells_push(a, 107);

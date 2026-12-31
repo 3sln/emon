@@ -744,6 +744,20 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestABareRunOfNineDigitsIsNoLedgerAmount() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("7156155066821,250.0012345678USD"));
+        SitBasketWord(w, 100, 100, 0, 0, 12);
+        SitBasketWord(w, 100, 300, 1, 12, 8);
+        SitBasketWord(w, 100, 500, 2, 20, 8);
+        SitBasketWord(w, 600, 500, 2, 28, 3);
+        emon.Testport.AssertEq(Semantic.SiBareLongDigits(w, s, 0, 1), 1, "715615506682");
+        emon.Testport.AssertEq(Semantic.SiBareLongDigits(w, s, 1, 2), 0, "1,250.00");
+        emon.Testport.AssertEq(Semantic.SiBareLongDigits(w, s, 2, 3), 0, "eight digits");
+        emon.Testport.AssertEq(Semantic.SiBareLongDigits(w, s, 0, 2), 0, "a value of two words");
+    }
+    [Xunit.Fact]
     public static void TestConsecutiveItemsMakeTheSubtotal() {
         emon.Port.Cells a = emon.Port.NewCells();
         emon.Port.CellsPush(a, 107);

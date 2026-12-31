@@ -720,6 +720,16 @@
     (return found)))
 
 ;; An identifier read from digits needs a digit. Branch codes are left out: a BIC can be all letters (D1185).
+(defn ^:pub ^I32 si-bare-long-digits [^Cells w ^Cells s ^I32 value ^I32 stop]
+  (comment "D1259: 1 when the value is one word of nine digits or more and nothing else.")
+  (let [^I32 a (rd-get w value (hd-tstart)) ^I32 n (rd-get w value (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0]
+    (if (or (!= stop (+ value 1)) (< n 9)) (return 0))
+    (while (< j n)
+      (do (set c (cells-at s (+ a j)))
+          (if (or (< c 48) (> c 57)) (return 0))
+          (set j (+ j 1))))
+    (return 1)))
+
 (defn ^:pub ^I32 si-numeric-id [^I32 role]
   (if (or (== role (si-account-number)) (== role (si-card-number)) (== role (si-routing-number))
           (== role (si-ifsc)) (== role (si-micr)) (== role (si-transaction-id))) (return 1))
@@ -904,6 +914,10 @@
           (comment "An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).")
           (comment "The same holds for every identifier read from digits, such as a transaction id (D1185).")
           (if (and (== (si-numeric-id role) 1) (== (si-has-digit w s value stop) 0))
+            (do (cells-drop rows base) (set role 0)))
+          (comment "D1259 (SRD 1176, a card slip): `CREDIT SALE` took the terminal's 12-digit UID as a statement credit. A ledger")
+          (comment "amount (balance, credit, debit) is no bare run of nine digits or more: that is an identifier.")
+          (if (and (>= role 12) (<= role 14) (== (si-bare-long-digits w s value stop) 1))
             (do (cells-drop rows base) (set role 0)))
           (comment "A field value is not a ledger column heading. An account type such as Credit Card is exempt (D1185).")
           (if (and (>= role 15) (< role (si-rounding)) (!= role (si-account-type))

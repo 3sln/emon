@@ -2450,6 +2450,24 @@ public static class Semantic {
         }
         return found;
     }
+    public static int SiBareLongDigits(emon.Port.Cells w, emon.Port.Cells s, int value, int stop) {
+        // D1259: 1 when the value is one word of nine digits or more and nothing else.
+        int a = Reading.RdGet(w, value, Evidence.HdTstart());
+        int n = Reading.RdGet(w, value, Evidence.HdTlen());
+        int j = 0;
+        int c = 0;
+        if ((stop != (value + 1)) || (n < 9)) {
+            return 0;
+        }
+        while (j < n) {
+            c = emon.Port.CellsAt(s, a + j);
+            if ((c < 48) || (c > 57)) {
+                return 0;
+            }
+            j += 1;
+        }
+        return 1;
+    }
     public static int SiNumericId(int role) {
         if ((role == SiAccountNumber()) || (role == SiCardNumber()) || (role == SiRoutingNumber()) || (role == SiIfsc()) || (role == SiMicr()) || (role == SiTransactionId())) {
             return 1;
@@ -2725,6 +2743,12 @@ public static class Semantic {
             // An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
             // The same holds for every identifier read from digits, such as a transaction id (D1185).
             if ((SiNumericId(role) == 1) && (SiHasDigit(w, s, value, stop) == 0)) {
+                emon.Port.CellsDrop(rows, @base);
+                role = 0;
+            }
+            // D1259 (SRD 1176, a card slip): `CREDIT SALE` took the terminal's 12-digit UID as a statement credit. A ledger
+            // amount (balance, credit, debit) is no bare run of nine digits or more: that is an identifier.
+            if ((role >= 12) && (role <= 14) && (SiBareLongDigits(w, s, value, stop) == 1)) {
                 emon.Port.CellsDrop(rows, @base);
                 role = 0;
             }
