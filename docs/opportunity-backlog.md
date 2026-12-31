@@ -141,6 +141,33 @@ I merged overlapping items into one row each (cord-summary, cord-extras, lexicon
   - Next: bisect `pa-new-par` for (A); then the running label, and the
     page-break continuation of an item that ends `the following:`.
 
+## ExpressExpense SRD receipts (2026-12-31, live Apple Vision)
+
+Forty of the 200 SRD photos were read and checked for self-consistency
+(they have no field gold). D1256 to D1263 came from this review. Still
+open:
+
+- Value under a tilted label (1056): a skewed photo puts each value
+  between its label and the next one, so `Sales Tax` took the
+  `Sub-total` value. Pair summary labels along the item rows' slope.
+- Value printed above its label (1176): a card slip prints `$41.45`,
+  then `AMOUNT`, so no amount binds.
+- Pre-tax `Net Total` with a comp line (1086): the sale balances only
+  with the `($12.00)` comp counted as negative. `net total` stays
+  total, because Malaysian receipts use it for the final amount.
+- A cut-short reading under another role (1006, D1260): `$6` of the tax
+  `$6.93` stays a selected total. `hy-solve` should treat a cut-short
+  value as overlapping its full reading.
+- Card advert over the merchant (1046, D1263): it needs a strict mark
+  for long brand keys such as `discover`.
+- An order-type banner as the merchant (1196, `*** TO GO * * *`) on a
+  receipt that prints no name.
+- A check number on the merchant's line (1182, `Finnegan's Way Check
+  822819`).
+- No invoice genre (D1258): an invoice is null, the same as an
+  unclassified page. Adding one changes the output contract, so it is
+  the maintainer's decision.
+
 ## Larger design items (multi-step)
 - Signed single-amount ledgers (opening + Σ = closing). Prerequisites: the si-grid-money space, `$` and en-dash parsing (bsb-005), the `531.56 0.00` cell split, and cross-page linking. The linking has several parts: a head row with a date and money cell counts as body, a one-row continuation linked by balance, and word-level footer removal.
 - Pairing key/value grids in OCR scans (rd-position OCR variant feeding si-align-fields), plus the Cr/Dr token split. The payoff covers all 200 agami scans once they are OCRed.
