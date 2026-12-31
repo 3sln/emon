@@ -833,6 +833,20 @@ fn test_a_leading_minus_keeps_the_currency() {
     crate::testport::assert_eq(mn_code(s, 0, crate::port::cells_len(s)), 0, "no currency");
 }
 #[test]
+fn test_a_bare_count_is_no_discount() {
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(raw, &crate::testport::text_blob("6")[..]);
+    crate::testport::assert_eq(si_bare_count(raw), 1, "a count");
+    sit_load(raw, &crate::testport::text_blob("790.000")[..]);
+    crate::testport::assert_eq(si_bare_count(raw), 0, "a rupiah figure");
+    sit_load(raw, &crate::testport::text_blob("-2,045")[..]);
+    crate::testport::assert_eq(si_bare_count(raw), 0, "a signed figure");
+    sit_load(raw, &crate::testport::text_blob("1250")[..]);
+    crate::testport::assert_eq(si_bare_count(raw), 0, "four digits");
+    sit_load(raw, &crate::testport::text_blob("$5")[..]);
+    crate::testport::assert_eq(si_bare_count(raw), 0, "a currency mark");
+}
+#[test]
 fn test_a_labelled_row_ends_the_address() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

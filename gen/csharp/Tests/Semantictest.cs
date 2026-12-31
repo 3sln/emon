@@ -829,6 +829,20 @@ public static class Semantictest {
         emon.Testport.AssertEq(Money.MnCode(s, 0, emon.Port.CellsLen(s)), 0, "no currency");
     }
     [Xunit.Fact]
+    public static void TestABareCountIsNoDiscount() {
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(raw, emon.Testport.TextBlob("6"));
+        emon.Testport.AssertEq(Semantic.SiBareCount(raw), 1, "a count");
+        SitLoad(raw, emon.Testport.TextBlob("790.000"));
+        emon.Testport.AssertEq(Semantic.SiBareCount(raw), 0, "a rupiah figure");
+        SitLoad(raw, emon.Testport.TextBlob("-2,045"));
+        emon.Testport.AssertEq(Semantic.SiBareCount(raw), 0, "a signed figure");
+        SitLoad(raw, emon.Testport.TextBlob("1250"));
+        emon.Testport.AssertEq(Semantic.SiBareCount(raw), 0, "four digits");
+        SitLoad(raw, emon.Testport.TextBlob("$5"));
+        emon.Testport.AssertEq(Semantic.SiBareCount(raw), 0, "a currency mark");
+    }
+    [Xunit.Fact]
     public static void TestALabelledRowEndsTheAddress() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

@@ -23376,3 +23376,28 @@ Captions the diverse dev split prints and the lexicon lacked:
     its value between the two lines (syn-bank-statement-08).
   - German `Netto` on payslips.
 - [ ] **Signed off** (maintainer)
+
+### D1271: an item is no discount, and German and Finnish invoice totals
+
+On syn-invoice-18 (fi), the item `Asennus` (installation) is one edit
+from `alennus` (discount). It became four discounts whose amounts were
+its counts (`6`, `5`, `3`). `Laskun summa` and `Summe brutto`
+(syn-invoice-25) had no row.
+
+- [x] New `si-bare-count`: one to three digits, with no separator, sign
+  or currency mark. In `si-fill`, a fuzzy discount caption before a bare
+  count is refused.
+  - A first version required cents. In cc266 it dropped CORD's rupiah
+    discounts (`DISKON: (20%) 790.000`, `Discounta -2,045`), which print
+    no cents, and cordtest_39 became incomplete (72 to 71). Not landed
+    that way.
+- [x] Lexicon: `summe brutto` and `bruttosumme` (de) and `laskun summa`
+  (fi) as totals.
+- [x] Law `test-a-bare-count-is-no-discount`, 1,921 per target.
+- [x] Diverse dev split: both invoice totals are right. The four false
+  discounts are gone.
+- [x] cc267 against 265: one record changed. issue_29-tess loses a
+  bogus alternative discount (`TOTAL DIS? $ ho,` with `000`) and the
+  conflict it raised. res, holdout, 137 replays, 81 table pins, general
+  layouts, receipts (147/72/6) and sdk are unchanged.
+- [ ] **Signed off** (maintainer)

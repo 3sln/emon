@@ -2433,6 +2433,22 @@ func SiPaymentDigits(raw *port.Cells) int32 {
 	return 1
 }
 
+func SiBareCount(raw *port.Cells) int32 {
+	// D1271: 1 when a figure is a bare count: one to three digits, no separator, sign or currency mark.
+	var i int32 = 0
+	var n int32 = port.CellsLen(raw)
+	if (n < 1) || (n > 3) {
+		return 0
+	}
+	for i < n {
+		if (port.CellsAt(raw, i) < 48) || (port.CellsAt(raw, i) > 57) {
+			return 0
+		}
+		i += 1
+	}
+	return 1
+}
+
 func SiHasDigit(w *port.Cells, s *port.Cells, first int32, end int32) int32 {
 	var i int32 = first
 	var j int32 = 0
@@ -2913,6 +2929,12 @@ func SiFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 			}
 		}
 		if ((role == SiTax()) || (role == SiCash()) || (role == SiChange())) && (port.CellsAt(rows, base+1) > 0) && (((SiNumber(raw, role) < 0) && (SiPaymentDigits(raw) == 0)) || ((role == SiTax()) && (SiIdFragment(w, s, value) == 1))) {
+			port.CellsDrop(rows, base)
+			role = 0
+		}
+		// D1271: a fuzzy discount caption can be an item name (`Asennus` for `alennus`) before its count. A rupiah
+		// discount prints no cents (`790.000`), so only a bare count is refused.
+		if (role == SiDiscount()) && (port.CellsAt(rows, base+1) > 0) && (SiBareCount(raw) == 1) {
 			port.CellsDrop(rows, base)
 			role = 0
 		}

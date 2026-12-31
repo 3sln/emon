@@ -2364,6 +2364,21 @@ public static class Semantic {
         }
         return 1;
     }
+    public static int SiBareCount(emon.Port.Cells raw) {
+        // D1271: 1 when a figure is a bare count: one to three digits, no separator, sign or currency mark.
+        int i = 0;
+        int n = emon.Port.CellsLen(raw);
+        if ((n < 1) || (n > 3)) {
+            return 0;
+        }
+        while (i < n) {
+            if ((emon.Port.CellsAt(raw, i) < 48) || (emon.Port.CellsAt(raw, i) > 57)) {
+                return 0;
+            }
+            i += 1;
+        }
+        return 1;
+    }
     public static int SiHasDigit(emon.Port.Cells w, emon.Port.Cells s, int first, int end) {
         int i = first;
         int j = 0;
@@ -2829,6 +2844,12 @@ public static class Semantic {
                 }
             }
             if (((role == SiTax()) || (role == SiCash()) || (role == SiChange())) && (emon.Port.CellsAt(rows, @base + 1) > 0) && (((SiNumber(raw, role) < 0) && (SiPaymentDigits(raw) == 0)) || ((role == SiTax()) && (SiIdFragment(w, s, value) == 1)))) {
+                emon.Port.CellsDrop(rows, @base);
+                role = 0;
+            }
+            // D1271: a fuzzy discount caption can be an item name (`Asennus` for `alennus`) before its count. A rupiah
+            // discount prints no cents (`790.000`), so only a bare count is refused.
+            if ((role == SiDiscount()) && (emon.Port.CellsAt(rows, @base + 1) > 0) && (SiBareCount(raw) == 1)) {
                 emon.Port.CellsDrop(rows, @base);
                 role = 0;
             }

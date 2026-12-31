@@ -8,6 +8,8 @@ de	generic	total	endsumme
 de	generic	total	gesamt
 de	generic	total	gesamtbetrag
 de	generic	total	summe
+de	generic	total	summe brutto
+de	generic	total	bruttosumme
 en	generic	total	grand total
 en	generic	total	net total
 en	generic	total	total
@@ -19,6 +21,7 @@ es	generic	total	total
 es	generic	total	total venta
 fi	generic	total	loppusumma
 fi	generic	total	summa
+fi	generic	total	laskun summa
 fi	generic	total	yhteensä
 fr	generic	total	montant total
 fr	generic	total	total

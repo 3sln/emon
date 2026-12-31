@@ -2375,6 +2375,21 @@ pub fn si_payment_digits(raw: &mut crate::port::Cells) -> i32 {
     }
     return 1;
 }
+pub fn si_bare_count(raw: &mut crate::port::Cells) -> i32 {
+    // D1271: 1 when a figure is a bare count: one to three digits, no separator, sign or currency mark.
+    let mut i: i32 = 0;
+    let n: i32 = crate::port::cells_len(raw);
+    if (n < 1) || (n > 3) {
+        return 0;
+    }
+    while i < n {
+        if (crate::port::cells_at(raw, i) < 48) || (crate::port::cells_at(raw, i) > 57) {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
 pub fn si_has_digit(w: &mut crate::port::Cells, s: &mut crate::port::Cells, first: i32, end: i32) -> i32 {
     let mut i: i32 = first;
     let mut j: i32 = 0;
@@ -2840,6 +2855,12 @@ pub fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &m
             }
         }
         if ((role == si_tax()) || (role == si_cash()) || (role == si_change())) && (crate::port::cells_at(rows, base + 1) > 0) && (((si_number(raw, role) < 0) && (si_payment_digits(raw) == 0)) || ((role == si_tax()) && (si_id_fragment(w, s, value) == 1))) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
+        }
+        // D1271: a fuzzy discount caption can be an item name (`Asennus` for `alennus`) before its count. A rupiah
+        // discount prints no cents (`790.000`), so only a bare count is refused.
+        if (role == si_discount()) && (crate::port::cells_at(rows, base + 1) > 0) && (si_bare_count(raw) == 1) {
             crate::port::cells_drop(rows, base);
             role = 0;
         }

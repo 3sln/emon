@@ -659,6 +659,15 @@
     (if (or (== digits 0) (and (> digits 10) (== digits (cells-len raw)))) (return 0))
     (return 1)))
 
+(defn ^:pub ^I32 si-bare-count [^Cells raw]
+  (comment "D1271: 1 when a figure is a bare count: one to three digits, no separator, sign or currency mark.")
+  (let [^:mut ^I32 i 0 ^I32 n (cells-len raw)]
+    (if (or (< n 1) (> n 3)) (return 0))
+    (while (< i n)
+      (do (if (or (< (cells-at raw i) 48) (> (cells-at raw i) 57)) (return 0))
+          (set i (+ i 1))))
+    (return 1)))
+
 (defn ^:pub ^I32 si-has-digit [^Cells w ^Cells s ^I32 first ^I32 end]
   (let [^:mut ^I32 i first ^:mut ^I32 j 0 ^:mut ^I32 e 0 ^:mut ^I32 c 0]
     (while (< i end)
@@ -992,6 +1001,10 @@
                    (> (cells-at rows (+ base 1)) 0)
                    (or (and (< (si-number raw role) 0) (== (si-payment-digits raw) 0))
                        (and (== role (si-tax)) (== (si-id-fragment w s value) 1))))
+            (do (cells-drop rows base) (set role 0)))
+          (comment "D1271: a fuzzy discount caption can be an item name (`Asennus` for `alennus`) before its count. A rupiah")
+          (comment "discount prints no cents (`790.000`), so only a bare count is refused.")
+          (if (and (== role (si-discount)) (> (cells-at rows (+ base 1)) 0) (== (si-bare-count raw) 1))
             (do (cells-drop rows base) (set role 0)))
           (comment "A fuzzy charge caption can be a merchant name such as CLOUDTECH SERVICES. Require one readable amount.")
           (if (and (== role (si-service)) (> (cells-at rows (+ base 1)) 0) (< (si-number raw role) 0))

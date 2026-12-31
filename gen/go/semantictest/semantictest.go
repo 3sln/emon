@@ -845,6 +845,20 @@ func TestALeadingMinusKeepsTheCurrency(emonT *testing.T) {
 	port.AssertEq(emonT, money.MnCode(s, 0, port.CellsLen(s)), 0, "no currency")
 }
 
+func TestABareCountIsNoDiscount(emonT *testing.T) {
+	var raw *port.Cells = port.NewCells()
+	sitLoad(raw, port.TextBlob("6"))
+	port.AssertEq(emonT, semantic.SiBareCount(raw), 1, "a count")
+	sitLoad(raw, port.TextBlob("790.000"))
+	port.AssertEq(emonT, semantic.SiBareCount(raw), 0, "a rupiah figure")
+	sitLoad(raw, port.TextBlob("-2,045"))
+	port.AssertEq(emonT, semantic.SiBareCount(raw), 0, "a signed figure")
+	sitLoad(raw, port.TextBlob("1250"))
+	port.AssertEq(emonT, semantic.SiBareCount(raw), 0, "four digits")
+	sitLoad(raw, port.TextBlob("$5"))
+	port.AssertEq(emonT, semantic.SiBareCount(raw), 0, "a currency mark")
+}
+
 func TestALabelledRowEndsTheAddress(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()
