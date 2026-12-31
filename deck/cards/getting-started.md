@@ -25,7 +25,7 @@ More in [Command line](?c=cli).
 
 ## Rust
 
-`cargo add emon@0.0.0-dev` (Rust 2021 edition). See [Rust](?c=hosts/rust).
+`cargo add emon` (Rust 2021 edition). See [Rust](?c=hosts/rust).
 
 ```rust
 use emon::{Config, Engine, HtmlOptions, Input, Options, Output};
@@ -40,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Go
 
-`go get github.com/3sln/emon/go@v0.0.0-dev` (no third-party Go dependencies). See [Go](?c=hosts/go). On macOS, a program that imports `adapterlib` (the cgo loader of OCR adapter libraries) must be built with `-ldflags=-w`, or re-signed with `codesign -s - -f`.
+`go get github.com/3sln/emon/go` (no third-party Go dependencies). See [Go](?c=hosts/go). On macOS, a program that imports `adapterlib` (the cgo loader of OCR adapter libraries) must be built with `-ldflags=-w`, or re-signed with `codesign -s - -f`.
 
 ```go
 import (
@@ -90,7 +90,7 @@ public class Quickstart {
 
 ## C#
 
-`dotnet add package Emon --version 0.0.0-dev` (.NET 8 or newer). See [C#](?c=hosts/csharp).
+`dotnet add package Emon` (.NET 8 or newer). See [C#](?c=hosts/csharp).
 
 ```csharp
 using System.Collections.Generic;
@@ -104,7 +104,7 @@ File.WriteAllText("report.html", model.ToHtml(new emon.Api.Options.Html()));
 
 ## JavaScript, in Node and the browser
 
-`npm install @3sln/emon@0.0.0-dev`. Node 22 or newer; below Node 25 run with `node --experimental-wasm-exnref`. Browsers need WebAssembly exception handling (Chrome 137, Firefox 131, Safari 18.4). See [JavaScript](?c=hosts/js).
+`npm install @3sln/emon`. Node 22 or newer; below Node 25 run with `node --experimental-wasm-exnref`. Browsers need WebAssembly exception handling (Chrome 137, Firefox 131, Safari 18.4). See [JavaScript](?c=hosts/js).
 
 ```js
 import { readFile, writeFile } from 'node:fs/promises';
@@ -117,7 +117,7 @@ await writeFile('report.html', model.html());
 model.dispose();
 ```
 
-In a browser, `Emon.load(fetch('/emon.wasm'))` and `emon.convert(file)` with a `File` or `Blob` do the same. Scans and figures need the adapters `@3sln/emon/pdfium` (over `npm install @3sln/pdfium-wasm@0.0.0-dev`, an optional peer dependency) and `@3sln/emon/tesseract` (over `tesseract.js`).
+In a browser, `Emon.load(fetch('/emon.wasm'))` and `emon.convert(file)` with a `File` or `Blob` do the same. Scans and figures need the adapters `@3sln/emon/pdfium` (over `npm install @3sln/pdfium-wasm`, an optional peer dependency) and `@3sln/emon/tesseract` (over `tesseract.js`).
 
 ## Dart and Flutter
 
