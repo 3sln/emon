@@ -1425,6 +1425,14 @@ pub(crate) fn tb_takes(tb: &mut crate::port::Cells, i: i32, t0: i32, n: i32, tc:
     }
     return any == 1;
 }
+pub fn tb_frames_out(tb: &mut crate::port::Cells, i: i32, j: i32) -> bool {
+    // D1255 (#65): a ruled candidate j that candidate i passes both above and below: the rules close j, and i's rows outside it
+    // are the lines around the grid (a delivery note's addressee over it, its remark and signature line under it), not its rows. A
+    // ruled header beside the reading of its whole table is passed below only, and the ruled pieces of a long table inside its
+    // reading (a safety data sheet's composition table, pdfa 4269341 p. 4) hold fewer rows than the reading adds: i adds fewer rows
+    // than j has.
+    return (crate::port::cells_at(tb, (j * TBS) + 5) == PF_RULED) && ((crate::port::cells_at(tb, (i * TBS) + 7) - crate::port::cells_at(tb, (j * TBS) + 7)) < crate::port::cells_at(tb, (j * TBS) + 7)) && (crate::port::cells_at(tb, (i * TBS) + 2) < (crate::port::cells_at(tb, (j * TBS) + 2) - 200)) && (crate::port::cells_at(tb, (i * TBS) + 4) > (crate::port::cells_at(tb, (j * TBS) + 4) + 200));
+}
 pub(crate) fn tb_promote(tb: &mut crate::port::Cells, t0: i32, n: i32, tc: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut vals: &mut crate::port::Cells) -> i32 {
     // P12.2 (smoke review, issue 2): the reading that yields the real row count wins. `vals` holds a pair (the negated key, the candidate) for each candidate
     // t0..n, in order; a candidate that takes in the others it overlaps and that score as well (`tb-takes`: a table's header, ruled, beside the whitespace
@@ -1444,7 +1452,7 @@ pub(crate) fn tb_promote(tb: &mut crate::port::Cells, t0: i32, n: i32, tc: &mut 
                 j = t0;
                 while j < n {
                     if j != i {
-                        if tb_overlap(tb, i, j) && (crate::port::cells_at(tb, (j * TBS) + 6) >= crate::port::cells_at(tb, (i * TBS) + 6)) {
+                        if tb_overlap(tb, i, j) && (crate::port::cells_at(tb, (j * TBS) + 6) >= crate::port::cells_at(tb, (i * TBS) + 6)) && !tb_frames_out(tb, i, j) {
                             want = 0 - ((0 - crate::port::cells_at(vals, (j - t0) * 2)) + 1);
                             if want < crate::port::cells_at(vals, (i - t0) * 2) {
                                 crate::port::cells_set(vals, (i - t0) * 2, want);

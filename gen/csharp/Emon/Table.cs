@@ -1417,6 +1417,14 @@ public static class Table {
         }
         return any == 1;
     }
+    public static bool TbFramesOut(emon.Port.Cells tb, int i, int j) {
+        // D1255 (#65): a ruled candidate j that candidate i passes both above and below: the rules close j, and i's rows outside it
+        // are the lines around the grid (a delivery note's addressee over it, its remark and signature line under it), not its rows. A
+        // ruled header beside the reading of its whole table is passed below only, and the ruled pieces of a long table inside its
+        // reading (a safety data sheet's composition table, pdfa 4269341 p. 4) hold fewer rows than the reading adds: i adds fewer rows
+        // than j has.
+        return (emon.Port.CellsAt(tb, (j * Tagtable.Tbs) + 5) == PfRuled) && ((emon.Port.CellsAt(tb, (i * Tagtable.Tbs) + 7) - emon.Port.CellsAt(tb, (j * Tagtable.Tbs) + 7)) < emon.Port.CellsAt(tb, (j * Tagtable.Tbs) + 7)) && (emon.Port.CellsAt(tb, (i * Tagtable.Tbs) + 2) < (emon.Port.CellsAt(tb, (j * Tagtable.Tbs) + 2) - 200)) && (emon.Port.CellsAt(tb, (i * Tagtable.Tbs) + 4) > (emon.Port.CellsAt(tb, (j * Tagtable.Tbs) + 4) + 200));
+    }
     internal static int TbPromote(emon.Port.Cells tb, int t0, int n, emon.Port.Cells tc, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tw, emon.Port.Cells vals) {
         // P12.2 (smoke review, issue 2): the reading that yields the real row count wins. `vals` holds a pair (the negated key, the candidate) for each candidate
         // t0..n, in order; a candidate that takes in the others it overlaps and that score as well (`tb-takes`: a table's header, ruled, beside the whitespace
@@ -1436,7 +1444,7 @@ public static class Table {
                     j = t0;
                     while (j < n) {
                         if (j != i) {
-                            if (TbOverlap(tb, i, j) && (emon.Port.CellsAt(tb, (j * Tagtable.Tbs) + 6) >= emon.Port.CellsAt(tb, (i * Tagtable.Tbs) + 6))) {
+                            if (TbOverlap(tb, i, j) && (emon.Port.CellsAt(tb, (j * Tagtable.Tbs) + 6) >= emon.Port.CellsAt(tb, (i * Tagtable.Tbs) + 6)) && !TbFramesOut(tb, i, j)) {
                                 want = 0 - ((0 - emon.Port.CellsAt(vals, (j - t0) * 2)) + 1);
                                 if (want < emon.Port.CellsAt(vals, (i - t0) * 2)) {
                                     emon.Port.CellsSet(vals, (i - t0) * 2, want);

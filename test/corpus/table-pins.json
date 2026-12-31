@@ -726,9 +726,18 @@
     "kind" : "shape",
     "input" : "corpus/layout/pdfa-eng-wds/4269341.pdf",
     "resolved" : "D1233: a safety data sheet's composition table goes on across its page break",
-    "tables" : 39,
-    "rows" : 295,
-    "shape_sha256" : "12cf71f49f3c2beebbc5bf6a702047c99187985e55ab0569ce6f56952d00c414",
+    "tables" : 38,
+    "rows" : 292,
+    "shape_sha256" : "d95924e8755c14a0e36c2ab6d4f0aacff515b526565086fc6ef33689b7223585",
     "sha256" : "89c65b8c8e8183a09e8db708de63c64be1d630595fa775bc4f2a8ffb78a98e6b"
+  }, {
+    "id" : "issue-65",
+    "kind" : "shape",
+    "input" : "corpus/tables/issues/65-delivery-note.pdf",
+    "resolved" : "D1255: a closed ruled grid keeps its rows against a reading that passes it above and below (#65)",
+    "tables" : 1,
+    "rows" : 5,
+    "shape_sha256" : "bec0d2b5b9e2f80a32e8390e4ff69542c0e01c3cd1a7fc6fe8bbaaa019c9fe6c",
+    "sha256" : "e46fad0fbf07bcf49ff50cce1c38d96a76c637df8f491ec5ffab64b3e5dc7cb8"
   } ]
 }

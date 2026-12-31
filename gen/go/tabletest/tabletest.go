@@ -2422,6 +2422,25 @@ func TestAFirstRowOfTheRunningHeaderLeavesTheTable(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(tb2, 7), 3, "three rows")
 }
 
+func TestAReadingAroundAClosedRuledGridIsNotItsTable(emonT *testing.T) {
+	var tb *port.Cells = port.NewCells()
+	// D1255 (#65): a delivery note's ruled grid (y 32189 to 42189), and a reading of 8 rows that takes in the addressee line
+	// over it and the remark and signature line under it: it passes the grid both ways, and is not put first. A ruled header
+	// (y 32189 to 34189) beside the reading of its whole table, which passes it below only, still is.
+	table.TbAdd(tb, 1, 6000, 32189, 51000, 42189, 1, 900, 5, 6, 0, 0)
+	table.TbAdd(tb, 1, 6000, 29671, 51000, 47396, 2, 867, 8, 7, 0, 0)
+	table.TbAdd(tb, 1, 6000, 32189, 51000, 34189, 1, 900, 1, 6, 0, 0)
+	table.TbAdd(tb, 1, 6000, 32189, 51000, 47396, 4, 867, 8, 6, 0, 0)
+	port.AssertThat(emonT, table.TbFramesOut(tb, 1, 0), "the reading passes the closed grid above and below")
+	port.AssertThat(emonT, !table.TbFramesOut(tb, 3, 2), "the whole table's reading passes its ruled header below only")
+	port.AssertThat(emonT, !table.TbFramesOut(tb, 0, 1), "nor a ruled grid a reading")
+	// pdfa 4269341 p. 4: a ruled piece of 3 rows inside the 39-row reading of its whole table, passed both ways: the reading
+	// adds more rows than the piece has, and goes first.
+	table.TbAdd(tb, 1, 6000, 32189, 51000, 34189, 1, 900, 3, 6, 0, 0)
+	table.TbAdd(tb, 1, 6000, 29671, 51000, 77396, 2, 867, 39, 6, 0, 0)
+	port.AssertThat(emonT, !table.TbFramesOut(tb, 5, 4), "a long table's reading takes its ruled piece")
+}
+
 func TestALabelOverARuleSpansEveryColumnOfIt(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

@@ -22940,3 +22940,39 @@ So the cut is made after the tables, in the table itself.
   - Records, res, holdout, issue replays, receipts and sdk are the
     same, and the laws hold on every target.
 - [ ] **Signed off** (maintainer)
+
+### D1255: a closed ruled grid keeps its rows against a reading that passes it (#65)
+
+Issue #65: a one-page delivery note, made up by its reporter, has a
+fully ruled grid of 5 rows and 6 columns. Two items sit on the line
+above it, and a remark and a `Received by:` line sit under it. It came
+out as one table of 8 rows. The line above was its `thead`, so `Pos`,
+`Article` and the other headings were body cells.
+
+- Cause: the ruled grid scored 900 and a partial reading of the 8 lines
+  867. `tb-promote` puts first a candidate that takes in the others it
+  overlaps and that score as well. That rule is for a ruled header
+  beside the whitespace reading of its whole table, so the reading went
+  first.
+- [x] `tb-frames-out` (`kin/table.kin`): `tb-promote` puts no candidate
+  over a ruled one that it passes above and below by more than 2 pt,
+  when it adds fewer rows than the ruled one has.
+  - The issue's variants all pass: without either side's lines, or with
+    them farther away, it was already right.
+  - The row condition comes from validation. pdfa 4269341 p. 4: the
+    39-row reading of a safety data sheet's composition table passes its
+    ruled 3-row pieces both ways. Without the condition the table broke
+    into 3, 3 and 10 rows.
+- [x] Law (tabletest): `test-a-reading-around-a-closed-ruled-grid-is-not-its-table`
+  (#65's boxes, a ruled header, and the composition table's piece).
+- [x] Table pin `issue-65`: the reporter's PDF (SHA-256 `e46fad0f...`,
+  `corpus/tables/issues/65-delivery-note.pdf`) gives one table of 5
+  rows, with the two lines before it and the two after.
+- [x] Results (cc245 against 244 and the pins):
+  - Records, res, holdout, issue replays, receipts and sdk are the
+    same.
+  - pdfa 4269341 changes on pp. 12-13 only. Its `Full text of H- and
+    EUH-statements` table now goes on across the page break, and the
+    sheet's closing disclaimer is no longer rows of the page-13 table.
+    The document's words are the same (3,202). Re-pinned.
+- [ ] **Signed off** (maintainer)

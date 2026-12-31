@@ -2375,6 +2375,25 @@ fn test_a_first_row_of_the_running_header_leaves_the_table() {
     crate::testport::assert_eq(crate::port::cells_at(tb2, 7), 3, "three rows");
 }
 #[test]
+fn test_a_reading_around_a_closed_ruled_grid_is_not_its_table() {
+    let tb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    // D1255 (#65): a delivery note's ruled grid (y 32189 to 42189), and a reading of 8 rows that takes in the addressee line
+    // over it and the remark and signature line under it: it passes the grid both ways, and is not put first. A ruled header
+    // (y 32189 to 34189) beside the reading of its whole table, which passes it below only, still is.
+    tb_add(tb, 1, 6000, 32189, 51000, 42189, 1, 900, 5, 6, 0, 0);
+    tb_add(tb, 1, 6000, 29671, 51000, 47396, 2, 867, 8, 7, 0, 0);
+    tb_add(tb, 1, 6000, 32189, 51000, 34189, 1, 900, 1, 6, 0, 0);
+    tb_add(tb, 1, 6000, 32189, 51000, 47396, 4, 867, 8, 6, 0, 0);
+    crate::testport::assert_that(tb_frames_out(tb, 1, 0), "the reading passes the closed grid above and below");
+    crate::testport::assert_that(!tb_frames_out(tb, 3, 2), "the whole table's reading passes its ruled header below only");
+    crate::testport::assert_that(!tb_frames_out(tb, 0, 1), "nor a ruled grid a reading");
+    // pdfa 4269341 p. 4: a ruled piece of 3 rows inside the 39-row reading of its whole table, passed both ways: the reading
+    // adds more rows than the piece has, and goes first.
+    tb_add(tb, 1, 6000, 32189, 51000, 34189, 1, 900, 3, 6, 0, 0);
+    tb_add(tb, 1, 6000, 29671, 51000, 77396, 2, 867, 39, 6, 0, 0);
+    crate::testport::assert_that(!tb_frames_out(tb, 5, 4), "a long table's reading takes its ruled piece");
+}
+#[test]
 fn test_a_label_over_a_rule_spans_every_column_of_it() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let ln: &mut crate::port::Cells = &mut crate::port::Cells::new();

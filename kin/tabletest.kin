@@ -38,7 +38,7 @@
             [emon.para :refer [pa-pages pa-build]]
             [emon.columns :refer [lc-copy]]
             [emon.initial :refer [in-detect]]
-            [emon.table :refer [tb-add tb-centred-groups tb-shed-furniture-rows tb-prune-phantom tb-number-split tb-gutter-at tb-centred-on tb-build tb-build-mode tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright tb-due-for tb-gap-prose tb-gap-caption tb-row-cells-between]]
+            [emon.table :refer [tb-add tb-frames-out tb-centred-groups tb-shed-furniture-rows tb-prune-phantom tb-number-split tb-gutter-at tb-centred-on tb-build tb-build-mode tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright tb-due-for tb-gap-prose tb-gap-caption tb-row-cells-between]]
             [emon.gfuse :refer [gf-doc gfx-mode]]
             [emon.heading :refer [hd-analyze]]
             [emon.profile :refer [ls-receipt-separator ls-receipt-body]]
@@ -1911,6 +1911,24 @@
     (tt-fo fo2 (dr-running-title) 900 0 45100 800)
     (assert-eq (tb-shed-furniture-rows tb2 tc2 tw2 wd2 fo2) 0 "a recurring column head stays")
     (assert-eq (cells-at tb2 7) 3 "three rows")))
+
+(deftest test-a-reading-around-a-closed-ruled-grid-is-not-its-table
+  (let [^Cells tb (new-cells)]
+    (comment "D1255 (#65): a delivery note's ruled grid (y 32189 to 42189), and a reading of 8 rows that takes in the addressee line")
+    (comment "over it and the remark and signature line under it: it passes the grid both ways, and is not put first. A ruled header")
+    (comment "(y 32189 to 34189) beside the reading of its whole table, which passes it below only, still is.")
+    (tb-add tb 1 6000 32189 51000 42189 1 900 5 6 0 0)
+    (tb-add tb 1 6000 29671 51000 47396 2 867 8 7 0 0)
+    (tb-add tb 1 6000 32189 51000 34189 1 900 1 6 0 0)
+    (tb-add tb 1 6000 32189 51000 47396 4 867 8 6 0 0)
+    (assert-that (tb-frames-out tb 1 0) "the reading passes the closed grid above and below")
+    (assert-that (not (tb-frames-out tb 3 2)) "the whole table's reading passes its ruled header below only")
+    (assert-that (not (tb-frames-out tb 0 1)) "nor a ruled grid a reading")
+    (comment "pdfa 4269341 p. 4: a ruled piece of 3 rows inside the 39-row reading of its whole table, passed both ways: the reading")
+    (comment "adds more rows than the piece has, and goes first.")
+    (tb-add tb 1 6000 32189 51000 34189 1 900 3 6 0 0)
+    (tb-add tb 1 6000 29671 51000 77396 2 867 39 6 0 0)
+    (assert-that (not (tb-frames-out tb 5 4)) "a long table's reading takes its ruled piece")))
 
 (deftest test-a-label-over-a-rule-spans-every-column-of-it
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)

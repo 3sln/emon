@@ -1535,6 +1535,15 @@ func tbTakes(tb *port.Cells, i int32, t0 int32, n int32, tc *port.Cells, wd *por
 	return any == 1
 }
 
+func TbFramesOut(tb *port.Cells, i int32, j int32) bool {
+	// D1255 (#65): a ruled candidate j that candidate i passes both above and below: the rules close j, and i's rows outside it
+	// are the lines around the grid (a delivery note's addressee over it, its remark and signature line under it), not its rows. A
+	// ruled header beside the reading of its whole table is passed below only, and the ruled pieces of a long table inside its
+	// reading (a safety data sheet's composition table, pdfa 4269341 p. 4) hold fewer rows than the reading adds: i adds fewer rows
+	// than j has.
+	return (port.CellsAt(tb, (j*tagtable.Tbs)+5) == pfRuled) && ((port.CellsAt(tb, (i*tagtable.Tbs)+7) - port.CellsAt(tb, (j*tagtable.Tbs)+7)) < port.CellsAt(tb, (j*tagtable.Tbs)+7)) && (port.CellsAt(tb, (i*tagtable.Tbs)+2) < (port.CellsAt(tb, (j*tagtable.Tbs)+2) - 200)) && (port.CellsAt(tb, (i*tagtable.Tbs)+4) > (port.CellsAt(tb, (j*tagtable.Tbs)+4) + 200))
+}
+
 func tbPromote(tb *port.Cells, t0 int32, n int32, tc *port.Cells, wd *port.Cells, et *port.Cells, tw *port.Cells, vals *port.Cells) int32 {
 	// P12.2 (smoke review, issue 2): the reading that yields the real row count wins. `vals` holds a pair (the negated key, the candidate) for each candidate
 	// t0..n, in order; a candidate that takes in the others it overlaps and that score as well (`tb-takes`: a table's header, ruled, beside the whitespace
@@ -1554,7 +1563,7 @@ func tbPromote(tb *port.Cells, t0 int32, n int32, tc *port.Cells, wd *port.Cells
 				j = t0
 				for j < n {
 					if j != i {
-						if tbOverlap(tb, i, j) && (port.CellsAt(tb, (j*tagtable.Tbs)+6) >= port.CellsAt(tb, (i*tagtable.Tbs)+6)) {
+						if tbOverlap(tb, i, j) && (port.CellsAt(tb, (j*tagtable.Tbs)+6) >= port.CellsAt(tb, (i*tagtable.Tbs)+6)) && !TbFramesOut(tb, i, j) {
 							want = 0 - ((0 - port.CellsAt(vals, (j-t0)*2)) + 1)
 							if want < port.CellsAt(vals, (i-t0)*2) {
 								port.CellsSet(vals, (i-t0)*2, want)

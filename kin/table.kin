@@ -1239,6 +1239,17 @@
           (set j (+ j 1))))
     (return (== any 1))))
 
+(defn ^:pub ^Bool tb-frames-out [^Cells tb ^I32 i ^I32 j]
+  (comment "D1255 (#65): a ruled candidate j that candidate i passes both above and below: the rules close j, and i's rows outside it")
+  (comment "are the lines around the grid (a delivery note's addressee over it, its remark and signature line under it), not its rows. A")
+  (comment "ruled header beside the reading of its whole table is passed below only, and the ruled pieces of a long table inside its")
+  (comment "reading (a safety data sheet's composition table, pdfa 4269341 p. 4) hold fewer rows than the reading adds: i adds fewer rows")
+  (comment "than j has.")
+  (return (and (== (cells-at tb (+ (* j TBS) 5)) PF_RULED)
+               (< (- (cells-at tb (+ (* i TBS) 7)) (cells-at tb (+ (* j TBS) 7))) (cells-at tb (+ (* j TBS) 7)))
+               (< (cells-at tb (+ (* i TBS) 2)) (- (cells-at tb (+ (* j TBS) 2)) 200))
+               (> (cells-at tb (+ (* i TBS) 4)) (+ (cells-at tb (+ (* j TBS) 4)) 200)))))
+
 (defn ^I32 tb-promote [^Cells tb ^I32 t0 ^I32 n ^Cells tc ^Cells wd ^Cells et ^Cells tw ^:mut ^Cells vals]
   (comment "P12.2 (smoke review, issue 2): the reading that yields the real row count wins. `vals` holds a pair (the negated key, the candidate) for each candidate")
   (comment "t0..n, in order; a candidate that takes in the others it overlaps and that score as well (`tb-takes`: a table's header, ruled, beside the whitespace")
@@ -1258,7 +1269,8 @@
                   (do (set j t0)
                       (while (< j n)
                         (do (if (!= j i)
-                              (if (and (tb-overlap tb i j) (>= (cells-at tb (+ (* j TBS) 6)) (cells-at tb (+ (* i TBS) 6))))
+                              (if (and (tb-overlap tb i j) (>= (cells-at tb (+ (* j TBS) 6)) (cells-at tb (+ (* i TBS) 6)))
+                                       (not (tb-frames-out tb i j)))
                                 (do (set want (- 0 (+ (- 0 (cells-at vals (* (- j t0) 2))) 1)))
                                     (if (< want (cells-at vals (* (- i t0) 2)))
                                       (do (cells-set vals (* (- i t0) 2) want)
