@@ -23328,3 +23328,23 @@ Credits` (syn-credit-card-statement-08).
 - [ ] Open: the last payments with no row are bsb-002 (`Payment,
   Credits`) and the Japanese utility bill (`ご入金額`).
 - [ ] **Signed off** (maintainer)
+
+### D1269: a date has a digit
+
+On the French and Spanish remittance advices, the column heading `Date
+de facture` took the next heading, `Montant`, as an issue date.
+
+- [x] `si-fill`: a period start, period end, due date or issue date
+  whose value has no digit is dropped, as an identifier's already is
+  (D1179).
+- [x] cc264 against 263:
+  - Four wrong fields are gone and no correct one is lost.
+    issue_14-mlkit loses `Due Date: Paid`. cuad_8, a contract, loses
+    three `Issue Date: Expiration Date` fields, which are column
+    headings.
+  - res, holdout, 137 replays, 81 table pins, receipts and sdk are
+    unchanged. 1,920 laws per target.
+- [ ] Open: on syn-remittance-advice-04, the heading `Date de facture`
+  now takes the first table row's date (`27/09/2025`). That is a real
+  date, but it is not the document's issue date.
+- [ ] **Signed off** (maintainer)

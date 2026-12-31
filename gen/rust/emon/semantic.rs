@@ -2775,6 +2775,11 @@ pub fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &m
             crate::port::cells_drop(rows, base);
             role = 0;
         }
+        // D1269: a date has a digit. `Date de facture` over `Montant` is a row of column headings, not a date.
+        if ((role == si_period_start()) || (role == si_period_end()) || (role == si_due_date()) || (role == si_issue_date())) && (si_has_digit(w, s, value, stop) == 0) {
+            crate::port::cells_drop(rows, base);
+            role = 0;
+        }
         // D1259 (SRD 1176, a card slip): `CREDIT SALE` took the terminal's 12-digit UID as a statement credit. A ledger
         // amount (balance, credit, debit) is no bare run of nine digits or more: that is an identifier.
         if (role >= 12) && (role <= 14) && (si_bare_long_digits(w, s, value, stop) == 1) {

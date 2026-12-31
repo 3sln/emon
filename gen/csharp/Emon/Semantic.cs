@@ -2764,6 +2764,11 @@ public static class Semantic {
                 emon.Port.CellsDrop(rows, @base);
                 role = 0;
             }
+            // D1269: a date has a digit. `Date de facture` over `Montant` is a row of column headings, not a date.
+            if (((role == SiPeriodStart()) || (role == SiPeriodEnd()) || (role == SiDueDate()) || (role == SiIssueDate())) && (SiHasDigit(w, s, value, stop) == 0)) {
+                emon.Port.CellsDrop(rows, @base);
+                role = 0;
+            }
             // D1259 (SRD 1176, a card slip): `CREDIT SALE` took the terminal's 12-digit UID as a statement credit. A ledger
             // amount (balance, credit, debit) is no bare run of nine digits or more: that is an identifier.
             if ((role >= 12) && (role <= 14) && (SiBareLongDigits(w, s, value, stop) == 1)) {
