@@ -744,6 +744,29 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestABoxedPromotionAtTheHeadIsNoMerchant() {
+        emon.Port.Cells w = emon.Port.NewCells();
+        emon.Port.Cells s = emon.Port.NewCells();
+        SitLoad(s, emon.Testport.TextBlob("**********ForWINSeeBack**********TacoBell"));
+        SitBasketWord(w, 100, 100, 0, 0, 10);
+        SitBasketWord(w, 100, 300, 1, 10, 3);
+        SitBasketWord(w, 600, 300, 1, 13, 3);
+        SitBasketWord(w, 100, 500, 2, 16, 3);
+        SitBasketWord(w, 600, 500, 2, 19, 4);
+        SitBasketWord(w, 100, 700, 3, 23, 10);
+        SitBasketWord(w, 100, 900, 4, 33, 4);
+        SitBasketWord(w, 600, 900, 4, 37, 4);
+        emon.Testport.AssertEq(Semantic.SiBoxedPromo(w, s, 0, 8), 6, "past the box, at Taco");
+        emon.Testport.AssertEq(Semantic.SiBoxedPromo(w, s, 1, 8), -1, "no box opens at a word");
+        emon.Port.CellsDrop(w, 0);
+        SitLoad(s, emon.Testport.TextBlob("======TacoBell======"));
+        SitBasketWord(w, 100, 100, 0, 0, 6);
+        SitBasketWord(w, 100, 300, 1, 6, 4);
+        SitBasketWord(w, 600, 300, 1, 10, 4);
+        SitBasketWord(w, 100, 500, 2, 14, 6);
+        emon.Testport.AssertEq(Semantic.SiBoxedPromo(w, s, 0, 4), -1, "a name boxed alone stays");
+    }
+    [Xunit.Fact]
     public static void TestACompanyFormIsTheMerchantsAndIsSpelledOut() {
         emon.Port.Cells w = emon.Port.NewCells();
         emon.Port.Cells s = emon.Port.NewCells();

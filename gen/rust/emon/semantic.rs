@@ -3659,6 +3659,70 @@ pub fn si_wrapped_date(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i
     }
     return 0;
 }
+pub(crate) fn si_deco_word(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    // D1256: a run of decoration (`*****`, `=====`, OCR's `****xxxx`): six characters or more, of at most two kinds, one of
+    // them neither letter nor digit.
+    let a: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let mut c1: i32 = -1;
+    let mut c2: i32 = -1;
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    let mut sym: i32 = 0;
+    if n < 6 {
+        return 0;
+    }
+    while j < n {
+        c = crate::port::cells_at(s, a + j);
+        if (c != c1) && (c != c2) {
+            if c1 < 0 {
+                c1 = c;
+            } else if c2 < 0 {
+                c2 = c;
+            } else {
+                return 0;
+            }
+        }
+        if ((c < 48) || (c > 57)) && ((c < 65) || (c > 90)) && ((c < 97) || (c > 122)) && (c <= 191) {
+            sym = 1;
+        }
+        j += 1;
+    }
+    return sym;
+}
+pub(crate) fn si_header_row_end(w: &mut crate::port::Cells, a: i32, end: i32) -> i32 {
+    // D1256: the end of the header row from word a, as `si-header` groups its words.
+    let mut i: i32 = a;
+    while (i < end) && ((i - a) < 16) && (si_header_align(w, a, i) == 1) {
+        i += 1;
+    }
+    if i == a {
+        return a + 1;
+    }
+    return i;
+}
+pub fn si_boxed_promo(w: &mut crate::port::Cells, s: &mut crate::port::Cells, a: i32, end: i32) -> i32 {
+    // D1256 (SRD 1002, Taco Bell): a row of decoration opening a box that another closes within six rows, with two rows or
+    // more in it (`For a Chance to WIN`, `See Back of Receipt`, a survey code): a promotion, not the merchant. Answers the word
+    // after the closing row, or -1.
+    let mut r: i32 = si_header_row_end(w, a, end);
+    let mut rows: i32 = 0;
+    if si_deco_word(w, s, a) == 0 {
+        return -1;
+    }
+    while (r < end) && (rows < 7) {
+        if si_deco_word(w, s, r) == 1 {
+            if rows >= 2 {
+                return si_header_row_end(w, r, end);
+            } else {
+                return -1;
+            }
+        }
+        r = si_header_row_end(w, r, end);
+        rows += 1;
+    }
+    return -1;
+}
 pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, first: i32, end: i32, summary: i32, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = first;
     let mut a: i32 = 0;
@@ -3706,6 +3770,13 @@ pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
         at += 11;
     }
     while (i < end) && ((i - first) < 480) && ((date < 0) || (clock < 0) || (count < 10)) {
+        // D1256: a boxed promotion at the head is passed over, and does not count among the merchant's first rows.
+        if count < 5 {
+            let past: i32 = si_boxed_promo(w, s, i, end);
+            if (past > i) && (past < end) {
+                i = past;
+            }
+        }
         a = i;
         mark = 0;
         total = 0;

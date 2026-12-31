@@ -748,6 +748,29 @@ pub(crate) fn sit_basket_word(mut w: &mut crate::port::Cells, x: i32, y: i32, li
     return 0;
 }
 #[test]
+fn test_a_boxed_promotion_at_the_head_is_no_merchant() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("**********ForWINSeeBack**********TacoBell")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 10);
+    sit_basket_word(w, 100, 300, 1, 10, 3);
+    sit_basket_word(w, 600, 300, 1, 13, 3);
+    sit_basket_word(w, 100, 500, 2, 16, 3);
+    sit_basket_word(w, 600, 500, 2, 19, 4);
+    sit_basket_word(w, 100, 700, 3, 23, 10);
+    sit_basket_word(w, 100, 900, 4, 33, 4);
+    sit_basket_word(w, 600, 900, 4, 37, 4);
+    crate::testport::assert_eq(si_boxed_promo(w, s, 0, 8), 6, "past the box, at Taco");
+    crate::testport::assert_eq(si_boxed_promo(w, s, 1, 8), -1, "no box opens at a word");
+    crate::port::cells_drop(w, 0);
+    sit_load(s, &crate::testport::text_blob("======TacoBell======")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 6);
+    sit_basket_word(w, 100, 300, 1, 6, 4);
+    sit_basket_word(w, 600, 300, 1, 10, 4);
+    sit_basket_word(w, 100, 500, 2, 14, 6);
+    crate::testport::assert_eq(si_boxed_promo(w, s, 0, 4), -1, "a name boxed alone stays");
+}
+#[test]
 fn test_a_company_form_is_the_merchants_and_is_spelled_out() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

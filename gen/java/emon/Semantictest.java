@@ -719,6 +719,28 @@ public final class Semantictest {
         emon.Port.cellsSet(w, at + 13, line);
         return 0;
     }
+    public static void testABoxedPromotionAtTheHeadIsNoMerchant() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("**********ForWINSeeBack**********TacoBell"));
+        sitBasketWord(w, 100, 100, 0, 0, 10);
+        sitBasketWord(w, 100, 300, 1, 10, 3);
+        sitBasketWord(w, 600, 300, 1, 13, 3);
+        sitBasketWord(w, 100, 500, 2, 16, 3);
+        sitBasketWord(w, 600, 500, 2, 19, 4);
+        sitBasketWord(w, 100, 700, 3, 23, 10);
+        sitBasketWord(w, 100, 900, 4, 33, 4);
+        sitBasketWord(w, 600, 900, 4, 37, 4);
+        emon.Testport.assertEq(Semantic.siBoxedPromo(w, s, 0, 8), 6, "past the box, at Taco");
+        emon.Testport.assertEq(Semantic.siBoxedPromo(w, s, 1, 8), -1, "no box opens at a word");
+        emon.Port.cellsDrop(w, 0);
+        sitLoad(s, emon.Testport.textBlob("======TacoBell======"));
+        sitBasketWord(w, 100, 100, 0, 0, 6);
+        sitBasketWord(w, 100, 300, 1, 6, 4);
+        sitBasketWord(w, 600, 300, 1, 10, 4);
+        sitBasketWord(w, 100, 500, 2, 14, 6);
+        emon.Testport.assertEq(Semantic.siBoxedPromo(w, s, 0, 4), -1, "a name boxed alone stays");
+    }
     public static void testACompanyFormIsTheMerchantsAndIsSpelledOut() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

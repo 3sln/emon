@@ -3754,6 +3754,73 @@ func SiWrappedDate(w *port.Cells, s *port.Cells, i int32, end int32, q *port.Cel
 	return 0
 }
 
+func siDecoWord(w *port.Cells, s *port.Cells, i int32) int32 {
+	// D1256: a run of decoration (`*****`, `=====`, OCR's `****xxxx`): six characters or more, of at most two kinds, one of
+	// them neither letter nor digit.
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var c1 int32 = -1
+	var c2 int32 = -1
+	var j int32 = 0
+	var c int32 = 0
+	var sym int32 = 0
+	if n < 6 {
+		return 0
+	}
+	for j < n {
+		c = port.CellsAt(s, a+j)
+		if (c != c1) && (c != c2) {
+			if c1 < 0 {
+				c1 = c
+			} else if c2 < 0 {
+				c2 = c
+			} else {
+				return 0
+			}
+		}
+		if ((c < 48) || (c > 57)) && ((c < 65) || (c > 90)) && ((c < 97) || (c > 122)) && (c <= 191) {
+			sym = 1
+		}
+		j += 1
+	}
+	return sym
+}
+
+func siHeaderRowEnd(w *port.Cells, a int32, end int32) int32 {
+	// D1256: the end of the header row from word a, as `si-header` groups its words.
+	var i int32 = a
+	for (i < end) && ((i - a) < 16) && (siHeaderAlign(w, a, i) == 1) {
+		i += 1
+	}
+	if i == a {
+		return a + 1
+	}
+	return i
+}
+
+func SiBoxedPromo(w *port.Cells, s *port.Cells, a int32, end int32) int32 {
+	// D1256 (SRD 1002, Taco Bell): a row of decoration opening a box that another closes within six rows, with two rows or
+	// more in it (`For a Chance to WIN`, `See Back of Receipt`, a survey code): a promotion, not the merchant. Answers the word
+	// after the closing row, or -1.
+	var r int32 = siHeaderRowEnd(w, a, end)
+	var rows int32 = 0
+	if siDecoWord(w, s, a) == 0 {
+		return -1
+	}
+	for (r < end) && (rows < 7) {
+		if siDecoWord(w, s, r) == 1 {
+			if rows >= 2 {
+				return siHeaderRowEnd(w, r, end)
+			} else {
+				return -1
+			}
+		}
+		r = siHeaderRowEnd(w, r, end)
+		rows += 1
+	}
+	return -1
+}
+
 func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, rows *port.Cells, first int32, end int32, summary int32, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var i int32 = first
 	var a int32 = 0
@@ -3801,6 +3868,13 @@ func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 		at += 11
 	}
 	for (i < end) && ((i - first) < 480) && ((date < 0) || (clock < 0) || (count < 10)) {
+		// D1256: a boxed promotion at the head is passed over, and does not count among the merchant's first rows.
+		if count < 5 {
+			var past int32 = SiBoxedPromo(w, s, i, end)
+			if (past > i) && (past < end) {
+				i = past
+			}
+		}
 		a = i
 		mark = 0
 		total = 0

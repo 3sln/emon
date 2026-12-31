@@ -3648,6 +3648,70 @@ public static class Semantic {
         }
         return 0;
     }
+    internal static int SiDecoWord(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // D1256: a run of decoration (`*****`, `=====`, OCR's `****xxxx`): six characters or more, of at most two kinds, one of
+        // them neither letter nor digit.
+        int a = Reading.RdGet(w, i, Evidence.HdTstart());
+        int n = Reading.RdGet(w, i, Evidence.HdTlen());
+        int c1 = -1;
+        int c2 = -1;
+        int j = 0;
+        int c = 0;
+        int sym = 0;
+        if (n < 6) {
+            return 0;
+        }
+        while (j < n) {
+            c = emon.Port.CellsAt(s, a + j);
+            if ((c != c1) && (c != c2)) {
+                if (c1 < 0) {
+                    c1 = c;
+                } else if (c2 < 0) {
+                    c2 = c;
+                } else {
+                    return 0;
+                }
+            }
+            if (((c < 48) || (c > 57)) && ((c < 65) || (c > 90)) && ((c < 97) || (c > 122)) && (c <= 191)) {
+                sym = 1;
+            }
+            j += 1;
+        }
+        return sym;
+    }
+    internal static int SiHeaderRowEnd(emon.Port.Cells w, int a, int end) {
+        // D1256: the end of the header row from word a, as `si-header` groups its words.
+        int i = a;
+        while ((i < end) && ((i - a) < 16) && (SiHeaderAlign(w, a, i) == 1)) {
+            i += 1;
+        }
+        if (i == a) {
+            return a + 1;
+        }
+        return i;
+    }
+    public static int SiBoxedPromo(emon.Port.Cells w, emon.Port.Cells s, int a, int end) {
+        // D1256 (SRD 1002, Taco Bell): a row of decoration opening a box that another closes within six rows, with two rows or
+        // more in it (`For a Chance to WIN`, `See Back of Receipt`, a survey code): a promotion, not the merchant. Answers the word
+        // after the closing row, or -1.
+        int r = SiHeaderRowEnd(w, a, end);
+        int rows = 0;
+        if (SiDecoWord(w, s, a) == 0) {
+            return -1;
+        }
+        while ((r < end) && (rows < 7)) {
+            if (SiDecoWord(w, s, r) == 1) {
+                if (rows >= 2) {
+                    return SiHeaderRowEnd(w, r, end);
+                } else {
+                    return -1;
+                }
+            }
+            r = SiHeaderRowEnd(w, r, end);
+            rows += 1;
+        }
+        return -1;
+    }
     internal static int SiHeader(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells rows, int first, int end, int summary, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int i = first;
         int a = 0;
@@ -3695,6 +3759,13 @@ public static class Semantic {
             at += 11;
         }
         while ((i < end) && ((i - first) < 480) && ((date < 0) || (clock < 0) || (count < 10))) {
+            // D1256: a boxed promotion at the head is passed over, and does not count among the merchant's first rows.
+            if (count < 5) {
+                int past = SiBoxedPromo(w, s, i, end);
+                if ((past > i) && (past < end)) {
+                    i = past;
+                }
+            }
             a = i;
             mark = 0;
             total = 0;

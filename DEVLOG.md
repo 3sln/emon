@@ -22976,3 +22976,34 @@ out as one table of 8 rows. The line above was its `thead`, so `Pos`,
     sheet's closing disclaimer is no longer rows of the page-13 table.
     The document's words are the same (3,202). Re-pinned.
 - [ ] **Signed off** (maintainer)
+
+### D1256: a boxed promotion at a receipt's head is no merchant
+
+ExpressExpense SRD (200 US receipt photos, MIT, no field gold) has
+never been read by the interpretation. Twenty of them, live with Apple
+Vision, checked for self-consistency (genre, merchant, date, and
+subtotal + tax = total):
+
+- SRD 1002 (Taco Bell) opens with a survey promotion boxed between two
+  rows of asterisks (`****xxxx`, `For a Chance to WIN`, `See Back of
+  Receipt`, a survey code). The asterisk row was the organization. The
+  merchant, `Taco Bell 017314`, is under the box.
+- [x] `si-boxed-promo` (`kin/semantic.kin`), with `si-deco-word` and
+  `si-header-row-end`. Among a receipt header's first five rows:
+  - A row whose first word is decoration (six characters or more, of
+    two kinds at most, one neither letter nor digit) opens a box.
+  - When another such row closes it within six rows, with two rows or
+    more inside, `si-header` passes the box over. The box does not count
+    among the rows where it looks for the merchant.
+  - A name boxed alone between rules stays.
+- [x] Law (semantictest): `test-a-boxed-promotion-at-the-head-is-no-merchant`.
+- [x] Results (cc246 against 245): records, res, holdout, issue replays
+  (137), table pins, receipts (147, 72, 6) and sdk are the same. The
+  20 SRD receipts change only at 1002, which is now `Taco Bell 017314`.
+- [ ] Open, from the same twenty:
+  - `0 cts.` as a merchant (1152).
+  - A check number in the merchant (`Finnegan's Way Check 82`, 1182).
+  - Three subtotal + tax totals that do not reconcile (1022, 1102,
+    1182, likely tips).
+  - Four with no genre (1002, 1052, 1062 and 1192).
+- [ ] **Signed off** (maintainer)
