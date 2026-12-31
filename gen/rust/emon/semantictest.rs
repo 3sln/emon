@@ -748,6 +748,14 @@ pub(crate) fn sit_basket_word(mut w: &mut crate::port::Cells, x: i32, y: i32, li
     return 0;
 }
 #[test]
+fn test_a_row_above_all_before_it_ranks_first_in_a_receipt_header() {
+    crate::testport::assert_eq(si_row_rank(2886, 3468, 2886, 390, 11), 0, "KALOOKI'S, above the first row read and the page's first line");
+    crate::testport::assert_eq(si_row_rank(3828, 3468, 2886, 300, 1), 1, "the second row, under the first");
+    crate::testport::assert_eq(si_row_rank(3468, 2147483647, 2886, 300, 0), 0, "the first row");
+    crate::testport::assert_eq(si_row_rank(3468, 3468, 2886, 300, 3), 3, "level with the top is not above it");
+    crate::testport::assert_eq(si_row_rank(1344, 3366, 1100, 200, 5), 5, "a line under the page's first is no first line");
+}
+#[test]
 fn test_a_boxed_promotion_at_the_head_is_no_merchant() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

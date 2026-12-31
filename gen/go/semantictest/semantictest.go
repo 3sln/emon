@@ -760,6 +760,14 @@ func sitBasketWord(w *port.Cells, x int32, y int32, line int32, off int32, size 
 	return 0
 }
 
+func TestARowAboveAllBeforeItRanksFirstInAReceiptHeader(emonT *testing.T) {
+	port.AssertEq(emonT, semantic.SiRowRank(2886, 3468, 2886, 390, 11), 0, "KALOOKI'S, above the first row read and the page's first line")
+	port.AssertEq(emonT, semantic.SiRowRank(3828, 3468, 2886, 300, 1), 1, "the second row, under the first")
+	port.AssertEq(emonT, semantic.SiRowRank(3468, 2147483647, 2886, 300, 0), 0, "the first row")
+	port.AssertEq(emonT, semantic.SiRowRank(3468, 3468, 2886, 300, 3), 3, "level with the top is not above it")
+	port.AssertEq(emonT, semantic.SiRowRank(1344, 3366, 1100, 200, 5), 5, "a line under the page's first is no first line")
+}
+
 func TestABoxedPromotionAtTheHeadIsNoMerchant(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

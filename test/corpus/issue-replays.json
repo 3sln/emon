@@ -2381,7 +2381,7 @@
         "model.html": "3d276434c1739cfea17cf96bc2b31995800a77adae9e5e53dff286df327f4c79",
         "annotations.json": "19f750ac12edf4933d6db3a1e47837f461211caedbd4a55bc2ad9a236957431d"
       },
-      "annotations_sha256": "383857e43a16cd44316be37282cd5a21b1ba5e1dff495bf187274c2cdce9537d"
+      "annotations_sha256": "230318e2cf2467c0ab921ce399f7ef609a2656dcdc53b7ab24c673634da0a9b4"
     },
     {
       "id": "58-sg-018-pp",
@@ -3378,7 +3378,7 @@
         "--detail=lines"
       ],
       "model_sha256": "a8e8fd29f787003b86bb05edc69ee604f0c2b5cb2335afb38b50649204f3da93",
-      "annotations_sha256": "8a9634c3cd47d6339ada8abbff354a22b8d1232005ef3e6ab8888ccf35d3f473",
+      "annotations_sha256": "7572c2df44e710191a97049a8b22169b90865717917f67d6bc33dcb0726f9ede",
       "sha256": {
         "inputs/image_prepped.jpg": "bc8aa9701222da687afeae6fccfefd1dad2706eea3931aea811084244647e675",
         "transcript/bitmap-0001.png": "d8b164aa8af2fe305c43a37b158f2b6caa26f8f08488ee703f5bdc4a661c2a35",

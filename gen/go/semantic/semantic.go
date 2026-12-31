@@ -3754,6 +3754,16 @@ func SiWrappedDate(w *port.Cells, s *port.Cells, i int32, end int32, q *port.Cel
 	return 0
 }
 
+func SiRowRank(y0 int32, top int32, least int32, h int32, count int32) int32 {
+	// D1257: the rank of a receipt header's row among those before it: its count, or 0 for the page's first line read late,
+	// a row above all of them (top being the highest of theirs) with no word of the page above it by half a line (least
+	// being the highest of all).
+	if (y0 < top) && (y0 <= (least + (h / 2))) {
+		return 0
+	}
+	return count
+}
+
 func siDecoWord(w *port.Cells, s *port.Cells, i int32) int32 {
 	// D1256: a run of decoration (`*****`, `=====`, OCR's `****xxxx`): six characters or more, of at most two kinds, one of
 	// them neither letter nor digit.
@@ -3848,6 +3858,16 @@ func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 	var clock int32 = -1
 	var timed int32 = 0
 	var digits int32 = 0
+	var top int32 = 2147483647
+	var rank int32 = 0
+	var least int32 = 2147483647
+	for (i < end) && ((i - first) < 480) {
+		if (reading.RdGet(w, i, evidence.HdPage()) == reading.RdGet(w, first, evidence.HdPage())) && (reading.RdGet(w, i, evidence.HdY0()) < least) {
+			least = reading.RdGet(w, i, evidence.HdY0())
+		}
+		i += 1
+	}
+	i = first
 	for at < port.CellsLen(rows) {
 		role = port.CellsAt(rows, at)
 		pos = port.CellsAt(rows, at+6)
@@ -3965,7 +3985,13 @@ func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 		if (mark == 0) && ((i - a) > 1) && (physical.RdNumber(w, s, i-1) == 1) && ((siCode(w, s, i-1) != 0) || (((i - a) > 2) && (physical.RdNumber(w, s, i-2) == 1) && (reading.RdGet(w, i-1, evidence.HdTlen()) >= 4))) {
 			skip = 1
 		}
-		if (count < 10) && (open0 == 1) && (reading.RdGet(w, a, evidence.HdY0()) < summary) {
+		// D1257 (SRD 1152): OCR can give a receipt's words column by column, so its centred name comes after the left
+		// column's rows. A row above every row before it ranks first among them.
+		rank = SiRowRank(reading.RdGet(w, a, evidence.HdY0()), top, least, reading.RdGet(w, a, evidence.HdY1())-reading.RdGet(w, a, evidence.HdY0()), count)
+		if reading.RdGet(w, a, evidence.HdY0()) < top {
+			top = reading.RdGet(w, a, evidence.HdY0())
+		}
+		if (rank < 10) && (open0 == 1) && (reading.RdGet(w, a, evidence.HdY0()) < summary) {
 			if (address < 0) && (mark == 2) && (skip == 0) {
 				address = a
 				last = i
@@ -3976,8 +4002,8 @@ func siHeader(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, r
 				} else {
 					open0 = 0
 				}
-			} else if (skip == 0) && (total >= 3) && (count < 5) {
-				start = 10 - count
+			} else if (skip == 0) && (total >= 3) && (rank < 5) {
+				start = 10 - rank
 				if mark == 1 {
 					start += 20
 				}

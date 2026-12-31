@@ -1467,6 +1467,13 @@
       (return 1))
     (return 0)))
 
+(defn ^:pub ^I32 si-row-rank [^I32 y0 ^I32 top ^I32 least ^I32 h ^I32 count]
+  (comment "D1257: the rank of a receipt header's row among those before it: its count, or 0 for the page's first line read late,")
+  (comment "a row above all of them (top being the highest of theirs) with no word of the page above it by half a line (least")
+  (comment "being the highest of all).")
+  (if (and (< y0 top) (<= y0 (+ least (quot h 2)))) (return 0))
+  (return count))
+
 (defn ^I32 si-deco-word [^Cells w ^Cells s ^I32 i]
   (comment "D1256: a run of decoration (`*****`, `=====`, OCR's `****xxxx`): six characters or more, of at most two kinds, one of")
   (comment "them neither letter nor digit.")
@@ -1506,7 +1513,13 @@
   (let [^:mut ^I32 i first ^:mut ^I32 a 0 ^:mut ^I32 role 0 ^:mut ^I32 merchant -1 ^:mut ^I32 stop 0
         ^:mut ^I32 address -1 ^:mut ^I32 last 0 ^:mut ^I32 score 0 ^:mut ^I32 total 0 ^:mut ^I32 start 0
         ^:mut ^I32 mark 0 ^:mut ^I32 date -1 ^:mut ^I32 count 0 ^:mut ^I32 skip 0 ^:mut ^I32 open0 1
-        ^:mut ^I32 rowdigits 0 ^:mut ^I32 org 0 ^:mut ^I32 addr 0 ^:mut ^I32 dated 0 ^:mut ^I32 at 0 ^:mut ^I32 pos 0 ^:mut ^I32 dateend 0 ^:mut ^I32 trim 0 ^:mut ^I32 clock -1 ^:mut ^I32 timed 0 ^:mut ^I32 digits 0]
+        ^:mut ^I32 rowdigits 0 ^:mut ^I32 org 0 ^:mut ^I32 addr 0 ^:mut ^I32 dated 0 ^:mut ^I32 at 0 ^:mut ^I32 pos 0 ^:mut ^I32 dateend 0 ^:mut ^I32 trim 0 ^:mut ^I32 clock -1 ^:mut ^I32 timed 0 ^:mut ^I32 digits 0
+        ^:mut ^I32 top 2147483647 ^:mut ^I32 rank 0 ^:mut ^I32 least 2147483647]
+    (while (and (< i end) (< (- i first) 480))
+      (do (if (and (== (rd-get w i (hd-page)) (rd-get w first (hd-page))) (< (rd-get w i (hd-y0)) least))
+            (set least (rd-get w i (hd-y0))))
+          (set i (+ i 1))))
+    (set i first)
     (while (< at (cells-len rows))
       (do (set role (cells-at rows at)) (set pos (cells-at rows (+ at 6)))
           (if (== (rd-get w pos (hd-page)) (rd-get w first (hd-page)))
@@ -1571,14 +1584,18 @@
                    (or (!= (si-code w s (- i 1)) 0)
                        (and (> (- i a) 2) (== (rd-number w s (- i 2)) 1)
                             (>= (rd-get w (- i 1) (hd-tlen)) 4)))) (set skip 1))
-          (if (and (< count 10) (== open0 1) (< (rd-get w a (hd-y0)) summary))
+          (comment "D1257 (SRD 1152): OCR can give a receipt's words column by column, so its centred name comes after the left")
+          (comment "column's rows. A row above every row before it ranks first among them.")
+          (set rank (si-row-rank (rd-get w a (hd-y0)) top least (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0))) count))
+          (if (< (rd-get w a (hd-y0)) top) (set top (rd-get w a (hd-y0))))
+          (if (and (< rank 10) (== open0 1) (< (rd-get w a (hd-y0)) summary))
             (do (if (and (< address 0) (== mark 2) (== skip 0))
                   (do (set address a) (set last i)))
                 (if (>= address 0)
                   (if (and (== skip 0) (<= (- i address) 28) (or (== a address) (== (si-close-row w (- a 1) a 3) 1)))
                     (set last i) (set open0 0))
-                  (if (and (== skip 0) (>= total 3) (< count 5))
-                    (do (set start (- 10 count))
+                  (if (and (== skip 0) (>= total 3) (< rank 5))
+                    (do (set start (- 10 rank))
                         (if (== mark 1) (set start (+ start 20)))
                         (if (> start score)
                           (do (if (or (!= mark 1) (< merchant 0) (!= stop a) (> (- i a) 4)

@@ -719,6 +719,13 @@ public final class Semantictest {
         emon.Port.cellsSet(w, at + 13, line);
         return 0;
     }
+    public static void testARowAboveAllBeforeItRanksFirstInAReceiptHeader() {
+        emon.Testport.assertEq(Semantic.siRowRank(2886, 3468, 2886, 390, 11), 0, "KALOOKI'S, above the first row read and the page's first line");
+        emon.Testport.assertEq(Semantic.siRowRank(3828, 3468, 2886, 300, 1), 1, "the second row, under the first");
+        emon.Testport.assertEq(Semantic.siRowRank(3468, 2147483647, 2886, 300, 0), 0, "the first row");
+        emon.Testport.assertEq(Semantic.siRowRank(3468, 3468, 2886, 300, 3), 3, "level with the top is not above it");
+        emon.Testport.assertEq(Semantic.siRowRank(1344, 3366, 1100, 200, 5), 5, "a line under the page's first is no first line");
+    }
     public static void testABoxedPromotionAtTheHeadIsNoMerchant() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

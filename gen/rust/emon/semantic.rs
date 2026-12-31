@@ -3659,6 +3659,15 @@ pub fn si_wrapped_date(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i
     }
     return 0;
 }
+pub fn si_row_rank(y0: i32, top: i32, least: i32, h: i32, count: i32) -> i32 {
+    // D1257: the rank of a receipt header's row among those before it: its count, or 0 for the page's first line read late,
+    // a row above all of them (top being the highest of theirs) with no word of the page above it by half a line (least
+    // being the highest of all).
+    if (y0 < top) && (y0 <= (least + (h / 2))) {
+        return 0;
+    }
+    return count;
+}
 pub(crate) fn si_deco_word(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
     // D1256: a run of decoration (`*****`, `=====`, OCR's `****xxxx`): six characters or more, of at most two kinds, one of
     // them neither letter nor digit.
@@ -3750,6 +3759,16 @@ pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
     let mut clock: i32 = -1;
     let mut timed: i32 = 0;
     let mut digits: i32 = 0;
+    let mut top: i32 = 2147483647;
+    let mut rank: i32 = 0;
+    let mut least: i32 = 2147483647;
+    while (i < end) && ((i - first) < 480) {
+        if (rd_get(w, i, hd_page()) == rd_get(w, first, hd_page())) && (rd_get(w, i, hd_y0()) < least) {
+            least = rd_get(w, i, hd_y0());
+        }
+        i += 1;
+    }
+    i = first;
     while at < crate::port::cells_len(rows) {
         role = crate::port::cells_at(rows, at);
         pos = crate::port::cells_at(rows, at + 6);
@@ -3867,7 +3886,13 @@ pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
         if (mark == 0) && ((i - a) > 1) && (rd_number(w, s, i - 1) == 1) && ((si_code(w, s, i - 1) != 0) || (((i - a) > 2) && (rd_number(w, s, i - 2) == 1) && (rd_get(w, i - 1, hd_tlen()) >= 4))) {
             skip = 1;
         }
-        if (count < 10) && (open0 == 1) && (rd_get(w, a, hd_y0()) < summary) {
+        // D1257 (SRD 1152): OCR can give a receipt's words column by column, so its centred name comes after the left
+        // column's rows. A row above every row before it ranks first among them.
+        rank = si_row_rank(rd_get(w, a, hd_y0()), top, least, rd_get(w, a, hd_y1()) - rd_get(w, a, hd_y0()), count);
+        if rd_get(w, a, hd_y0()) < top {
+            top = rd_get(w, a, hd_y0());
+        }
+        if (rank < 10) && (open0 == 1) && (rd_get(w, a, hd_y0()) < summary) {
             if (address < 0) && (mark == 2) && (skip == 0) {
                 address = a;
                 last = i;
@@ -3878,8 +3903,8 @@ pub(crate) fn si_header(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
                 } else {
                     open0 = 0;
                 }
-            } else if (skip == 0) && (total >= 3) && (count < 5) {
-                start = 10 - count;
+            } else if (skip == 0) && (total >= 3) && (rank < 5) {
+                start = 10 - rank;
                 if mark == 1 {
                     start += 20;
                 }

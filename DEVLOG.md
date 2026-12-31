@@ -23007,3 +23007,38 @@ subtotal + tax = total):
     1182, likely tips).
   - Four with no genre (1002, 1052, 1062 and 1192).
 - [ ] **Signed off** (maintainer)
+
+### D1257: a receipt's first line read late still ranks first for its merchant
+
+SRD 1152 (Kalooki's): Apple Vision gave the words column by column. The
+left column (`1b-2`, `0 cts.`, the items, `Total`) came first, and the
+centred `KALOOKI'S`, the page's first line, came twelfth. `si-header`
+picks the merchant among the first five rows it reads, so `0 cts.` won.
+
+- [x] `si-row-rank` (`kin/semantic.kin`): a header row ranks by its
+  count, except that it ranks first when both of these hold:
+  - It lies above every row read before it.
+  - No word of the page in the scan lies above it by half a line.
+  `si-header` uses the rank in place of the count for the merchant
+  choice.
+- [x] The second condition comes from validation. In issue 58's Stresa
+  cafe ticket, the read began at the items. With the first condition
+  alone, the owner's line (`DY CAPO0720 boMENICA`) ranked first, though
+  the cafe's name is above it.
+- [x] Law (semantictest): `test-a-row-above-all-before-it-ranks-first-in-a-receipt-header`.
+- [x] Results (cc248 against 246):
+  - One record changes (one field gained), and res, holdout, table
+    pins, general layouts, receipts (147, 72, 6) and sdk are the same.
+  - Two issue-58 replays change, and both `annotations_sha256` pins are
+    re-pinned:
+    - `58-rb-1-purchaseticket-675-mlkit`: the organization is now the
+      cafe's line (`CArFE 1ORINO`, OCR's reading of Caffe Torino). It
+      had none before.
+    - `58-sg-018-mlkit`: `MERAH KITCHEN & BAR`, the trading name, in
+      place of the owner line `(DINIL IKI OLEH: HES VENTURES S/B)`.
+  - Of the twenty SRD receipts, only 1152 changes: `KALOOKI'S` in place
+    of `0 cts.`.
+- [ ] Open: SRD 1182's merchant keeps the check number on its line
+  (`Finnegan's Way Check 822819`). The words are evenly spaced, and
+  cutting at `Check` needs a label the lexicon does not have.
+- [ ] **Signed off** (maintainer)

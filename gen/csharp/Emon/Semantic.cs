@@ -3648,6 +3648,15 @@ public static class Semantic {
         }
         return 0;
     }
+    public static int SiRowRank(int y0, int top, int least, int h, int count) {
+        // D1257: the rank of a receipt header's row among those before it: its count, or 0 for the page's first line read late,
+        // a row above all of them (top being the highest of theirs) with no word of the page above it by half a line (least
+        // being the highest of all).
+        if ((y0 < top) && (y0 <= (least + (h / 2)))) {
+            return 0;
+        }
+        return count;
+    }
     internal static int SiDecoWord(emon.Port.Cells w, emon.Port.Cells s, int i) {
         // D1256: a run of decoration (`*****`, `=====`, OCR's `****xxxx`): six characters or more, of at most two kinds, one of
         // them neither letter nor digit.
@@ -3739,6 +3748,16 @@ public static class Semantic {
         int clock = -1;
         int timed = 0;
         int digits = 0;
+        int top = 2147483647;
+        int rank = 0;
+        int least = 2147483647;
+        while ((i < end) && ((i - first) < 480)) {
+            if ((Reading.RdGet(w, i, Evidence.HdPage()) == Reading.RdGet(w, first, Evidence.HdPage())) && (Reading.RdGet(w, i, Evidence.HdY0()) < least)) {
+                least = Reading.RdGet(w, i, Evidence.HdY0());
+            }
+            i += 1;
+        }
+        i = first;
         while (at < emon.Port.CellsLen(rows)) {
             role = emon.Port.CellsAt(rows, at);
             pos = emon.Port.CellsAt(rows, at + 6);
@@ -3856,7 +3875,13 @@ public static class Semantic {
             if ((mark == 0) && ((i - a) > 1) && (Physical.RdNumber(w, s, i - 1) == 1) && ((SiCode(w, s, i - 1) != 0) || (((i - a) > 2) && (Physical.RdNumber(w, s, i - 2) == 1) && (Reading.RdGet(w, i - 1, Evidence.HdTlen()) >= 4)))) {
                 skip = 1;
             }
-            if ((count < 10) && (open0 == 1) && (Reading.RdGet(w, a, Evidence.HdY0()) < summary)) {
+            // D1257 (SRD 1152): OCR can give a receipt's words column by column, so its centred name comes after the left
+            // column's rows. A row above every row before it ranks first among them.
+            rank = SiRowRank(Reading.RdGet(w, a, Evidence.HdY0()), top, least, Reading.RdGet(w, a, Evidence.HdY1()) - Reading.RdGet(w, a, Evidence.HdY0()), count);
+            if (Reading.RdGet(w, a, Evidence.HdY0()) < top) {
+                top = Reading.RdGet(w, a, Evidence.HdY0());
+            }
+            if ((rank < 10) && (open0 == 1) && (Reading.RdGet(w, a, Evidence.HdY0()) < summary)) {
                 if ((address < 0) && (mark == 2) && (skip == 0)) {
                     address = a;
                     last = i;
@@ -3867,8 +3892,8 @@ public static class Semantic {
                     } else {
                         open0 = 0;
                     }
-                } else if ((skip == 0) && (total >= 3) && (count < 5)) {
-                    start = 10 - count;
+                } else if ((skip == 0) && (total >= 3) && (rank < 5)) {
+                    start = 10 - rank;
                     if (mark == 1) {
                         start += 20;
                     }
