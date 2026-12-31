@@ -23101,3 +23101,27 @@ credit voted for statement.
 - [ ] Open: the slip's `$41.45` is printed above its `AMOUNT` label, so
   no amount binds. The value comes before its label.
 - [ ] **Signed off** (maintainer)
+
+### D1260: not landed: a cut-short summary reading under another role
+
+SRD 1006 (Akira, live Apple Vision) selects two totals, `$93.58` and
+`$6`. The `$6` is run 1's cut-short reading of run 0's tax `$6.93`. A
+run-2 subtotal of `$5.50` (an item price) is also selected.
+
+- [x] Tried, in `si-select`:
+  - Let a leading `$` count as a separator in `si-fragment`.
+  - Group fragments across the summary roles.
+- [x] Why it did not land:
+  - The `$` change in the same-role clause moved issue 8's `$39` (a
+    fragment of `$39.84`) into `$39.84`'s cluster as its anchor. That
+    left `$99.84` alone and selected (cc252).
+  - Making a fragment defer its anchor changed 23 records and failed an
+    SDK test and an issue replay (cc253).
+  - With the `$` limited to the cross-role clause, the `$6` total never
+    meets the tax. It has already joined the `$93.58` total's cluster
+    through the shared `Total:` label (`si-same` on anchors).
+    `hy-solve` keeps both, because their words are disjoint.
+- [ ] Next: in `hy-solve`'s compatibility, treat a value that is a
+  cut-short reading of another selected value as overlapping. This
+  needs its own measurement across CORD.
+- [ ] **Signed off** (maintainer)
