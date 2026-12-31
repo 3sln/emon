@@ -77,6 +77,13 @@ I merged overlapping items into one row each (cord-summary, cord-extras, lexicon
     StructTree / MCID order the two exports give.
   - Done when: `Header One` comes before `Another list`, the title is
     one heading, and both lists keep 3 and 4 items.
+- **#62 follow-ups (after D1253).** Two empsit labels still under-span.
+  - p. 35 `Percent of all employees` is 3.06% off the centre of its four
+    columns (the band is 3%). That table has a phantom column 1 when
+    `tb-centred-groups` runs, pruned later.
+  - A 3.5% band lets it through but breaks A-15 (back to 4 of 6) and
+    shifts eu-018 and us-035a. Left at 3%.
+  - p. 13 `Not seasonally adjusted` stays at 2 of 3.
 - **#62. BLS A-15: `Seasonally adjusted` spans 2 of its 6 columns.**
   `empsit_10022026.pdf`, page 26. The same report as #60 (D1169).
   - Table 5810 is a measure column plus 3 not seasonally adjusted and 6
