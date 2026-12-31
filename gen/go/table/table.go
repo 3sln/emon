@@ -11430,6 +11430,246 @@ func tbRuleSpans(tb *port.Cells, k int32, wd *port.Cells, tc *port.Cells, tw *po
 	return made
 }
 
+func tbRunFree(tc *port.Cells, cfirst int32, cend int32, r int32, col int32) int32 {
+	// 1 when (r, col) is one empty, unspanned cell of its own (no word, colspan and rowspan 1), and the row under it has a head there.
+	var e int32 = tbCellAt(tc, cfirst, cend, r, col)
+	var u int32 = tbCellAt(tc, cfirst, cend, r+1, col)
+	if (e < 0) || (u < 0) {
+		return 0
+	}
+	if (port.CellsAt(tc, (e*tcs)+9) > 0) || (port.CellsAt(tc, (e*tcs)+3) != 1) || (port.CellsAt(tc, (e*tcs)+2) != 1) {
+		return 0
+	}
+	if port.CellsAt(tc, (u*tcs)+9) == 0 {
+		return 0
+	}
+	return 1
+}
+
+func tbHeadTop(tc *port.Cells, tw *port.Cells, wd *port.Cells, cfirst int32, cend int32, r int32, col int32) int32 {
+	// D1253: the top of the words of the cell at (r, col), 2000000000 when it has none.
+	var u int32 = tbCellAt(tc, cfirst, cend, r, col)
+	var top int32 = 2000000000
+	var i int32 = 0
+	if u < 0 {
+		return top
+	}
+	for i < port.CellsAt(tc, (u*tcs)+9) {
+		var w int32 = port.CellsAt(tw, port.CellsAt(tc, (u*tcs)+8)+i)
+		if evidence.WdGet(wd, w, evidence.HdY0()) < top {
+			top = evidence.WdGet(wd, w, evidence.HdY0())
+		}
+		i += 1
+	}
+	return top
+}
+
+func tbCellsSaySame(tc *port.Cells, tw *port.Cells, wd *port.Cells, et *port.Cells, u int32, v int32) int32 {
+	// D1253: 1 when cells u and v hold the same words, letter for letter.
+	var n int32 = port.CellsAt(tc, (u*tcs)+9)
+	var i int32 = 0
+	var j int32 = 0
+	if n != port.CellsAt(tc, (v*tcs)+9) {
+		return 0
+	}
+	for i < n {
+		var a int32 = port.CellsAt(tw, port.CellsAt(tc, (u*tcs)+8)+i)
+		var b int32 = port.CellsAt(tw, port.CellsAt(tc, (v*tcs)+8)+i)
+		var na int32 = evidence.WdGet(wd, a, evidence.HdTlen())
+		if na != evidence.WdGet(wd, b, evidence.HdTlen()) {
+			return 0
+		}
+		j = 0
+		for j < na {
+			if port.CellsAt(et, evidence.WdGet(wd, a, evidence.HdTstart())+j) != port.CellsAt(et, evidence.WdGet(wd, b, evidence.HdTstart())+j) {
+				return 0
+			}
+			j += 1
+		}
+		i += 1
+	}
+	return 1
+}
+
+func tbRunHeadsDistinct(tc *port.Cells, tw *port.Cells, wd *port.Cells, et *port.Cells, cfirst int32, cend int32, r0 int32, nhead int32, a int32, z int32) int32 {
+	// D1253 (ICDAR us-037): 1 when no two columns of a..z have the same heads in the header rows from r0: a group's columns differ
+	// (`No.`, `Body Weight` under each `Postnatal Day`: the second `No.` is the next day's). Two `Aug.` differ by the year under them.
+	var x int32 = a
+	var y int32 = 0
+	var rr int32 = 0
+	var same int32 = 0
+	var seen int32 = 0
+	var u int32 = 0
+	var v int32 = 0
+	for x <= z {
+		y = x + 1
+		for y <= z {
+			same = 1
+			seen = 0
+			rr = r0
+			for (same == 1) && (rr < nhead) {
+				u = tbCellAt(tc, cfirst, cend, rr, x)
+				v = tbCellAt(tc, cfirst, cend, rr, y)
+				if u != v {
+					if (u < 0) || (v < 0) {
+						same = 0
+					} else if tbCellsSaySame(tc, tw, wd, et, u, v) == 0 {
+						same = 0
+					} else if port.CellsAt(tc, (u*tcs)+9) > 0 {
+						seen = 1
+					}
+				}
+				rr += 1
+			}
+			if (same == 1) && (seen == 1) {
+				return 0
+			}
+			y += 1
+		}
+		x += 1
+	}
+	return 1
+}
+
+func TbCentredGroups(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
+	// D1253 (#62): in a header row above another header row, a label whose empty neighbours run to the next label or to the
+	// table's edge (`Seasonally adjusted` over two of its six months, the two either side empty) spans the run when its text is
+	// centred on it: of the runs in it that hold the label's columns, the widest whose centre is within 3 per cent of its width of the
+	// label's (`% of Total` over three of its five empty neighbours' columns). Not in the stub column, and every column has a head in
+	// the row below. The run's ends are its cells' boxes, the table's edge at the last column. Answers the spans made.
+	var b int32 = k * tagtable.Tbs
+	var nhead int32 = port.CellsAt(tb, b+11)
+	var ncols int32 = port.CellsAt(tb, b+8)
+	var cfirst int32 = port.CellsAt(tb, b+9)
+	var cend int32 = cfirst + port.CellsAt(tb, b+10)
+	var tx1 int32 = -2000000000
+	var c int32 = cfirst
+	var i int32 = 0
+	var w int32 = 0
+	var r int32 = 0
+	var col int32 = 0
+	var span int32 = 0
+	var lx0 int32 = 0
+	var lx1 int32 = 0
+	var a int32 = 0
+	var z int32 = 0
+	var rx0 int32 = 0
+	var rx1 int32 = 0
+	var e int32 = 0
+	var d int32 = 0
+	var made int32 = 0
+	var aa int32 = 0
+	var zz int32 = 0
+	var ba int32 = -1
+	var bz int32 = -1
+	var own int32 = 0
+	var hh int32 = 0
+	if nhead < 2 {
+		return 0
+	}
+	for c < cend {
+		if port.CellsAt(tc, (c*tcs)+6) > tx1 {
+			tx1 = port.CellsAt(tc, (c*tcs)+6)
+		}
+		c += 1
+	}
+	c = cfirst
+	for c < cend {
+		r = port.CellsAt(tc, c*tcs)
+		col = port.CellsAt(tc, (c*tcs)+1)
+		span = port.CellsAt(tc, (c*tcs)+3)
+		if ((r + 1) < nhead) && (col > 0) && (port.CellsAt(tc, (c*tcs)+9) > 0) && (port.CellsAt(tc, (c*tcs)+2) == 1) && ((port.CellsAt(tc, (c*tcs)+12) & 1) == 0) {
+			// a stacked head (`Contributed` over `Surplus`) is no group: its neighbours' heads start higher than its own lower line
+			own = 2000000000
+			hh = 0
+			i = 0
+			for i < span {
+				own = tbMin(own, tbHeadTop(tc, tw, wd, cfirst, cend, r+1, col+i))
+				i += 1
+			}
+			i = 0
+			for i < port.CellsAt(tc, (c*tcs)+9) {
+				w = port.CellsAt(tw, port.CellsAt(tc, (c*tcs)+8)+i)
+				hh = tbMax(hh, evidence.WdGet(wd, w, evidence.HdY1())-evidence.WdGet(wd, w, evidence.HdY0()))
+				i += 1
+			}
+			a = col
+			for (a > 1) && (tbRunFree(tc, cfirst, cend, r, a-1) == 1) && (tbHeadTop(tc, tw, wd, cfirst, cend, r+1, a-1) >= (own - (hh / 2))) {
+				a -= 1
+			}
+			z = (col + span) - 1
+			for ((z + 1) < ncols) && (tbRunFree(tc, cfirst, cend, r, z+1) == 1) && (tbHeadTop(tc, tw, wd, cfirst, cend, r+1, z+1) >= (own - (hh / 2))) {
+				z += 1
+			}
+			// a label under a group's label keeps within the group: the run is cut to the columns of the cell above the label
+			if r > 0 {
+				var up int32 = tbCellAt(tc, cfirst, cend, r-1, col)
+				for (a < col) && (tbCellAt(tc, cfirst, cend, r-1, a) != up) {
+					a += 1
+				}
+				for (z > ((col + span) - 1)) && (tbCellAt(tc, cfirst, cend, r-1, z) != up) {
+					z -= 1
+				}
+			}
+			// the run is bounded: by a label or the stub on the left, by a label or the table's edge on the right
+			if ((a < col) || (z > ((col + span) - 1))) && ((a == 1) || (tbCellAt(tc, cfirst, cend, r, a-1) >= 0)) && ((z == (ncols - 1)) || (tbCellAt(tc, cfirst, cend, r, z+1) >= 0)) {
+				lx0 = 2000000000
+				lx1 = -2000000000
+				i = 0
+				for i < port.CellsAt(tc, (c*tcs)+9) {
+					w = port.CellsAt(tw, port.CellsAt(tc, (c*tcs)+8)+i)
+					if evidence.WdGet(wd, w, evidence.HdX0()) < lx0 {
+						lx0 = evidence.WdGet(wd, w, evidence.HdX0())
+					}
+					if evidence.WdGet(wd, w, evidence.HdX1()) > lx1 {
+						lx1 = evidence.WdGet(wd, w, evidence.HdX1())
+					}
+					i += 1
+				}
+				// of the runs within the empty run that hold the label's own columns, the widest centred on it
+				ba = -1
+				bz = -1
+				aa = a
+				for aa <= col {
+					zz = z
+					for zz >= ((col + span) - 1) {
+						if ((aa < col) || (zz > ((col + span) - 1))) && ((ba < 0) || ((zz - aa) > (bz - ba))) {
+							e = tbCellAt(tc, cfirst, cend, r+1, aa)
+							rx0 = port.CellsAt(tc, (e*tcs)+4)
+							e = tbCellAt(tc, cfirst, cend, r+1, zz)
+							rx1 = port.CellsAt(tc, (e*tcs)+6)
+							if zz == (ncols - 1) {
+								rx1 = tbMax(rx1, tx1)
+							}
+							if ((100 * tbAbs((lx0+lx1)-(rx0+rx1))) <= (6 * (rx1 - rx0))) && (tbRunHeadsDistinct(tc, tw, wd, et, cfirst, cend, r+1, nhead, aa, zz) == 1) {
+								ba = aa
+								bz = zz
+							}
+						}
+						zz -= 1
+					}
+					aa += 1
+				}
+				if ba >= 0 {
+					d = ba
+					for d <= bz {
+						if (d < col) || (d >= (col + span)) {
+							e = tbCellAt(tc, cfirst, cend, r, d)
+							port.CellsSet(tc, (e*tcs)+12, port.CellsAt(tc, (e*tcs)+12)|1)
+						}
+						d += 1
+					}
+					port.CellsSet(tc, (c*tcs)+1, ba)
+					port.CellsSet(tc, (c*tcs)+3, (bz-ba)+1)
+					made += 1
+				}
+			}
+		}
+		c += 1
+	}
+	return made
+}
+
 func tbFinish(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, ln *port.Cells, l0 int32, l1 int32, tq *port.Cells, tg *port.Cells, ta *port.Cells, wo *port.Cells, w0 int32, ws *port.Cells) int32 {
 	// What the cells of table k say once they are placed (SPEC 10.5, 10.10): the header rows (the tags', when they are confirmed and agree,
 	// D225), the footer, which cells are header cells (`col` in the header, `row` in the footer and for the tags' row headers), the tagged
@@ -14716,6 +14956,7 @@ func TbBuildMode(wd *port.Cells, ln *port.Cells, et *port.Cells, grl *port.Cells
 				}
 				tbWrapHead(tb, k, wd, et, tc, tw)
 				tbRuleSpans(tb, k, wd, tc, tw, s1)
+				TbCentredGroups(tb, k, wd, et, tc, tw)
 				tbFinish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4)
 				tbModel(tb, k, wd, et, tc, tw, tx, tbk, g4)
 				tbDescriptionSpill(p, wd, et, wi, wj, tb, k, tc, tw, tx, s10, s11, s12, s7, s3)

@@ -2146,6 +2146,135 @@ public static class Tabletest {
         emon.Testport.AssertEq(Table.TbRowCellsBetween(tc, 0, 3, 0, 0, 3), 4, "the row covers its four columns");
         emon.Testport.AssertEq(Table.TbRowCellsBetween(tc, 0, 3, 0, 1, 3), 3, "the label's two and the next");
     }
+    internal static int TtCell(emon.Port.Cells tc, int row, int col, int span, int x0, int x1, int w, int nw) {
+        // One table cell of 16 fields: its row and column, rowspan 1, colspan span, its box from x0 to x1 and nw words from w in tw.
+        emon.Port.CellsPush(tc, row);
+        emon.Port.CellsPush(tc, col);
+        emon.Port.CellsPush(tc, 1);
+        emon.Port.CellsPush(tc, span);
+        emon.Port.CellsPush(tc, x0);
+        emon.Port.CellsPush(tc, row * 1000);
+        emon.Port.CellsPush(tc, x1);
+        emon.Port.CellsPush(tc, (row * 1000) + 900);
+        emon.Port.CellsPush(tc, w);
+        emon.Port.CellsPush(tc, nw);
+        emon.Port.CellsPush(tc, 0);
+        emon.Port.CellsPush(tc, 0);
+        emon.Port.CellsPush(tc, 0);
+        emon.Port.CellsPush(tc, 0);
+        emon.Port.CellsPush(tc, 0);
+        emon.Port.CellsPush(tc, 0);
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestAGroupLabelCentredOverItsEmptyNeighboursSpansThem() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells tb = emon.Port.NewCells();
+        emon.Port.Cells tc = emon.Port.NewCells();
+        emon.Port.Cells tw = emon.Port.NewCells();
+        int i = 0;
+        // D1253 (#62, BLS A-15, its header's own boxes): `Not seasonally adjusted` already spans its three months; `Seasonally
+        // adjusted`, centred over its six, spans only the middle two, with two empty header cells on each side. Those four are its
+        // own: it spans columns 4 to 9. The first label's run (columns 1 to 5, up to the second label) is not centred on it.
+        while (i < Tagtable.Tbs) {
+            emon.Port.CellsPush(tb, 0);
+            i += 1;
+        }
+        emon.Port.CellsSet(tb, 8, 10);
+        emon.Port.CellsSet(tb, 9, 0);
+        emon.Port.CellsSet(tb, 10, 17);
+        emon.Port.CellsSet(tb, 11, 2);
+        TtW(wd, et, emon.Testport.TextBlob("Not seasonally adjusted"), 23500, 0, 31300, 800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Seasonally adjusted"), 41500, 0, 49400, 800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Measure"), 3800, 1100, 7000, 1900, 0);
+        // the months below the labels (this header has no year row: the six are named apart)
+        TtW(wd, et, emon.Testport.TextBlob("Aug."), 22500, 1100, 24500, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("July"), 26400, 1100, 28400, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Aug."), 30300, 1100, 32300, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Feb."), 34200, 1100, 36200, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Mar."), 38100, 1100, 40100, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Apr."), 42000, 1100, 44000, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("May"), 45900, 1100, 47900, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("June"), 49800, 1100, 51800, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("July"), 53700, 1100, 55700, 1900, 0);
+        i = 0;
+        while (i < 12) {
+            emon.Port.CellsPush(tw, i);
+            i += 1;
+        }
+        TtCell(tc, 0, 0, 1, 3800, 21600, 0, 0);
+        TtCell(tc, 0, 1, 3, 21600, 33300, 0, 1);
+        TtCell(tc, 0, 4, 1, 33300, 37400, 0, 0);
+        TtCell(tc, 0, 5, 1, 37400, 41300, 0, 0);
+        TtCell(tc, 0, 6, 2, 41300, 49600, 1, 1);
+        TtCell(tc, 0, 8, 1, 49600, 53500, 0, 0);
+        TtCell(tc, 0, 9, 1, 53500, 56500, 0, 0);
+        TtCell(tc, 1, 0, 1, 3800, 21600, 2, 1);
+        TtCell(tc, 1, 1, 1, 21600, 25200, 3, 1);
+        TtCell(tc, 1, 2, 1, 25200, 29300, 4, 1);
+        TtCell(tc, 1, 3, 1, 29300, 33300, 5, 1);
+        TtCell(tc, 1, 4, 1, 33300, 37400, 6, 1);
+        TtCell(tc, 1, 5, 1, 37400, 41300, 7, 1);
+        TtCell(tc, 1, 6, 1, 41300, 45400, 8, 1);
+        TtCell(tc, 1, 7, 1, 45400, 49600, 9, 1);
+        TtCell(tc, 1, 8, 1, 49600, 53500, 10, 1);
+        TtCell(tc, 1, 9, 1, 53500, 56500, 11, 1);
+        emon.Testport.AssertEq(Table.TbCentredGroups(tb, 0, wd, et, tc, tw), 1, "one label spans more");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (4 * 16) + 1), 4, "seasonally adjusted: from column 4");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (4 * 16) + 3), 6, "seasonally adjusted: over six");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (1 * 16) + 3), 3, "not seasonally adjusted: still three");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (2 * 16) + 12) + emon.Port.CellsAt(tc, (3 * 16) + 12) + emon.Port.CellsAt(tc, (5 * 16) + 12) + emon.Port.CellsAt(tc, (6 * 16) + 12), 4, "the four empty cells are covered");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (0 * 16) + 12), 0, "the stub is not");
+    }
+    [Xunit.Fact]
+    public static void TestAGroupLabelTakesNoColumnWhoseHeadItsGroupAlreadyHas() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells tb = emon.Port.NewCells();
+        emon.Port.Cells tc = emon.Port.NewCells();
+        emon.Port.Cells tw = emon.Port.NewCells();
+        int i = 0;
+        // D1253 (ICDAR us-037): `Postnatal Day 1` over the last two of its three heads (`No.`, `Body`, `Wt.`), then the next day's
+        // three. The empty run either side of it (columns 1 to 4) is centred on it, but holds `No.` twice: the second is the next
+        // day's. Neither label spans more; `Postnatal Day 4` is not centred on its own run.
+        while (i < Tagtable.Tbs) {
+            emon.Port.CellsPush(tb, 0);
+            i += 1;
+        }
+        emon.Port.CellsSet(tb, 8, 7);
+        emon.Port.CellsSet(tb, 9, 0);
+        emon.Port.CellsSet(tb, 10, 12);
+        emon.Port.CellsSet(tb, 11, 2);
+        TtW(wd, et, emon.Testport.TextBlob("Postnatal Day 1"), 15000, 0, 21000, 800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Postnatal Day 4"), 27000, 0, 33000, 800, 0);
+        TtW(wd, et, emon.Testport.TextBlob("No."), 11000, 1100, 13000, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Body"), 15000, 1100, 17000, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Wt."), 19000, 1100, 21000, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("No."), 23000, 1100, 25000, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Body"), 27000, 1100, 29000, 1900, 0);
+        TtW(wd, et, emon.Testport.TextBlob("Wt."), 31000, 1100, 33000, 1900, 0);
+        i = 0;
+        while (i < 8) {
+            emon.Port.CellsPush(tw, i);
+            i += 1;
+        }
+        TtCell(tc, 0, 0, 1, 0, 10000, 0, 0);
+        TtCell(tc, 0, 1, 1, 10000, 14000, 0, 0);
+        TtCell(tc, 0, 2, 2, 14000, 22000, 0, 1);
+        TtCell(tc, 0, 4, 1, 22000, 26000, 0, 0);
+        TtCell(tc, 0, 5, 2, 26000, 34000, 1, 1);
+        TtCell(tc, 1, 0, 1, 0, 10000, 0, 0);
+        TtCell(tc, 1, 1, 1, 10000, 14000, 2, 1);
+        TtCell(tc, 1, 2, 1, 14000, 18000, 3, 1);
+        TtCell(tc, 1, 3, 1, 18000, 22000, 4, 1);
+        TtCell(tc, 1, 4, 1, 22000, 26000, 5, 1);
+        TtCell(tc, 1, 5, 1, 26000, 30000, 6, 1);
+        TtCell(tc, 1, 6, 1, 30000, 34000, 7, 1);
+        emon.Testport.AssertEq(Table.TbCentredGroups(tb, 0, wd, et, tc, tw), 0, "no label spans more");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (2 * 16) + 3), 2, "postnatal day 1: still two");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, (4 * 16) + 3), 2, "postnatal day 4: still two");
+    }
     [Xunit.Fact]
     public static void TestALabelOverARuleSpansEveryColumnOfIt() {
         emon.Port.Cells wd = emon.Port.NewCells();

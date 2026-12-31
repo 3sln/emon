@@ -11025,6 +11025,241 @@ public static class Table {
         }
         return made;
     }
+    internal static int TbRunFree(emon.Port.Cells tc, int cfirst, int cend, int r, int col) {
+        // 1 when (r, col) is one empty, unspanned cell of its own (no word, colspan and rowspan 1), and the row under it has a head there.
+        int e = TbCellAt(tc, cfirst, cend, r, col);
+        int u = TbCellAt(tc, cfirst, cend, r + 1, col);
+        if ((e < 0) || (u < 0)) {
+            return 0;
+        }
+        if ((emon.Port.CellsAt(tc, (e * Tcs) + 9) > 0) || (emon.Port.CellsAt(tc, (e * Tcs) + 3) != 1) || (emon.Port.CellsAt(tc, (e * Tcs) + 2) != 1)) {
+            return 0;
+        }
+        if (emon.Port.CellsAt(tc, (u * Tcs) + 9) == 0) {
+            return 0;
+        }
+        return 1;
+    }
+    internal static int TbHeadTop(emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, int cfirst, int cend, int r, int col) {
+        // D1253: the top of the words of the cell at (r, col), 2000000000 when it has none.
+        int u = TbCellAt(tc, cfirst, cend, r, col);
+        int top = 2000000000;
+        int i = 0;
+        if (u < 0) {
+            return top;
+        }
+        while (i < emon.Port.CellsAt(tc, (u * Tcs) + 9)) {
+            int w = emon.Port.CellsAt(tw, emon.Port.CellsAt(tc, (u * Tcs) + 8) + i);
+            if (Evidence.WdGet(wd, w, Evidence.HdY0()) < top) {
+                top = Evidence.WdGet(wd, w, Evidence.HdY0());
+            }
+            i += 1;
+        }
+        return top;
+    }
+    internal static int TbCellsSaySame(emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells et, int u, int v) {
+        // D1253: 1 when cells u and v hold the same words, letter for letter.
+        int n = emon.Port.CellsAt(tc, (u * Tcs) + 9);
+        int i = 0;
+        int j = 0;
+        if (n != emon.Port.CellsAt(tc, (v * Tcs) + 9)) {
+            return 0;
+        }
+        while (i < n) {
+            int a = emon.Port.CellsAt(tw, emon.Port.CellsAt(tc, (u * Tcs) + 8) + i);
+            int b = emon.Port.CellsAt(tw, emon.Port.CellsAt(tc, (v * Tcs) + 8) + i);
+            int na = Evidence.WdGet(wd, a, Evidence.HdTlen());
+            if (na != Evidence.WdGet(wd, b, Evidence.HdTlen())) {
+                return 0;
+            }
+            j = 0;
+            while (j < na) {
+                if (emon.Port.CellsAt(et, Evidence.WdGet(wd, a, Evidence.HdTstart()) + j) != emon.Port.CellsAt(et, Evidence.WdGet(wd, b, Evidence.HdTstart()) + j)) {
+                    return 0;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        return 1;
+    }
+    internal static int TbRunHeadsDistinct(emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells et, int cfirst, int cend, int r0, int nhead, int a, int z) {
+        // D1253 (ICDAR us-037): 1 when no two columns of a..z have the same heads in the header rows from r0: a group's columns differ
+        // (`No.`, `Body Weight` under each `Postnatal Day`: the second `No.` is the next day's). Two `Aug.` differ by the year under them.
+        int x = a;
+        int y = 0;
+        int rr = 0;
+        int same = 0;
+        int seen = 0;
+        int u = 0;
+        int v = 0;
+        while (x <= z) {
+            y = x + 1;
+            while (y <= z) {
+                same = 1;
+                seen = 0;
+                rr = r0;
+                while ((same == 1) && (rr < nhead)) {
+                    u = TbCellAt(tc, cfirst, cend, rr, x);
+                    v = TbCellAt(tc, cfirst, cend, rr, y);
+                    if (u != v) {
+                        if ((u < 0) || (v < 0)) {
+                            same = 0;
+                        } else if (TbCellsSaySame(tc, tw, wd, et, u, v) == 0) {
+                            same = 0;
+                        } else if (emon.Port.CellsAt(tc, (u * Tcs) + 9) > 0) {
+                            seen = 1;
+                        }
+                    }
+                    rr += 1;
+                }
+                if ((same == 1) && (seen == 1)) {
+                    return 0;
+                }
+                y += 1;
+            }
+            x += 1;
+        }
+        return 1;
+    }
+    public static int TbCentredGroups(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
+        // D1253 (#62): in a header row above another header row, a label whose empty neighbours run to the next label or to the
+        // table's edge (`Seasonally adjusted` over two of its six months, the two either side empty) spans the run when its text is
+        // centred on it: of the runs in it that hold the label's columns, the widest whose centre is within 3 per cent of its width of the
+        // label's (`% of Total` over three of its five empty neighbours' columns). Not in the stub column, and every column has a head in
+        // the row below. The run's ends are its cells' boxes, the table's edge at the last column. Answers the spans made.
+        int b = k * Tagtable.Tbs;
+        int nhead = emon.Port.CellsAt(tb, b + 11);
+        int ncols = emon.Port.CellsAt(tb, b + 8);
+        int cfirst = emon.Port.CellsAt(tb, b + 9);
+        int cend = cfirst + emon.Port.CellsAt(tb, b + 10);
+        int tx1 = -2000000000;
+        int c = cfirst;
+        int i = 0;
+        int w = 0;
+        int r = 0;
+        int col = 0;
+        int span = 0;
+        int lx0 = 0;
+        int lx1 = 0;
+        int a = 0;
+        int z = 0;
+        int rx0 = 0;
+        int rx1 = 0;
+        int e = 0;
+        int d = 0;
+        int made = 0;
+        int aa = 0;
+        int zz = 0;
+        int ba = -1;
+        int bz = -1;
+        int own = 0;
+        int hh = 0;
+        if (nhead < 2) {
+            return 0;
+        }
+        while (c < cend) {
+            if (emon.Port.CellsAt(tc, (c * Tcs) + 6) > tx1) {
+                tx1 = emon.Port.CellsAt(tc, (c * Tcs) + 6);
+            }
+            c += 1;
+        }
+        c = cfirst;
+        while (c < cend) {
+            r = emon.Port.CellsAt(tc, c * Tcs);
+            col = emon.Port.CellsAt(tc, (c * Tcs) + 1);
+            span = emon.Port.CellsAt(tc, (c * Tcs) + 3);
+            if (((r + 1) < nhead) && (col > 0) && (emon.Port.CellsAt(tc, (c * Tcs) + 9) > 0) && (emon.Port.CellsAt(tc, (c * Tcs) + 2) == 1) && ((emon.Port.CellsAt(tc, (c * Tcs) + 12) & 1) == 0)) {
+                // a stacked head (`Contributed` over `Surplus`) is no group: its neighbours' heads start higher than its own lower line
+                own = 2000000000;
+                hh = 0;
+                i = 0;
+                while (i < span) {
+                    own = TbMin(own, TbHeadTop(tc, tw, wd, cfirst, cend, r + 1, col + i));
+                    i += 1;
+                }
+                i = 0;
+                while (i < emon.Port.CellsAt(tc, (c * Tcs) + 9)) {
+                    w = emon.Port.CellsAt(tw, emon.Port.CellsAt(tc, (c * Tcs) + 8) + i);
+                    hh = TbMax(hh, Evidence.WdGet(wd, w, Evidence.HdY1()) - Evidence.WdGet(wd, w, Evidence.HdY0()));
+                    i += 1;
+                }
+                a = col;
+                while ((a > 1) && (TbRunFree(tc, cfirst, cend, r, a - 1) == 1) && (TbHeadTop(tc, tw, wd, cfirst, cend, r + 1, a - 1) >= (own - (hh / 2)))) {
+                    a -= 1;
+                }
+                z = (col + span) - 1;
+                while (((z + 1) < ncols) && (TbRunFree(tc, cfirst, cend, r, z + 1) == 1) && (TbHeadTop(tc, tw, wd, cfirst, cend, r + 1, z + 1) >= (own - (hh / 2)))) {
+                    z += 1;
+                }
+                // a label under a group's label keeps within the group: the run is cut to the columns of the cell above the label
+                if (r > 0) {
+                    int up = TbCellAt(tc, cfirst, cend, r - 1, col);
+                    while ((a < col) && (TbCellAt(tc, cfirst, cend, r - 1, a) != up)) {
+                        a += 1;
+                    }
+                    while ((z > ((col + span) - 1)) && (TbCellAt(tc, cfirst, cend, r - 1, z) != up)) {
+                        z -= 1;
+                    }
+                }
+                // the run is bounded: by a label or the stub on the left, by a label or the table's edge on the right
+                if (((a < col) || (z > ((col + span) - 1))) && ((a == 1) || (TbCellAt(tc, cfirst, cend, r, a - 1) >= 0)) && ((z == (ncols - 1)) || (TbCellAt(tc, cfirst, cend, r, z + 1) >= 0))) {
+                    lx0 = 2000000000;
+                    lx1 = -2000000000;
+                    i = 0;
+                    while (i < emon.Port.CellsAt(tc, (c * Tcs) + 9)) {
+                        w = emon.Port.CellsAt(tw, emon.Port.CellsAt(tc, (c * Tcs) + 8) + i);
+                        if (Evidence.WdGet(wd, w, Evidence.HdX0()) < lx0) {
+                            lx0 = Evidence.WdGet(wd, w, Evidence.HdX0());
+                        }
+                        if (Evidence.WdGet(wd, w, Evidence.HdX1()) > lx1) {
+                            lx1 = Evidence.WdGet(wd, w, Evidence.HdX1());
+                        }
+                        i += 1;
+                    }
+                    // of the runs within the empty run that hold the label's own columns, the widest centred on it
+                    ba = -1;
+                    bz = -1;
+                    aa = a;
+                    while (aa <= col) {
+                        zz = z;
+                        while (zz >= ((col + span) - 1)) {
+                            if (((aa < col) || (zz > ((col + span) - 1))) && ((ba < 0) || ((zz - aa) > (bz - ba)))) {
+                                e = TbCellAt(tc, cfirst, cend, r + 1, aa);
+                                rx0 = emon.Port.CellsAt(tc, (e * Tcs) + 4);
+                                e = TbCellAt(tc, cfirst, cend, r + 1, zz);
+                                rx1 = emon.Port.CellsAt(tc, (e * Tcs) + 6);
+                                if (zz == (ncols - 1)) {
+                                    rx1 = TbMax(rx1, tx1);
+                                }
+                                if (((100 * TbAbs((lx0 + lx1) - (rx0 + rx1))) <= (6 * (rx1 - rx0))) && (TbRunHeadsDistinct(tc, tw, wd, et, cfirst, cend, r + 1, nhead, aa, zz) == 1)) {
+                                    ba = aa;
+                                    bz = zz;
+                                }
+                            }
+                            zz -= 1;
+                        }
+                        aa += 1;
+                    }
+                    if (ba >= 0) {
+                        d = ba;
+                        while (d <= bz) {
+                            if ((d < col) || (d >= (col + span))) {
+                                e = TbCellAt(tc, cfirst, cend, r, d);
+                                emon.Port.CellsSet(tc, (e * Tcs) + 12, emon.Port.CellsAt(tc, (e * Tcs) + 12) | 1);
+                            }
+                            d += 1;
+                        }
+                        emon.Port.CellsSet(tc, (c * Tcs) + 1, ba);
+                        emon.Port.CellsSet(tc, (c * Tcs) + 3, (bz - ba) + 1);
+                        made += 1;
+                    }
+                }
+            }
+            c += 1;
+        }
+        return made;
+    }
     internal static int TbFinish(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells ln, int l0, int l1, emon.Port.Cells tq, emon.Port.Cells tg, emon.Port.Cells ta, emon.Port.Cells wo, int w0, emon.Port.Cells ws) {
         // What the cells of table k say once they are placed (SPEC 10.5, 10.10): the header rows (the tags', when they are confirmed and agree,
         // D225), the footer, which cells are header cells (`col` in the header, `row` in the footer and for the tags' row headers), the tagged
@@ -14264,6 +14499,7 @@ public static class Table {
                     }
                     TbWrapHead(tb, k, wd, et, tc, tw);
                     TbRuleSpans(tb, k, wd, tc, tw, s1);
+                    TbCentredGroups(tb, k, wd, et, tc, tw);
                     TbFinish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4);
                     TbModel(tb, k, wd, et, tc, tw, tx, tbk, g4);
                     TbDescriptionSpill(p, wd, et, wi, wj, tb, k, tc, tw, tx, s10, s11, s12, s7, s3);

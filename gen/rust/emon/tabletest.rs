@@ -2161,6 +2161,135 @@ fn test_the_cells_of_a_row_cover_the_columns_their_spans_do() {
     crate::testport::assert_eq(tb_row_cells_between(tc, 0, 3, 0, 0, 3), 4, "the row covers its four columns");
     crate::testport::assert_eq(tb_row_cells_between(tc, 0, 3, 0, 1, 3), 3, "the label's two and the next");
 }
+pub(crate) fn tt_cell(mut tc: &mut crate::port::Cells, row: i32, col: i32, span: i32, x0: i32, x1: i32, w: i32, nw: i32) -> i32 {
+    // One table cell of 16 fields: its row and column, rowspan 1, colspan span, its box from x0 to x1 and nw words from w in tw.
+    crate::port::cells_push(tc, row);
+    crate::port::cells_push(tc, col);
+    crate::port::cells_push(tc, 1);
+    crate::port::cells_push(tc, span);
+    crate::port::cells_push(tc, x0);
+    crate::port::cells_push(tc, row * 1000);
+    crate::port::cells_push(tc, x1);
+    crate::port::cells_push(tc, (row * 1000) + 900);
+    crate::port::cells_push(tc, w);
+    crate::port::cells_push(tc, nw);
+    crate::port::cells_push(tc, 0);
+    crate::port::cells_push(tc, 0);
+    crate::port::cells_push(tc, 0);
+    crate::port::cells_push(tc, 0);
+    crate::port::cells_push(tc, 0);
+    crate::port::cells_push(tc, 0);
+    return 0;
+}
+#[test]
+fn test_a_group_label_centred_over_its_empty_neighbours_spans_them() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    // D1253 (#62, BLS A-15, its header's own boxes): `Not seasonally adjusted` already spans its three months; `Seasonally
+    // adjusted`, centred over its six, spans only the middle two, with two empty header cells on each side. Those four are its
+    // own: it spans columns 4 to 9. The first label's run (columns 1 to 5, up to the second label) is not centred on it.
+    while i < TBS {
+        crate::port::cells_push(tb, 0);
+        i += 1;
+    }
+    crate::port::cells_set(tb, 8, 10);
+    crate::port::cells_set(tb, 9, 0);
+    crate::port::cells_set(tb, 10, 17);
+    crate::port::cells_set(tb, 11, 2);
+    tt_w(wd, et, &crate::testport::text_blob("Not seasonally adjusted")[..], 23500, 0, 31300, 800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Seasonally adjusted")[..], 41500, 0, 49400, 800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Measure")[..], 3800, 1100, 7000, 1900, 0);
+    // the months below the labels (this header has no year row: the six are named apart)
+    tt_w(wd, et, &crate::testport::text_blob("Aug.")[..], 22500, 1100, 24500, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("July")[..], 26400, 1100, 28400, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Aug.")[..], 30300, 1100, 32300, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Feb.")[..], 34200, 1100, 36200, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Mar.")[..], 38100, 1100, 40100, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Apr.")[..], 42000, 1100, 44000, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("May")[..], 45900, 1100, 47900, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("June")[..], 49800, 1100, 51800, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("July")[..], 53700, 1100, 55700, 1900, 0);
+    i = 0;
+    while i < 12 {
+        crate::port::cells_push(tw, i);
+        i += 1;
+    }
+    tt_cell(tc, 0, 0, 1, 3800, 21600, 0, 0);
+    tt_cell(tc, 0, 1, 3, 21600, 33300, 0, 1);
+    tt_cell(tc, 0, 4, 1, 33300, 37400, 0, 0);
+    tt_cell(tc, 0, 5, 1, 37400, 41300, 0, 0);
+    tt_cell(tc, 0, 6, 2, 41300, 49600, 1, 1);
+    tt_cell(tc, 0, 8, 1, 49600, 53500, 0, 0);
+    tt_cell(tc, 0, 9, 1, 53500, 56500, 0, 0);
+    tt_cell(tc, 1, 0, 1, 3800, 21600, 2, 1);
+    tt_cell(tc, 1, 1, 1, 21600, 25200, 3, 1);
+    tt_cell(tc, 1, 2, 1, 25200, 29300, 4, 1);
+    tt_cell(tc, 1, 3, 1, 29300, 33300, 5, 1);
+    tt_cell(tc, 1, 4, 1, 33300, 37400, 6, 1);
+    tt_cell(tc, 1, 5, 1, 37400, 41300, 7, 1);
+    tt_cell(tc, 1, 6, 1, 41300, 45400, 8, 1);
+    tt_cell(tc, 1, 7, 1, 45400, 49600, 9, 1);
+    tt_cell(tc, 1, 8, 1, 49600, 53500, 10, 1);
+    tt_cell(tc, 1, 9, 1, 53500, 56500, 11, 1);
+    crate::testport::assert_eq(tb_centred_groups(tb, 0, wd, et, tc, tw), 1, "one label spans more");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (4 * 16) + 1), 4, "seasonally adjusted: from column 4");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (4 * 16) + 3), 6, "seasonally adjusted: over six");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (1 * 16) + 3), 3, "not seasonally adjusted: still three");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (2 * 16) + 12) + crate::port::cells_at(tc, (3 * 16) + 12) + crate::port::cells_at(tc, (5 * 16) + 12) + crate::port::cells_at(tc, (6 * 16) + 12), 4, "the four empty cells are covered");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (0 * 16) + 12), 0, "the stub is not");
+}
+#[test]
+fn test_a_group_label_takes_no_column_whose_head_its_group_already_has() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    // D1253 (ICDAR us-037): `Postnatal Day 1` over the last two of its three heads (`No.`, `Body`, `Wt.`), then the next day's
+    // three. The empty run either side of it (columns 1 to 4) is centred on it, but holds `No.` twice: the second is the next
+    // day's. Neither label spans more; `Postnatal Day 4` is not centred on its own run.
+    while i < TBS {
+        crate::port::cells_push(tb, 0);
+        i += 1;
+    }
+    crate::port::cells_set(tb, 8, 7);
+    crate::port::cells_set(tb, 9, 0);
+    crate::port::cells_set(tb, 10, 12);
+    crate::port::cells_set(tb, 11, 2);
+    tt_w(wd, et, &crate::testport::text_blob("Postnatal Day 1")[..], 15000, 0, 21000, 800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Postnatal Day 4")[..], 27000, 0, 33000, 800, 0);
+    tt_w(wd, et, &crate::testport::text_blob("No.")[..], 11000, 1100, 13000, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Body")[..], 15000, 1100, 17000, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Wt.")[..], 19000, 1100, 21000, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("No.")[..], 23000, 1100, 25000, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Body")[..], 27000, 1100, 29000, 1900, 0);
+    tt_w(wd, et, &crate::testport::text_blob("Wt.")[..], 31000, 1100, 33000, 1900, 0);
+    i = 0;
+    while i < 8 {
+        crate::port::cells_push(tw, i);
+        i += 1;
+    }
+    tt_cell(tc, 0, 0, 1, 0, 10000, 0, 0);
+    tt_cell(tc, 0, 1, 1, 10000, 14000, 0, 0);
+    tt_cell(tc, 0, 2, 2, 14000, 22000, 0, 1);
+    tt_cell(tc, 0, 4, 1, 22000, 26000, 0, 0);
+    tt_cell(tc, 0, 5, 2, 26000, 34000, 1, 1);
+    tt_cell(tc, 1, 0, 1, 0, 10000, 0, 0);
+    tt_cell(tc, 1, 1, 1, 10000, 14000, 2, 1);
+    tt_cell(tc, 1, 2, 1, 14000, 18000, 3, 1);
+    tt_cell(tc, 1, 3, 1, 18000, 22000, 4, 1);
+    tt_cell(tc, 1, 4, 1, 22000, 26000, 5, 1);
+    tt_cell(tc, 1, 5, 1, 26000, 30000, 6, 1);
+    tt_cell(tc, 1, 6, 1, 30000, 34000, 7, 1);
+    crate::testport::assert_eq(tb_centred_groups(tb, 0, wd, et, tc, tw), 0, "no label spans more");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (2 * 16) + 3), 2, "postnatal day 1: still two");
+    crate::testport::assert_eq(crate::port::cells_at(tc, (4 * 16) + 3), 2, "postnatal day 4: still two");
+}
 #[test]
 fn test_a_label_over_a_rule_spans_every_column_of_it() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -22851,3 +22851,57 @@ and sparse as a pen's, and the dots' path is long enough to pass
   that the reporter's OCR read with low confidence (`ENUMERACIÓN`, 230).
   It is not reproduced with this machine's Tesseract.
 - [ ] **Signed off** (maintainer)
+
+### D1253: a group label centred over empty header cells spans them (#62)
+
+BLS Table A-15's `Seasonally adjusted` is centred over its six months
+but crosses only the gutter between May and June. It spanned those two,
+with two empty header cells on each side. D1217 found no fix on the
+partial-grid path, so this rule runs once the cells are placed, before
+`tb-finish`, whatever path built the grid.
+
+- [x] `tb-centred-groups` (`kin/table.kin`): in a header row above
+  another, a label spans the empty cells next to it in these
+  conditions:
+  - The empty run is bounded by labels, the stub or the table's edge.
+  - Every column of the run has a head in the row below.
+  - The label is centred on the span it takes. Of the runs holding the
+    label's columns, it takes the widest whose centre is within 3% of
+    its width of the label's centre.
+- [x] Guards, each from a regression found in validation:
+  - A label stays within the columns of the label above it. ICDAR
+    us-018: `Control` under `Number of teachers` took the next group's
+    column.
+  - The run's columns have distinct heads through the header rows
+    below. ICDAR us-037: `Postnatal Day 1` took the next day's `No.`.
+    A-15's two `Aug.` differ by the year under them.
+  - A neighbour whose head starts higher than half the label's height
+    above the label's own head ends the run. `Contributed` over
+    `Surplus` is a stacked head, with `Share Capital` and `Warrants`
+    between its lines.
+  - The 3% band and the widest run. DocLayNet: with a 5% band,
+    `% of Total` took the Count and All columns. Now it gets Train,
+    Test and Val, and `triple inter-annotator mAP` gets its seven.
+- [x] Laws (tabletest), from the header's own boxes:
+  - `test-a-group-label-centred-over-its-empty-neighbours-spans-them`
+    (A-15).
+  - `test-a-group-label-takes-no-column-whose-head-its-group-already-has`
+    (us-037).
+- [x] Results (cc242 against 238):
+  - The empsit report's A family spans six columns (pp. 13 to 26), and
+    its earnings tables span four (pp. 33 to 38).
+  - BERT gets `Dev` and `Test` over their EM and F1, and
+    `Dev Set Accuracy` over three columns.
+  - CLIP gets `Vision Transformer` over three columns. DocLayNet gets
+    `MRCNN` over R50 and R101.
+  - Table pins: us-024, us-025 and us-035a gain, and eu-018 goes from
+    349 to 355 true relations. They are re-pinned with
+    arxiv-1810.04805's shape.
+  - Res, holdout, issue replays, receipts and sdk are the same, and
+    the laws hold on every target.
+- [ ] Open: noise either way.
+  - The warrant and option tables' `Weighted average` (pdfa 3333307)
+    moves from one wrong span to another.
+  - A-15's p. 13 sibling keeps `Not seasonally adjusted` at 2 of 3.
+  - p. 35's `Percent of all employees` stays at 2 of 4.
+- [ ] **Signed off** (maintainer)

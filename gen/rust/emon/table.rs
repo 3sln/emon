@@ -11033,6 +11033,241 @@ pub(crate) fn tb_rule_spans(tb: &mut crate::port::Cells, k: i32, wd: &mut crate:
     }
     return made;
 }
+pub(crate) fn tb_run_free(tc: &mut crate::port::Cells, cfirst: i32, cend: i32, r: i32, col: i32) -> i32 {
+    // 1 when (r, col) is one empty, unspanned cell of its own (no word, colspan and rowspan 1), and the row under it has a head there.
+    let e: i32 = tb_cell_at(tc, cfirst, cend, r, col);
+    let u: i32 = tb_cell_at(tc, cfirst, cend, r + 1, col);
+    if (e < 0) || (u < 0) {
+        return 0;
+    }
+    if (crate::port::cells_at(tc, (e * TCS) + 9) > 0) || (crate::port::cells_at(tc, (e * TCS) + 3) != 1) || (crate::port::cells_at(tc, (e * TCS) + 2) != 1) {
+        return 0;
+    }
+    if crate::port::cells_at(tc, (u * TCS) + 9) == 0 {
+        return 0;
+    }
+    return 1;
+}
+pub(crate) fn tb_head_top(tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, cfirst: i32, cend: i32, r: i32, col: i32) -> i32 {
+    // D1253: the top of the words of the cell at (r, col), 2000000000 when it has none.
+    let u: i32 = tb_cell_at(tc, cfirst, cend, r, col);
+    let mut top: i32 = 2000000000;
+    let mut i: i32 = 0;
+    if u < 0 {
+        return top;
+    }
+    while i < crate::port::cells_at(tc, (u * TCS) + 9) {
+        let w: i32 = crate::port::cells_at(tw, crate::port::cells_at(tc, (u * TCS) + 8) + i);
+        if wd_get(wd, w, hd_y0()) < top {
+            top = wd_get(wd, w, hd_y0());
+        }
+        i += 1;
+    }
+    return top;
+}
+pub(crate) fn tb_cells_say_same(tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, u: i32, v: i32) -> i32 {
+    // D1253: 1 when cells u and v hold the same words, letter for letter.
+    let n: i32 = crate::port::cells_at(tc, (u * TCS) + 9);
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    if n != crate::port::cells_at(tc, (v * TCS) + 9) {
+        return 0;
+    }
+    while i < n {
+        let a: i32 = crate::port::cells_at(tw, crate::port::cells_at(tc, (u * TCS) + 8) + i);
+        let b: i32 = crate::port::cells_at(tw, crate::port::cells_at(tc, (v * TCS) + 8) + i);
+        let na: i32 = wd_get(wd, a, hd_tlen());
+        if na != wd_get(wd, b, hd_tlen()) {
+            return 0;
+        }
+        j = 0;
+        while j < na {
+            if crate::port::cells_at(et, wd_get(wd, a, hd_tstart()) + j) != crate::port::cells_at(et, wd_get(wd, b, hd_tstart()) + j) {
+                return 0;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    return 1;
+}
+pub(crate) fn tb_run_heads_distinct(tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, cfirst: i32, cend: i32, r0: i32, nhead: i32, a: i32, z: i32) -> i32 {
+    // D1253 (ICDAR us-037): 1 when no two columns of a..z have the same heads in the header rows from r0: a group's columns differ
+    // (`No.`, `Body Weight` under each `Postnatal Day`: the second `No.` is the next day's). Two `Aug.` differ by the year under them.
+    let mut x: i32 = a;
+    let mut y: i32 = 0;
+    let mut rr: i32 = 0;
+    let mut same: i32 = 0;
+    let mut seen: i32 = 0;
+    let mut u: i32 = 0;
+    let mut v: i32 = 0;
+    while x <= z {
+        y = x + 1;
+        while y <= z {
+            same = 1;
+            seen = 0;
+            rr = r0;
+            while (same == 1) && (rr < nhead) {
+                u = tb_cell_at(tc, cfirst, cend, rr, x);
+                v = tb_cell_at(tc, cfirst, cend, rr, y);
+                if u != v {
+                    if (u < 0) || (v < 0) {
+                        same = 0;
+                    } else if tb_cells_say_same(tc, tw, wd, et, u, v) == 0 {
+                        same = 0;
+                    } else if crate::port::cells_at(tc, (u * TCS) + 9) > 0 {
+                        seen = 1;
+                    }
+                }
+                rr += 1;
+            }
+            if (same == 1) && (seen == 1) {
+                return 0;
+            }
+            y += 1;
+        }
+        x += 1;
+    }
+    return 1;
+}
+pub fn tb_centred_groups(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
+    // D1253 (#62): in a header row above another header row, a label whose empty neighbours run to the next label or to the
+    // table's edge (`Seasonally adjusted` over two of its six months, the two either side empty) spans the run when its text is
+    // centred on it: of the runs in it that hold the label's columns, the widest whose centre is within 3 per cent of its width of the
+    // label's (`% of Total` over three of its five empty neighbours' columns). Not in the stub column, and every column has a head in
+    // the row below. The run's ends are its cells' boxes, the table's edge at the last column. Answers the spans made.
+    let b: i32 = k * TBS;
+    let nhead: i32 = crate::port::cells_at(tb, b + 11);
+    let ncols: i32 = crate::port::cells_at(tb, b + 8);
+    let cfirst: i32 = crate::port::cells_at(tb, b + 9);
+    let cend: i32 = cfirst + crate::port::cells_at(tb, b + 10);
+    let mut tx1: i32 = -2000000000;
+    let mut c: i32 = cfirst;
+    let mut i: i32 = 0;
+    let mut w: i32 = 0;
+    let mut r: i32 = 0;
+    let mut col: i32 = 0;
+    let mut span: i32 = 0;
+    let mut lx0: i32 = 0;
+    let mut lx1: i32 = 0;
+    let mut a: i32 = 0;
+    let mut z: i32 = 0;
+    let mut rx0: i32 = 0;
+    let mut rx1: i32 = 0;
+    let mut e: i32 = 0;
+    let mut d: i32 = 0;
+    let mut made: i32 = 0;
+    let mut aa: i32 = 0;
+    let mut zz: i32 = 0;
+    let mut ba: i32 = -1;
+    let mut bz: i32 = -1;
+    let mut own: i32 = 0;
+    let mut hh: i32 = 0;
+    if nhead < 2 {
+        return 0;
+    }
+    while c < cend {
+        if crate::port::cells_at(tc, (c * TCS) + 6) > tx1 {
+            tx1 = crate::port::cells_at(tc, (c * TCS) + 6);
+        }
+        c += 1;
+    }
+    c = cfirst;
+    while c < cend {
+        r = crate::port::cells_at(tc, c * TCS);
+        col = crate::port::cells_at(tc, (c * TCS) + 1);
+        span = crate::port::cells_at(tc, (c * TCS) + 3);
+        if ((r + 1) < nhead) && (col > 0) && (crate::port::cells_at(tc, (c * TCS) + 9) > 0) && (crate::port::cells_at(tc, (c * TCS) + 2) == 1) && ((crate::port::cells_at(tc, (c * TCS) + 12) & 1) == 0) {
+            // a stacked head (`Contributed` over `Surplus`) is no group: its neighbours' heads start higher than its own lower line
+            own = 2000000000;
+            hh = 0;
+            i = 0;
+            while i < span {
+                own = tb_min(own, tb_head_top(tc, tw, wd, cfirst, cend, r + 1, col + i));
+                i += 1;
+            }
+            i = 0;
+            while i < crate::port::cells_at(tc, (c * TCS) + 9) {
+                w = crate::port::cells_at(tw, crate::port::cells_at(tc, (c * TCS) + 8) + i);
+                hh = tb_max(hh, wd_get(wd, w, hd_y1()) - wd_get(wd, w, hd_y0()));
+                i += 1;
+            }
+            a = col;
+            while (a > 1) && (tb_run_free(tc, cfirst, cend, r, a - 1) == 1) && (tb_head_top(tc, tw, wd, cfirst, cend, r + 1, a - 1) >= (own - (hh / 2))) {
+                a -= 1;
+            }
+            z = (col + span) - 1;
+            while ((z + 1) < ncols) && (tb_run_free(tc, cfirst, cend, r, z + 1) == 1) && (tb_head_top(tc, tw, wd, cfirst, cend, r + 1, z + 1) >= (own - (hh / 2))) {
+                z += 1;
+            }
+            // a label under a group's label keeps within the group: the run is cut to the columns of the cell above the label
+            if r > 0 {
+                let up: i32 = tb_cell_at(tc, cfirst, cend, r - 1, col);
+                while (a < col) && (tb_cell_at(tc, cfirst, cend, r - 1, a) != up) {
+                    a += 1;
+                }
+                while (z > ((col + span) - 1)) && (tb_cell_at(tc, cfirst, cend, r - 1, z) != up) {
+                    z -= 1;
+                }
+            }
+            // the run is bounded: by a label or the stub on the left, by a label or the table's edge on the right
+            if ((a < col) || (z > ((col + span) - 1))) && ((a == 1) || (tb_cell_at(tc, cfirst, cend, r, a - 1) >= 0)) && ((z == (ncols - 1)) || (tb_cell_at(tc, cfirst, cend, r, z + 1) >= 0)) {
+                lx0 = 2000000000;
+                lx1 = -2000000000;
+                i = 0;
+                while i < crate::port::cells_at(tc, (c * TCS) + 9) {
+                    w = crate::port::cells_at(tw, crate::port::cells_at(tc, (c * TCS) + 8) + i);
+                    if wd_get(wd, w, hd_x0()) < lx0 {
+                        lx0 = wd_get(wd, w, hd_x0());
+                    }
+                    if wd_get(wd, w, hd_x1()) > lx1 {
+                        lx1 = wd_get(wd, w, hd_x1());
+                    }
+                    i += 1;
+                }
+                // of the runs within the empty run that hold the label's own columns, the widest centred on it
+                ba = -1;
+                bz = -1;
+                aa = a;
+                while aa <= col {
+                    zz = z;
+                    while zz >= ((col + span) - 1) {
+                        if ((aa < col) || (zz > ((col + span) - 1))) && ((ba < 0) || ((zz - aa) > (bz - ba))) {
+                            e = tb_cell_at(tc, cfirst, cend, r + 1, aa);
+                            rx0 = crate::port::cells_at(tc, (e * TCS) + 4);
+                            e = tb_cell_at(tc, cfirst, cend, r + 1, zz);
+                            rx1 = crate::port::cells_at(tc, (e * TCS) + 6);
+                            if zz == (ncols - 1) {
+                                rx1 = tb_max(rx1, tx1);
+                            }
+                            if ((100 * tb_abs((lx0 + lx1) - (rx0 + rx1))) <= (6 * (rx1 - rx0))) && (tb_run_heads_distinct(tc, tw, wd, et, cfirst, cend, r + 1, nhead, aa, zz) == 1) {
+                                ba = aa;
+                                bz = zz;
+                            }
+                        }
+                        zz -= 1;
+                    }
+                    aa += 1;
+                }
+                if ba >= 0 {
+                    d = ba;
+                    while d <= bz {
+                        if (d < col) || (d >= (col + span)) {
+                            e = tb_cell_at(tc, cfirst, cend, r, d);
+                            crate::port::cells_set(tc, (e * TCS) + 12, crate::port::cells_at(tc, (e * TCS) + 12) | 1);
+                        }
+                        d += 1;
+                    }
+                    crate::port::cells_set(tc, (c * TCS) + 1, ba);
+                    crate::port::cells_set(tc, (c * TCS) + 3, (bz - ba) + 1);
+                    made += 1;
+                }
+            }
+        }
+        c += 1;
+    }
+    return made;
+}
 pub(crate) fn tb_finish(mut tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut ln: &mut crate::port::Cells, l0: i32, l1: i32, mut tq: &mut crate::port::Cells, tg: &mut crate::port::Cells, ta: &mut crate::port::Cells, wo: &mut crate::port::Cells, w0: i32, mut ws: &mut crate::port::Cells) -> i32 {
     // What the cells of table k say once they are placed (SPEC 10.5, 10.10): the header rows (the tags', when they are confirmed and agree,
     // D225), the footer, which cells are header cells (`col` in the header, `row` in the footer and for the tags' row headers), the tagged
@@ -14272,6 +14507,7 @@ pub fn tb_build_mode(mut wd: &mut crate::port::Cells, mut ln: &mut crate::port::
                 }
                 tb_wrap_head(tb, k, wd, et, tc, tw);
                 tb_rule_spans(tb, k, wd, tc, tw, s1);
+                tb_centred_groups(tb, k, wd, et, tc, tw);
                 tb_finish(tb, k, wd, et, tc, tw, ln, li, lj, tq, g1, g2, g3, wi, g4);
                 tb_model(tb, k, wd, et, tc, tw, tx, tbk, g4);
                 tb_description_spill(p, wd, et, wi, wj, tb, k, tc, tw, tx, s10, s11, s12, s7, s3);

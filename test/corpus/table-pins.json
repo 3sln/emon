@@ -222,7 +222,7 @@
     "gold_relations" : 2501,
     "kind" : "icdar",
     "resolved" : "D1227: a long booktabs table is read from its rules",
-    "tp" : 2421
+    "tp" : 2422
   }, {
     "gold" : "corpus/tables/icdar2013/competition-dataset-us/us-025-str.xml",
     "id" : "us-025",
@@ -232,7 +232,7 @@
     "gold_relations" : 1789,
     "kind" : "icdar",
     "resolved" : "D1224, D1228: the far foot; short rules stop at another table",
-    "tp" : 1715
+    "tp" : 1717
   }, {
     "id" : "us-026",
     "kind" : "icdar",
@@ -323,7 +323,7 @@
     "gold_relations" : 540,
     "kind" : "icdar",
     "resolved" : "D1229: scored with its gold regions' col-increment",
-    "tp" : 536
+    "tp" : 537
   }, {
     "id" : "us-036",
     "kind" : "icdar",
@@ -528,7 +528,7 @@
     "kind" : "icdar",
     "input" : "corpus/tables/icdar2013/competition-dataset-eu/eu-018.pdf",
     "gold" : "corpus/tables/icdar2013/competition-dataset-eu/eu-018-str.xml",
-    "tp" : 349,
+    "tp" : 355,
     "gold_relations" : 359,
     "pred" : 359,
     "sha256" : "002ba9ad55f8daed8631b4529cfa07fb983745cf8f52b55094dc7de2dc6f9e5a"
@@ -638,7 +638,7 @@
     "resolved" : "D1228: figure boxes chain across full rules",
     "tables" : 17,
     "rows" : 114,
-    "shape_sha256" : "9c5e8e42be64ce3996f7933990d0cf9f7efa4d50df3aaf42a091c7b9ff100c6b",
+    "shape_sha256" : "1b5e3f9988530e3c3dc6b208e6fb8fe23b4844ec4f06b85d0cb270272cd6472d",
     "sha256" : "5692a5514787a8c6727b4ff3b726a3385798bc68e12138d1d4af83947e2acf6e"
   }, {
     "id" : "udhr-ru-moscow",
