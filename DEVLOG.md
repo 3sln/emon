@@ -23234,3 +23234,25 @@ gives as two words.
   - `Montant total de la commande` on syn-purchase-order-08.
   - The payment `Paiements reçus` on syn-credit-card-statement-01.
 - [ ] **Signed off** (maintainer)
+
+### D1265: a signed discount beside its caption
+
+syn-quote-01 prints `-696,55 € Remise`. The discount had no row, for
+two reasons. `si-caption-price` took only an unsigned figure left of a
+caption. And discount was not among the summary roles
+(`si-summary-amount`), so no value-left or stacked binding was tried
+for it.
+
+- [x] New `si-minus-number`: a minus, then digits and grouping marks
+  ending in a mark and two decimals. `si-caption-price` accepts it.
+- [x] `si-summary-amount` includes discount. `si-number` already reads a
+  leading minus on a discount and reports its magnitude.
+- [x] Law `test-a-minus-then-a-figure-is-a-signed-figure`, 1,919 per
+  target.
+- [x] Diverse dev split: syn-quote-01's discount is now `696.55`. The
+  scratch scorer now compares a discount by magnitude, because emon
+  reports a discount as a magnitude. Discounts score 2 right, 1 wrong
+  (syn-invoice-25) and 1 missing (syn-purchase-order-03).
+- [x] cc260 against 259: no record changes. res, holdout, 137 replays,
+  81 table pins, general layouts, receipts and sdk are unchanged.
+- [ ] **Signed off** (maintainer)

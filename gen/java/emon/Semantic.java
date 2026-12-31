@@ -1590,7 +1590,8 @@ public final class Semantic {
         return 0;
     }
     public static int siSummaryAmount(int role) {
-        if (((role > 0) && (role <= 3)) || (role == siDue()) || ((role >= siOpeningBalance()) && (role <= siCurrentCharges()))) {
+        // D1265: a discount is a summary figure on an invoice or quote: `-696,55 € Remise`.
+        if (((role > 0) && (role <= 3)) || (role == siDue()) || (role == siDiscount()) || ((role >= siOpeningBalance()) && (role <= siCurrentCharges()))) {
             return 1;
         }
         return 0;
@@ -9150,6 +9151,37 @@ public final class Semantic {
         }
         return Lexicon.lxCode(tag, offset);
     }
+    public static int siMinusNumber(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // A minus sign, then digits and grouping marks ending in a mark and two decimals: -696,55 or -1.250,00.
+        int a = Reading.rdGet(w, i, Evidence.hdTstart());
+        int n = Reading.rdGet(w, i, Evidence.hdTlen());
+        int j = 1;
+        int c = 0;
+        if ((n < 5) || (n > 16)) {
+            return 0;
+        }
+        if ((emon.Port.cellsAt(s, a) != 45) && (emon.Port.cellsAt(s, a) != 8722)) {
+            return 0;
+        }
+        if ((emon.Port.cellsAt(s, a + 1) < 48) || (emon.Port.cellsAt(s, a + 1) > 57)) {
+            return 0;
+        }
+        c = emon.Port.cellsAt(s, a + n + -3);
+        if ((c != 44) && (c != 46)) {
+            return 0;
+        }
+        while (j < n) {
+            c = emon.Port.cellsAt(s, a + j);
+            if (((c < 48) || (c > 57)) && (c != 44) && (c != 46)) {
+                return 0;
+            }
+            j += 1;
+        }
+        if ((emon.Port.cellsAt(s, a + n + -1) == 44) || (emon.Port.cellsAt(s, a + n + -1) == 46) || (emon.Port.cellsAt(s, a + n + -2) == 44) || (emon.Port.cellsAt(s, a + n + -2) == 46)) {
+            return 0;
+        }
+        return 1;
+    }
     public static int siCaptionPrice(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int a, int end) {
         if (a < 1) {
             return -1;
@@ -9174,7 +9206,8 @@ public final class Semantic {
                 return -1;
             }
         }
-        if ((emon.Port.cellsAt(used, v) > 0) || (Reading.rdGet(w, v, 16) != Reading.rdGet(w, a, 16)) || (Physical.rdNumber(w, s, v) != 1) || (Physical.rdPercentSuffix(w, s, v) == 1)) {
+        // D1265: a discount prints its sign, `-696,55 € Remise`.
+        if ((emon.Port.cellsAt(used, v) > 0) || (Reading.rdGet(w, v, 16) != Reading.rdGet(w, a, 16)) || ((Physical.rdNumber(w, s, v) != 1) && (siMinusNumber(w, s, v) == 0)) || (Physical.rdPercentSuffix(w, s, v) == 1)) {
             return -1;
         }
         code = siLocal(w, s, v);

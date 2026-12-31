@@ -771,6 +771,21 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siRateTail(w, s, 5), -1, "no percent sign");
         emon.Testport.assertEq(Semantic.siRateTail(w, s, 6), 7, "(2,5%)");
     }
+    public static void testAMinusThenAFigureIsASignedFigure() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("-696,55-1.250,00-12-5,5-,50"));
+        sitBasketWord(w, 100, 100, 0, 0, 7);
+        sitBasketWord(w, 100, 300, 1, 7, 9);
+        sitBasketWord(w, 100, 500, 2, 16, 3);
+        sitBasketWord(w, 100, 700, 3, 19, 4);
+        sitBasketWord(w, 100, 900, 4, 23, 4);
+        emon.Testport.assertEq(Semantic.siMinusNumber(w, s, 0), 1, "-696,55");
+        emon.Testport.assertEq(Semantic.siMinusNumber(w, s, 1), 1, "-1.250,00");
+        emon.Testport.assertEq(Semantic.siMinusNumber(w, s, 2), 0, "no decimals");
+        emon.Testport.assertEq(Semantic.siMinusNumber(w, s, 3), 0, "one decimal");
+        emon.Testport.assertEq(Semantic.siMinusNumber(w, s, 4), 0, "no whole part");
+    }
     public static void testALabelledRowEndsTheAddress() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

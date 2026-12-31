@@ -1601,7 +1601,8 @@ pub(crate) fn si_rate_start(raw: &mut crate::port::Cells) -> i32 {
     return 0;
 }
 pub(crate) fn si_summary_amount(role: i32) -> i32 {
-    if ((role > 0) && (role <= 3)) || (role == si_due()) || ((role >= si_opening_balance()) && (role <= si_current_charges())) {
+    // D1265: a discount is a summary figure on an invoice or quote: `-696,55 € Remise`.
+    if ((role > 0) && (role <= 3)) || (role == si_due()) || (role == si_discount()) || ((role >= si_opening_balance()) && (role <= si_current_charges())) {
         return 1;
     }
     return 0;
@@ -9161,6 +9162,37 @@ pub(crate) fn si_tag(tag: &mut crate::port::Cells, offset: i32) -> i32 {
     }
     return lx_code(tag, offset);
 }
+pub fn si_minus_number(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    // A minus sign, then digits and grouping marks ending in a mark and two decimals: -696,55 or -1.250,00.
+    let a: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let mut j: i32 = 1;
+    let mut c: i32 = 0;
+    if (n < 5) || (n > 16) {
+        return 0;
+    }
+    if (crate::port::cells_at(s, a) != 45) && (crate::port::cells_at(s, a) != 8722) {
+        return 0;
+    }
+    if (crate::port::cells_at(s, a + 1) < 48) || (crate::port::cells_at(s, a + 1) > 57) {
+        return 0;
+    }
+    c = crate::port::cells_at(s, a + n + -3);
+    if (c != 44) && (c != 46) {
+        return 0;
+    }
+    while j < n {
+        c = crate::port::cells_at(s, a + j);
+        if ((c < 48) || (c > 57)) && (c != 44) && (c != 46) {
+            return 0;
+        }
+        j += 1;
+    }
+    if (crate::port::cells_at(s, a + n + -1) == 44) || (crate::port::cells_at(s, a + n + -1) == 46) || (crate::port::cells_at(s, a + n + -2) == 44) || (crate::port::cells_at(s, a + n + -2) == 46) {
+        return 0;
+    }
+    return 1;
+}
 pub fn si_caption_price(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, a: i32, end: i32) -> i32 {
     if a < 1 {
         return -1;
@@ -9185,7 +9217,8 @@ pub fn si_caption_price(w: &mut crate::port::Cells, s: &mut crate::port::Cells, 
             return -1;
         }
     }
-    if (crate::port::cells_at(used, v) > 0) || (rd_get(w, v, 16) != rd_get(w, a, 16)) || (rd_number(w, s, v) != 1) || (rd_percent_suffix(w, s, v) == 1) {
+    // D1265: a discount prints its sign, `-696,55 € Remise`.
+    if (crate::port::cells_at(used, v) > 0) || (rd_get(w, v, 16) != rd_get(w, a, 16)) || ((rd_number(w, s, v) != 1) && (si_minus_number(w, s, v) == 0)) || (rd_percent_suffix(w, s, v) == 1) {
         return -1;
     }
     code = si_local(w, s, v);

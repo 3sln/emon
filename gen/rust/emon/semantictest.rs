@@ -803,6 +803,22 @@ fn test_a_bracketed_rate_ends_a_caption() {
     crate::testport::assert_eq(si_rate_tail(w, s, 6), 7, "(2,5%)");
 }
 #[test]
+fn test_a_minus_then_a_figure_is_a_signed_figure() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("-696,55-1.250,00-12-5,5-,50")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 7);
+    sit_basket_word(w, 100, 300, 1, 7, 9);
+    sit_basket_word(w, 100, 500, 2, 16, 3);
+    sit_basket_word(w, 100, 700, 3, 19, 4);
+    sit_basket_word(w, 100, 900, 4, 23, 4);
+    crate::testport::assert_eq(si_minus_number(w, s, 0), 1, "-696,55");
+    crate::testport::assert_eq(si_minus_number(w, s, 1), 1, "-1.250,00");
+    crate::testport::assert_eq(si_minus_number(w, s, 2), 0, "no decimals");
+    crate::testport::assert_eq(si_minus_number(w, s, 3), 0, "one decimal");
+    crate::testport::assert_eq(si_minus_number(w, s, 4), 0, "no whole part");
+}
+#[test]
 fn test_a_labelled_row_ends_the_address() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

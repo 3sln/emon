@@ -815,6 +815,22 @@ func TestABracketedRateEndsACaption(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiRateTail(w, s, 6), 7, "(2,5%)")
 }
 
+func TestAMinusThenAFigureIsASignedFigure(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("-696,55-1.250,00-12-5,5-,50"))
+	sitBasketWord(w, 100, 100, 0, 0, 7)
+	sitBasketWord(w, 100, 300, 1, 7, 9)
+	sitBasketWord(w, 100, 500, 2, 16, 3)
+	sitBasketWord(w, 100, 700, 3, 19, 4)
+	sitBasketWord(w, 100, 900, 4, 23, 4)
+	port.AssertEq(emonT, semantic.SiMinusNumber(w, s, 0), 1, "-696,55")
+	port.AssertEq(emonT, semantic.SiMinusNumber(w, s, 1), 1, "-1.250,00")
+	port.AssertEq(emonT, semantic.SiMinusNumber(w, s, 2), 0, "no decimals")
+	port.AssertEq(emonT, semantic.SiMinusNumber(w, s, 3), 0, "one decimal")
+	port.AssertEq(emonT, semantic.SiMinusNumber(w, s, 4), 0, "no whole part")
+}
+
 func TestALabelledRowEndsTheAddress(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()
