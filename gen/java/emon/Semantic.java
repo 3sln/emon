@@ -1245,15 +1245,21 @@ public final class Semantic {
         int a = Reading.rdGet(w, stop, Evidence.hdTstart());
         int j = 0;
         int c = 0;
+        int lead = 0;
         if (((2 * gap) > h) || (gap < (0 - h))) {
             return stop;
         }
         if ((n == 1) && (siCode(w, s, stop) != 0) && (siCode(w, s, value) == 0)) {
             return stop + 1;
         }
-        if ((n != 6) || (Reading.rdGet(w, value, Evidence.hdTlen()) > 3) || (Reading.rdGet(w, value, Evidence.hdTlen()) <= 0)) {
+        // A minus sign may lead the first group: -2 766,65.
+        if ((Reading.rdGet(w, value, Evidence.hdTlen()) > 1) && ((emon.Port.cellsAt(s, Reading.rdGet(w, value, Evidence.hdTstart())) == 45) || (emon.Port.cellsAt(s, Reading.rdGet(w, value, Evidence.hdTstart())) == 8722))) {
+            lead = 1;
+        }
+        if ((n != 6) || ((Reading.rdGet(w, value, Evidence.hdTlen()) - lead) > 3) || ((Reading.rdGet(w, value, Evidence.hdTlen()) - lead) <= 0)) {
             return stop;
         }
+        j = lead;
         while (j < Reading.rdGet(w, value, Evidence.hdTlen())) {
             c = emon.Port.cellsAt(s, Reading.rdGet(w, value, Evidence.hdTstart()) + j);
             if ((c < 48) || (c > 57)) {
@@ -1293,7 +1299,8 @@ public final class Semantic {
         // An opening or closing balance is a signed quantity: an overdraft prints `-645,561.79` (D1183). Change keeps
         // a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column
         // (si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.
-        if ((role == siChange()) || (role == siOpeningBalance()) || (role == siClosingBalance())) {
+        // A statement's credits and debits totals print their sign the same way: `Total débit -2 766,65 €`.
+        if ((role == siChange()) || (role == siOpeningBalance()) || (role == siClosingBalance()) || (role == siCreditsTotal()) || (role == siDebitsTotal())) {
             return 1;
         }
         return 0;
@@ -9179,6 +9186,11 @@ public final class Semantic {
             return -1;
         }
         prev = v - 1;
+        // D1264: `13 931,00 € Total HT`. The head of a thin-space group is the same figure, not a second number.
+        if ((prev >= 0) && (siMoneyEnd(w, s, prev, v) == (v + 1))) {
+            v = prev;
+            prev = v - 1;
+        }
         if ((prev >= 0) && (Reading.rdGet(w, prev, 16) == Reading.rdGet(w, v, 16)) && (Physical.rdAlign(w, prev, v) == 1) && (siCode(w, s, prev) == 0)) {
             return -1;
         }
@@ -9209,11 +9221,15 @@ public final class Semantic {
         }
         while ((i < Reading.rdCount(w)) && ((i - end) < 12) && (Reading.rdGet(w, a, Evidence.hdPage()) == Reading.rdGet(w, i, Evidence.hdPage())) && (Reading.rdGet(w, a, 16) == Reading.rdGet(w, i, 16))) {
             if ((siCloseRow(w, a, i, limit) == 1) && (Reading.rdGet(w, i, Evidence.hdX0()) < right) && (Reading.rdGet(w, i, Evidence.hdX1()) > left) && ((kind != 1) || (Reading.rdGet(w, i, Evidence.hdTlen()) > 3) || (siCode(w, s, i) == 0) || (Physical.rdNumber(w, s, i) > 0))) {
-                if ((first >= 0) && ((kind == 2) || (Physical.rdAlign(w, first, i) == 1))) {
-                    return -1;
-                }
-                if ((first < 0) || (Reading.rdGet(w, i, Evidence.hdY0()) < Reading.rdGet(w, first, Evidence.hdY0()))) {
-                    first = i;
+                if ((first >= 0) && (kind == 1) && (i == (first + 1)) && (siMoneyEnd(w, s, first, i) == (i + 1))) {
+                    // D1264: `1 952,16` under its caption, split by a thin space, is one figure.
+                } else {
+                    if ((first >= 0) && ((kind == 2) || (Physical.rdAlign(w, first, i) == 1))) {
+                        return -1;
+                    }
+                    if ((first < 0) || (Reading.rdGet(w, i, Evidence.hdY0()) < Reading.rdGet(w, first, Evidence.hdY0()))) {
+                        first = i;
+                    }
                 }
             }
             i += 1;
@@ -9236,6 +9252,8 @@ public final class Semantic {
         int money = 0;
         int found = -1;
         int below = -1;
+        int stop = 0;
+        int k = 0;
         if ((h <= 0) || (emon.Port.cellsAt(used, a) > 0)) {
             return 0;
         }
@@ -9255,8 +9273,13 @@ public final class Semantic {
         if (found < 0) {
             return 0;
         }
+        stop = found + 1;
         if (kind == 1) {
-            siLabel(w, s, found, found + 1, 0, raw);
+            // D1264: a thin space splits `2 646,89`. Read the whole figure, as si-fill does.
+            if ((stop < Reading.rdCount(w)) && (Reading.rdGet(w, stop, Evidence.hdTlen()) > 1)) {
+                stop = siMoneyEnd(w, s, found, stop);
+            }
+            siLabel(w, s, found, stop, 0, raw);
             v = siNumber(raw, role);
             // Retain the printed sign when a payment cannot be encoded as an unsigned amount.
             if ((v < 0) && (siNumber(raw, siDiscount()) < 0)) {
@@ -9264,7 +9287,11 @@ public final class Semantic {
             }
             money = siLocal(w, s, found);
         }
-        emon.Port.cellsSet(used, found, 1);
+        k = found;
+        while (k < stop) {
+            emon.Port.cellsSet(used, k, 1);
+            k += 1;
+        }
         emon.Port.cellsPush(rows, role);
         emon.Port.cellsPush(rows, 0);
         emon.Port.cellsPush(rows, 0);
@@ -9275,7 +9302,7 @@ public final class Semantic {
         emon.Port.cellsPush(rows, money);
         emon.Port.cellsPush(rows, v);
         emon.Port.cellsPush(rows, siFieldRequest());
-        emon.Port.cellsPush(rows, found + 1);
+        emon.Port.cellsPush(rows, stop);
         return 1;
     }
     public static int siContactEnd(emon.Port.Cells w, emon.Port.Cells used, int first) {
@@ -9845,6 +9872,51 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siRateTail(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // D1264: a bracketed rate after a caption, `TVA (20%)` or `IVA (21 %)`, qualifies the caption. The word after
+        // the rate, or -1. Digits with at most one decimal mark, then %, inside one pair of brackets.
+        if ((i < 0) || (i >= Reading.rdCount(w))) {
+            return -1;
+        }
+        int a = Reading.rdGet(w, i, Evidence.hdTstart());
+        int end = Reading.rdGet(w, i, Evidence.hdTstart()) + Reading.rdGet(w, i, Evidence.hdTlen());
+        int n = 0;
+        int c = 0;
+        int last = i;
+        if (((end - a) < 3) || (emon.Port.cellsAt(s, a) != 40)) {
+            return -1;
+        }
+        a += 1;
+        while ((a < end) && (emon.Port.cellsAt(s, a) >= 48) && (emon.Port.cellsAt(s, a) <= 57)) {
+            n += 1;
+            a += 1;
+        }
+        if ((a < end) && ((emon.Port.cellsAt(s, a) == 44) || (emon.Port.cellsAt(s, a) == 46))) {
+            a += 1;
+            while ((a < end) && (emon.Port.cellsAt(s, a) >= 48) && (emon.Port.cellsAt(s, a) <= 57)) {
+                a += 1;
+            }
+        }
+        if ((n < 1) || (n > 3)) {
+            return -1;
+        }
+        if (a == end) {
+            last = i + 1;
+            if ((last >= Reading.rdCount(w)) || (Physical.rdNeighbor(w, i, last) == 0) || (Reading.rdGet(w, last, Evidence.hdLine()) != Reading.rdGet(w, i, Evidence.hdLine()))) {
+                return -1;
+            }
+            a = Reading.rdGet(w, last, Evidence.hdTstart());
+            end = a + Reading.rdGet(w, last, Evidence.hdTlen());
+        }
+        if ((end - a) != 2) {
+            return -1;
+        }
+        c = emon.Port.cellsAt(s, a);
+        if ((c != 37) || (emon.Port.cellsAt(s, a + 1) != 41)) {
+            return -1;
+        }
+        return last + 1;
+    }
     public static int siLabels(StringBuilder t, emon.Port.Cells rows, emon.Port.Cells used, int occupied, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int i = 0;
         int end = 0;
@@ -9884,7 +9956,7 @@ public final class Semantic {
                     role = part;
                 }
             }
-            if ((role > 0) && (emon.Port.cellsAt(used, i) == 0) && (siGuideCaption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (Physical.rdNeighbor(w, i - 1, i) == 0) || (Reading.rdGet(w, i - 1, Evidence.hdLine()) != Reading.rdGet(w, i, Evidence.hdLine())) || ((siSummaryAmount(role) == 1) && (siCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= Reading.rdCount(w)) || (Physical.rdNeighbor(w, best - 1, best) == 0) || (Reading.rdGet(w, best, Evidence.hdLine()) != Reading.rdGet(w, i, Evidence.hdLine())) || (Physical.rdNumber(w, s, best) > 0))) {
+            if ((role > 0) && (emon.Port.cellsAt(used, i) == 0) && (siGuideCaption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (Physical.rdNeighbor(w, i - 1, i) == 0) || (Reading.rdGet(w, i - 1, Evidence.hdLine()) != Reading.rdGet(w, i, Evidence.hdLine())) || ((siSummaryAmount(role) == 1) && (siCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= Reading.rdCount(w)) || (Physical.rdNeighbor(w, best - 1, best) == 0) || (Reading.rdGet(w, best, Evidence.hdLine()) != Reading.rdGet(w, i, Evidence.hdLine())) || (Physical.rdNumber(w, s, best) > 0) || (siRateTail(w, s, best) >= 0))) {
                 siStacked(w, s, rows, used, raw, i, best, role, occupied);
                 if (count > 0) {
                     emon.Port.textCp(t, 44);

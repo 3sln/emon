@@ -217,10 +217,15 @@
   (let [^I32 h (- (rd-get w value (hd-y1)) (rd-get w value (hd-y0)))
         ^I32 gap (- (rd-get w stop (hd-x0)) (rd-get w value (hd-x1)))
         ^I32 n (rd-get w stop (hd-tlen)) ^I32 a (rd-get w stop (hd-tstart))
-        ^:mut ^I32 j 0 ^:mut ^I32 c 0]
+        ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 lead 0]
     (if (or (> (* 2 gap) h) (< gap (- 0 h))) (return stop))
     (if (and (== n 1) (!= (si-code w s stop) 0) (== (si-code w s value) 0)) (return (+ stop 1)))
-    (if (or (!= n 6) (> (rd-get w value (hd-tlen)) 3) (<= (rd-get w value (hd-tlen)) 0)) (return stop))
+    (comment "A minus sign may lead the first group: -2 766,65.")
+    (if (and (> (rd-get w value (hd-tlen)) 1)
+             (or (== (cells-at s (rd-get w value (hd-tstart))) 45) (== (cells-at s (rd-get w value (hd-tstart))) 8722)))
+      (set lead 1))
+    (if (or (!= n 6) (> (- (rd-get w value (hd-tlen)) lead) 3) (<= (- (rd-get w value (hd-tlen)) lead) 0)) (return stop))
+    (set j lead)
     (while (< j (rd-get w value (hd-tlen)))
       (do (set c (cells-at s (+ (rd-get w value (hd-tstart)) j)))
           (if (or (< c 48) (> c 57)) (return stop))
@@ -245,7 +250,9 @@
   (comment "An opening or closing balance is a signed quantity: an overdraft prints `-645,561.79` (D1183). Change keeps")
   (comment "a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column")
   (comment "(si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.")
-  (if (or (== role (si-change)) (== role (si-opening-balance)) (== role (si-closing-balance))) (return 1))
+  (comment "A statement's credits and debits totals print their sign the same way: `Total débit -2 766,65 €`.")
+  (if (or (== role (si-change)) (== role (si-opening-balance)) (== role (si-closing-balance))
+          (== role (si-credits-total)) (== role (si-debits-total))) (return 1))
   (return 0))
 
 (defn ^:pub ^I32 si-change-minus [^Cells raw ^I32 start ^I32 role]
@@ -4797,7 +4804,7 @@
 ;; Some summaries print a prominent amount and caption it underneath.
 ;; Others put the amount in a left column. Only accept an adjacent, explicitly
 ;; denominated amount on the same page and reading, never an isolated number.
-(defn ^I32 si-caption-price [^Cells w ^Cells s ^Cells used ^I32 a ^I32 end]
+(defn ^:pub ^I32 si-caption-price [^Cells w ^Cells s ^Cells used ^I32 a ^I32 end]
   (if (< a 1) (return -1))
   (let [^:mut ^I32 v (- a 1) ^I32 last (- a 1) ^I32 x (rd-get w a (hd-x0))
         ^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))
@@ -4816,6 +4823,8 @@
     (set height (- (rd-get w v (hd-y1)) (rd-get w v (hd-y0))))
     (if (<= height 0) (return -1))
     (set prev (- v 1))
+    (comment "D1264: `13 931,00 € Total HT`. The head of a thin-space group is the same figure, not a second number.")
+    (if (and (>= prev 0) (== (si-money-end w s prev v) (+ v 1))) (do (set v prev) (set prev (- v 1))))
     (if (and (>= prev 0) (== (rd-get w prev 16) (rd-get w v 16)) (== (rd-align w prev v) 1)
              (== (si-code w s prev) 0)) (return -1))
     (if (== (rd-align w v a) 1)
@@ -4838,8 +4847,10 @@
                 (== (rd-get w a (hd-page)) (rd-get w i (hd-page))) (== (rd-get w a 16) (rd-get w i 16)))
       (do (if (and (== (si-close-row w a i limit) 1) (< (rd-get w i (hd-x0)) right) (> (rd-get w i (hd-x1)) left)
                    (or (!= kind 1) (> (rd-get w i (hd-tlen)) 3) (== (si-code w s i) 0) (> (rd-number w s i) 0)))
-            (do (if (and (>= first 0) (or (== kind 2) (== (rd-align w first i) 1))) (return -1))
-                (if (or (< first 0) (< (rd-get w i (hd-y0)) (rd-get w first (hd-y0)))) (set first i))))
+            (if (and (>= first 0) (== kind 1) (== i (+ first 1)) (== (si-money-end w s first i) (+ i 1)))
+              (comment "D1264: `1 952,16` under its caption, split by a thin space, is one figure.")
+              (do (if (and (>= first 0) (or (== kind 2) (== (rd-align w first i) 1))) (return -1))
+                  (if (or (< first 0) (< (rd-get w i (hd-y0)) (rd-get w first (hd-y0)))) (set first i)))))
           (set i (+ i 1))))
     (if (or (< first 0) (> (cells-at used first) 0) (!= (rd-number w s first) kind)
             (== (rd-percent-suffix w s first) 1)) (return -1))
@@ -4851,7 +4862,8 @@
 (defn ^I32 si-stacked [^Cells w ^Cells s ^:mut ^Cells rows ^:mut ^Cells used ^:mut ^Cells raw
                        ^I32 a ^I32 end ^I32 role ^I32 occupied]
   (let [^I32 h (- (rd-get w a (hd-y1)) (rd-get w a (hd-y0)))
-        ^:mut ^I32 kind 1 ^:mut ^I32 v -1 ^:mut ^I32 money 0 ^:mut ^I32 found -1 ^:mut ^I32 below -1]
+        ^:mut ^I32 kind 1 ^:mut ^I32 v -1 ^:mut ^I32 money 0 ^:mut ^I32 found -1 ^:mut ^I32 below -1
+        ^:mut ^I32 stop 0 ^:mut ^I32 k 0]
     (if (or (<= h 0) (> (cells-at used a) 0)) (return 0))
     (if (or (== role (si-date)) (== role (si-due-date)) (== role (si-issue-date)))
       (set kind 2)
@@ -4865,16 +4877,20 @@
                     (- (rd-get w a (hd-y0)) (rd-get w found (hd-y1))))))
       (set found below))
     (if (< found 0) (return 0))
+    (set stop (+ found 1))
     (if (== kind 1)
-      (do (si-label w s found (+ found 1) 0 raw)
+      (do (comment "D1264: a thin space splits `2 646,89`. Read the whole figure, as si-fill does.")
+          (if (and (< stop (rd-count w)) (> (rd-get w stop (hd-tlen)) 1)) (set stop (si-money-end w s found stop)))
+          (si-label w s found stop 0 raw)
           (set v (si-number raw role))
           (comment "Retain the printed sign when a payment cannot be encoded as an unsigned amount.")
           (if (and (< v 0) (< (si-number raw (si-discount)) 0)) (return 0))
           (set money (si-local w s found))))
-    (cells-set used found 1)
+    (set k found)
+    (while (< k stop) (do (cells-set used k 1) (set k (+ k 1))))
     (cells-push rows role) (cells-push rows 0) (cells-push rows 0) (cells-push rows 820)
     (cells-push rows a) (cells-push rows end) (cells-push rows found)
-    (cells-push rows money) (cells-push rows v) (cells-push rows (si-field-request)) (cells-push rows (+ found 1))
+    (cells-push rows money) (cells-push rows v) (cells-push rows (si-field-request)) (cells-push rows stop)
     (return 1)))
 
 ;; A printed key can survive even when the value column is missing or unreadable.
@@ -5227,6 +5243,29 @@
           (set i (+ i 1))))
     (return 0)))
 
+(defn ^:pub ^I32 si-rate-tail [^Cells w ^Cells s ^I32 i]
+  (comment "D1264: a bracketed rate after a caption, `TVA (20%)` or `IVA (21 %)`, qualifies the caption. The word after")
+  (comment "the rate, or -1. Digits with at most one decimal mark, then %, inside one pair of brackets.")
+  (if (or (< i 0) (>= i (rd-count w))) (return -1))
+  (let [^:mut ^I32 a (rd-get w i (hd-tstart)) ^:mut ^I32 end (+ (rd-get w i (hd-tstart)) (rd-get w i (hd-tlen)))
+        ^:mut ^I32 n 0 ^:mut ^I32 c 0 ^:mut ^I32 last i]
+    (if (or (< (- end a) 3) (!= (cells-at s a) 40)) (return -1))
+    (set a (+ a 1))
+    (while (and (< a end) (>= (cells-at s a) 48) (<= (cells-at s a) 57)) (do (set n (+ n 1)) (set a (+ a 1))))
+    (if (and (< a end) (or (== (cells-at s a) 44) (== (cells-at s a) 46)))
+      (do (set a (+ a 1))
+          (while (and (< a end) (>= (cells-at s a) 48) (<= (cells-at s a) 57)) (set a (+ a 1)))))
+    (if (or (< n 1) (> n 3)) (return -1))
+    (if (== a end)
+      (do (set last (+ i 1))
+          (if (or (>= last (rd-count w)) (== (rd-neighbor w i last) 0)
+                  (!= (rd-get w last (hd-line)) (rd-get w i (hd-line)))) (return -1))
+          (set a (rd-get w last (hd-tstart))) (set end (+ a (rd-get w last (hd-tlen))))))
+    (if (!= (- end a) 2) (return -1))
+    (set c (cells-at s a))
+    (if (or (!= c 37) (!= (cells-at s (+ a 1)) 41)) (return -1))
+    (return (+ last 1))))
+
 (defn ^I32 si-labels [^:mut ^Text t ^:mut ^Cells rows ^:mut ^Cells used ^I32 occupied ^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells raw
                       ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
   (let [^:mut ^I32 i 0 ^:mut ^I32 end 0 ^:mut ^I32 best 0 ^:mut ^I32 role 0 ^:mut ^I32 part 0 ^:mut ^I32 count 0]
@@ -5257,7 +5296,8 @@
                    (or (== i 0) (== (rd-neighbor w (- i 1) i) 0) (!= (rd-get w (- i 1) (hd-line)) (rd-get w i (hd-line)))
                        (and (== (si-summary-amount role) 1) (>= (si-caption-price w s used i best) 0)))
                    (or (>= best (rd-count w)) (== (rd-neighbor w (- best 1) best) 0)
-                       (!= (rd-get w best (hd-line)) (rd-get w i (hd-line))) (> (rd-number w s best) 0)))
+                       (!= (rd-get w best (hd-line)) (rd-get w i (hd-line))) (> (rd-number w s best) 0)
+                       (>= (si-rate-tail w s best) 0)))
             (do (si-stacked w s rows used raw i best role occupied)
                 (if (> count 0) (text-cp t 44)) (set count (+ count 1))
                 (emit-ascii t "{\"role\":\"") (si-role-emit-name t role)

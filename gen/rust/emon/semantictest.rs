@@ -762,6 +762,47 @@ fn test_a_bare_run_of_nine_digits_is_no_ledger_amount() {
     crate::testport::assert_eq(si_bare_long_digits(w, s, 0, 2), 0, "a value of two words");
 }
 #[test]
+fn test_a_thin_space_figure_left_of_its_caption_is_its_price() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let used: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("13931,00€TotalHT")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 2);
+    sit_basket_word(w, 530, 100, 0, 2, 6);
+    sit_basket_word(w, 1000, 100, 0, 8, 1);
+    sit_basket_word(w, 1500, 100, 0, 9, 5);
+    sit_basket_word(w, 2000, 100, 0, 14, 2);
+    crate::port::cells_push(used, 0);
+    crate::port::cells_push(used, 0);
+    crate::port::cells_push(used, 0);
+    crate::port::cells_push(used, 0);
+    crate::port::cells_push(used, 0);
+    crate::testport::assert_eq(si_caption_price(w, s, used, 3, 5), 0, "the group head is the price");
+    crate::port::cells_set(w, (1 * 19) + 1, 700);
+    crate::port::cells_set(w, (1 * 19) + 3, 1100);
+    crate::port::cells_set(w, (2 * 19) + 1, 1150);
+    crate::port::cells_set(w, (2 * 19) + 3, 1450);
+    crate::testport::assert_eq(si_caption_price(w, s, used, 3, 5), -1, "a number at a word space is another column");
+}
+#[test]
+fn test_a_bracketed_rate_ends_a_caption() {
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(s, &crate::testport::text_blob("TVA(20%)IVA(21%)(20)(2,5%)")[..]);
+    sit_basket_word(w, 100, 100, 0, 0, 3);
+    sit_basket_word(w, 600, 100, 0, 3, 5);
+    sit_basket_word(w, 100, 300, 1, 8, 3);
+    sit_basket_word(w, 600, 300, 1, 11, 3);
+    sit_basket_word(w, 1050, 300, 1, 14, 2);
+    sit_basket_word(w, 100, 500, 2, 16, 4);
+    sit_basket_word(w, 100, 700, 3, 20, 6);
+    crate::testport::assert_eq(si_rate_tail(w, s, 1), 2, "(20%)");
+    crate::testport::assert_eq(si_rate_tail(w, s, 3), 5, "(21 %)");
+    crate::testport::assert_eq(si_rate_tail(w, s, 0), -1, "a caption word");
+    crate::testport::assert_eq(si_rate_tail(w, s, 5), -1, "no percent sign");
+    crate::testport::assert_eq(si_rate_tail(w, s, 6), 7, "(2,5%)");
+}
+#[test]
 fn test_a_labelled_row_ends_the_address() {
     let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let s: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -1256,15 +1256,21 @@ pub(crate) fn si_money_end(w: &mut crate::port::Cells, s: &mut crate::port::Cell
     let a: i32 = rd_get(w, stop, hd_tstart());
     let mut j: i32 = 0;
     let mut c: i32 = 0;
+    let mut lead: i32 = 0;
     if ((2 * gap) > h) || (gap < (0 - h)) {
         return stop;
     }
     if (n == 1) && (si_code(w, s, stop) != 0) && (si_code(w, s, value) == 0) {
         return stop + 1;
     }
-    if (n != 6) || (rd_get(w, value, hd_tlen()) > 3) || (rd_get(w, value, hd_tlen()) <= 0) {
+    // A minus sign may lead the first group: -2 766,65.
+    if (rd_get(w, value, hd_tlen()) > 1) && ((crate::port::cells_at(s, rd_get(w, value, hd_tstart())) == 45) || (crate::port::cells_at(s, rd_get(w, value, hd_tstart())) == 8722)) {
+        lead = 1;
+    }
+    if (n != 6) || ((rd_get(w, value, hd_tlen()) - lead) > 3) || ((rd_get(w, value, hd_tlen()) - lead) <= 0) {
         return stop;
     }
+    j = lead;
     while j < rd_get(w, value, hd_tlen()) {
         c = crate::port::cells_at(s, rd_get(w, value, hd_tstart()) + j);
         if (c < 48) || (c > 57) {
@@ -1304,7 +1310,8 @@ pub(crate) fn si_signed_role(role: i32) -> i32 {
     // An opening or closing balance is a signed quantity: an overdraft prints `-645,561.79` (D1183). Change keeps
     // a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column
     // (si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.
-    if (role == si_change()) || (role == si_opening_balance()) || (role == si_closing_balance()) {
+    // A statement's credits and debits totals print their sign the same way: `Total débit -2 766,65 €`.
+    if (role == si_change()) || (role == si_opening_balance()) || (role == si_closing_balance()) || (role == si_credits_total()) || (role == si_debits_total()) {
         return 1;
     }
     return 0;
@@ -9154,7 +9161,7 @@ pub(crate) fn si_tag(tag: &mut crate::port::Cells, offset: i32) -> i32 {
     }
     return lx_code(tag, offset);
 }
-pub(crate) fn si_caption_price(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, a: i32, end: i32) -> i32 {
+pub fn si_caption_price(w: &mut crate::port::Cells, s: &mut crate::port::Cells, used: &mut crate::port::Cells, a: i32, end: i32) -> i32 {
     if a < 1 {
         return -1;
     }
@@ -9190,6 +9197,11 @@ pub(crate) fn si_caption_price(w: &mut crate::port::Cells, s: &mut crate::port::
         return -1;
     }
     prev = v - 1;
+    // D1264: `13 931,00 € Total HT`. The head of a thin-space group is the same figure, not a second number.
+    if (prev >= 0) && (si_money_end(w, s, prev, v) == (v + 1)) {
+        v = prev;
+        prev = v - 1;
+    }
     if (prev >= 0) && (rd_get(w, prev, 16) == rd_get(w, v, 16)) && (rd_align(w, prev, v) == 1) && (si_code(w, s, prev) == 0) {
         return -1;
     }
@@ -9220,11 +9232,15 @@ pub(crate) fn si_below(w: &mut crate::port::Cells, s: &mut crate::port::Cells, u
     }
     while (i < rd_count(w)) && ((i - end) < 12) && (rd_get(w, a, hd_page()) == rd_get(w, i, hd_page())) && (rd_get(w, a, 16) == rd_get(w, i, 16)) {
         if (si_close_row(w, a, i, limit) == 1) && (rd_get(w, i, hd_x0()) < right) && (rd_get(w, i, hd_x1()) > left) && ((kind != 1) || (rd_get(w, i, hd_tlen()) > 3) || (si_code(w, s, i) == 0) || (rd_number(w, s, i) > 0)) {
-            if (first >= 0) && ((kind == 2) || (rd_align(w, first, i) == 1)) {
-                return -1;
-            }
-            if (first < 0) || (rd_get(w, i, hd_y0()) < rd_get(w, first, hd_y0())) {
-                first = i;
+            if (first >= 0) && (kind == 1) && (i == (first + 1)) && (si_money_end(w, s, first, i) == (i + 1)) {
+                // D1264: `1 952,16` under its caption, split by a thin space, is one figure.
+            } else {
+                if (first >= 0) && ((kind == 2) || (rd_align(w, first, i) == 1)) {
+                    return -1;
+                }
+                if (first < 0) || (rd_get(w, i, hd_y0()) < rd_get(w, first, hd_y0())) {
+                    first = i;
+                }
             }
         }
         i += 1;
@@ -9247,6 +9263,8 @@ pub(crate) fn si_stacked(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     let mut money: i32 = 0;
     let mut found: i32 = -1;
     let mut below: i32 = -1;
+    let mut stop: i32 = 0;
+    let mut k: i32 = 0;
     if (h <= 0) || (crate::port::cells_at(used, a) > 0) {
         return 0;
     }
@@ -9266,8 +9284,13 @@ pub(crate) fn si_stacked(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     if found < 0 {
         return 0;
     }
+    stop = found + 1;
     if kind == 1 {
-        si_label(w, s, found, found + 1, 0, raw);
+        // D1264: a thin space splits `2 646,89`. Read the whole figure, as si-fill does.
+        if (stop < rd_count(w)) && (rd_get(w, stop, hd_tlen()) > 1) {
+            stop = si_money_end(w, s, found, stop);
+        }
+        si_label(w, s, found, stop, 0, raw);
         v = si_number(raw, role);
         // Retain the printed sign when a payment cannot be encoded as an unsigned amount.
         if (v < 0) && (si_number(raw, si_discount()) < 0) {
@@ -9275,7 +9298,11 @@ pub(crate) fn si_stacked(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
         }
         money = si_local(w, s, found);
     }
-    crate::port::cells_set(used, found, 1);
+    k = found;
+    while k < stop {
+        crate::port::cells_set(used, k, 1);
+        k += 1;
+    }
     crate::port::cells_push(rows, role);
     crate::port::cells_push(rows, 0);
     crate::port::cells_push(rows, 0);
@@ -9286,7 +9313,7 @@ pub(crate) fn si_stacked(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     crate::port::cells_push(rows, money);
     crate::port::cells_push(rows, v);
     crate::port::cells_push(rows, si_field_request());
-    crate::port::cells_push(rows, found + 1);
+    crate::port::cells_push(rows, stop);
     return 1;
 }
 pub(crate) fn si_contact_end(w: &mut crate::port::Cells, used: &mut crate::port::Cells, first: i32) -> i32 {
@@ -9856,6 +9883,51 @@ pub(crate) fn si_guide_caption(w: &mut crate::port::Cells, s: &mut crate::port::
     }
     return 0;
 }
+pub fn si_rate_tail(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    // D1264: a bracketed rate after a caption, `TVA (20%)` or `IVA (21 %)`, qualifies the caption. The word after
+    // the rate, or -1. Digits with at most one decimal mark, then %, inside one pair of brackets.
+    if (i < 0) || (i >= rd_count(w)) {
+        return -1;
+    }
+    let mut a: i32 = rd_get(w, i, hd_tstart());
+    let mut end: i32 = rd_get(w, i, hd_tstart()) + rd_get(w, i, hd_tlen());
+    let mut n: i32 = 0;
+    let mut c: i32 = 0;
+    let mut last: i32 = i;
+    if ((end - a) < 3) || (crate::port::cells_at(s, a) != 40) {
+        return -1;
+    }
+    a += 1;
+    while (a < end) && (crate::port::cells_at(s, a) >= 48) && (crate::port::cells_at(s, a) <= 57) {
+        n += 1;
+        a += 1;
+    }
+    if (a < end) && ((crate::port::cells_at(s, a) == 44) || (crate::port::cells_at(s, a) == 46)) {
+        a += 1;
+        while (a < end) && (crate::port::cells_at(s, a) >= 48) && (crate::port::cells_at(s, a) <= 57) {
+            a += 1;
+        }
+    }
+    if (n < 1) || (n > 3) {
+        return -1;
+    }
+    if a == end {
+        last = i + 1;
+        if (last >= rd_count(w)) || (rd_neighbor(w, i, last) == 0) || (rd_get(w, last, hd_line()) != rd_get(w, i, hd_line())) {
+            return -1;
+        }
+        a = rd_get(w, last, hd_tstart());
+        end = a + rd_get(w, last, hd_tlen());
+    }
+    if (end - a) != 2 {
+        return -1;
+    }
+    c = crate::port::cells_at(s, a);
+    if (c != 37) || (crate::port::cells_at(s, a + 1) != 41) {
+        return -1;
+    }
+    return last + 1;
+}
 pub(crate) fn si_labels(mut t: &mut String, mut rows: &mut crate::port::Cells, mut used: &mut crate::port::Cells, occupied: i32, w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut end: i32 = 0;
@@ -9895,7 +9967,7 @@ pub(crate) fn si_labels(mut t: &mut String, mut rows: &mut crate::port::Cells, m
                 role = part;
             }
         }
-        if (role > 0) && (crate::port::cells_at(used, i) == 0) && (si_guide_caption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (rd_neighbor(w, i - 1, i) == 0) || (rd_get(w, i - 1, hd_line()) != rd_get(w, i, hd_line())) || ((si_summary_amount(role) == 1) && (si_caption_price(w, s, used, i, best) >= 0))) && ((best >= rd_count(w)) || (rd_neighbor(w, best - 1, best) == 0) || (rd_get(w, best, hd_line()) != rd_get(w, i, hd_line())) || (rd_number(w, s, best) > 0)) {
+        if (role > 0) && (crate::port::cells_at(used, i) == 0) && (si_guide_caption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (rd_neighbor(w, i - 1, i) == 0) || (rd_get(w, i - 1, hd_line()) != rd_get(w, i, hd_line())) || ((si_summary_amount(role) == 1) && (si_caption_price(w, s, used, i, best) >= 0))) && ((best >= rd_count(w)) || (rd_neighbor(w, best - 1, best) == 0) || (rd_get(w, best, hd_line()) != rd_get(w, i, hd_line())) || (rd_number(w, s, best) > 0) || (si_rate_tail(w, s, best) >= 0)) {
             si_stacked(w, s, rows, used, raw, i, best, role, occupied);
             if count > 0 {
                 crate::port::text_cp(t, 44);

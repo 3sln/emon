@@ -966,6 +966,7 @@ en	statement	credits_total	inflows
 es	statement	credits_total	total abonos
 fr	statement	credits_total	total des crédits
 fr	statement	credits_total	total crédits
+fr	statement	credits_total	total crédit
 fi	statement	credits_total	panot yhteensä
 zh	statement	credits_total	存入總額
 en	statement	debits_total	total debits
@@ -976,6 +977,7 @@ en	statement	debits_total	outflows
 es	statement	debits_total	total cargos
 fr	statement	debits_total	total des débits
 fr	statement	debits_total	total débits
+fr	statement	debits_total	total débit
 fi	statement	debits_total	otot yhteensä
 zh	statement	debits_total	提取總額
 en	statement	current_charges	current charges

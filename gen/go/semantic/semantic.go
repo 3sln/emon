@@ -1275,15 +1275,21 @@ func siMoneyEnd(w *port.Cells, s *port.Cells, value int32, stop int32) int32 {
 	var a int32 = reading.RdGet(w, stop, evidence.HdTstart())
 	var j int32 = 0
 	var c int32 = 0
+	var lead int32 = 0
 	if ((2 * gap) > h) || (gap < (0 - h)) {
 		return stop
 	}
 	if (n == 1) && (siCode(w, s, stop) != 0) && (siCode(w, s, value) == 0) {
 		return stop + 1
 	}
-	if (n != 6) || (reading.RdGet(w, value, evidence.HdTlen()) > 3) || (reading.RdGet(w, value, evidence.HdTlen()) <= 0) {
+	// A minus sign may lead the first group: -2 766,65.
+	if (reading.RdGet(w, value, evidence.HdTlen()) > 1) && ((port.CellsAt(s, reading.RdGet(w, value, evidence.HdTstart())) == 45) || (port.CellsAt(s, reading.RdGet(w, value, evidence.HdTstart())) == 8722)) {
+		lead = 1
+	}
+	if (n != 6) || ((reading.RdGet(w, value, evidence.HdTlen()) - lead) > 3) || ((reading.RdGet(w, value, evidence.HdTlen()) - lead) <= 0) {
 		return stop
 	}
+	j = lead
 	for j < reading.RdGet(w, value, evidence.HdTlen()) {
 		c = port.CellsAt(s, reading.RdGet(w, value, evidence.HdTstart())+j)
 		if (c < 48) || (c > 57) {
@@ -1325,7 +1331,8 @@ func siSignedRole(role int32) int32 {
 	// An opening or closing balance is a signed quantity: an overdraft prints `-645,561.79` (D1183). Change keeps
 	// a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column
 	// (si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.
-	if (role == SiChange()) || (role == SiOpeningBalance()) || (role == SiClosingBalance()) {
+	// A statement's credits and debits totals print their sign the same way: `Total débit -2 766,65 €`.
+	if (role == SiChange()) || (role == SiOpeningBalance()) || (role == SiClosingBalance()) || (role == SiCreditsTotal()) || (role == SiDebitsTotal()) {
 		return 1
 	}
 	return 0
@@ -9378,7 +9385,7 @@ func siTag(tag *port.Cells, offset int32) int32 {
 	return lexicon.LxCode(tag, offset)
 }
 
-func siCaptionPrice(w *port.Cells, s *port.Cells, used *port.Cells, a int32, end int32) int32 {
+func SiCaptionPrice(w *port.Cells, s *port.Cells, used *port.Cells, a int32, end int32) int32 {
 	if a < 1 {
 		return -1
 	}
@@ -9414,6 +9421,11 @@ func siCaptionPrice(w *port.Cells, s *port.Cells, used *port.Cells, a int32, end
 		return -1
 	}
 	prev = v - 1
+	// D1264: `13 931,00 € Total HT`. The head of a thin-space group is the same figure, not a second number.
+	if (prev >= 0) && (siMoneyEnd(w, s, prev, v) == (v + 1)) {
+		v = prev
+		prev = v - 1
+	}
 	if (prev >= 0) && (reading.RdGet(w, prev, 16) == reading.RdGet(w, v, 16)) && (physical.RdAlign(w, prev, v) == 1) && (siCode(w, s, prev) == 0) {
 		return -1
 	}
@@ -9445,11 +9457,15 @@ func siBelow(w *port.Cells, s *port.Cells, used *port.Cells, a int32, end int32,
 	}
 	for (i < reading.RdCount(w)) && ((i - end) < 12) && (reading.RdGet(w, a, evidence.HdPage()) == reading.RdGet(w, i, evidence.HdPage())) && (reading.RdGet(w, a, 16) == reading.RdGet(w, i, 16)) {
 		if (siCloseRow(w, a, i, limit) == 1) && (reading.RdGet(w, i, evidence.HdX0()) < right) && (reading.RdGet(w, i, evidence.HdX1()) > left) && ((kind != 1) || (reading.RdGet(w, i, evidence.HdTlen()) > 3) || (siCode(w, s, i) == 0) || (physical.RdNumber(w, s, i) > 0)) {
-			if (first >= 0) && ((kind == 2) || (physical.RdAlign(w, first, i) == 1)) {
-				return -1
-			}
-			if (first < 0) || (reading.RdGet(w, i, evidence.HdY0()) < reading.RdGet(w, first, evidence.HdY0())) {
-				first = i
+			if (first >= 0) && (kind == 1) && (i == (first + 1)) && (siMoneyEnd(w, s, first, i) == (i + 1)) {
+				// D1264: `1 952,16` under its caption, split by a thin space, is one figure.
+			} else {
+				if (first >= 0) && ((kind == 2) || (physical.RdAlign(w, first, i) == 1)) {
+					return -1
+				}
+				if (first < 0) || (reading.RdGet(w, i, evidence.HdY0()) < reading.RdGet(w, first, evidence.HdY0())) {
+					first = i
+				}
 			}
 		}
 		i += 1
@@ -9473,6 +9489,8 @@ func siStacked(w *port.Cells, s *port.Cells, rows *port.Cells, used *port.Cells,
 	var money int32 = 0
 	var found int32 = -1
 	var below int32 = -1
+	var stop int32 = 0
+	var k int32 = 0
 	if (h <= 0) || (port.CellsAt(used, a) > 0) {
 		return 0
 	}
@@ -9482,7 +9500,7 @@ func siStacked(w *port.Cells, s *port.Cells, rows *port.Cells, used *port.Cells,
 		return 0
 	}
 	if kind == 1 {
-		found = siCaptionPrice(w, s, used, a, end)
+		found = SiCaptionPrice(w, s, used, a, end)
 	}
 	below = siBelow(w, s, used, a, end, kind, occupied)
 	// A stack of repeated captions has values on both sides. Prefer the smaller edge gap.
@@ -9492,8 +9510,13 @@ func siStacked(w *port.Cells, s *port.Cells, rows *port.Cells, used *port.Cells,
 	if found < 0 {
 		return 0
 	}
+	stop = found + 1
 	if kind == 1 {
-		siLabel(w, s, found, found+1, 0, raw)
+		// D1264: a thin space splits `2 646,89`. Read the whole figure, as si-fill does.
+		if (stop < reading.RdCount(w)) && (reading.RdGet(w, stop, evidence.HdTlen()) > 1) {
+			stop = siMoneyEnd(w, s, found, stop)
+		}
+		siLabel(w, s, found, stop, 0, raw)
 		v = SiNumber(raw, role)
 		// Retain the printed sign when a payment cannot be encoded as an unsigned amount.
 		if (v < 0) && (SiNumber(raw, SiDiscount()) < 0) {
@@ -9501,7 +9524,11 @@ func siStacked(w *port.Cells, s *port.Cells, rows *port.Cells, used *port.Cells,
 		}
 		money = siLocal(w, s, found)
 	}
-	port.CellsSet(used, found, 1)
+	k = found
+	for k < stop {
+		port.CellsSet(used, k, 1)
+		k += 1
+	}
 	port.CellsPush(rows, role)
 	port.CellsPush(rows, 0)
 	port.CellsPush(rows, 0)
@@ -9512,7 +9539,7 @@ func siStacked(w *port.Cells, s *port.Cells, rows *port.Cells, used *port.Cells,
 	port.CellsPush(rows, money)
 	port.CellsPush(rows, v)
 	port.CellsPush(rows, siFieldRequest())
-	port.CellsPush(rows, found+1)
+	port.CellsPush(rows, stop)
 	return 1
 }
 
@@ -10099,6 +10126,52 @@ func siGuideCaption(w *port.Cells, s *port.Cells, word int32, role int32, keys *
 	return 0
 }
 
+func SiRateTail(w *port.Cells, s *port.Cells, i int32) int32 {
+	// D1264: a bracketed rate after a caption, `TVA (20%)` or `IVA (21 %)`, qualifies the caption. The word after
+	// the rate, or -1. Digits with at most one decimal mark, then %, inside one pair of brackets.
+	if (i < 0) || (i >= reading.RdCount(w)) {
+		return -1
+	}
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var end int32 = reading.RdGet(w, i, evidence.HdTstart()) + reading.RdGet(w, i, evidence.HdTlen())
+	var n int32 = 0
+	var c int32 = 0
+	var last int32 = i
+	if ((end - a) < 3) || (port.CellsAt(s, a) != 40) {
+		return -1
+	}
+	a += 1
+	for (a < end) && (port.CellsAt(s, a) >= 48) && (port.CellsAt(s, a) <= 57) {
+		n += 1
+		a += 1
+	}
+	if (a < end) && ((port.CellsAt(s, a) == 44) || (port.CellsAt(s, a) == 46)) {
+		a += 1
+		for (a < end) && (port.CellsAt(s, a) >= 48) && (port.CellsAt(s, a) <= 57) {
+			a += 1
+		}
+	}
+	if (n < 1) || (n > 3) {
+		return -1
+	}
+	if a == end {
+		last = i + 1
+		if (last >= reading.RdCount(w)) || (physical.RdNeighbor(w, i, last) == 0) || (reading.RdGet(w, last, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) {
+			return -1
+		}
+		a = reading.RdGet(w, last, evidence.HdTstart())
+		end = a + reading.RdGet(w, last, evidence.HdTlen())
+	}
+	if (end - a) != 2 {
+		return -1
+	}
+	c = port.CellsAt(s, a)
+	if (c != 37) || (port.CellsAt(s, a+1) != 41) {
+		return -1
+	}
+	return last + 1
+}
+
 func siLabels(t *strings.Builder, rows *port.Cells, used *port.Cells, occupied int32, w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var i int32 = 0
 	var end int32 = 0
@@ -10138,7 +10211,7 @@ func siLabels(t *strings.Builder, rows *port.Cells, used *port.Cells, occupied i
 				role = part
 			}
 		}
-		if (role > 0) && (port.CellsAt(used, i) == 0) && (siGuideCaption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (physical.RdNeighbor(w, i-1, i) == 0) || (reading.RdGet(w, i-1, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || ((siSummaryAmount(role) == 1) && (siCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= reading.RdCount(w)) || (physical.RdNeighbor(w, best-1, best) == 0) || (reading.RdGet(w, best, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || (physical.RdNumber(w, s, best) > 0)) {
+		if (role > 0) && (port.CellsAt(used, i) == 0) && (siGuideCaption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (physical.RdNeighbor(w, i-1, i) == 0) || (reading.RdGet(w, i-1, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || ((siSummaryAmount(role) == 1) && (SiCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= reading.RdCount(w)) || (physical.RdNeighbor(w, best-1, best) == 0) || (reading.RdGet(w, best, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) || (physical.RdNumber(w, s, best) > 0) || (SiRateTail(w, s, best) >= 0)) {
 			siStacked(w, s, rows, used, raw, i, best, role, occupied)
 			if count > 0 {
 				port.TextCp(t, 44)

@@ -774,6 +774,47 @@ func TestABareRunOfNineDigitsIsNoLedgerAmount(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiBareLongDigits(w, s, 0, 2), 0, "a value of two words")
 }
 
+func TestAThinSpaceFigureLeftOfItsCaptionIsItsPrice(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var used *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("13931,00€TotalHT"))
+	sitBasketWord(w, 100, 100, 0, 0, 2)
+	sitBasketWord(w, 530, 100, 0, 2, 6)
+	sitBasketWord(w, 1000, 100, 0, 8, 1)
+	sitBasketWord(w, 1500, 100, 0, 9, 5)
+	sitBasketWord(w, 2000, 100, 0, 14, 2)
+	port.CellsPush(used, 0)
+	port.CellsPush(used, 0)
+	port.CellsPush(used, 0)
+	port.CellsPush(used, 0)
+	port.CellsPush(used, 0)
+	port.AssertEq(emonT, semantic.SiCaptionPrice(w, s, used, 3, 5), 0, "the group head is the price")
+	port.CellsSet(w, (1*19)+1, 700)
+	port.CellsSet(w, (1*19)+3, 1100)
+	port.CellsSet(w, (2*19)+1, 1150)
+	port.CellsSet(w, (2*19)+3, 1450)
+	port.AssertEq(emonT, semantic.SiCaptionPrice(w, s, used, 3, 5), -1, "a number at a word space is another column")
+}
+
+func TestABracketedRateEndsACaption(emonT *testing.T) {
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	sitLoad(s, port.TextBlob("TVA(20%)IVA(21%)(20)(2,5%)"))
+	sitBasketWord(w, 100, 100, 0, 0, 3)
+	sitBasketWord(w, 600, 100, 0, 3, 5)
+	sitBasketWord(w, 100, 300, 1, 8, 3)
+	sitBasketWord(w, 600, 300, 1, 11, 3)
+	sitBasketWord(w, 1050, 300, 1, 14, 2)
+	sitBasketWord(w, 100, 500, 2, 16, 4)
+	sitBasketWord(w, 100, 700, 3, 20, 6)
+	port.AssertEq(emonT, semantic.SiRateTail(w, s, 1), 2, "(20%)")
+	port.AssertEq(emonT, semantic.SiRateTail(w, s, 3), 5, "(21 %)")
+	port.AssertEq(emonT, semantic.SiRateTail(w, s, 0), -1, "a caption word")
+	port.AssertEq(emonT, semantic.SiRateTail(w, s, 5), -1, "no percent sign")
+	port.AssertEq(emonT, semantic.SiRateTail(w, s, 6), 7, "(2,5%)")
+}
+
 func TestALabelledRowEndsTheAddress(emonT *testing.T) {
 	var w *port.Cells = port.NewCells()
 	var s *port.Cells = port.NewCells()

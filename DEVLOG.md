@@ -23187,3 +23187,50 @@ name `Araxi Burger Aventura`.
   Or a `®` sign inside a header row as advert evidence, measured
   against chain names that print it.
 - [ ] **Signed off** (maintainer)
+
+### D1264: French and Spanish summary figures on purchase orders, quotes and statements
+
+`diverse-documents-v1` (111 synthetic and real financial documents with
+gold labels) had only been used to score label recognition. Scoring
+emon's own rows against its gold, on the 83 dev documents, showed
+purchase orders at 6 of 16 fields and quotes at 3 of 7. Almost every
+miss was a French or Spanish summary figure. The cause was the narrow
+space that groups thousands (`13 931,00 €`), which the PDF text layer
+gives as two words.
+
+- [x] `si-caption-price`: in `13 931,00 € Total HT`, the value sits
+  left of its caption. The head `13` of a thin-space group is the same
+  figure (`si-money-end`), not a second number in the row.
+- [x] `si-below`: `1 952,16` under a header-box caption is one figure,
+  not two numbers under it.
+- [x] `si-stacked`: a stacked or left-hand value reads through the
+  whole thin-space figure, as `si-fill` does, rather than stopping at
+  its first word. Only a following digit group extends it; a lone `€`
+  does not, since that dropped bank-statement-07's closing balance.
+- [x] `si-money-end`: a minus sign may lead the first group
+  (`-2 766,65`).
+- [x] `si-signed-role`: the credits and debits totals keep their
+  printed sign in the public amount, as balances do. Arithmetic still
+  uses magnitudes.
+- [x] New `si-rate-tail`: a bracketed rate after a caption, `TVA (20%)`
+  or `IVA (21 %)`, ends the caption, so the label binds.
+- [x] Lexicon (fr, statement): `total crédit` and `total débit`, the
+  singular forms these statements print.
+- [x] Laws: `test-a-thin-space-figure-left-of-its-caption-is-its-price`
+  and `test-a-bracketed-rate-ends-a-caption`, 1,918 per target.
+- [x] Results, diverse dev split, native PDFs: 16 more fields correct,
+  none lost. Purchase orders went from 6 to 12 of 16, quotes from 3 to
+  6 of 7, bank statements from 20 to 25 of 33.
+  - The scorer and the rendered synthetic documents are scratch work,
+    not in the repo. `generate.clj` renders the documents from the
+    pinned seed.
+- [x] cc259 against 258: res, holdout, 137 issue replays, 81 table
+  pins, general layouts, receipts and sdk are unchanged.
+  - Two CORD records changed. Each gained only an entry in the unbound
+    `labels` list: `PB1` and `Discount`, both followed by a bracketed
+    rate. No selected row changed.
+- [ ] Open:
+  - The negative discount `-696,55 € Remise` on syn-quote-01.
+  - `Montant total de la commande` on syn-purchase-order-08.
+  - The payment `Paiements reçus` on syn-credit-card-statement-01.
+- [ ] **Signed off** (maintainer)

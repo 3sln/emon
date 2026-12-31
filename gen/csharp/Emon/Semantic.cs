@@ -1245,15 +1245,21 @@ public static class Semantic {
         int a = Reading.RdGet(w, stop, Evidence.HdTstart());
         int j = 0;
         int c = 0;
+        int lead = 0;
         if (((2 * gap) > h) || (gap < (0 - h))) {
             return stop;
         }
         if ((n == 1) && (SiCode(w, s, stop) != 0) && (SiCode(w, s, value) == 0)) {
             return stop + 1;
         }
-        if ((n != 6) || (Reading.RdGet(w, value, Evidence.HdTlen()) > 3) || (Reading.RdGet(w, value, Evidence.HdTlen()) <= 0)) {
+        // A minus sign may lead the first group: -2 766,65.
+        if ((Reading.RdGet(w, value, Evidence.HdTlen()) > 1) && ((emon.Port.CellsAt(s, Reading.RdGet(w, value, Evidence.HdTstart())) == 45) || (emon.Port.CellsAt(s, Reading.RdGet(w, value, Evidence.HdTstart())) == 8722))) {
+            lead = 1;
+        }
+        if ((n != 6) || ((Reading.RdGet(w, value, Evidence.HdTlen()) - lead) > 3) || ((Reading.RdGet(w, value, Evidence.HdTlen()) - lead) <= 0)) {
             return stop;
         }
+        j = lead;
         while (j < Reading.RdGet(w, value, Evidence.HdTlen())) {
             c = emon.Port.CellsAt(s, Reading.RdGet(w, value, Evidence.HdTstart()) + j);
             if ((c < 48) || (c > 57)) {
@@ -1293,7 +1299,8 @@ public static class Semantic {
         // An opening or closing balance is a signed quantity: an overdraft prints `-645,561.79` (D1183). Change keeps
         // a till's sign. Totals, taxes, discounts and other receipt figures stay magnitudes. A ledger balance column
         // (si-balance) is left out: si-ledgers reads its cents as a non-negative running balance.
-        if ((role == SiChange()) || (role == SiOpeningBalance()) || (role == SiClosingBalance())) {
+        // A statement's credits and debits totals print their sign the same way: `Total débit -2 766,65 €`.
+        if ((role == SiChange()) || (role == SiOpeningBalance()) || (role == SiClosingBalance()) || (role == SiCreditsTotal()) || (role == SiDebitsTotal())) {
             return 1;
         }
         return 0;
@@ -9143,7 +9150,7 @@ public static class Semantic {
         }
         return Lexicon.LxCode(tag, offset);
     }
-    internal static int SiCaptionPrice(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int a, int end) {
+    public static int SiCaptionPrice(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells used, int a, int end) {
         if (a < 1) {
             return -1;
         }
@@ -9179,6 +9186,11 @@ public static class Semantic {
             return -1;
         }
         prev = v - 1;
+        // D1264: `13 931,00 € Total HT`. The head of a thin-space group is the same figure, not a second number.
+        if ((prev >= 0) && (SiMoneyEnd(w, s, prev, v) == (v + 1))) {
+            v = prev;
+            prev = v - 1;
+        }
         if ((prev >= 0) && (Reading.RdGet(w, prev, 16) == Reading.RdGet(w, v, 16)) && (Physical.RdAlign(w, prev, v) == 1) && (SiCode(w, s, prev) == 0)) {
             return -1;
         }
@@ -9209,11 +9221,15 @@ public static class Semantic {
         }
         while ((i < Reading.RdCount(w)) && ((i - end) < 12) && (Reading.RdGet(w, a, Evidence.HdPage()) == Reading.RdGet(w, i, Evidence.HdPage())) && (Reading.RdGet(w, a, 16) == Reading.RdGet(w, i, 16))) {
             if ((SiCloseRow(w, a, i, limit) == 1) && (Reading.RdGet(w, i, Evidence.HdX0()) < right) && (Reading.RdGet(w, i, Evidence.HdX1()) > left) && ((kind != 1) || (Reading.RdGet(w, i, Evidence.HdTlen()) > 3) || (SiCode(w, s, i) == 0) || (Physical.RdNumber(w, s, i) > 0))) {
-                if ((first >= 0) && ((kind == 2) || (Physical.RdAlign(w, first, i) == 1))) {
-                    return -1;
-                }
-                if ((first < 0) || (Reading.RdGet(w, i, Evidence.HdY0()) < Reading.RdGet(w, first, Evidence.HdY0()))) {
-                    first = i;
+                if ((first >= 0) && (kind == 1) && (i == (first + 1)) && (SiMoneyEnd(w, s, first, i) == (i + 1))) {
+                    // D1264: `1 952,16` under its caption, split by a thin space, is one figure.
+                } else {
+                    if ((first >= 0) && ((kind == 2) || (Physical.RdAlign(w, first, i) == 1))) {
+                        return -1;
+                    }
+                    if ((first < 0) || (Reading.RdGet(w, i, Evidence.HdY0()) < Reading.RdGet(w, first, Evidence.HdY0()))) {
+                        first = i;
+                    }
                 }
             }
             i += 1;
@@ -9236,6 +9252,8 @@ public static class Semantic {
         int money = 0;
         int found = -1;
         int below = -1;
+        int stop = 0;
+        int k = 0;
         if ((h <= 0) || (emon.Port.CellsAt(used, a) > 0)) {
             return 0;
         }
@@ -9255,8 +9273,13 @@ public static class Semantic {
         if (found < 0) {
             return 0;
         }
+        stop = found + 1;
         if (kind == 1) {
-            SiLabel(w, s, found, found + 1, 0, raw);
+            // D1264: a thin space splits `2 646,89`. Read the whole figure, as si-fill does.
+            if ((stop < Reading.RdCount(w)) && (Reading.RdGet(w, stop, Evidence.HdTlen()) > 1)) {
+                stop = SiMoneyEnd(w, s, found, stop);
+            }
+            SiLabel(w, s, found, stop, 0, raw);
             v = SiNumber(raw, role);
             // Retain the printed sign when a payment cannot be encoded as an unsigned amount.
             if ((v < 0) && (SiNumber(raw, SiDiscount()) < 0)) {
@@ -9264,7 +9287,11 @@ public static class Semantic {
             }
             money = SiLocal(w, s, found);
         }
-        emon.Port.CellsSet(used, found, 1);
+        k = found;
+        while (k < stop) {
+            emon.Port.CellsSet(used, k, 1);
+            k += 1;
+        }
         emon.Port.CellsPush(rows, role);
         emon.Port.CellsPush(rows, 0);
         emon.Port.CellsPush(rows, 0);
@@ -9275,7 +9302,7 @@ public static class Semantic {
         emon.Port.CellsPush(rows, money);
         emon.Port.CellsPush(rows, v);
         emon.Port.CellsPush(rows, SiFieldRequest());
-        emon.Port.CellsPush(rows, found + 1);
+        emon.Port.CellsPush(rows, stop);
         return 1;
     }
     internal static int SiContactEnd(emon.Port.Cells w, emon.Port.Cells used, int first) {
@@ -9845,6 +9872,51 @@ public static class Semantic {
         }
         return 0;
     }
+    public static int SiRateTail(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        // D1264: a bracketed rate after a caption, `TVA (20%)` or `IVA (21 %)`, qualifies the caption. The word after
+        // the rate, or -1. Digits with at most one decimal mark, then %, inside one pair of brackets.
+        if ((i < 0) || (i >= Reading.RdCount(w))) {
+            return -1;
+        }
+        int a = Reading.RdGet(w, i, Evidence.HdTstart());
+        int end = Reading.RdGet(w, i, Evidence.HdTstart()) + Reading.RdGet(w, i, Evidence.HdTlen());
+        int n = 0;
+        int c = 0;
+        int last = i;
+        if (((end - a) < 3) || (emon.Port.CellsAt(s, a) != 40)) {
+            return -1;
+        }
+        a += 1;
+        while ((a < end) && (emon.Port.CellsAt(s, a) >= 48) && (emon.Port.CellsAt(s, a) <= 57)) {
+            n += 1;
+            a += 1;
+        }
+        if ((a < end) && ((emon.Port.CellsAt(s, a) == 44) || (emon.Port.CellsAt(s, a) == 46))) {
+            a += 1;
+            while ((a < end) && (emon.Port.CellsAt(s, a) >= 48) && (emon.Port.CellsAt(s, a) <= 57)) {
+                a += 1;
+            }
+        }
+        if ((n < 1) || (n > 3)) {
+            return -1;
+        }
+        if (a == end) {
+            last = i + 1;
+            if ((last >= Reading.RdCount(w)) || (Physical.RdNeighbor(w, i, last) == 0) || (Reading.RdGet(w, last, Evidence.HdLine()) != Reading.RdGet(w, i, Evidence.HdLine()))) {
+                return -1;
+            }
+            a = Reading.RdGet(w, last, Evidence.HdTstart());
+            end = a + Reading.RdGet(w, last, Evidence.HdTlen());
+        }
+        if ((end - a) != 2) {
+            return -1;
+        }
+        c = emon.Port.CellsAt(s, a);
+        if ((c != 37) || (emon.Port.CellsAt(s, a + 1) != 41)) {
+            return -1;
+        }
+        return last + 1;
+    }
     internal static int SiLabels(System.Text.StringBuilder t, emon.Port.Cells rows, emon.Port.Cells used, int occupied, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int i = 0;
         int end = 0;
@@ -9884,7 +9956,7 @@ public static class Semantic {
                     role = part;
                 }
             }
-            if ((role > 0) && (emon.Port.CellsAt(used, i) == 0) && (SiGuideCaption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (Physical.RdNeighbor(w, i - 1, i) == 0) || (Reading.RdGet(w, i - 1, Evidence.HdLine()) != Reading.RdGet(w, i, Evidence.HdLine())) || ((SiSummaryAmount(role) == 1) && (SiCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= Reading.RdCount(w)) || (Physical.RdNeighbor(w, best - 1, best) == 0) || (Reading.RdGet(w, best, Evidence.HdLine()) != Reading.RdGet(w, i, Evidence.HdLine())) || (Physical.RdNumber(w, s, best) > 0))) {
+            if ((role > 0) && (emon.Port.CellsAt(used, i) == 0) && (SiGuideCaption(w, s, i, role, keys, idx, q, work, hits) == 0) && ((i == 0) || (Physical.RdNeighbor(w, i - 1, i) == 0) || (Reading.RdGet(w, i - 1, Evidence.HdLine()) != Reading.RdGet(w, i, Evidence.HdLine())) || ((SiSummaryAmount(role) == 1) && (SiCaptionPrice(w, s, used, i, best) >= 0))) && ((best >= Reading.RdCount(w)) || (Physical.RdNeighbor(w, best - 1, best) == 0) || (Reading.RdGet(w, best, Evidence.HdLine()) != Reading.RdGet(w, i, Evidence.HdLine())) || (Physical.RdNumber(w, s, best) > 0) || (SiRateTail(w, s, best) >= 0))) {
                 SiStacked(w, s, rows, used, raw, i, best, role, occupied);
                 if (count > 0) {
                     emon.Port.TextCp(t, 44);

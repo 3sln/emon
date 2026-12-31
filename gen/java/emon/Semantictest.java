@@ -732,6 +732,45 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siBareLongDigits(w, s, 2, 3), 0, "eight digits");
         emon.Testport.assertEq(Semantic.siBareLongDigits(w, s, 0, 2), 0, "a value of two words");
     }
+    public static void testAThinSpaceFigureLeftOfItsCaptionIsItsPrice() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells used = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("13931,00€TotalHT"));
+        sitBasketWord(w, 100, 100, 0, 0, 2);
+        sitBasketWord(w, 530, 100, 0, 2, 6);
+        sitBasketWord(w, 1000, 100, 0, 8, 1);
+        sitBasketWord(w, 1500, 100, 0, 9, 5);
+        sitBasketWord(w, 2000, 100, 0, 14, 2);
+        emon.Port.cellsPush(used, 0);
+        emon.Port.cellsPush(used, 0);
+        emon.Port.cellsPush(used, 0);
+        emon.Port.cellsPush(used, 0);
+        emon.Port.cellsPush(used, 0);
+        emon.Testport.assertEq(Semantic.siCaptionPrice(w, s, used, 3, 5), 0, "the group head is the price");
+        emon.Port.cellsSet(w, (1 * 19) + 1, 700);
+        emon.Port.cellsSet(w, (1 * 19) + 3, 1100);
+        emon.Port.cellsSet(w, (2 * 19) + 1, 1150);
+        emon.Port.cellsSet(w, (2 * 19) + 3, 1450);
+        emon.Testport.assertEq(Semantic.siCaptionPrice(w, s, used, 3, 5), -1, "a number at a word space is another column");
+    }
+    public static void testABracketedRateEndsACaption() {
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        sitLoad(s, emon.Testport.textBlob("TVA(20%)IVA(21%)(20)(2,5%)"));
+        sitBasketWord(w, 100, 100, 0, 0, 3);
+        sitBasketWord(w, 600, 100, 0, 3, 5);
+        sitBasketWord(w, 100, 300, 1, 8, 3);
+        sitBasketWord(w, 600, 300, 1, 11, 3);
+        sitBasketWord(w, 1050, 300, 1, 14, 2);
+        sitBasketWord(w, 100, 500, 2, 16, 4);
+        sitBasketWord(w, 100, 700, 3, 20, 6);
+        emon.Testport.assertEq(Semantic.siRateTail(w, s, 1), 2, "(20%)");
+        emon.Testport.assertEq(Semantic.siRateTail(w, s, 3), 5, "(21 %)");
+        emon.Testport.assertEq(Semantic.siRateTail(w, s, 0), -1, "a caption word");
+        emon.Testport.assertEq(Semantic.siRateTail(w, s, 5), -1, "no percent sign");
+        emon.Testport.assertEq(Semantic.siRateTail(w, s, 6), 7, "(2,5%)");
+    }
     public static void testALabelledRowEndsTheAddress() {
         emon.Port.Cells w = emon.Port.newCells();
         emon.Port.Cells s = emon.Port.newCells();

@@ -193,7 +193,7 @@ pub mod fr {
         pub const SHARD: &str = "041fr--\tespèces\n051fr--\tmonnaie\n051fr--\tmonnaie rendue\n061fr--\tpourboire\n081fr--\tnombre articles\n551fr--\tarrondi\n561fr--\tfrais de service\n571fr--\tinclus\n601fr--\tcarte bancaire\n601fr--\tmastercard\n601fr--\tvisa\n621fr--\treçu\n871fr--\tautorisation\n881fr--\tpuce\n881fr--\tsans contact\n";
     }
     pub mod statement {
-        pub const SHARD: &str = "122fr--\tsolde\n132fr--\tcrédit\n142fr--\tdébit\n592fr--\tbanque\n672fr--\tancien solde\n672fr--\tsolde antérieur\n672fr--\tsolde initial\n672fr--\tsolde précédent\n682fr--\tnouveau solde\n682fr--\tsolde de clôture\n682fr--\tsolde du relevé\n682fr--\tsolde final\n702fr--\tpaiement minimum\n742fr--\ttotal crédits\n742fr--\ttotal des crédits\n752fr--\ttotal des débits\n752fr--\ttotal débits\n762fr--\tfrais actuels\n862fr--\téchoué\n";
+        pub const SHARD: &str = "122fr--\tsolde\n132fr--\tcrédit\n142fr--\tdébit\n592fr--\tbanque\n672fr--\tancien solde\n672fr--\tsolde antérieur\n672fr--\tsolde initial\n672fr--\tsolde précédent\n682fr--\tnouveau solde\n682fr--\tsolde de clôture\n682fr--\tsolde du relevé\n682fr--\tsolde final\n702fr--\tpaiement minimum\n742fr--\ttotal crédit\n742fr--\ttotal crédits\n742fr--\ttotal des crédits\n752fr--\ttotal des débits\n752fr--\ttotal débit\n752fr--\ttotal débits\n762fr--\tfrais actuels\n862fr--\téchoué\n";
     }
     pub mod identity {
         pub const SHARD: &str = "163fr--\tnom\n163fr--\tnom complet\n173fr--\tadresse\n183fr--\tcourriel\n193fr--\tmob\n193fr--\ttel\n193fr--\ttél\n193fr--\ttéléphone\n203fr--\tnuméro de sécurité sociale\n213fr--\tdate de naissance\n273fr--\tprénom\n283fr--\tnom de famille\n293fr--\tcode postal\n";
