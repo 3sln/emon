@@ -23348,3 +23348,31 @@ de facture` took the next heading, `Montant`, as an issue date.
   now takes the first table row's date (`27/09/2025`). That is a real
   date, but it is not the document's issue date.
 - [ ] **Signed off** (maintainer)
+
+### D1270: statement, payslip and utility-bill captions
+
+Captions the diverse dev split prints and the lexicon lacked:
+
+- [x] en statement: `total paid in` and `total money in` as
+  credits_total; `total paid out` and `total money out` as
+  debits_total. UK banks print paid in and paid out.
+- [x] de payslip:
+  - gross_pay: `gesamtbrutto`, `bruttobezüge`, `bruttoentgelt`.
+  - net_pay: `nettobezüge`, `auszahlungsbetrag`.
+  - deductions_total: `gesetzliche abzüge`, `summe abzüge`.
+  - Bare `netto` is left out: on a German invoice it is the net
+    subtotal.
+- [x] es payslip:
+  - gross_pay: `salario bruto`, `total devengado`.
+  - net_pay: `salario neto`.
+  - deductions_total: `total a deducir`.
+- [x] Utility bills: current_charges `verbrauchskosten` (de) and
+  `当月料金` (ja).
+- [x] Diverse dev split: 7 more fields correct, none lost.
+- [x] cc265 against 264: no record changes. res, holdout, 137 replays,
+  81 table pins, general layouts, receipts and sdk are unchanged.
+- [ ] Open:
+  - The wrapped side-panel caption `Balance Brought / Forward`, with
+    its value between the two lines (syn-bank-statement-08).
+  - German `Netto` on payslips.
+- [ ] **Signed off** (maintainer)

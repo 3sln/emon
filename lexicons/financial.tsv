@@ -939,8 +939,11 @@ en	generic	net_pay	net salary
 fr	generic	net_pay	net à payer avant impôt
 de	generic	net_pay	nettolohn
 de	generic	net_pay	nettogehalt
+de	generic	net_pay	nettobezüge
+de	generic	net_pay	auszahlungsbetrag
 es	generic	net_pay	líquido a percibir
 es	generic	net_pay	sueldo neto
+es	generic	net_pay	salario neto
 fi	generic	net_pay	nettopalkka
 sv	generic	net_pay	nettolön
 da	generic	net_pay	nettoløn
@@ -951,7 +954,14 @@ en	generic	gross_pay	gross earnings
 en	generic	gross_pay	gross salary
 fr	generic	gross_pay	salaire brut
 de	generic	gross_pay	bruttolohn
+de	generic	deductions_total	gesetzliche abzüge
+de	generic	deductions_total	summe abzüge
+de	generic	gross_pay	gesamtbrutto
+de	generic	gross_pay	bruttobezüge
+de	generic	gross_pay	bruttoentgelt
 es	generic	gross_pay	sueldo bruto
+es	generic	gross_pay	salario bruto
+es	generic	gross_pay	total devengado
 fi	generic	gross_pay	bruttopalkka
 sv	generic	gross_pay	bruttolön
 da	generic	gross_pay	bruttoløn
@@ -959,6 +969,7 @@ nb	generic	gross_pay	bruttolønn
 ja	generic	gross_pay	総支給額
 en	generic	deductions_total	total deductions
 es	generic	deductions_total	total deducciones
+es	generic	deductions_total	total a deducir
 sv	generic	deductions_total	summa avdrag
 fi	generic	deductions_total	vähennykset yhteensä
 ja	generic	deductions_total	控除合計
@@ -967,6 +978,8 @@ en	statement	credits_total	total deposits
 en	statement	credits_total	total deposit amount
 en	statement	credits_total	total incoming
 en	statement	credits_total	inflows
+en	statement	credits_total	total paid in
+en	statement	credits_total	total money in
 es	statement	credits_total	total abonos
 fr	statement	credits_total	total des crédits
 fr	statement	credits_total	total crédits
@@ -978,6 +991,8 @@ en	statement	debits_total	total withdrawals
 en	statement	debits_total	total withdrawal amount
 en	statement	debits_total	total outgoing
 en	statement	debits_total	outflows
+en	statement	debits_total	total paid out
+en	statement	debits_total	total money out
 es	statement	debits_total	total cargos
 fr	statement	debits_total	total des débits
 fr	statement	debits_total	total débits
@@ -988,6 +1003,8 @@ en	statement	current_charges	current charges
 en	statement	current_charges	new charges
 fr	statement	current_charges	frais actuels
 es	statement	current_charges	cargos actuales
+de	statement	current_charges	verbrauchskosten
+ja	statement	current_charges	当月料金
 en	generic	amount_due	remaining balance
 en	generic	amount_due	balance outstanding
 en	generic	amount_due	please pay
