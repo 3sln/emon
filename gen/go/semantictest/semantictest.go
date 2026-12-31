@@ -760,6 +760,21 @@ func sitBasketWord(w *port.Cells, x int32, y int32, line int32, off int32, size 
 	return 0
 }
 
+func TestConsecutiveItemsMakeTheSubtotal(emonT *testing.T) {
+	var a *port.Cells = port.NewCells()
+	port.CellsPush(a, 107)
+	port.CellsPush(a, 775)
+	port.CellsPush(a, 600)
+	port.CellsPush(a, 995)
+	port.CellsPush(a, 995)
+	port.CellsPush(a, 595)
+	port.CellsPush(a, 2195)
+	port.CellsPush(a, 2495)
+	port.AssertEq(emonT, semantic.SiRunSumsTo(a, 8650), 1, "the seven items after the stray line")
+	port.AssertEq(emonT, semantic.SiRunSumsTo(a, 1375), 0, "two items alone are no basket")
+	port.AssertEq(emonT, semantic.SiRunSumsTo(a, 8700), 0, "no run makes 87.00")
+}
+
 func TestARowAboveAllBeforeItRanksFirstInAReceiptHeader(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiRowRank(2886, 3468, 2886, 390, 11), 0, "KALOOKI'S, above the first row read and the page's first line")
 	port.AssertEq(emonT, semantic.SiRowRank(3828, 3468, 2886, 300, 1), 1, "the second row, under the first")

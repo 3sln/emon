@@ -23042,3 +23042,37 @@ picks the merchant among the first five rows it reads, so `0 cts.` won.
   (`Finnegan's Way Check 822819`). The words are evenly spaced, and
   cutting at `Check` needs a label the lexicon does not have.
 - [ ] **Signed off** (maintainer)
+
+### D1258: a sale written out in full is a receipt
+
+SRD 1052 (Nancy's, a restaurant check) had a null genre. Its labels are
+`SUBTOTAL`, `Tax` and `DUE`, and none of them is a receipt's own. But
+its seven items sum to the 86.50 subtotal, and 86.50 + 7.68 is the
+94.18 due.
+
+- [x] `si-sales-balance` (`kin/semantic.kin`), with `si-run-sums-to`,
+  `si-row-amount-of` and `si-has-row`. It holds when both of these do:
+  - Three or more consecutive items sum to a subtotal row. A run is
+    needed because a stray `Check 107` line was read as the first item.
+  - That subtotal plus a tax row equals a total or amount-due row.
+- [x] As in D1184, it only promotes from null, and only when no column
+  voted (`flags` mod 4 = 0). It runs after every pass, just before the
+  genre is emitted, so no pass runs with a changed prior. This keeps
+  the backlog's rule for CORD's genre-null receipts: "do not flip
+  genre".
+- [x] An invoice balances the same way, and there is no invoice genre
+  yet. An invoice number, order number or due date keeps the genre
+  null.
+  - cc249 ran without that condition. It turned the deck's five sample
+    invoices (en, es, de, fr, ja) and the synth invoice into receipts.
+- [x] Law (semantictest): `test-consecutive-items-make-the-subtotal`.
+- [x] Results (cc250 against 248): 2 records change, from null to
+  receipt.
+  - cordtest_75. In reconstruction, separate correct counts go from 76
+    to 79, and mapped from 2,252 to 2,251.
+  - cordvalidation_40.
+  - Res, holdout, issue replays, table pins, general layouts, receipts
+    (147, 72, 6) and sdk are the same.
+- [ ] Open: an invoice genre. Today invoices are null by design, so a
+  consumer cannot tell an invoice from an unclassified page.
+- [ ] **Signed off** (maintainer)

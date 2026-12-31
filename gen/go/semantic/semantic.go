@@ -6461,6 +6461,123 @@ func siLaterDecimals(w *port.Cells, s *port.Cells, items *port.Cells, at int32, 
 	return 0
 }
 
+func siRowAmountOf(rows *port.Cells, role int32, nth int32) int32 {
+	// D1258: the amount of the nth money row of a role, or -1.
+	var i int32 = 0
+	var k int32 = 0
+	for i < port.CellsLen(rows) {
+		if (port.CellsAt(rows, i) == role) && (port.CellsAt(rows, i+8) > 0) {
+			if k == nth {
+				return port.CellsAt(rows, i+8)
+			}
+			k += 1
+		}
+		i += 11
+	}
+	return -1
+}
+
+func siHasRow(rows *port.Cells, role int32) int32 {
+	// D1258: 1 when some row has the role.
+	var i int32 = 0
+	for i < port.CellsLen(rows) {
+		if port.CellsAt(rows, i) == role {
+			return 1
+		}
+		i += 11
+	}
+	return 0
+}
+
+func SiRunSumsTo(amounts *port.Cells, target int32) int32 {
+	// D1258: 1 when three or more consecutive amounts sum to target.
+	var n int32 = port.CellsLen(amounts)
+	var a int32 = 0
+	var b int32 = 0
+	var sum int32 = 0
+	for a < n {
+		sum = 0
+		b = a
+		for (b < n) && (sum < target) {
+			sum += port.CellsAt(amounts, b)
+			b += 1
+		}
+		if (sum == target) && ((b - a) >= 3) {
+			return 1
+		}
+		a += 1
+	}
+	return 0
+}
+
+func SiSalesBalance(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, raw *port.Cells) int32 {
+	// D1258 (SRD 1052, a restaurant check): a sale written out in full is a receipt, though none of its labels is a
+	// receipt's own. Three or more consecutive items sum to the subtotal, and the subtotal and its tax make the total or
+	// the amount due. An invoice balances too, and has no genre of its own yet: an invoice or order number, or a due
+	// date, keeps it null.
+	if (siHasRow(rows, SiInvoiceNumber()) == 1) || (siHasRow(rows, SiOrderNumber()) == 1) || (siHasRow(rows, SiDueDate()) == 1) {
+		return 0
+	}
+	var amounts *port.Cells = port.NewCells()
+	var i int32 = 0
+	var p int32 = 0
+	var j int32 = 0
+	var amount int32 = 0
+	var sub int32 = -1
+	var tax int32 = -1
+	var k int32 = 0
+	var m int32 = 0
+	var due int32 = 0
+	var ok int32 = 0
+	for i < port.CellsLen(items) {
+		p = port.CellsAt(items, i+2)
+		j = port.CellsAt(items, i+8)
+		if (p >= 0) && (j > p) && (j <= (p + 2)) {
+			siLabel(w, s, p, j, 0, raw)
+			amount = SiNumber(raw, SiTotal())
+			if (amount > 0) && (amount < 100000000) {
+				port.CellsPush(amounts, amount)
+			}
+		}
+		i += 10
+	}
+	if port.CellsLen(amounts) < 3 {
+		return 0
+	}
+	for (k < 4) && (ok == 0) {
+		sub = siRowAmountOf(rows, SiSubtotal(), k)
+		if sub < 0 {
+			k = 4
+		}
+		if (sub > 0) && (SiRunSumsTo(amounts, sub) == 1) {
+			m = 0
+			for (m < 4) && (ok == 0) {
+				tax = siRowAmountOf(rows, SiTax(), m)
+				if tax < 0 {
+					m = 4
+				}
+				if tax > 0 {
+					j = 0
+					for (j < 4) && (ok == 0) {
+						due = siRowAmountOf(rows, SiTotal(), j)
+						if due == (sub + tax) {
+							ok = 1
+						}
+						due = siRowAmountOf(rows, SiDue(), j)
+						if due == (sub + tax) {
+							ok = 1
+						}
+						j += 1
+					}
+				}
+				m += 1
+			}
+		}
+		k += 1
+	}
+	return ok
+}
+
 func SiCategoryTotals(w *port.Cells, s *port.Cells, rows *port.Cells, items *port.Cells, raw *port.Cells) int32 {
 	var n int32 = port.CellsLen(items)
 	var i int32 = 0
@@ -23989,6 +24106,11 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits)
 	if (doc >= 0) && (genre != 2) {
 		SiCountBeforeTotal(w, s, rows, votes)
+	}
+	// D1258: a null genre becomes receipt when the sale is written out in full, and no column voted.
+	if (genre == 0) && ((flags % 4) == 0) && (SiSalesBalance(w, s, rows, votes, raw) == 1) {
+		genre = 1
+		family = 1
 	}
 	port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":")
 	if genre == 1 {

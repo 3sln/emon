@@ -6292,6 +6292,119 @@ public final class Semantic {
         }
         return 0;
     }
+    public static int siRowAmountOf(emon.Port.Cells rows, int role, int nth) {
+        // D1258: the amount of the nth money row of a role, or -1.
+        int i = 0;
+        int k = 0;
+        while (i < emon.Port.cellsLen(rows)) {
+            if ((emon.Port.cellsAt(rows, i) == role) && (emon.Port.cellsAt(rows, i + 8) > 0)) {
+                if (k == nth) {
+                    return emon.Port.cellsAt(rows, i + 8);
+                }
+                k += 1;
+            }
+            i += 11;
+        }
+        return -1;
+    }
+    public static int siHasRow(emon.Port.Cells rows, int role) {
+        // D1258: 1 when some row has the role.
+        int i = 0;
+        while (i < emon.Port.cellsLen(rows)) {
+            if (emon.Port.cellsAt(rows, i) == role) {
+                return 1;
+            }
+            i += 11;
+        }
+        return 0;
+    }
+    public static int siRunSumsTo(emon.Port.Cells amounts, int target) {
+        // D1258: 1 when three or more consecutive amounts sum to target.
+        int n = emon.Port.cellsLen(amounts);
+        int a = 0;
+        int b = 0;
+        int sum = 0;
+        while (a < n) {
+            sum = 0;
+            b = a;
+            while ((b < n) && (sum < target)) {
+                sum += emon.Port.cellsAt(amounts, b);
+                b += 1;
+            }
+            if ((sum == target) && ((b - a) >= 3)) {
+                return 1;
+            }
+            a += 1;
+        }
+        return 0;
+    }
+    public static int siSalesBalance(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells raw) {
+        // D1258 (SRD 1052, a restaurant check): a sale written out in full is a receipt, though none of its labels is a
+        // receipt's own. Three or more consecutive items sum to the subtotal, and the subtotal and its tax make the total or
+        // the amount due. An invoice balances too, and has no genre of its own yet: an invoice or order number, or a due
+        // date, keeps it null.
+        if ((siHasRow(rows, siInvoiceNumber()) == 1) || (siHasRow(rows, siOrderNumber()) == 1) || (siHasRow(rows, siDueDate()) == 1)) {
+            return 0;
+        }
+        emon.Port.Cells amounts = emon.Port.newCells();
+        int i = 0;
+        int p = 0;
+        int j = 0;
+        int amount = 0;
+        int sub = -1;
+        int tax = -1;
+        int k = 0;
+        int m = 0;
+        int due = 0;
+        int ok = 0;
+        while (i < emon.Port.cellsLen(items)) {
+            p = emon.Port.cellsAt(items, i + 2);
+            j = emon.Port.cellsAt(items, i + 8);
+            if ((p >= 0) && (j > p) && (j <= (p + 2))) {
+                siLabel(w, s, p, j, 0, raw);
+                amount = siNumber(raw, siTotal());
+                if ((amount > 0) && (amount < 100000000)) {
+                    emon.Port.cellsPush(amounts, amount);
+                }
+            }
+            i += 10;
+        }
+        if (emon.Port.cellsLen(amounts) < 3) {
+            return 0;
+        }
+        while ((k < 4) && (ok == 0)) {
+            sub = siRowAmountOf(rows, siSubtotal(), k);
+            if (sub < 0) {
+                k = 4;
+            }
+            if ((sub > 0) && (siRunSumsTo(amounts, sub) == 1)) {
+                m = 0;
+                while ((m < 4) && (ok == 0)) {
+                    tax = siRowAmountOf(rows, siTax(), m);
+                    if (tax < 0) {
+                        m = 4;
+                    }
+                    if (tax > 0) {
+                        j = 0;
+                        while ((j < 4) && (ok == 0)) {
+                            due = siRowAmountOf(rows, siTotal(), j);
+                            if (due == (sub + tax)) {
+                                ok = 1;
+                            }
+                            due = siRowAmountOf(rows, siDue(), j);
+                            if (due == (sub + tax)) {
+                                ok = 1;
+                            }
+                            j += 1;
+                        }
+                    }
+                    m += 1;
+                }
+            }
+            k += 1;
+        }
+        return ok;
+    }
     public static int siCategoryTotals(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells items, emon.Port.Cells raw) {
         int n = emon.Port.cellsLen(items);
         int i = 0;
@@ -23458,6 +23571,11 @@ public final class Semantic {
         siFooterCounts(w, s, keys, idx, rows, votes, q, work, hits);
         if ((doc >= 0) && (genre != 2)) {
             siCountBeforeTotal(w, s, rows, votes);
+        }
+        // D1258: a null genre becomes receipt when the sale is written out in full, and no column voted.
+        if ((genre == 0) && ((flags % 4) == 0) && (siSalesBalance(w, s, rows, votes, raw) == 1)) {
+            genre = 1;
+            family = 1;
         }
         emon.Port.textAscii(t, "{\"emon-interpretation\":2,\"genre\":");
         if (genre == 1) {

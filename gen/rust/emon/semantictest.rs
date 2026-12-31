@@ -748,6 +748,21 @@ pub(crate) fn sit_basket_word(mut w: &mut crate::port::Cells, x: i32, y: i32, li
     return 0;
 }
 #[test]
+fn test_consecutive_items_make_the_subtotal() {
+    let a: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    crate::port::cells_push(a, 107);
+    crate::port::cells_push(a, 775);
+    crate::port::cells_push(a, 600);
+    crate::port::cells_push(a, 995);
+    crate::port::cells_push(a, 995);
+    crate::port::cells_push(a, 595);
+    crate::port::cells_push(a, 2195);
+    crate::port::cells_push(a, 2495);
+    crate::testport::assert_eq(si_run_sums_to(a, 8650), 1, "the seven items after the stray line");
+    crate::testport::assert_eq(si_run_sums_to(a, 1375), 0, "two items alone are no basket");
+    crate::testport::assert_eq(si_run_sums_to(a, 8700), 0, "no run makes 87.00");
+}
+#[test]
 fn test_a_row_above_all_before_it_ranks_first_in_a_receipt_header() {
     crate::testport::assert_eq(si_row_rank(2886, 3468, 2886, 390, 11), 0, "KALOOKI'S, above the first row read and the page's first line");
     crate::testport::assert_eq(si_row_rank(3828, 3468, 2886, 300, 1), 1, "the second row, under the first");

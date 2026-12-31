@@ -6303,6 +6303,119 @@ pub(crate) fn si_later_decimals(w: &mut crate::port::Cells, s: &mut crate::port:
     }
     return 0;
 }
+pub(crate) fn si_row_amount_of(rows: &mut crate::port::Cells, role: i32, nth: i32) -> i32 {
+    // D1258: the amount of the nth money row of a role, or -1.
+    let mut i: i32 = 0;
+    let mut k: i32 = 0;
+    while i < crate::port::cells_len(rows) {
+        if (crate::port::cells_at(rows, i) == role) && (crate::port::cells_at(rows, i + 8) > 0) {
+            if k == nth {
+                return crate::port::cells_at(rows, i + 8);
+            }
+            k += 1;
+        }
+        i += 11;
+    }
+    return -1;
+}
+pub(crate) fn si_has_row(rows: &mut crate::port::Cells, role: i32) -> i32 {
+    // D1258: 1 when some row has the role.
+    let mut i: i32 = 0;
+    while i < crate::port::cells_len(rows) {
+        if crate::port::cells_at(rows, i) == role {
+            return 1;
+        }
+        i += 11;
+    }
+    return 0;
+}
+pub fn si_run_sums_to(amounts: &mut crate::port::Cells, target: i32) -> i32 {
+    // D1258: 1 when three or more consecutive amounts sum to target.
+    let n: i32 = crate::port::cells_len(amounts);
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut sum: i32 = 0;
+    while a < n {
+        sum = 0;
+        b = a;
+        while (b < n) && (sum < target) {
+            sum += crate::port::cells_at(amounts, b);
+            b += 1;
+        }
+        if (sum == target) && ((b - a) >= 3) {
+            return 1;
+        }
+        a += 1;
+    }
+    return 0;
+}
+pub fn si_sales_balance(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
+    // D1258 (SRD 1052, a restaurant check): a sale written out in full is a receipt, though none of its labels is a
+    // receipt's own. Three or more consecutive items sum to the subtotal, and the subtotal and its tax make the total or
+    // the amount due. An invoice balances too, and has no genre of its own yet: an invoice or order number, or a due
+    // date, keeps it null.
+    if (si_has_row(rows, si_invoice_number()) == 1) || (si_has_row(rows, si_order_number()) == 1) || (si_has_row(rows, si_due_date()) == 1) {
+        return 0;
+    }
+    let amounts: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut p: i32 = 0;
+    let mut j: i32 = 0;
+    let mut amount: i32 = 0;
+    let mut sub: i32 = -1;
+    let mut tax: i32 = -1;
+    let mut k: i32 = 0;
+    let mut m: i32 = 0;
+    let mut due: i32 = 0;
+    let mut ok: i32 = 0;
+    while i < crate::port::cells_len(items) {
+        p = crate::port::cells_at(items, i + 2);
+        j = crate::port::cells_at(items, i + 8);
+        if (p >= 0) && (j > p) && (j <= (p + 2)) {
+            si_label(w, s, p, j, 0, raw);
+            amount = si_number(raw, si_total());
+            if (amount > 0) && (amount < 100000000) {
+                crate::port::cells_push(amounts, amount);
+            }
+        }
+        i += 10;
+    }
+    if crate::port::cells_len(amounts) < 3 {
+        return 0;
+    }
+    while (k < 4) && (ok == 0) {
+        sub = si_row_amount_of(rows, si_subtotal(), k);
+        if sub < 0 {
+            k = 4;
+        }
+        if (sub > 0) && (si_run_sums_to(amounts, sub) == 1) {
+            m = 0;
+            while (m < 4) && (ok == 0) {
+                tax = si_row_amount_of(rows, si_tax(), m);
+                if tax < 0 {
+                    m = 4;
+                }
+                if tax > 0 {
+                    j = 0;
+                    while (j < 4) && (ok == 0) {
+                        due = si_row_amount_of(rows, si_total(), j);
+                        if due == (sub + tax) {
+                            ok = 1;
+                        }
+                        due = si_row_amount_of(rows, si_due(), j);
+                        if due == (sub + tax) {
+                            ok = 1;
+                        }
+                        j += 1;
+                    }
+                }
+                m += 1;
+            }
+        }
+        k += 1;
+    }
+    return ok;
+}
 pub fn si_category_totals(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, mut items: &mut crate::port::Cells, mut raw: &mut crate::port::Cells) -> i32 {
     let n: i32 = crate::port::cells_len(items);
     let mut i: i32 = 0;
@@ -23469,6 +23582,11 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     si_footer_counts(w, s, keys, idx, rows, votes, q, work, hits);
     if (doc >= 0) && (genre != 2) {
         si_count_before_total(w, s, rows, votes);
+    }
+    // D1258: a null genre becomes receipt when the sale is written out in full, and no column voted.
+    if (genre == 0) && ((flags % 4) == 0) && (si_sales_balance(w, s, rows, votes, raw) == 1) {
+        genre = 1;
+        family = 1;
     }
     crate::port::text_ascii(t, "{\"emon-interpretation\":2,\"genre\":");
     if genre == 1 {

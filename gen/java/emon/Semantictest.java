@@ -719,6 +719,20 @@ public final class Semantictest {
         emon.Port.cellsSet(w, at + 13, line);
         return 0;
     }
+    public static void testConsecutiveItemsMakeTheSubtotal() {
+        emon.Port.Cells a = emon.Port.newCells();
+        emon.Port.cellsPush(a, 107);
+        emon.Port.cellsPush(a, 775);
+        emon.Port.cellsPush(a, 600);
+        emon.Port.cellsPush(a, 995);
+        emon.Port.cellsPush(a, 995);
+        emon.Port.cellsPush(a, 595);
+        emon.Port.cellsPush(a, 2195);
+        emon.Port.cellsPush(a, 2495);
+        emon.Testport.assertEq(Semantic.siRunSumsTo(a, 8650), 1, "the seven items after the stray line");
+        emon.Testport.assertEq(Semantic.siRunSumsTo(a, 1375), 0, "two items alone are no basket");
+        emon.Testport.assertEq(Semantic.siRunSumsTo(a, 8700), 0, "no run makes 87.00");
+    }
     public static void testARowAboveAllBeforeItRanksFirstInAReceiptHeader() {
         emon.Testport.assertEq(Semantic.siRowRank(2886, 3468, 2886, 390, 11), 0, "KALOOKI'S, above the first row read and the page's first line");
         emon.Testport.assertEq(Semantic.siRowRank(3828, 3468, 2886, 300, 1), 1, "the second row, under the first");

@@ -744,6 +744,21 @@ public static class Semantictest {
         return 0;
     }
     [Xunit.Fact]
+    public static void TestConsecutiveItemsMakeTheSubtotal() {
+        emon.Port.Cells a = emon.Port.NewCells();
+        emon.Port.CellsPush(a, 107);
+        emon.Port.CellsPush(a, 775);
+        emon.Port.CellsPush(a, 600);
+        emon.Port.CellsPush(a, 995);
+        emon.Port.CellsPush(a, 995);
+        emon.Port.CellsPush(a, 595);
+        emon.Port.CellsPush(a, 2195);
+        emon.Port.CellsPush(a, 2495);
+        emon.Testport.AssertEq(Semantic.SiRunSumsTo(a, 8650), 1, "the seven items after the stray line");
+        emon.Testport.AssertEq(Semantic.SiRunSumsTo(a, 1375), 0, "two items alone are no basket");
+        emon.Testport.AssertEq(Semantic.SiRunSumsTo(a, 8700), 0, "no run makes 87.00");
+    }
+    [Xunit.Fact]
     public static void TestARowAboveAllBeforeItRanksFirstInAReceiptHeader() {
         emon.Testport.AssertEq(Semantic.SiRowRank(2886, 3468, 2886, 390, 11), 0, "KALOOKI'S, above the first row read and the page's first line");
         emon.Testport.AssertEq(Semantic.SiRowRank(3828, 3468, 2886, 300, 1), 1, "the second row, under the first");
