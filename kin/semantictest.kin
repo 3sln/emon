@@ -594,7 +594,10 @@
     (assert-eq (si-minus-number w s 1) 1 "-1.250,00")
     (assert-eq (si-minus-number w s 2) 0 "no decimals")
     (assert-eq (si-minus-number w s 3) 0 "one decimal")
-    (assert-eq (si-minus-number w s 4) 0 "no whole part")))
+    (assert-eq (si-minus-number w s 4) 0 "no whole part")
+    (sit-load s (text-blob "-$2,428.24"))
+    (sit-basket-word w 100 1100 5 0 10)
+    (assert-eq (si-minus-number w s 5) 1 "D1267: -$2,428.24")))
 
 ;; D1262 (SRD 1046, Araxi Burger): the address ran on through `Server: Valerie P` into the items. A row opening with a
 ;; label ends the address; the address's own first row may carry one, and a row without one goes on.

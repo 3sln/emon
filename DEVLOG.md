@@ -23284,3 +23284,29 @@ not signed.
 - [ ] Open: the 7 payments with no row (utility bills, remittance
   advices, bsb-002, Japanese captions).
 - [ ] **Signed off** (maintainer)
+
+### D1267: payment captions on remittance advices and utility bills
+
+After D1266, the diverse dev split had 7 payments with no row. Four of
+them were captions the lexicon lacked:
+- `Montant payé` (fr remittance advice)
+- `Total pagado` (es remittance advice)
+- `振込金額` (ja remittance advice)
+- `Zahlungseingang` (de utility bill)
+
+- [x] Lexicon: those four as `payment`, each beside an existing key of
+  its language.
+- [x] `si-minus-number` accepts a currency symbol after the minus
+  (`-$2,428.24`). Law case in
+  `test-a-minus-then-a-figure-is-a-signed-figure`.
+- [x] Diverse dev split: 4 more payments correct, so payments are 12
+  right, none wrong and 3 missing.
+- [x] cc262 against 261: no record changes. res, holdout, 137 replays,
+  81 table pins, general layouts, receipts and sdk are unchanged.
+- [ ] Open:
+  - `Payments and Credits -$2,428.24` (syn-credit-card-statement-08).
+    `mn-code` reads the currency from a figure's first and last
+    characters, so the leading minus hides the `$`.
+  - `Date de facture` / `Fecha de factura` take the column heading
+    `Montant` / `Importe` as a date on the remittance advices.
+- [ ] **Signed off** (maintainer)

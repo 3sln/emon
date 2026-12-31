@@ -813,6 +813,9 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiMinusNumber(w, s, 2), 0, "no decimals");
         emon.Testport.AssertEq(Semantic.SiMinusNumber(w, s, 3), 0, "one decimal");
         emon.Testport.AssertEq(Semantic.SiMinusNumber(w, s, 4), 0, "no whole part");
+        SitLoad(s, emon.Testport.TextBlob("-$2,428.24"));
+        SitBasketWord(w, 100, 1100, 5, 0, 10);
+        emon.Testport.AssertEq(Semantic.SiMinusNumber(w, s, 5), 1, "D1267: -$2,428.24");
     }
     [Xunit.Fact]
     public static void TestALabelledRowEndsTheAddress() {

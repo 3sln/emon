@@ -4815,10 +4815,13 @@
 ;; denominated amount on the same page and reading, never an isolated number.
 (defn ^:pub ^I32 si-minus-number [^Cells w ^Cells s ^I32 i]
   (comment "A minus sign, then digits and grouping marks ending in a mark and two decimals: -696,55 or -1.250,00.")
+  (comment "D1267: a currency symbol may follow the minus: -$2,428.24.")
   (let [^I32 a (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen)) ^:mut ^I32 j 1 ^:mut ^I32 c 0]
     (if (or (< n 5) (> n 16)) (return 0))
     (if (and (!= (cells-at s a) 45) (!= (cells-at s a) 8722)) (return 0))
-    (if (or (< (cells-at s (+ a 1)) 48) (> (cells-at s (+ a 1)) 57)) (return 0))
+    (if (and (> n 5) (or (== (cells-at s (+ a 1)) 36) (== (cells-at s (+ a 1)) 163) (== (cells-at s (+ a 1)) 8364)))
+      (set j 2))
+    (if (or (< (cells-at s (+ a j)) 48) (> (cells-at s (+ a j)) 57)) (return 0))
     (set c (cells-at s (+ a n -3)))
     (if (and (!= c 44) (!= c 46)) (return 0))
     (while (< j n)

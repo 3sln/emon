@@ -829,6 +829,9 @@ func TestAMinusThenAFigureIsASignedFigure(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiMinusNumber(w, s, 2), 0, "no decimals")
 	port.AssertEq(emonT, semantic.SiMinusNumber(w, s, 3), 0, "one decimal")
 	port.AssertEq(emonT, semantic.SiMinusNumber(w, s, 4), 0, "no whole part")
+	sitLoad(s, port.TextBlob("-$2,428.24"))
+	sitBasketWord(w, 100, 1100, 5, 0, 10)
+	port.AssertEq(emonT, semantic.SiMinusNumber(w, s, 5), 1, "D1267: -$2,428.24")
 }
 
 func TestALabelledRowEndsTheAddress(emonT *testing.T) {

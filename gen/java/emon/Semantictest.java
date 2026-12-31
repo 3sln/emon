@@ -785,6 +785,9 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siMinusNumber(w, s, 2), 0, "no decimals");
         emon.Testport.assertEq(Semantic.siMinusNumber(w, s, 3), 0, "one decimal");
         emon.Testport.assertEq(Semantic.siMinusNumber(w, s, 4), 0, "no whole part");
+        sitLoad(s, emon.Testport.textBlob("-$2,428.24"));
+        sitBasketWord(w, 100, 1100, 5, 0, 10);
+        emon.Testport.assertEq(Semantic.siMinusNumber(w, s, 5), 1, "D1267: -$2,428.24");
     }
     public static void testALabelledRowEndsTheAddress() {
         emon.Port.Cells w = emon.Port.newCells();

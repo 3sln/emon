@@ -817,6 +817,9 @@ fn test_a_minus_then_a_figure_is_a_signed_figure() {
     crate::testport::assert_eq(si_minus_number(w, s, 2), 0, "no decimals");
     crate::testport::assert_eq(si_minus_number(w, s, 3), 0, "one decimal");
     crate::testport::assert_eq(si_minus_number(w, s, 4), 0, "no whole part");
+    sit_load(s, &crate::testport::text_blob("-$2,428.24")[..]);
+    sit_basket_word(w, 100, 1100, 5, 0, 10);
+    crate::testport::assert_eq(si_minus_number(w, s, 5), 1, "D1267: -$2,428.24");
 }
 #[test]
 fn test_a_labelled_row_ends_the_address() {

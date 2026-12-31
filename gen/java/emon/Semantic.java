@@ -9163,6 +9163,7 @@ public final class Semantic {
     }
     public static int siMinusNumber(emon.Port.Cells w, emon.Port.Cells s, int i) {
         // A minus sign, then digits and grouping marks ending in a mark and two decimals: -696,55 or -1.250,00.
+        // D1267: a currency symbol may follow the minus: -$2,428.24.
         int a = Reading.rdGet(w, i, Evidence.hdTstart());
         int n = Reading.rdGet(w, i, Evidence.hdTlen());
         int j = 1;
@@ -9173,7 +9174,10 @@ public final class Semantic {
         if ((emon.Port.cellsAt(s, a) != 45) && (emon.Port.cellsAt(s, a) != 8722)) {
             return 0;
         }
-        if ((emon.Port.cellsAt(s, a + 1) < 48) || (emon.Port.cellsAt(s, a + 1) > 57)) {
+        if ((n > 5) && ((emon.Port.cellsAt(s, a + 1) == 36) || (emon.Port.cellsAt(s, a + 1) == 163) || (emon.Port.cellsAt(s, a + 1) == 8364))) {
+            j = 2;
+        }
+        if ((emon.Port.cellsAt(s, a + j) < 48) || (emon.Port.cellsAt(s, a + j) > 57)) {
             return 0;
         }
         c = emon.Port.cellsAt(s, a + n + -3);

@@ -912,19 +912,23 @@ en	generic	payment	payments and credits
 en	generic	payment	payments received thank you
 es	generic	payment	pagado
 es	generic	payment	importe pagado
+es	generic	payment	total pagado
 es	generic	payment	sus pagos
 es	generic	payment	pago recibido
 fr	generic	payment	acompte versé
 fr	generic	payment	paiements reçus
+fr	generic	payment	montant payé
 fr	generic	payment	règlements reçus
 de	generic	payment	anzahlung
 de	generic	payment	abzgl zahlung
 de	generic	payment	ihre zahlung
+de	generic	payment	zahlungseingang
 de	generic	payment	zahlung
 fi	generic	payment	suoritettu
 fi	generic	payment	ennakkomaksu
 fi	generic	payment	saatu maksu
 ja	generic	payment	ご入金額
+ja	generic	payment	振込金額
 ja	generic	payment	前受金
 sv	generic	payment	inbetalning
 nb	generic	payment	innbetaling

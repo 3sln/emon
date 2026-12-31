@@ -9174,6 +9174,7 @@ pub(crate) fn si_tag(tag: &mut crate::port::Cells, offset: i32) -> i32 {
 }
 pub fn si_minus_number(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
     // A minus sign, then digits and grouping marks ending in a mark and two decimals: -696,55 or -1.250,00.
+    // D1267: a currency symbol may follow the minus: -$2,428.24.
     let a: i32 = rd_get(w, i, hd_tstart());
     let n: i32 = rd_get(w, i, hd_tlen());
     let mut j: i32 = 1;
@@ -9184,7 +9185,10 @@ pub fn si_minus_number(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i
     if (crate::port::cells_at(s, a) != 45) && (crate::port::cells_at(s, a) != 8722) {
         return 0;
     }
-    if (crate::port::cells_at(s, a + 1) < 48) || (crate::port::cells_at(s, a + 1) > 57) {
+    if (n > 5) && ((crate::port::cells_at(s, a + 1) == 36) || (crate::port::cells_at(s, a + 1) == 163) || (crate::port::cells_at(s, a + 1) == 8364)) {
+        j = 2;
+    }
+    if (crate::port::cells_at(s, a + j) < 48) || (crate::port::cells_at(s, a + j) > 57) {
         return 0;
     }
     c = crate::port::cells_at(s, a + n + -3);

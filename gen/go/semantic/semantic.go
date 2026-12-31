@@ -9398,6 +9398,7 @@ func siTag(tag *port.Cells, offset int32) int32 {
 
 func SiMinusNumber(w *port.Cells, s *port.Cells, i int32) int32 {
 	// A minus sign, then digits and grouping marks ending in a mark and two decimals: -696,55 or -1.250,00.
+	// D1267: a currency symbol may follow the minus: -$2,428.24.
 	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
 	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
 	var j int32 = 1
@@ -9408,7 +9409,10 @@ func SiMinusNumber(w *port.Cells, s *port.Cells, i int32) int32 {
 	if (port.CellsAt(s, a) != 45) && (port.CellsAt(s, a) != 8722) {
 		return 0
 	}
-	if (port.CellsAt(s, a+1) < 48) || (port.CellsAt(s, a+1) > 57) {
+	if (n > 5) && ((port.CellsAt(s, a+1) == 36) || (port.CellsAt(s, a+1) == 163) || (port.CellsAt(s, a+1) == 8364)) {
+		j = 2
+	}
+	if (port.CellsAt(s, a+j) < 48) || (port.CellsAt(s, a+j) > 57) {
 		return 0
 	}
 	c = port.CellsAt(s, a+n+-3)
