@@ -1962,6 +1962,110 @@ public final class Table {
         }
         return i;
     }
+    public static int tbInFurniture(emon.Port.Cells fo, int page, int x, int y) {
+        // 2 when (x, y) on page is inside a page number the furniture dropped, 1 in a running title (`fo` rows of 12, kind 1), else 0.
+        int n = emon.Port.cellsLen(fo) / 12;
+        int i = 0;
+        int o = 0;
+        while (i < n) {
+            o = i * 12;
+            if ((emon.Port.cellsAt(fo, o) == 1) && (emon.Port.cellsAt(fo, o + 2) == page) && ((emon.Port.cellsAt(fo, o + 1) == Model.drPageNumber()) || (emon.Port.cellsAt(fo, o + 1) == Model.drRunningTitle())) && (x >= (emon.Port.cellsAt(fo, o + 3) - 100)) && (x <= (emon.Port.cellsAt(fo, o + 5) + 100)) && (y >= (emon.Port.cellsAt(fo, o + 4) - 100)) && (y <= (emon.Port.cellsAt(fo, o + 6) + 100))) {
+                if (emon.Port.cellsAt(fo, o + 1) == Model.drPageNumber()) {
+                    return 2;
+                } else {
+                    return 1;
+                }
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    public static int tbShedFurnitureRows(emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells fo) {
+        // D1254: for each table of three rows or more whose first row has words, all of them inside the furniture's dropped page
+        // numbers and running titles and none spanning down, that row's cells are covered and the rows under it move up one.
+        // The head loses the row when it had it. Answers the rows shed.
+        int nt = emon.Port.cellsLen(tb) / Tagtable.TBS;
+        int k = 0;
+        int b = 0;
+        int c = 0;
+        int cfirst = 0;
+        int cend = 0;
+        int ok = 0;
+        int any = 0;
+        int i = 0;
+        int w = 0;
+        int page = 0;
+        int y0 = 0;
+        int shed = 0;
+        int f = 0;
+        int pn = 0;
+        int filled = 0;
+        while (k < nt) {
+            b = k * Tagtable.TBS;
+            cfirst = emon.Port.cellsAt(tb, b + 9);
+            cend = cfirst + emon.Port.cellsAt(tb, b + 10);
+            page = emon.Port.cellsAt(tb, b);
+            ok = 0;
+            if (emon.Port.cellsAt(tb, b + 7) >= 3) {
+                ok = 1;
+            }
+            any = 0;
+            pn = 0;
+            filled = 0;
+            c = cfirst;
+            while ((ok == 1) && (c < cend)) {
+                if ((emon.Port.cellsAt(tc, c * TCS) == 0) && ((emon.Port.cellsAt(tc, (c * TCS) + 12) & 1) == 0)) {
+                    if (emon.Port.cellsAt(tc, (c * TCS) + 2) > 1) {
+                        ok = 0;
+                    }
+                    i = 0;
+                    while (i < emon.Port.cellsAt(tc, (c * TCS) + 9)) {
+                        w = emon.Port.cellsAt(tw, emon.Port.cellsAt(tc, (c * TCS) + 8) + i);
+                        any = 1;
+                        f = tbInFurniture(fo, page, (Evidence.wdGet(wd, w, Evidence.hdX0()) + Evidence.wdGet(wd, w, Evidence.hdX1())) / 2, (Evidence.wdGet(wd, w, Evidence.hdY0()) + Evidence.wdGet(wd, w, Evidence.hdY1())) / 2);
+                        if (f == 0) {
+                            ok = 0;
+                        }
+                        if (f == 2) {
+                            pn = 1;
+                        }
+                        i += 1;
+                    }
+                    if (emon.Port.cellsAt(tc, (c * TCS) + 9) > 0) {
+                        filled += 1;
+                    }
+                }
+                c += 1;
+            }
+            // a page number in it, or one label alone (a paper's running title): a column head that recurs on every page of a
+            // tax table (`If line 15` three times over) is the furniture's mistake, and the table keeps it
+            if ((ok == 1) && (any == 1) && ((pn == 1) || (filled == 1))) {
+                y0 = 2000000000;
+                c = cfirst;
+                while (c < cend) {
+                    if (emon.Port.cellsAt(tc, c * TCS) == 0) {
+                        emon.Port.cellsSet(tc, (c * TCS) + 12, emon.Port.cellsAt(tc, (c * TCS) + 12) | 1);
+                    } else {
+                        emon.Port.cellsSet(tc, c * TCS, emon.Port.cellsAt(tc, c * TCS) - 1);
+                        if (emon.Port.cellsAt(tc, (c * TCS) + 5) < y0) {
+                            y0 = emon.Port.cellsAt(tc, (c * TCS) + 5);
+                        }
+                    }
+                    c += 1;
+                }
+                emon.Port.cellsSet(tb, b + 7, emon.Port.cellsAt(tb, b + 7) - 1);
+                if (emon.Port.cellsAt(tb, b + 11) > 0) {
+                    emon.Port.cellsSet(tb, b + 11, emon.Port.cellsAt(tb, b + 11) - 1);
+                }
+                if (y0 < 2000000000) {
+                    emon.Port.cellsSet(tb, b + 2, y0);
+                }
+                shed += 1;
+            }
+            k += 1;
+        }
+        return shed;
+    }
     public static int tbEmitDropped(emon.Port.Cells tb, int f, int r, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells text, emon.Port.Cells raw, emon.Port.Cells tmp, emon.Port.Cells ledger) {
         // A header row of fragment f that repeats the first fragment's (P5.4): into the ledger as `duplicate-header-row`,
         // its box, and its cells' text joined by a space.

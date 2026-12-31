@@ -22905,3 +22905,38 @@ partial-grid path, so this rule runs once the cells are placed, before
   - A-15's p. 13 sibling keeps `Not seasonally adjusted` at 2 of 3.
   - p. 35's `Percent of all employees` stays at 2 of 4.
 - [ ] **Signed off** (maintainer)
+
+### D1254: a table's first row of running header leaves it (D1250, D1251)
+
+D1250 and D1251 left the W-4's running header (`Form W-4 (2026)`,
+`Page 5`) as page 5's first table row, though the furniture dropped
+both lines. The model had them twice. Hiding the words from the table
+builder (D1251) cost IRS forms the heading rows under the header's rule.
+So the cut is made after the tables, in the table itself.
+
+- [x] `tb-shed-furniture-rows` (`kin/table.kin`, called by the engine
+  after `tb-build-mode`): a table of three rows or more sheds its first
+  row in these conditions:
+  - Every word of the row is inside a page number or running title in
+    the furniture's ledger (`fo`).
+  - No cell of the row spans down.
+  - The row holds a page number, or is one label alone.
+
+  The row's cells are covered, the rows under it move up, the head loses
+  the row when it had it, and the table's top moves to the new first
+  row.
+- [x] The page-number-or-one-label condition: the 1040 instructions' tax
+  table repeats `If line 15 (taxable income) is—` three times across
+  every page. The furniture takes it for a running title, and without
+  the condition its head lost the first line (irs_11).
+- [x] Law (tabletest): `test-a-first-row-of-the-running-header-leaves-the-table`
+  (the W-4 case, and the tax table's recurring head that stays).
+- [x] Results (cc244 against 242):
+  - W-4 p. 5 starts at its own heads. Form 1120's Schedule C (p. 2) and
+    Schedule L (p. 6) keep their heads and tables without
+    `Form 1120 (2025) | Page N`. irs-f1120 is re-pinned (128 to 126
+    rows).
+  - CLIP loses its running title from three tables (pp. 13, 25, 44).
+  - Records, res, holdout, issue replays, receipts and sdk are the
+    same, and the laws hold on every target.
+- [ ] **Signed off** (maintainer)

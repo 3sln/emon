@@ -2336,6 +2336,92 @@ func TestAGroupLabelTakesNoColumnWhoseHeadItsGroupAlreadyHas(emonT *testing.T) {
 	port.AssertEq(emonT, port.CellsAt(tc, (4*16)+3), 2, "postnatal day 4: still two")
 }
 
+func ttFo(fo *port.Cells, reason int32, x0 int32, y0 int32, x1 int32, y1 int32) int32 {
+	// One line the furniture dropped on page 1 (a ledger row of 12).
+	port.CellsPush(fo, 1)
+	port.CellsPush(fo, reason)
+	port.CellsPush(fo, 1)
+	port.CellsPush(fo, x0)
+	port.CellsPush(fo, y0)
+	port.CellsPush(fo, x1)
+	port.CellsPush(fo, y1)
+	port.CellsPush(fo, 900)
+	port.CellsPush(fo, 0)
+	port.CellsPush(fo, 0)
+	port.CellsPush(fo, 0)
+	port.CellsPush(fo, 0)
+	return 0
+}
+
+func ttThreeRows(tb *port.Cells, tc *port.Cells, tw *port.Cells, wd *port.Cells, et *port.Cells, a []byte, b []byte, c []byte) int32 {
+	// A table of three rows and three columns on page 1: a, b and c in row 0, then two rows of `1.0`.
+	var i int32 = 0
+	for i < tagtable.Tbs {
+		port.CellsPush(tb, 0)
+		i += 1
+	}
+	port.CellsSet(tb, 0, 1)
+	port.CellsSet(tb, 7, 3)
+	port.CellsSet(tb, 8, 3)
+	port.CellsSet(tb, 9, 0)
+	port.CellsSet(tb, 10, 9)
+	port.CellsSet(tb, 11, 1)
+	ttW(wd, et, a, 1000, 0, 5000, 800, 0)
+	ttW(wd, et, b, 21000, 0, 25000, 800, 0)
+	ttW(wd, et, c, 41000, 0, 45000, 800, 0)
+	i = 0
+	for i < 6 {
+		ttW(wd, et, port.TextBlob("1.0"), 1000+((i%3)*20000), 2000+((i/3)*1000), 3000+((i%3)*20000), 2800+((i/3)*1000), 0)
+		i += 1
+	}
+	i = 0
+	for i < 9 {
+		port.CellsPush(tw, i)
+		i += 1
+	}
+	i = 0
+	for i < 9 {
+		ttCell(tc, i/3, i%3, 1, (i%3)*20000, 20000+((i%3)*20000), i, 1)
+		port.CellsSet(tc, (i*16)+5, 0)
+		if (i / 3) > 0 {
+			port.CellsSet(tc, (i*16)+5, 2000+(((i/3)-1)*1000))
+		}
+		i += 1
+	}
+	return 0
+}
+
+func TestAFirstRowOfTheRunningHeaderLeavesTheTable(emonT *testing.T) {
+	var wd *port.Cells = port.NewCells()
+	var et *port.Cells = port.NewCells()
+	var tb *port.Cells = port.NewCells()
+	var tc *port.Cells = port.NewCells()
+	var tw *port.Cells = port.NewCells()
+	var fo *port.Cells = port.NewCells()
+	var wd2 *port.Cells = port.NewCells()
+	var et2 *port.Cells = port.NewCells()
+	var tb2 *port.Cells = port.NewCells()
+	var tc2 *port.Cells = port.NewCells()
+	var tw2 *port.Cells = port.NewCells()
+	var fo2 *port.Cells = port.NewCells()
+	// D1254 (IRS W-4 page 5, Form 1120's schedules): `Form W-4 (2026)` and `Page 5` over the page's first rule were the
+	// first row of its table, though the furniture dropped them. The row goes and the table keeps its other two.
+	ttThreeRows(tb, tc, tw, wd, et, port.TextBlob("Form"), port.TextBlob("W-4"), port.TextBlob("5"))
+	ttFo(fo, model.DrRunningTitle(), 900, 0, 25100, 800)
+	ttFo(fo, model.DrPageNumber(), 40900, 0, 45100, 800)
+	port.AssertEq(emonT, table.TbShedFurnitureRows(tb, tc, tw, wd, fo), 1, "the header row is shed")
+	port.AssertEq(emonT, port.CellsAt(tb, 7), 2, "two rows left")
+	port.AssertEq(emonT, port.CellsAt(tc, 12)&1, 1, "its cells are covered")
+	port.AssertEq(emonT, port.CellsAt(tc, 3*16), 0, "the next row is the first")
+	port.AssertEq(emonT, port.CellsAt(tb, 2), 2000, "the table starts at it")
+	// 1040 instructions' tax table: its column head `If line 15` recurs on every page and the furniture takes it for a
+	// running title, three times over, with no page number: the table keeps the row.
+	ttThreeRows(tb2, tc2, tw2, wd2, et2, port.TextBlob("If"), port.TextBlob("If"), port.TextBlob("If"))
+	ttFo(fo2, model.DrRunningTitle(), 900, 0, 45100, 800)
+	port.AssertEq(emonT, table.TbShedFurnitureRows(tb2, tc2, tw2, wd2, fo2), 0, "a recurring column head stays")
+	port.AssertEq(emonT, port.CellsAt(tb2, 7), 3, "three rows")
+}
+
 func TestALabelOverARuleSpansEveryColumnOfIt(emonT *testing.T) {
 	var wd *port.Cells = port.NewCells()
 	var ln *port.Cells = port.NewCells()

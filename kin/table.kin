@@ -47,7 +47,7 @@
                                  grf-style grf-colour grf-flags gff-page gff-x0 gff-y0 gff-x1 gff-y1 gff-colour go-h go-v gq-artifact-pagination]]
             [emon.model :refer [fk-border-top-width fk-border-top-style fk-border-top-color node-count node-kind node-region-head region-page region-x0 region-x1 region-y0 region-y1
                                 node-new node-set-text node-set-sub node-set-aux node-set-conf node-add-src
-                                node-add-region ledger-add ledger-set-text page-w page-h dr-duplicate-header-row node-set-attr-int node-set-attr-text node-set-align
+                                node-add-region ledger-add ledger-set-text page-w page-h dr-duplicate-header-row dr-page-number dr-running-title node-set-attr-int node-set-attr-text node-set-align
                                 text-append-cp nk-table nk-rowgroup nk-row nk-cell nk-caption
                                 sr-text sr-ocr sr-infer sr-vector sr-struct fl-struct-disagree fl-tag-span-conflict node-add-flag fk-profile fk-columns fk-rowspan fk-colspan
                                 fk-label fk-continued rl-head rl-body rl-foot sy-bold fl-reconstructed fl-seam-gap]]
@@ -1633,6 +1633,70 @@
     (while (and (< i (tb-rows-of tb TBS)) (< (cells-at tb (* i TBS)) page))
       (set i (+ i 1)))
     (return i)))
+
+;; D1254: a table's first row made of the page's running header only (the W-4's `Form W-4 (2026)` and `Page 5` over
+;; the page's first rule) is no row of it: the furniture has the line, and the table keeps the rest.
+(defn ^I32 tb-in-furniture [^Cells fo ^I32 page ^I32 x ^I32 y]
+  (comment "2 when (x, y) on page is inside a page number the furniture dropped, 1 in a running title (`fo` rows of 12, kind 1), else 0.")
+  (let [^I32 n (quot (cells-len fo) 12) ^:mut ^I32 i 0 ^:mut ^I32 o 0]
+    (while (< i n)
+      (do (set o (* i 12))
+          (if (and (== (cells-at fo o) 1) (== (cells-at fo (+ o 2)) page)
+                   (or (== (cells-at fo (+ o 1)) (dr-page-number)) (== (cells-at fo (+ o 1)) (dr-running-title)))
+                   (>= x (- (cells-at fo (+ o 3)) 100)) (<= x (+ (cells-at fo (+ o 5)) 100))
+                   (>= y (- (cells-at fo (+ o 4)) 100)) (<= y (+ (cells-at fo (+ o 6)) 100)))
+            (if (== (cells-at fo (+ o 1)) (dr-page-number)) (return 2) (return 1)))
+          (set i (+ i 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 tb-shed-furniture-rows [^:mut ^Cells tb ^:mut ^Cells tc ^Cells tw ^Cells wd ^Cells fo]
+  (comment "D1254: for each table of three rows or more whose first row has words, all of them inside the furniture's dropped page")
+  (comment "numbers and running titles and none spanning down, that row's cells are covered and the rows under it move up one.")
+  (comment "The head loses the row when it had it. Answers the rows shed.")
+  (let [^I32 nt (quot (cells-len tb) TBS)
+        ^:mut ^I32 k 0 ^:mut ^I32 b 0 ^:mut ^I32 c 0 ^:mut ^I32 cfirst 0 ^:mut ^I32 cend 0 ^:mut ^I32 ok 0 ^:mut ^I32 any 0
+        ^:mut ^I32 i 0 ^:mut ^I32 w 0 ^:mut ^I32 page 0 ^:mut ^I32 y0 0 ^:mut ^I32 shed 0
+        ^:mut ^I32 f 0 ^:mut ^I32 pn 0 ^:mut ^I32 filled 0]
+    (while (< k nt)
+      (do (set b (* k TBS))
+          (set cfirst (cells-at tb (+ b 9)))
+          (set cend (+ cfirst (cells-at tb (+ b 10))))
+          (set page (cells-at tb b))
+          (set ok 0)
+          (if (>= (cells-at tb (+ b 7)) 3) (set ok 1))
+          (set any 0) (set pn 0) (set filled 0)
+          (set c cfirst)
+          (while (and (== ok 1) (< c cend))
+            (do (if (and (== (cells-at tc (* c TCS)) 0) (== (bit-and (cells-at tc (+ (* c TCS) 12)) 1) 0))
+                  (do (if (> (cells-at tc (+ (* c TCS) 2)) 1) (set ok 0))
+                      (set i 0)
+                      (while (< i (cells-at tc (+ (* c TCS) 9)))
+                        (do (set w (cells-at tw (+ (cells-at tc (+ (* c TCS) 8)) i)))
+                            (set any 1)
+                            (set f (tb-in-furniture fo page (quot (+ (wd-get wd w (hd-x0)) (wd-get wd w (hd-x1))) 2)
+                                                    (quot (+ (wd-get wd w (hd-y0)) (wd-get wd w (hd-y1))) 2)))
+                            (if (== f 0) (set ok 0))
+                            (if (== f 2) (set pn 1))
+                            (set i (+ i 1))))
+                      (if (> (cells-at tc (+ (* c TCS) 9)) 0) (set filled (+ filled 1)))))
+                (set c (+ c 1))))
+          (comment "a page number in it, or one label alone (a paper's running title): a column head that recurs on every page of a")
+          (comment "tax table (`If line 15` three times over) is the furniture's mistake, and the table keeps it")
+          (if (and (== ok 1) (== any 1) (or (== pn 1) (== filled 1)))
+            (do (set y0 2000000000)
+                (set c cfirst)
+                (while (< c cend)
+                  (do (if (== (cells-at tc (* c TCS)) 0)
+                        (cells-set tc (+ (* c TCS) 12) (bit-or (cells-at tc (+ (* c TCS) 12)) 1))
+                        (do (cells-set tc (* c TCS) (- (cells-at tc (* c TCS)) 1))
+                            (if (< (cells-at tc (+ (* c TCS) 5)) y0) (set y0 (cells-at tc (+ (* c TCS) 5))))))
+                      (set c (+ c 1))))
+                (cells-set tb (+ b 7) (- (cells-at tb (+ b 7)) 1))
+                (if (> (cells-at tb (+ b 11)) 0) (cells-set tb (+ b 11) (- (cells-at tb (+ b 11)) 1)))
+                (if (< y0 2000000000) (cells-set tb (+ b 2) y0))
+                (set shed (+ shed 1))))
+          (set k (+ k 1))))
+    (return shed)))
 
 (defn ^I32 tb-emit-dropped [^Cells tb ^I32 f ^I32 r ^Cells wd ^Cells et ^Cells tc ^Cells tw
                             ^:mut ^Cells text ^:mut ^Cells raw ^:mut ^Cells tmp ^:mut ^Cells ledger]

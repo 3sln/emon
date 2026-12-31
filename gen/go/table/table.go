@@ -2099,6 +2099,112 @@ func TbSkip(tb *port.Cells, k int32, page int32) int32 {
 	return i
 }
 
+func tbInFurniture(fo *port.Cells, page int32, x int32, y int32) int32 {
+	// 2 when (x, y) on page is inside a page number the furniture dropped, 1 in a running title (`fo` rows of 12, kind 1), else 0.
+	var n int32 = port.CellsLen(fo) / 12
+	var i int32 = 0
+	var o int32 = 0
+	for i < n {
+		o = i * 12
+		if (port.CellsAt(fo, o) == 1) && (port.CellsAt(fo, o+2) == page) && ((port.CellsAt(fo, o+1) == model.DrPageNumber()) || (port.CellsAt(fo, o+1) == model.DrRunningTitle())) && (x >= (port.CellsAt(fo, o+3) - 100)) && (x <= (port.CellsAt(fo, o+5) + 100)) && (y >= (port.CellsAt(fo, o+4) - 100)) && (y <= (port.CellsAt(fo, o+6) + 100)) {
+			if port.CellsAt(fo, o+1) == model.DrPageNumber() {
+				return 2
+			} else {
+				return 1
+			}
+		}
+		i += 1
+	}
+	return 0
+}
+
+func TbShedFurnitureRows(tb *port.Cells, tc *port.Cells, tw *port.Cells, wd *port.Cells, fo *port.Cells) int32 {
+	// D1254: for each table of three rows or more whose first row has words, all of them inside the furniture's dropped page
+	// numbers and running titles and none spanning down, that row's cells are covered and the rows under it move up one.
+	// The head loses the row when it had it. Answers the rows shed.
+	var nt int32 = port.CellsLen(tb) / tagtable.Tbs
+	var k int32 = 0
+	var b int32 = 0
+	var c int32 = 0
+	var cfirst int32 = 0
+	var cend int32 = 0
+	var ok int32 = 0
+	var any int32 = 0
+	var i int32 = 0
+	var w int32 = 0
+	var page int32 = 0
+	var y0 int32 = 0
+	var shed int32 = 0
+	var f int32 = 0
+	var pn int32 = 0
+	var filled int32 = 0
+	for k < nt {
+		b = k * tagtable.Tbs
+		cfirst = port.CellsAt(tb, b+9)
+		cend = cfirst + port.CellsAt(tb, b+10)
+		page = port.CellsAt(tb, b)
+		ok = 0
+		if port.CellsAt(tb, b+7) >= 3 {
+			ok = 1
+		}
+		any = 0
+		pn = 0
+		filled = 0
+		c = cfirst
+		for (ok == 1) && (c < cend) {
+			if (port.CellsAt(tc, c*tcs) == 0) && ((port.CellsAt(tc, (c*tcs)+12) & 1) == 0) {
+				if port.CellsAt(tc, (c*tcs)+2) > 1 {
+					ok = 0
+				}
+				i = 0
+				for i < port.CellsAt(tc, (c*tcs)+9) {
+					w = port.CellsAt(tw, port.CellsAt(tc, (c*tcs)+8)+i)
+					any = 1
+					f = tbInFurniture(fo, page, (evidence.WdGet(wd, w, evidence.HdX0())+evidence.WdGet(wd, w, evidence.HdX1()))/2, (evidence.WdGet(wd, w, evidence.HdY0())+evidence.WdGet(wd, w, evidence.HdY1()))/2)
+					if f == 0 {
+						ok = 0
+					}
+					if f == 2 {
+						pn = 1
+					}
+					i += 1
+				}
+				if port.CellsAt(tc, (c*tcs)+9) > 0 {
+					filled += 1
+				}
+			}
+			c += 1
+		}
+		// a page number in it, or one label alone (a paper's running title): a column head that recurs on every page of a
+		// tax table (`If line 15` three times over) is the furniture's mistake, and the table keeps it
+		if (ok == 1) && (any == 1) && ((pn == 1) || (filled == 1)) {
+			y0 = 2000000000
+			c = cfirst
+			for c < cend {
+				if port.CellsAt(tc, c*tcs) == 0 {
+					port.CellsSet(tc, (c*tcs)+12, port.CellsAt(tc, (c*tcs)+12)|1)
+				} else {
+					port.CellsSet(tc, c*tcs, port.CellsAt(tc, c*tcs)-1)
+					if port.CellsAt(tc, (c*tcs)+5) < y0 {
+						y0 = port.CellsAt(tc, (c*tcs)+5)
+					}
+				}
+				c += 1
+			}
+			port.CellsSet(tb, b+7, port.CellsAt(tb, b+7)-1)
+			if port.CellsAt(tb, b+11) > 0 {
+				port.CellsSet(tb, b+11, port.CellsAt(tb, b+11)-1)
+			}
+			if y0 < 2000000000 {
+				port.CellsSet(tb, b+2, y0)
+			}
+			shed += 1
+		}
+		k += 1
+	}
+	return shed
+}
+
 func tbEmitDropped(tb *port.Cells, f int32, r int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells, text *port.Cells, raw *port.Cells, tmp *port.Cells, ledger *port.Cells) int32 {
 	// A header row of fragment f that repeats the first fragment's (P5.4): into the ledger as `duplicate-header-row`,
 	// its box, and its cells' text joined by a space.

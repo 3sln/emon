@@ -2275,6 +2275,90 @@ public static class Tabletest {
         emon.Testport.AssertEq(emon.Port.CellsAt(tc, (2 * 16) + 3), 2, "postnatal day 1: still two");
         emon.Testport.AssertEq(emon.Port.CellsAt(tc, (4 * 16) + 3), 2, "postnatal day 4: still two");
     }
+    internal static int TtFo(emon.Port.Cells fo, int reason, int x0, int y0, int x1, int y1) {
+        // One line the furniture dropped on page 1 (a ledger row of 12).
+        emon.Port.CellsPush(fo, 1);
+        emon.Port.CellsPush(fo, reason);
+        emon.Port.CellsPush(fo, 1);
+        emon.Port.CellsPush(fo, x0);
+        emon.Port.CellsPush(fo, y0);
+        emon.Port.CellsPush(fo, x1);
+        emon.Port.CellsPush(fo, y1);
+        emon.Port.CellsPush(fo, 900);
+        emon.Port.CellsPush(fo, 0);
+        emon.Port.CellsPush(fo, 0);
+        emon.Port.CellsPush(fo, 0);
+        emon.Port.CellsPush(fo, 0);
+        return 0;
+    }
+    internal static int TtThreeRows(emon.Port.Cells tb, emon.Port.Cells tc, emon.Port.Cells tw, emon.Port.Cells wd, emon.Port.Cells et, byte[] a, byte[] b, byte[] c) {
+        // A table of three rows and three columns on page 1: a, b and c in row 0, then two rows of `1.0`.
+        int i = 0;
+        while (i < Tagtable.Tbs) {
+            emon.Port.CellsPush(tb, 0);
+            i += 1;
+        }
+        emon.Port.CellsSet(tb, 0, 1);
+        emon.Port.CellsSet(tb, 7, 3);
+        emon.Port.CellsSet(tb, 8, 3);
+        emon.Port.CellsSet(tb, 9, 0);
+        emon.Port.CellsSet(tb, 10, 9);
+        emon.Port.CellsSet(tb, 11, 1);
+        TtW(wd, et, a, 1000, 0, 5000, 800, 0);
+        TtW(wd, et, b, 21000, 0, 25000, 800, 0);
+        TtW(wd, et, c, 41000, 0, 45000, 800, 0);
+        i = 0;
+        while (i < 6) {
+            TtW(wd, et, emon.Testport.TextBlob("1.0"), 1000 + ((i % 3) * 20000), 2000 + ((i / 3) * 1000), 3000 + ((i % 3) * 20000), 2800 + ((i / 3) * 1000), 0);
+            i += 1;
+        }
+        i = 0;
+        while (i < 9) {
+            emon.Port.CellsPush(tw, i);
+            i += 1;
+        }
+        i = 0;
+        while (i < 9) {
+            TtCell(tc, i / 3, i % 3, 1, (i % 3) * 20000, 20000 + ((i % 3) * 20000), i, 1);
+            emon.Port.CellsSet(tc, (i * 16) + 5, 0);
+            if ((i / 3) > 0) {
+                emon.Port.CellsSet(tc, (i * 16) + 5, 2000 + (((i / 3) - 1) * 1000));
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    [Xunit.Fact]
+    public static void TestAFirstRowOfTheRunningHeaderLeavesTheTable() {
+        emon.Port.Cells wd = emon.Port.NewCells();
+        emon.Port.Cells et = emon.Port.NewCells();
+        emon.Port.Cells tb = emon.Port.NewCells();
+        emon.Port.Cells tc = emon.Port.NewCells();
+        emon.Port.Cells tw = emon.Port.NewCells();
+        emon.Port.Cells fo = emon.Port.NewCells();
+        emon.Port.Cells wd2 = emon.Port.NewCells();
+        emon.Port.Cells et2 = emon.Port.NewCells();
+        emon.Port.Cells tb2 = emon.Port.NewCells();
+        emon.Port.Cells tc2 = emon.Port.NewCells();
+        emon.Port.Cells tw2 = emon.Port.NewCells();
+        emon.Port.Cells fo2 = emon.Port.NewCells();
+        // D1254 (IRS W-4 page 5, Form 1120's schedules): `Form W-4 (2026)` and `Page 5` over the page's first rule were the
+        // first row of its table, though the furniture dropped them. The row goes and the table keeps its other two.
+        TtThreeRows(tb, tc, tw, wd, et, emon.Testport.TextBlob("Form"), emon.Testport.TextBlob("W-4"), emon.Testport.TextBlob("5"));
+        TtFo(fo, Model.DrRunningTitle(), 900, 0, 25100, 800);
+        TtFo(fo, Model.DrPageNumber(), 40900, 0, 45100, 800);
+        emon.Testport.AssertEq(Table.TbShedFurnitureRows(tb, tc, tw, wd, fo), 1, "the header row is shed");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tb, 7), 2, "two rows left");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, 12) & 1, 1, "its cells are covered");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tc, 3 * 16), 0, "the next row is the first");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tb, 2), 2000, "the table starts at it");
+        // 1040 instructions' tax table: its column head `If line 15` recurs on every page and the furniture takes it for a
+        // running title, three times over, with no page number: the table keeps the row.
+        TtThreeRows(tb2, tc2, tw2, wd2, et2, emon.Testport.TextBlob("If"), emon.Testport.TextBlob("If"), emon.Testport.TextBlob("If"));
+        TtFo(fo2, Model.DrRunningTitle(), 900, 0, 45100, 800);
+        emon.Testport.AssertEq(Table.TbShedFurnitureRows(tb2, tc2, tw2, wd2, fo2), 0, "a recurring column head stays");
+        emon.Testport.AssertEq(emon.Port.CellsAt(tb2, 7), 3, "three rows");
+    }
     [Xunit.Fact]
     public static void TestALabelOverARuleSpansEveryColumnOfIt() {
         emon.Port.Cells wd = emon.Port.NewCells();

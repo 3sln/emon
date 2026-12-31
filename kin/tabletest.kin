@@ -20,7 +20,7 @@
                                test-file text-blob test-t TestT]]
             [emon.port :refer [blob-len cells-len cells-at cells-set cells-push cells-drop text-cp text-i32 src-of-blob]]
             [emon.mscript :refer [jt-end]]
-            [emon.model :refer [model-init model-check page-new pk-vector node-count node-kind
+            [emon.model :refer [dr-page-number dr-running-title model-init model-check page-new pk-vector node-count node-kind
                                 node-text-start node-text-len node-sub node-attr node-attr-int-or
                                 attr-value attr-len text-at text-append-utf8
                                 nk-paragraph nk-note nk-table nk-rowgroup nk-row nk-cell nk-caption nk-separator
@@ -38,7 +38,7 @@
             [emon.para :refer [pa-pages pa-build]]
             [emon.columns :refer [lc-copy]]
             [emon.initial :refer [in-detect]]
-            [emon.table :refer [tb-add tb-centred-groups tb-prune-phantom tb-number-split tb-gutter-at tb-centred-on tb-build tb-build-mode tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright tb-due-for tb-gap-prose tb-gap-caption tb-row-cells-between]]
+            [emon.table :refer [tb-add tb-centred-groups tb-shed-furniture-rows tb-prune-phantom tb-number-split tb-gutter-at tb-centred-on tb-build tb-build-mode tb-scored tb-count tb-model-col tb-words-raw tb-caption tb-upright tb-due-for tb-gap-prose tb-gap-caption tb-row-cells-between]]
             [emon.gfuse :refer [gf-doc gfx-mode]]
             [emon.heading :refer [hd-analyze]]
             [emon.profile :refer [ls-receipt-separator ls-receipt-body]]
@@ -1860,6 +1860,57 @@
     (assert-eq (tb-centred-groups tb 0 wd et tc tw) 0 "no label spans more")
     (assert-eq (cells-at tc (+ (* 2 16) 3)) 2 "postnatal day 1: still two")
     (assert-eq (cells-at tc (+ (* 4 16) 3)) 2 "postnatal day 4: still two")))
+
+(defn ^I32 tt-fo [^:mut ^Cells fo ^I32 reason ^I32 x0 ^I32 y0 ^I32 x1 ^I32 y1]
+  (comment "One line the furniture dropped on page 1 (a ledger row of 12).")
+  (cells-push fo 1) (cells-push fo reason) (cells-push fo 1) (cells-push fo x0) (cells-push fo y0) (cells-push fo x1) (cells-push fo y1)
+  (cells-push fo 900) (cells-push fo 0) (cells-push fo 0) (cells-push fo 0) (cells-push fo 0)
+  (return 0))
+
+(defn ^I32 tt-three-rows [^:mut ^Cells tb ^:mut ^Cells tc ^:mut ^Cells tw ^:mut ^Cells wd ^:mut ^Cells et ^Blob a ^Blob b ^Blob c]
+  (comment "A table of three rows and three columns on page 1: a, b and c in row 0, then two rows of `1.0`.")
+  (let [^:mut ^I32 i 0]
+    (while (< i TBS) (do (cells-push tb 0) (set i (+ i 1))))
+    (cells-set tb 0 1) (cells-set tb 7 3) (cells-set tb 8 3) (cells-set tb 9 0) (cells-set tb 10 9) (cells-set tb 11 1)
+    (tt-w wd et a 1000 0 5000 800 0)
+    (tt-w wd et b 21000 0 25000 800 0)
+    (tt-w wd et c 41000 0 45000 800 0)
+    (set i 0)
+    (while (< i 6)
+      (do (tt-w wd et (text-blob "1.0") (+ 1000 (* (rem i 3) 20000)) (+ 2000 (* (quot i 3) 1000)) (+ 3000 (* (rem i 3) 20000))
+                (+ 2800 (* (quot i 3) 1000)) 0)
+          (set i (+ i 1))))
+    (set i 0)
+    (while (< i 9) (do (cells-push tw i) (set i (+ i 1))))
+    (set i 0)
+    (while (< i 9)
+      (do (tt-cell tc (quot i 3) (rem i 3) 1 (* (rem i 3) 20000) (+ 20000 (* (rem i 3) 20000)) i 1)
+          (cells-set tc (+ (* i 16) 5) 0)
+          (if (> (quot i 3) 0) (cells-set tc (+ (* i 16) 5) (+ 2000 (* (- (quot i 3) 1) 1000))))
+          (set i (+ i 1))))
+    (return 0)))
+
+(deftest test-a-first-row-of-the-running-header-leaves-the-table
+  (let [^Cells wd (new-cells) ^Cells et (new-cells) ^Cells tb (new-cells) ^Cells tc (new-cells) ^Cells tw (new-cells)
+        ^Cells fo (new-cells)
+        ^Cells wd2 (new-cells) ^Cells et2 (new-cells) ^Cells tb2 (new-cells) ^Cells tc2 (new-cells) ^Cells tw2 (new-cells)
+        ^Cells fo2 (new-cells)]
+    (comment "D1254 (IRS W-4 page 5, Form 1120's schedules): `Form W-4 (2026)` and `Page 5` over the page's first rule were the")
+    (comment "first row of its table, though the furniture dropped them. The row goes and the table keeps its other two.")
+    (tt-three-rows tb tc tw wd et (text-blob "Form") (text-blob "W-4") (text-blob "5"))
+    (tt-fo fo (dr-running-title) 900 0 25100 800)
+    (tt-fo fo (dr-page-number) 40900 0 45100 800)
+    (assert-eq (tb-shed-furniture-rows tb tc tw wd fo) 1 "the header row is shed")
+    (assert-eq (cells-at tb 7) 2 "two rows left")
+    (assert-eq (bit-and (cells-at tc 12) 1) 1 "its cells are covered")
+    (assert-eq (cells-at tc (* 3 16)) 0 "the next row is the first")
+    (assert-eq (cells-at tb 2) 2000 "the table starts at it")
+    (comment "1040 instructions' tax table: its column head `If line 15` recurs on every page and the furniture takes it for a")
+    (comment "running title, three times over, with no page number: the table keeps the row.")
+    (tt-three-rows tb2 tc2 tw2 wd2 et2 (text-blob "If") (text-blob "If") (text-blob "If"))
+    (tt-fo fo2 (dr-running-title) 900 0 45100 800)
+    (assert-eq (tb-shed-furniture-rows tb2 tc2 tw2 wd2 fo2) 0 "a recurring column head stays")
+    (assert-eq (cells-at tb2 7) 3 "three rows")))
 
 (deftest test-a-label-over-a-rule-spans-every-column-of-it
   (let [^Cells wd (new-cells) ^Cells ln (new-cells) ^Cells et (new-cells) ^Cells pa (new-cells)

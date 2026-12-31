@@ -1970,6 +1970,110 @@ pub fn tb_skip(tb: &mut crate::port::Cells, k: i32, page: i32) -> i32 {
     }
     return i;
 }
+pub(crate) fn tb_in_furniture(fo: &mut crate::port::Cells, page: i32, x: i32, y: i32) -> i32 {
+    // 2 when (x, y) on page is inside a page number the furniture dropped, 1 in a running title (`fo` rows of 12, kind 1), else 0.
+    let n: i32 = crate::port::cells_len(fo) / 12;
+    let mut i: i32 = 0;
+    let mut o: i32 = 0;
+    while i < n {
+        o = i * 12;
+        if (crate::port::cells_at(fo, o) == 1) && (crate::port::cells_at(fo, o + 2) == page) && ((crate::port::cells_at(fo, o + 1) == dr_page_number()) || (crate::port::cells_at(fo, o + 1) == dr_running_title())) && (x >= (crate::port::cells_at(fo, o + 3) - 100)) && (x <= (crate::port::cells_at(fo, o + 5) + 100)) && (y >= (crate::port::cells_at(fo, o + 4) - 100)) && (y <= (crate::port::cells_at(fo, o + 6) + 100)) {
+            if crate::port::cells_at(fo, o + 1) == dr_page_number() {
+                return 2;
+            } else {
+                return 1;
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
+pub fn tb_shed_furniture_rows(mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, wd: &mut crate::port::Cells, fo: &mut crate::port::Cells) -> i32 {
+    // D1254: for each table of three rows or more whose first row has words, all of them inside the furniture's dropped page
+    // numbers and running titles and none spanning down, that row's cells are covered and the rows under it move up one.
+    // The head loses the row when it had it. Answers the rows shed.
+    let nt: i32 = crate::port::cells_len(tb) / TBS;
+    let mut k: i32 = 0;
+    let mut b: i32 = 0;
+    let mut c: i32 = 0;
+    let mut cfirst: i32 = 0;
+    let mut cend: i32 = 0;
+    let mut ok: i32 = 0;
+    let mut any: i32 = 0;
+    let mut i: i32 = 0;
+    let mut w: i32 = 0;
+    let mut page: i32 = 0;
+    let mut y0: i32 = 0;
+    let mut shed: i32 = 0;
+    let mut f: i32 = 0;
+    let mut pn: i32 = 0;
+    let mut filled: i32 = 0;
+    while k < nt {
+        b = k * TBS;
+        cfirst = crate::port::cells_at(tb, b + 9);
+        cend = cfirst + crate::port::cells_at(tb, b + 10);
+        page = crate::port::cells_at(tb, b);
+        ok = 0;
+        if crate::port::cells_at(tb, b + 7) >= 3 {
+            ok = 1;
+        }
+        any = 0;
+        pn = 0;
+        filled = 0;
+        c = cfirst;
+        while (ok == 1) && (c < cend) {
+            if (crate::port::cells_at(tc, c * TCS) == 0) && ((crate::port::cells_at(tc, (c * TCS) + 12) & 1) == 0) {
+                if crate::port::cells_at(tc, (c * TCS) + 2) > 1 {
+                    ok = 0;
+                }
+                i = 0;
+                while i < crate::port::cells_at(tc, (c * TCS) + 9) {
+                    w = crate::port::cells_at(tw, crate::port::cells_at(tc, (c * TCS) + 8) + i);
+                    any = 1;
+                    f = tb_in_furniture(fo, page, (wd_get(wd, w, hd_x0()) + wd_get(wd, w, hd_x1())) / 2, (wd_get(wd, w, hd_y0()) + wd_get(wd, w, hd_y1())) / 2);
+                    if f == 0 {
+                        ok = 0;
+                    }
+                    if f == 2 {
+                        pn = 1;
+                    }
+                    i += 1;
+                }
+                if crate::port::cells_at(tc, (c * TCS) + 9) > 0 {
+                    filled += 1;
+                }
+            }
+            c += 1;
+        }
+        // a page number in it, or one label alone (a paper's running title): a column head that recurs on every page of a
+        // tax table (`If line 15` three times over) is the furniture's mistake, and the table keeps it
+        if (ok == 1) && (any == 1) && ((pn == 1) || (filled == 1)) {
+            y0 = 2000000000;
+            c = cfirst;
+            while c < cend {
+                if crate::port::cells_at(tc, c * TCS) == 0 {
+                    crate::port::cells_set(tc, (c * TCS) + 12, crate::port::cells_at(tc, (c * TCS) + 12) | 1);
+                } else {
+                    crate::port::cells_set(tc, c * TCS, crate::port::cells_at(tc, c * TCS) - 1);
+                    if crate::port::cells_at(tc, (c * TCS) + 5) < y0 {
+                        y0 = crate::port::cells_at(tc, (c * TCS) + 5);
+                    }
+                }
+                c += 1;
+            }
+            crate::port::cells_set(tb, b + 7, crate::port::cells_at(tb, b + 7) - 1);
+            if crate::port::cells_at(tb, b + 11) > 0 {
+                crate::port::cells_set(tb, b + 11, crate::port::cells_at(tb, b + 11) - 1);
+            }
+            if y0 < 2000000000 {
+                crate::port::cells_set(tb, b + 2, y0);
+            }
+            shed += 1;
+        }
+        k += 1;
+    }
+    return shed;
+}
 pub(crate) fn tb_emit_dropped(tb: &mut crate::port::Cells, f: i32, r: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut tmp: &mut crate::port::Cells, mut ledger: &mut crate::port::Cells) -> i32 {
     // A header row of fragment f that repeats the first fragment's (P5.4): into the ledger as `duplicate-header-row`,
     // its box, and its cells' text joined by a space.

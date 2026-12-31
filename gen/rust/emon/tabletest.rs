@@ -2290,6 +2290,90 @@ fn test_a_group_label_takes_no_column_whose_head_its_group_already_has() {
     crate::testport::assert_eq(crate::port::cells_at(tc, (2 * 16) + 3), 2, "postnatal day 1: still two");
     crate::testport::assert_eq(crate::port::cells_at(tc, (4 * 16) + 3), 2, "postnatal day 4: still two");
 }
+pub(crate) fn tt_fo(mut fo: &mut crate::port::Cells, reason: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
+    // One line the furniture dropped on page 1 (a ledger row of 12).
+    crate::port::cells_push(fo, 1);
+    crate::port::cells_push(fo, reason);
+    crate::port::cells_push(fo, 1);
+    crate::port::cells_push(fo, x0);
+    crate::port::cells_push(fo, y0);
+    crate::port::cells_push(fo, x1);
+    crate::port::cells_push(fo, y1);
+    crate::port::cells_push(fo, 900);
+    crate::port::cells_push(fo, 0);
+    crate::port::cells_push(fo, 0);
+    crate::port::cells_push(fo, 0);
+    crate::port::cells_push(fo, 0);
+    return 0;
+}
+pub(crate) fn tt_three_rows(mut tb: &mut crate::port::Cells, mut tc: &mut crate::port::Cells, mut tw: &mut crate::port::Cells, mut wd: &mut crate::port::Cells, mut et: &mut crate::port::Cells, a: &[u8], b: &[u8], c: &[u8]) -> i32 {
+    // A table of three rows and three columns on page 1: a, b and c in row 0, then two rows of `1.0`.
+    let mut i: i32 = 0;
+    while i < TBS {
+        crate::port::cells_push(tb, 0);
+        i += 1;
+    }
+    crate::port::cells_set(tb, 0, 1);
+    crate::port::cells_set(tb, 7, 3);
+    crate::port::cells_set(tb, 8, 3);
+    crate::port::cells_set(tb, 9, 0);
+    crate::port::cells_set(tb, 10, 9);
+    crate::port::cells_set(tb, 11, 1);
+    tt_w(wd, et, a, 1000, 0, 5000, 800, 0);
+    tt_w(wd, et, b, 21000, 0, 25000, 800, 0);
+    tt_w(wd, et, c, 41000, 0, 45000, 800, 0);
+    i = 0;
+    while i < 6 {
+        tt_w(wd, et, &crate::testport::text_blob("1.0")[..], 1000 + ((i % 3) * 20000), 2000 + ((i / 3) * 1000), 3000 + ((i % 3) * 20000), 2800 + ((i / 3) * 1000), 0);
+        i += 1;
+    }
+    i = 0;
+    while i < 9 {
+        crate::port::cells_push(tw, i);
+        i += 1;
+    }
+    i = 0;
+    while i < 9 {
+        tt_cell(tc, i / 3, i % 3, 1, (i % 3) * 20000, 20000 + ((i % 3) * 20000), i, 1);
+        crate::port::cells_set(tc, (i * 16) + 5, 0);
+        if (i / 3) > 0 {
+            crate::port::cells_set(tc, (i * 16) + 5, 2000 + (((i / 3) - 1) * 1000));
+        }
+        i += 1;
+    }
+    return 0;
+}
+#[test]
+fn test_a_first_row_of_the_running_header_leaves_the_table() {
+    let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tb: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fo: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let wd2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let et2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tb2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tc2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let tw2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let fo2: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    // D1254 (IRS W-4 page 5, Form 1120's schedules): `Form W-4 (2026)` and `Page 5` over the page's first rule were the
+    // first row of its table, though the furniture dropped them. The row goes and the table keeps its other two.
+    tt_three_rows(tb, tc, tw, wd, et, &crate::testport::text_blob("Form")[..], &crate::testport::text_blob("W-4")[..], &crate::testport::text_blob("5")[..]);
+    tt_fo(fo, dr_running_title(), 900, 0, 25100, 800);
+    tt_fo(fo, dr_page_number(), 40900, 0, 45100, 800);
+    crate::testport::assert_eq(tb_shed_furniture_rows(tb, tc, tw, wd, fo), 1, "the header row is shed");
+    crate::testport::assert_eq(crate::port::cells_at(tb, 7), 2, "two rows left");
+    crate::testport::assert_eq(crate::port::cells_at(tc, 12) & 1, 1, "its cells are covered");
+    crate::testport::assert_eq(crate::port::cells_at(tc, 3 * 16), 0, "the next row is the first");
+    crate::testport::assert_eq(crate::port::cells_at(tb, 2), 2000, "the table starts at it");
+    // 1040 instructions' tax table: its column head `If line 15` recurs on every page and the furniture takes it for a
+    // running title, three times over, with no page number: the table keeps the row.
+    tt_three_rows(tb2, tc2, tw2, wd2, et2, &crate::testport::text_blob("If")[..], &crate::testport::text_blob("If")[..], &crate::testport::text_blob("If")[..]);
+    tt_fo(fo2, dr_running_title(), 900, 0, 45100, 800);
+    crate::testport::assert_eq(tb_shed_furniture_rows(tb2, tc2, tw2, wd2, fo2), 0, "a recurring column head stays");
+    crate::testport::assert_eq(crate::port::cells_at(tb2, 7), 3, "three rows");
+}
 #[test]
 fn test_a_label_over_a_rule_spans_every_column_of_it() {
     let wd: &mut crate::port::Cells = &mut crate::port::Cells::new();

@@ -709,8 +709,8 @@
     "input" : "corpus/forms/irs/f1120.pdf",
     "resolved" : "D1230: a form's line text is not cut into rows",
     "tables" : 23,
-    "rows" : 128,
-    "shape_sha256" : "31979110a8ef8278d98c88149c0f343734943928fa2693bb69197db3241b054a",
+    "rows" : 126,
+    "shape_sha256" : "ed8a9d9473b42bb86a3242575c346b9ad2175e78adbc74079e07feda5ea3f841",
     "sha256" : "016c7fb4042a565c23a98014b17019af7ddc89e3260dd3f926b84d6688b7be6e"
   }, {
     "id" : "irs-f990",

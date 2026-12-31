@@ -51,7 +51,7 @@
             [emon.tagtable :refer [tt-emit]]
             [emon.pdfstruct :refer [tg-trust tg-read tg-join]]
             [emon.furniture :refer [fu-find fu-write]]
-            [emon.table :refer [tb-build-mode tb-seam-gaps tb-borders]]
+            [emon.table :refer [tb-build-mode tb-seam-gaps tb-borders tb-shed-furniture-rows]]
             [emon.profile :refer [pf-receipt pf-mark-balanced-rows pf-order-lines pf-receipt-separator pf-mark-financial-rows pf-mark-raster-price-rows pf-mark-missing-summary-amounts pf-mark-receipt-change ls-receipt-separator ls-receipt-body]]
             [emon.columns :refer [lc-copy lc-mark-asides]]
             [emon.initial :refer [in-detect]]
@@ -504,6 +504,7 @@
          (fd s s3) (fd s s4) (fd s s5) (fd s s6) (fd s s7) (fd s s8) (fd s s9) (fd s s10) (fd s s11) (fd s s12) (fd s s13) (fd s s14) (fd s s15)
          (fd s s16) (fd s s17) (fd s s18) (fd m pages) (fd d gl) (fd d mk) (fd d se) (fd d sc) (fd d ss) (fd s ta0) (fd s g0) (fd s g1) (fd s g2)
          (fd s g3) (fd s g4) (fd s g5) (fd s tv) (fd d an) (fd c tabl) receipt)
+    (tb-shed-furniture-rows (fd s tb) (fd s tc) (fd s tw) (fd d fw) (fd s fo))
     (tb-seam-gaps (fd s tb) (fd s seams))
     (pf-mark-financial-rows (fd d fw) (fd d fl) (fd d et))
     (if (== kind 1)
