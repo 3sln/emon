@@ -1957,6 +1957,10 @@ class SDK(unittest.TestCase):
         self.assertEqual({m["monthDay"] for m in cells if m["key"] == "date"} >= {"11-03", "11-12"}, True)
         # D1276: the year comes from the due date; a November row on a January statement is the year before.
         self.assertIn("2026-11-03", {m.get("iso") for m in cells if m["key"] == "date"})
+        # D1279: a foreign charge's amount, currency and rate are their own cells, not part of the description.
+        self.assertEqual({m.get("value") for m in cells if m["key"] == "original_currency"}, {"MXN"})
+        self.assertEqual(sum(m["key"] == "exchange_rate" for m in cells), 4)
+        self.assertFalse([m for m in cells if m["key"] == "description" and "MXN" in m["value"]])
         amount, = [m for m in records if m.get("kind") == "column" and m.get("key") == "amount"]
         self.assertEqual((amount["defaultSign"], amount["check"]), (-1, "card_convention"))
 

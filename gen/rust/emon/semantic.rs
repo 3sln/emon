@@ -12648,6 +12648,96 @@ pub fn si_statement_anchor(w: &mut crate::port::Cells, s: &mut crate::port::Cell
     }
     return date;
 }
+pub(crate) fn si_foreign_figure(text: &mut crate::port::Cells, k: i32, end: i32) -> i32 {
+    let mut a: i32 = k;
+    let mut n: i32 = 0;
+    if (a < end) && (crate::port::cells_at(text, a) == 36) {
+        a += 1;
+    }
+    while (a < end) && (((crate::port::cells_at(text, a) >= 48) && (crate::port::cells_at(text, a) <= 57)) || ((n > 0) && (crate::port::cells_at(text, a) == 44))) {
+        a += 1;
+        n += 1;
+    }
+    if (n == 0) || ((a + 2) >= end) || (crate::port::cells_at(text, a) != 46) {
+        return k;
+    }
+    if (crate::port::cells_at(text, a + 1) < 48) || (crate::port::cells_at(text, a + 1) > 57) || (crate::port::cells_at(text, a + 2) < 48) || (crate::port::cells_at(text, a + 2) > 57) {
+        return k;
+    }
+    if ((a + 3) < end) && (crate::port::cells_at(text, a + 3) != 32) {
+        return k;
+    }
+    return a + 3;
+}
+pub(crate) fn si_upper_code(text: &mut crate::port::Cells, k: i32, end: i32) -> i32 {
+    if (k + 3) > end {
+        return 0;
+    }
+    if ((k + 3) < end) && (crate::port::cells_at(text, k + 3) != 32) {
+        return 0;
+    }
+    if (crate::port::cells_at(text, k) >= 65) && (crate::port::cells_at(text, k) <= 90) && (crate::port::cells_at(text, k + 1) >= 65) && (crate::port::cells_at(text, k + 1) <= 90) && (crate::port::cells_at(text, k + 2) >= 65) && (crate::port::cells_at(text, k + 2) <= 90) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_foreign_figure_loose(text: &mut crate::port::Cells, k: i32, end: i32) -> i32 {
+    let mut a: i32 = k;
+    let mut n: i32 = 0;
+    let mut dot: i32 = 0;
+    while (a < end) && (((crate::port::cells_at(text, a) >= 48) && (crate::port::cells_at(text, a) <= 57)) || ((dot == 0) && (n > 0) && (crate::port::cells_at(text, a) == 46))) {
+        if crate::port::cells_at(text, a) == 46 {
+            dot = 1;
+        }
+        a += 1;
+        n += 1;
+    }
+    if (dot == 0) || (n < 3) {
+        return k;
+    }
+    if (a < end) && (crate::port::cells_at(text, a) != 32) {
+        return k;
+    }
+    return a;
+}
+pub fn si_card_foreign(text: &mut crate::port::Cells, start: i32, end: i32, mut result: &mut crate::port::Cells) -> i32 {
+    let mut k: i32 = start + 1;
+    let mut f: i32 = 0;
+    let mut c: i32 = 0;
+    let mut r: i32 = 0;
+    let mut re: i32 = 0;
+    crate::port::cells_drop(result, 0);
+    while k < end {
+        if crate::port::cells_at(text, k - 1) == 32 {
+            f = si_foreign_figure(text, k, end);
+            if (f > k) && ((f + 1) < end) && (si_upper_code(text, f + 1, end) == 1) {
+                c = f + 1;
+                r = c + 4;
+                re = -1;
+                if r < end {
+                    re = si_foreign_figure_loose(text, r, end);
+                    if re <= r {
+                        re = -1;
+                    }
+                }
+                crate::port::cells_push(result, k - 1);
+                crate::port::cells_push(result, k);
+                crate::port::cells_push(result, f);
+                crate::port::cells_push(result, c);
+                if re > r {
+                    crate::port::cells_push(result, r);
+                    crate::port::cells_push(result, re);
+                } else {
+                    crate::port::cells_push(result, -1);
+                    crate::port::cells_push(result, -1);
+                }
+                return 1;
+            }
+        }
+        k += 1;
+    }
+    return 0;
+}
 pub fn si_date_order(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells) -> i32 {
     let o: i32 = tm_order_evidence(nodes, text) & 3;
     if o == 3 {

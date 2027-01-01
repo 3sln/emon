@@ -12962,6 +12962,100 @@ func SiStatementAnchor(w *port.Cells, s *port.Cells, rows *port.Cells, groups *p
 	return date
 }
 
+func siForeignFigure(text *port.Cells, k int32, end int32) int32 {
+	var a int32 = k
+	var n int32 = 0
+	if (a < end) && (port.CellsAt(text, a) == 36) {
+		a += 1
+	}
+	for (a < end) && (((port.CellsAt(text, a) >= 48) && (port.CellsAt(text, a) <= 57)) || ((n > 0) && (port.CellsAt(text, a) == 44))) {
+		a += 1
+		n += 1
+	}
+	if (n == 0) || ((a + 2) >= end) || (port.CellsAt(text, a) != 46) {
+		return k
+	}
+	if (port.CellsAt(text, a+1) < 48) || (port.CellsAt(text, a+1) > 57) || (port.CellsAt(text, a+2) < 48) || (port.CellsAt(text, a+2) > 57) {
+		return k
+	}
+	if ((a + 3) < end) && (port.CellsAt(text, a+3) != 32) {
+		return k
+	}
+	return a + 3
+}
+
+func siUpperCode(text *port.Cells, k int32, end int32) int32 {
+	if (k + 3) > end {
+		return 0
+	}
+	if ((k + 3) < end) && (port.CellsAt(text, k+3) != 32) {
+		return 0
+	}
+	if (port.CellsAt(text, k) >= 65) && (port.CellsAt(text, k) <= 90) && (port.CellsAt(text, k+1) >= 65) && (port.CellsAt(text, k+1) <= 90) && (port.CellsAt(text, k+2) >= 65) && (port.CellsAt(text, k+2) <= 90) {
+		return 1
+	}
+	return 0
+}
+
+func siForeignFigureLoose(text *port.Cells, k int32, end int32) int32 {
+	var a int32 = k
+	var n int32 = 0
+	var dot int32 = 0
+	for (a < end) && (((port.CellsAt(text, a) >= 48) && (port.CellsAt(text, a) <= 57)) || ((dot == 0) && (n > 0) && (port.CellsAt(text, a) == 46))) {
+		if port.CellsAt(text, a) == 46 {
+			dot = 1
+		}
+		a += 1
+		n += 1
+	}
+	if (dot == 0) || (n < 3) {
+		return k
+	}
+	if (a < end) && (port.CellsAt(text, a) != 32) {
+		return k
+	}
+	return a
+}
+
+func SiCardForeign(text *port.Cells, start int32, end int32, result *port.Cells) int32 {
+	var k int32 = start + 1
+	var f int32 = 0
+	var c int32 = 0
+	var r int32 = 0
+	var re int32 = 0
+	port.CellsDrop(result, 0)
+	for k < end {
+		if port.CellsAt(text, k-1) == 32 {
+			f = siForeignFigure(text, k, end)
+			if (f > k) && ((f + 1) < end) && (siUpperCode(text, f+1, end) == 1) {
+				c = f + 1
+				r = c + 4
+				re = -1
+				if r < end {
+					re = siForeignFigureLoose(text, r, end)
+					if re <= r {
+						re = -1
+					}
+				}
+				port.CellsPush(result, k-1)
+				port.CellsPush(result, k)
+				port.CellsPush(result, f)
+				port.CellsPush(result, c)
+				if re > r {
+					port.CellsPush(result, r)
+					port.CellsPush(result, re)
+				} else {
+					port.CellsPush(result, -1)
+					port.CellsPush(result, -1)
+				}
+				return 1
+			}
+		}
+		k += 1
+	}
+	return 0
+}
+
 func SiDateOrder(nodes *port.Cells, text *port.Cells) int32 {
 	var o int32 = temporal.TmOrderEvidence(nodes, text) & 3
 	if o == 3 {

@@ -12637,6 +12637,96 @@ public static class Semantic {
         }
         return date;
     }
+    internal static int SiForeignFigure(emon.Port.Cells text, int k, int end) {
+        int a = k;
+        int n = 0;
+        if ((a < end) && (emon.Port.CellsAt(text, a) == 36)) {
+            a += 1;
+        }
+        while ((a < end) && (((emon.Port.CellsAt(text, a) >= 48) && (emon.Port.CellsAt(text, a) <= 57)) || ((n > 0) && (emon.Port.CellsAt(text, a) == 44)))) {
+            a += 1;
+            n += 1;
+        }
+        if ((n == 0) || ((a + 2) >= end) || (emon.Port.CellsAt(text, a) != 46)) {
+            return k;
+        }
+        if ((emon.Port.CellsAt(text, a + 1) < 48) || (emon.Port.CellsAt(text, a + 1) > 57) || (emon.Port.CellsAt(text, a + 2) < 48) || (emon.Port.CellsAt(text, a + 2) > 57)) {
+            return k;
+        }
+        if (((a + 3) < end) && (emon.Port.CellsAt(text, a + 3) != 32)) {
+            return k;
+        }
+        return a + 3;
+    }
+    internal static int SiUpperCode(emon.Port.Cells text, int k, int end) {
+        if ((k + 3) > end) {
+            return 0;
+        }
+        if (((k + 3) < end) && (emon.Port.CellsAt(text, k + 3) != 32)) {
+            return 0;
+        }
+        if ((emon.Port.CellsAt(text, k) >= 65) && (emon.Port.CellsAt(text, k) <= 90) && (emon.Port.CellsAt(text, k + 1) >= 65) && (emon.Port.CellsAt(text, k + 1) <= 90) && (emon.Port.CellsAt(text, k + 2) >= 65) && (emon.Port.CellsAt(text, k + 2) <= 90)) {
+            return 1;
+        }
+        return 0;
+    }
+    internal static int SiForeignFigureLoose(emon.Port.Cells text, int k, int end) {
+        int a = k;
+        int n = 0;
+        int dot = 0;
+        while ((a < end) && (((emon.Port.CellsAt(text, a) >= 48) && (emon.Port.CellsAt(text, a) <= 57)) || ((dot == 0) && (n > 0) && (emon.Port.CellsAt(text, a) == 46)))) {
+            if (emon.Port.CellsAt(text, a) == 46) {
+                dot = 1;
+            }
+            a += 1;
+            n += 1;
+        }
+        if ((dot == 0) || (n < 3)) {
+            return k;
+        }
+        if ((a < end) && (emon.Port.CellsAt(text, a) != 32)) {
+            return k;
+        }
+        return a;
+    }
+    public static int SiCardForeign(emon.Port.Cells text, int start, int end, emon.Port.Cells result) {
+        int k = start + 1;
+        int f = 0;
+        int c = 0;
+        int r = 0;
+        int re = 0;
+        emon.Port.CellsDrop(result, 0);
+        while (k < end) {
+            if (emon.Port.CellsAt(text, k - 1) == 32) {
+                f = SiForeignFigure(text, k, end);
+                if ((f > k) && ((f + 1) < end) && (SiUpperCode(text, f + 1, end) == 1)) {
+                    c = f + 1;
+                    r = c + 4;
+                    re = -1;
+                    if (r < end) {
+                        re = SiForeignFigureLoose(text, r, end);
+                        if (re <= r) {
+                            re = -1;
+                        }
+                    }
+                    emon.Port.CellsPush(result, k - 1);
+                    emon.Port.CellsPush(result, k);
+                    emon.Port.CellsPush(result, f);
+                    emon.Port.CellsPush(result, c);
+                    if (re > r) {
+                        emon.Port.CellsPush(result, r);
+                        emon.Port.CellsPush(result, re);
+                    } else {
+                        emon.Port.CellsPush(result, -1);
+                        emon.Port.CellsPush(result, -1);
+                    }
+                    return 1;
+                }
+            }
+            k += 1;
+        }
+        return 0;
+    }
     public static int SiDateOrder(emon.Port.Cells nodes, emon.Port.Cells text) {
         int o = Temporal.TmOrderEvidence(nodes, text) & 3;
         if (o == 3) {

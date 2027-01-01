@@ -3895,3 +3895,20 @@ func TestAStatementPeriodGivesItsEndAndTheYearOfItsRows(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiCardIso(20270112, 105), 20270105, "a January row")
 	port.AssertEq(emonT, semantic.SiCardIso(0, 1203), 0, "no anchor")
 }
+
+func TestACardRowPrintsItsForeignChargeAfterTheDescription(emonT *testing.T) {
+	var raw *port.Cells = port.NewCells()
+	var r *port.Cells = port.NewCells()
+	sitLoad(raw, port.TextBlob("EXAMPLE MARKET CITY YUC $801.00 MXN 18.387521968 Exchange Rate"))
+	port.AssertEq(emonT, semantic.SiCardForeign(raw, 0, port.CellsLen(raw), r), 1, "a foreign charge")
+	port.AssertEq(emonT, port.CellsAt(r, 0), 23, "the description ends before the amount")
+	port.AssertEq(emonT, port.CellsAt(r, 3), 32, "the currency")
+	port.AssertEq(emonT, port.CellsAt(r, 5)-port.CellsAt(r, 4), 12, "the rate")
+	sitLoad(raw, port.TextBlob("EXAMPLE STORE 12.50 EUR"))
+	port.AssertEq(emonT, semantic.SiCardForeign(raw, 0, port.CellsLen(raw), r), 1, "no rate")
+	port.AssertEq(emonT, port.CellsAt(r, 4), -1, "no rate start")
+	sitLoad(raw, port.TextBlob("EXAMPLE STORE #1234 CITY TX"))
+	port.AssertEq(emonT, semantic.SiCardForeign(raw, 0, port.CellsLen(raw), r), 0, "a state is no currency")
+	sitLoad(raw, port.TextBlob("$801.00 MXN"))
+	port.AssertEq(emonT, semantic.SiCardForeign(raw, 0, port.CellsLen(raw), r), 0, "no description before it")
+}

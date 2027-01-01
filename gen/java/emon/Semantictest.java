@@ -3733,4 +3733,20 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siCardIso(20270112, 105), 20270105, "a January row");
         emon.Testport.assertEq(Semantic.siCardIso(0, 1203), 0, "no anchor");
     }
+    public static void testACardRowPrintsItsForeignChargeAfterTheDescription() {
+        emon.Port.Cells raw = emon.Port.newCells();
+        emon.Port.Cells r = emon.Port.newCells();
+        sitLoad(raw, emon.Testport.textBlob("EXAMPLE MARKET CITY YUC $801.00 MXN 18.387521968 Exchange Rate"));
+        emon.Testport.assertEq(Semantic.siCardForeign(raw, 0, emon.Port.cellsLen(raw), r), 1, "a foreign charge");
+        emon.Testport.assertEq(emon.Port.cellsAt(r, 0), 23, "the description ends before the amount");
+        emon.Testport.assertEq(emon.Port.cellsAt(r, 3), 32, "the currency");
+        emon.Testport.assertEq(emon.Port.cellsAt(r, 5) - emon.Port.cellsAt(r, 4), 12, "the rate");
+        sitLoad(raw, emon.Testport.textBlob("EXAMPLE STORE 12.50 EUR"));
+        emon.Testport.assertEq(Semantic.siCardForeign(raw, 0, emon.Port.cellsLen(raw), r), 1, "no rate");
+        emon.Testport.assertEq(emon.Port.cellsAt(r, 4), -1, "no rate start");
+        sitLoad(raw, emon.Testport.textBlob("EXAMPLE STORE #1234 CITY TX"));
+        emon.Testport.assertEq(Semantic.siCardForeign(raw, 0, emon.Port.cellsLen(raw), r), 0, "a state is no currency");
+        sitLoad(raw, emon.Testport.textBlob("$801.00 MXN"));
+        emon.Testport.assertEq(Semantic.siCardForeign(raw, 0, emon.Port.cellsLen(raw), r), 0, "no description before it");
+    }
 }

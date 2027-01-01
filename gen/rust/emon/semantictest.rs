@@ -3878,3 +3878,20 @@ fn test_a_statement_period_gives_its_end_and_the_year_of_its_rows() {
     crate::testport::assert_eq(si_card_iso(20270112, 105), 20270105, "a January row");
     crate::testport::assert_eq(si_card_iso(0, 1203), 0, "no anchor");
 }
+#[test]
+fn test_a_card_row_prints_its_foreign_charge_after_the_description() {
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let r: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(raw, &crate::testport::text_blob("EXAMPLE MARKET CITY YUC $801.00 MXN 18.387521968 Exchange Rate")[..]);
+    crate::testport::assert_eq(si_card_foreign(raw, 0, crate::port::cells_len(raw), r), 1, "a foreign charge");
+    crate::testport::assert_eq(crate::port::cells_at(r, 0), 23, "the description ends before the amount");
+    crate::testport::assert_eq(crate::port::cells_at(r, 3), 32, "the currency");
+    crate::testport::assert_eq(crate::port::cells_at(r, 5) - crate::port::cells_at(r, 4), 12, "the rate");
+    sit_load(raw, &crate::testport::text_blob("EXAMPLE STORE 12.50 EUR")[..]);
+    crate::testport::assert_eq(si_card_foreign(raw, 0, crate::port::cells_len(raw), r), 1, "no rate");
+    crate::testport::assert_eq(crate::port::cells_at(r, 4), -1, "no rate start");
+    sit_load(raw, &crate::testport::text_blob("EXAMPLE STORE #1234 CITY TX")[..]);
+    crate::testport::assert_eq(si_card_foreign(raw, 0, crate::port::cells_len(raw), r), 0, "a state is no currency");
+    sit_load(raw, &crate::testport::text_blob("$801.00 MXN")[..]);
+    crate::testport::assert_eq(si_card_foreign(raw, 0, crate::port::cells_len(raw), r), 0, "no description before it");
+}

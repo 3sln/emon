@@ -6927,6 +6927,56 @@
           (set i (+ i 11))))
     (return date)))
 
+;; D1279: a figure at k in text[k, end): `$801.00`, `1,234.56`; its end, or k when none. Two decimals.
+(defn ^I32 si-foreign-figure [^Cells text ^I32 k ^I32 end]
+  (let [^:mut ^I32 a k ^:mut ^I32 n 0]
+    (if (and (< a end) (== (cells-at text a) 36)) (set a (+ a 1)))
+    (while (and (< a end) (or (and (>= (cells-at text a) 48) (<= (cells-at text a) 57)) (and (> n 0) (== (cells-at text a) 44))))
+      (do (set a (+ a 1)) (set n (+ n 1))))
+    (if (or (== n 0) (>= (+ a 2) end) (!= (cells-at text a) 46)) (return k))
+    (if (or (< (cells-at text (+ a 1)) 48) (> (cells-at text (+ a 1)) 57) (< (cells-at text (+ a 2)) 48) (> (cells-at text (+ a 2)) 57))
+      (return k))
+    (if (and (< (+ a 3) end) (!= (cells-at text (+ a 3)) 32)) (return k))
+    (return (+ a 3))))
+
+(defn ^I32 si-upper-code [^Cells text ^I32 k ^I32 end]
+  (if (> (+ k 3) end) (return 0))
+  (if (and (< (+ k 3) end) (!= (cells-at text (+ k 3)) 32)) (return 0))
+  (if (and (>= (cells-at text k) 65) (<= (cells-at text k) 90) (>= (cells-at text (+ k 1)) 65)
+           (<= (cells-at text (+ k 1)) 90) (>= (cells-at text (+ k 2)) 65) (<= (cells-at text (+ k 2)) 90))
+    (return 1))
+  (return 0))
+
+;; D1279: an exchange rate: digits, one point, digits (`18.387521968`); its end, or k.
+(defn ^I32 si-foreign-figure-loose [^Cells text ^I32 k ^I32 end]
+  (let [^:mut ^I32 a k ^:mut ^I32 n 0 ^:mut ^I32 dot 0]
+    (while (and (< a end) (or (and (>= (cells-at text a) 48) (<= (cells-at text a) 57)) (and (== dot 0) (> n 0) (== (cells-at text a) 46))))
+      (do (if (== (cells-at text a) 46) (set dot 1)) (set a (+ a 1)) (set n (+ n 1))))
+    (if (or (== dot 0) (< n 3)) (return k))
+    (if (and (< a end) (!= (cells-at text a) 32)) (return k))
+    (return a)))
+
+;; D1279: a card row's foreign charge printed after its description: `<description> $801.00 MXN [18.38 Exchange Rate]`.
+;; result = [description end, amount start, amount end, currency start, rate start, rate end] (rate -1 when absent);
+;; 1 when found. The amount and currency must follow some description; an ISO code is three capitals.
+(defn ^:pub ^I32 si-card-foreign [^Cells text ^I32 start ^I32 end ^:mut ^Cells result]
+  (let [^:mut ^I32 k (+ start 1) ^:mut ^I32 f 0 ^:mut ^I32 c 0 ^:mut ^I32 r 0 ^:mut ^I32 re 0]
+    (cells-drop result 0)
+    (while (< k end)
+      (do (if (== (cells-at text (- k 1)) 32)
+            (do (set f (si-foreign-figure text k end))
+                (if (and (> f k) (< (+ f 1) end) (== (si-upper-code text (+ f 1) end) 1))
+                  (do (set c (+ f 1)) (set r (+ c 4)) (set re -1)
+                      (if (< r end)
+                        (do (set re (si-foreign-figure-loose text r end))
+                            (if (<= re r) (set re -1))))
+                      (cells-push result (- k 1)) (cells-push result k) (cells-push result f) (cells-push result c)
+                      (if (> re r) (do (cells-push result r) (cells-push result re))
+                        (do (cells-push result -1) (cells-push result -1)))
+                      (return 1)))))
+          (set k (+ k 1))))
+    (return 0)))
+
 ;; D1278: the document's date order for its table dates: 1 day first, 2 month first, 0 unknown or in conflict.
 (defn ^:pub ^I32 si-date-order [^Cells nodes ^Cells text]
   (let [^I32 o (bit-and (tm-order-evidence nodes text) 3)]

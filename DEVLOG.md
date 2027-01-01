@@ -23613,3 +23613,21 @@ date or description).
 - [ ] Agami takes the Value Date column over the transaction date when
   the latter parses less often; prefer the leftmost date column.
 - [ ] **Signed off** (maintainer)
+
+### D1279: a card's foreign charge is its own cells
+
+Since D1274 a ruled card statement keeps a foreign charge's amount,
+currency and rate in its row, but as lines of the description:
+`EXAMPLE MARKET CITY YUC $801.00 MXN 18.38 Exchange Rate`. The Miser
+session scored 02's descriptions wrong on every foreign row.
+
+- [x] `si-card-foreign`: after some description, a figure with two
+  decimals, a three-capital code, and optionally a rate (digits, a
+  point, digits). A two-letter state (`CITY TX`) is no currency.
+- [x] Card description cells keep the text before the figure; the row
+  gains `original_amount`, `original_currency` and `exchange_rate`.
+- [x] Law `test-a-card-row-prints-its-foreign-charge-after-the-description`;
+  the SDK card test checks the three cells and a clean description.
+- [x] Miser (index-only, counts): 79 of 96 rows exact, from 55; 02 53
+  of 56.
+- [ ] **Signed off** (maintainer)

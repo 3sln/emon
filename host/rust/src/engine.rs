@@ -3617,8 +3617,30 @@ pub mod interpretation {
                             let mut meta = record("cell", key);
                             meta.insert("tableId".into(), Integer(id));
                             meta.insert("row".into(), Integer(*offset));
+                            let mut foreign = Cells::new();
                             if key == "amount" {
                                 meta.insert("amount".into(), Text(decimal(v)));
+                            } else if key == "description" && crate::emon::semantic::si_card_foreign(
+                                &mut a.text, node_text_start(&mut a.nodes, c), node_text_start(&mut a.nodes, c) + len, &mut foreign,
+                            ) == 1 {
+                                // D1279: the foreign charge printed under the description is its own cells.
+                                let start = node_text_start(&mut a.nodes, c);
+                                let at = |i: usize| cells_at(&foreign, i as i32);
+                                meta.insert("value".into(), Text(string_of_cells(&a.text, start, at(0) - start)));
+                                let digits: String = string_of_cells(&a.text, at(1), at(2) - at(1))
+                                    .chars().filter(|ch| ch.is_ascii_digit() || *ch == '.').collect();
+                                let mut parts = vec![("original_amount", "amount", digits),
+                                    ("original_currency", "value", string_of_cells(&a.text, at(3), 3))];
+                                if at(4) >= 0 {
+                                    parts.push(("exchange_rate", "value", string_of_cells(&a.text, at(4), at(5) - at(4))));
+                                }
+                                for (name, field, text) in parts {
+                                    let mut extra = record("cell", name);
+                                    extra.insert("tableId".into(), Integer(id));
+                                    extra.insert("row".into(), Integer(*offset));
+                                    extra.insert(field.into(), Text(text));
+                                    self.attach(a, c, extra, None);
+                                }
                             } else {
                                 let start = node_text_start(&mut a.nodes, c);
                                 meta.insert("value".into(), Text(string_of_cells(&a.text, start, len)));
