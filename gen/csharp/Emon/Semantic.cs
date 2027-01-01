@@ -12534,6 +12534,25 @@ public static class Semantic {
         if (amount < 0) {
             return 0;
         }
+        // D1276: one full money column only. A second is a balance (a ledger too short for the running check) or
+        // a debit beside a credit; neither is a card's.
+        j = 0;
+        best = 0;
+        while (j < width) {
+            if ((j != date) && (j != post) && ((10 * emon.Port.CellsAt(money, j)) >= (9 * rows))) {
+                best += 1;
+            }
+            // Money in half the rows left of it: the full column is the balance after an amount that skips the
+            // opening and closing rows.
+            if ((j != date) && (j != post) && (j < amount) && ((2 * emon.Port.CellsAt(money, j)) >= rows)) {
+                best += 2;
+            }
+            j += 1;
+        }
+        if (best > 1) {
+            return 0;
+        }
+        best = 0;
         // D1275: of the columns with text in nine rows in ten, the one with the most text describes: a Type column
         // (`Transfer`, `USDs sale`) is shorter than the Description beside it.
         j = 0;
@@ -12553,6 +12572,70 @@ public static class Semantic {
         emon.Port.CellsPush(result, amount);
         emon.Port.CellsPush(result, rows);
         return 1;
+    }
+    public static int SiLastDate(emon.Port.Cells raw, int start, int end, int order) {
+        int i = Temporal.TmFind(raw, start, start, end);
+        int j = 0;
+        int v = 0;
+        int last = 0;
+        int n = 0;
+        while ((i < end) && (n < 40)) {
+            j = Temporal.TmStop(raw, i, end);
+            if (j > i) {
+                v = Temporal.TmRead(raw, i, j, order);
+                if (v > 10000000) {
+                    last = v;
+                }
+            }
+            i = Temporal.TmResume(raw, start, i, j, end);
+            n += 1;
+        }
+        return last;
+    }
+    public static int SiCardIso(int anchor, int md) {
+        if ((anchor <= 10000000) || (md <= 100)) {
+            return 0;
+        }
+        int year = anchor / 10000;
+        if (md > ((anchor % 10000) + 7)) {
+            return ((year - 1) * 10000) + md;
+        }
+        return (year * 10000) + md;
+    }
+    public static int SiStatementAnchor(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells rows, emon.Port.Cells groups, emon.Port.Cells raw, int order) {
+        int i = 0;
+        int role = 0;
+        int rank = 0;
+        int best = 0;
+        int date = 0;
+        int v = 0;
+        int offset = 0;
+        while (i < emon.Port.CellsLen(rows)) {
+            role = emon.Port.CellsAt(rows, i);
+            rank = 0;
+            if (role == SiDueDate()) {
+                rank = 1;
+            }
+            if (role == SiIssueDate()) {
+                rank = 2;
+            }
+            if (role == SiPeriod()) {
+                rank = 3;
+            }
+            if (role == SiPeriodEnd()) {
+                rank = 4;
+            }
+            if ((rank > best) && (emon.Port.CellsAt(groups, 5 * (i / 11)) == i)) {
+                offset = SiPrinted(w, s, rows, i, 0, raw);
+                v = SiLastDate(raw, offset, emon.Port.CellsLen(raw), order);
+                if (v > 0) {
+                    best = rank;
+                    date = v;
+                }
+            }
+            i += 11;
+        }
+        return date;
     }
     public static int SiStatementFields(emon.Port.Cells rows) {
         int i = 0;

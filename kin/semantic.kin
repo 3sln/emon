@@ -10,7 +10,7 @@
             [emon.lexicon :refer [lx-distance lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
             [emon.hypothesis :refer [hy-add hy-use hy-solve hy-next hy-value hy-chosen]]
             [emon.money :refer [mn-code mn-compatible mn-default mn-emit mn-order]]
-            [emon.temporal :refer [tm-order-evidence tm-facts tm-value tm-read]]
+            [emon.temporal :refer [tm-order-evidence tm-facts tm-value tm-read tm-find tm-stop tm-resume]]
             [emon.json :refer [js-str]]
             [emon.restruct :refer [rs-node]]
             [emon.calib :refer [cal-node-conf]]
@@ -6865,6 +6865,17 @@
       (do (if (and (!= j date) (!= j post) (>= (* 10 (cells-at money j)) (* 9 rows))) (set amount j))
           (set j (- j 1))))
     (if (< amount 0) (return 0))
+    (comment "D1276: one full money column only. A second is a balance (a ledger too short for the running check) or")
+    (comment "a debit beside a credit; neither is a card's.")
+    (set j 0) (set best 0)
+    (while (< j width)
+      (do (if (and (!= j date) (!= j post) (>= (* 10 (cells-at money j)) (* 9 rows))) (set best (+ best 1)))
+          (comment "Money in half the rows left of it: the full column is the balance after an amount that skips the")
+          (comment "opening and closing rows.")
+          (if (and (!= j date) (!= j post) (< j amount) (>= (* 2 (cells-at money j)) rows)) (set best (+ best 2)))
+          (set j (+ j 1))))
+    (if (> best 1) (return 0))
+    (set best 0)
     (comment "D1275: of the columns with text in nine rows in ten, the one with the most text describes: a Type column")
     (comment "(`Transfer`, `USDs sale`) is shorter than the Description beside it.")
     (set j 0)
@@ -6877,6 +6888,44 @@
     (cells-push result date) (cells-push result post) (cells-push result desc) (cells-push result amount)
     (cells-push result rows)
     (return 1)))
+
+;; D1276: the last whole date (yyyymmdd) in raw[start, end), or 0. A statement's period gives its end.
+(defn ^:pub ^I32 si-last-date [^Cells raw ^I32 start ^I32 end ^I32 order]
+  (let [^:mut ^I32 i (tm-find raw start start end) ^:mut ^I32 j 0 ^:mut ^I32 v 0 ^:mut ^I32 last 0 ^:mut ^I32 n 0]
+    (while (and (< i end) (< n 40))
+      (do (set j (tm-stop raw i end))
+          (if (> j i)
+            (do (set v (tm-read raw i j order))
+                (if (> v 10000000) (set last v))))
+          (set i (tm-resume raw start i j end))
+          (set n (+ n 1))))
+    (return last)))
+
+;; D1276: the date of a card row's month and day (month*100+day) on a statement anchored at yyyymmdd: the anchor's
+;; year, or the year before when the month and day come after the anchor's (a December charge on a January statement).
+(defn ^:pub ^I32 si-card-iso [^I32 anchor ^I32 md]
+  (if (or (<= anchor 10000000) (<= md 100)) (return 0))
+  (let [^I32 year (quot anchor 10000)]
+    (if (> md (+ (rem anchor 10000) 7)) (return (+ (* (- year 1) 10000) md)))
+    (return (+ (* year 10000) md))))
+
+;; D1276: the date a statement's undated rows hang from: the period's end, else its issue date, else its due date.
+(defn ^:pub ^I32 si-statement-anchor [^Cells w ^Cells s ^Cells rows ^Cells groups ^:mut ^Cells raw ^I32 order]
+  (let [^:mut ^I32 i 0 ^:mut ^I32 role 0 ^:mut ^I32 rank 0 ^:mut ^I32 best 0 ^:mut ^I32 date 0 ^:mut ^I32 v 0
+        ^:mut ^I32 offset 0]
+    (while (< i (cells-len rows))
+      (do (set role (cells-at rows i))
+          (set rank 0)
+          (if (== role (si-due-date)) (set rank 1))
+          (if (== role (si-issue-date)) (set rank 2))
+          (if (== role (si-period)) (set rank 3))
+          (if (== role (si-period-end)) (set rank 4))
+          (if (and (> rank best) (== (cells-at groups (* 5 (quot i 11))) i))
+            (do (set offset (si-printed w s rows i 0 raw))
+                (set v (si-last-date raw offset (cells-len raw) order))
+                (if (> v 0) (do (set best rank) (set date v)))))
+          (set i (+ i 11))))
+    (return date)))
 
 (defn ^:pub ^I32 si-statement-fields [^Cells rows]
   (let [^:mut ^I32 i 0 ^:mut ^I32 account 0 ^:mut ^I32 balance 0 ^:mut ^I32 k 0]

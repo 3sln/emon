@@ -23521,3 +23521,32 @@ not a new schema.
   res, holdout, 137 replays, 81 pins, general layouts, receipts
   (147/72/6), sdk, 1,922 laws on four targets; no drift.
 - [ ] **Signed off** (maintainer)
+
+### D1276: a card row's date takes its year from the statement; a balance is no card amount
+
+D1275 gave each card row a month and day only. And the Miser session
+found a ledger too short for the running-balance check (one withdrawal,
+one interest payment, an opening and a closing row) taken as a card
+table, its balance column as the amount.
+
+- [x] `si-last-date`: the last whole date in a field's printed value.
+  `si-statement-anchor`: the selected period end, else the period's last
+  date, else the issue date, else the due date. The host keeps it.
+- [x] `si-card-iso`: a month and day more than a week after the
+  anchor's is the year before (a December row on a January statement).
+  Card date cells carry `iso` beside `monthDay`.
+- [x] `si-grid-card` refuses a second money column in nine rows in ten,
+  and a column left of the amount with money in half the rows: the full
+  column is then a balance after an amount that skips the opening and
+  closing rows.
+- [x] Law `test-a-statement-period-gives-its-end-and-the-year-of-its-rows`
+  (fictional dates); the SDK card test checks an `iso`.
+- [x] Miser (index-only, counts): 02 has 54 of 54 dates right, 29 rows
+  exact; 07 is 11 of 13 with no false rows (was 13 matched, two not
+  real).
+- [x] cc277 against 276: arq-fictional gains `iso` on its dates; nothing
+  else changed. 1,923 laws on four targets; pins, holdout, replays,
+  receipts, sdk as before; no drift.
+- [ ] arq-fictional: 15 date cells for 18 body rows; find which rows
+  give none.
+- [ ] **Signed off** (maintainer)

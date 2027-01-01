@@ -12545,6 +12545,25 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
     if amount < 0 {
         return 0;
     }
+    // D1276: one full money column only. A second is a balance (a ledger too short for the running check) or
+    // a debit beside a credit; neither is a card's.
+    j = 0;
+    best = 0;
+    while j < width {
+        if (j != date) && (j != post) && ((10 * crate::port::cells_at(money, j)) >= (9 * rows)) {
+            best += 1;
+        }
+        // Money in half the rows left of it: the full column is the balance after an amount that skips the
+        // opening and closing rows.
+        if (j != date) && (j != post) && (j < amount) && ((2 * crate::port::cells_at(money, j)) >= rows) {
+            best += 2;
+        }
+        j += 1;
+    }
+    if best > 1 {
+        return 0;
+    }
+    best = 0;
     // D1275: of the columns with text in nine rows in ten, the one with the most text describes: a Type column
     // (`Transfer`, `USDs sale`) is shorter than the Description beside it.
     j = 0;
@@ -12564,6 +12583,70 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
     crate::port::cells_push(result, amount);
     crate::port::cells_push(result, rows);
     return 1;
+}
+pub fn si_last_date(raw: &mut crate::port::Cells, start: i32, end: i32, order: i32) -> i32 {
+    let mut i: i32 = tm_find(raw, start, start, end);
+    let mut j: i32 = 0;
+    let mut v: i32 = 0;
+    let mut last: i32 = 0;
+    let mut n: i32 = 0;
+    while (i < end) && (n < 40) {
+        j = tm_stop(raw, i, end);
+        if j > i {
+            v = tm_read(raw, i, j, order);
+            if v > 10000000 {
+                last = v;
+            }
+        }
+        i = tm_resume(raw, start, i, j, end);
+        n += 1;
+    }
+    return last;
+}
+pub fn si_card_iso(anchor: i32, md: i32) -> i32 {
+    if (anchor <= 10000000) || (md <= 100) {
+        return 0;
+    }
+    let year: i32 = anchor / 10000;
+    if md > ((anchor % 10000) + 7) {
+        return ((year - 1) * 10000) + md;
+    }
+    return (year * 10000) + md;
+}
+pub fn si_statement_anchor(w: &mut crate::port::Cells, s: &mut crate::port::Cells, rows: &mut crate::port::Cells, groups: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, order: i32) -> i32 {
+    let mut i: i32 = 0;
+    let mut role: i32 = 0;
+    let mut rank: i32 = 0;
+    let mut best: i32 = 0;
+    let mut date: i32 = 0;
+    let mut v: i32 = 0;
+    let mut offset: i32 = 0;
+    while i < crate::port::cells_len(rows) {
+        role = crate::port::cells_at(rows, i);
+        rank = 0;
+        if role == si_due_date() {
+            rank = 1;
+        }
+        if role == si_issue_date() {
+            rank = 2;
+        }
+        if role == si_period() {
+            rank = 3;
+        }
+        if role == si_period_end() {
+            rank = 4;
+        }
+        if (rank > best) && (crate::port::cells_at(groups, 5 * (i / 11)) == i) {
+            offset = si_printed(w, s, rows, i, 0, raw);
+            v = si_last_date(raw, offset, crate::port::cells_len(raw), order);
+            if v > 0 {
+                best = rank;
+                date = v;
+            }
+        }
+        i += 11;
+    }
+    return date;
 }
 pub fn si_statement_fields(rows: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;

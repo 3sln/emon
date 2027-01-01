@@ -3881,3 +3881,17 @@ func TestSplitPayableAcrossColumns(emonT *testing.T) {
 	port.AssertEq(emonT, semantic.SiPrinted(w, s, rows, 55, 0, raw), 0, "whole leading word")
 	port.AssertEq(emonT, port.CellsLen(raw), 5, "omit the intervening note")
 }
+
+func TestAStatementPeriodGivesItsEndAndTheYearOfItsRows(emonT *testing.T) {
+	var raw *port.Cells = port.NewCells()
+	sitLoad(raw, port.TextBlob("Mar 2, 2031 - Apr 1, 2031 | 30 days in Billing Cycle"))
+	port.AssertEq(emonT, semantic.SiLastDate(raw, 0, port.CellsLen(raw), 0), 20310401, "the period's end")
+	sitLoad(raw, port.TextBlob("Jan 12, 2027"))
+	port.AssertEq(emonT, semantic.SiLastDate(raw, 0, port.CellsLen(raw), 0), 20270112, "one date")
+	sitLoad(raw, port.TextBlob("Minimum Payment"))
+	port.AssertEq(emonT, semantic.SiLastDate(raw, 0, port.CellsLen(raw), 0), 0, "no date")
+	port.AssertEq(emonT, semantic.SiCardIso(20261215, 1203), 20261203, "inside the period")
+	port.AssertEq(emonT, semantic.SiCardIso(20270112, 1220), 20261220, "a December row on a January statement")
+	port.AssertEq(emonT, semantic.SiCardIso(20270112, 105), 20270105, "a January row")
+	port.AssertEq(emonT, semantic.SiCardIso(0, 1203), 0, "no anchor")
+}

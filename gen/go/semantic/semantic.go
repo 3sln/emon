@@ -12855,6 +12855,25 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 	if amount < 0 {
 		return 0
 	}
+	// D1276: one full money column only. A second is a balance (a ledger too short for the running check) or
+	// a debit beside a credit; neither is a card's.
+	j = 0
+	best = 0
+	for j < width {
+		if (j != date) && (j != post) && ((10 * port.CellsAt(money, j)) >= (9 * rows)) {
+			best += 1
+		}
+		// Money in half the rows left of it: the full column is the balance after an amount that skips the
+		// opening and closing rows.
+		if (j != date) && (j != post) && (j < amount) && ((2 * port.CellsAt(money, j)) >= rows) {
+			best += 2
+		}
+		j += 1
+	}
+	if best > 1 {
+		return 0
+	}
+	best = 0
 	// D1275: of the columns with text in nine rows in ten, the one with the most text describes: a Type column
 	// (`Transfer`, `USDs sale`) is shorter than the Description beside it.
 	j = 0
@@ -12874,6 +12893,73 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 	port.CellsPush(result, amount)
 	port.CellsPush(result, rows)
 	return 1
+}
+
+func SiLastDate(raw *port.Cells, start int32, end int32, order int32) int32 {
+	var i int32 = temporal.TmFind(raw, start, start, end)
+	var j int32 = 0
+	var v int32 = 0
+	var last int32 = 0
+	var n int32 = 0
+	for (i < end) && (n < 40) {
+		j = temporal.TmStop(raw, i, end)
+		if j > i {
+			v = temporal.TmRead(raw, i, j, order)
+			if v > 10000000 {
+				last = v
+			}
+		}
+		i = temporal.TmResume(raw, start, i, j, end)
+		n += 1
+	}
+	return last
+}
+
+func SiCardIso(anchor int32, md int32) int32 {
+	if (anchor <= 10000000) || (md <= 100) {
+		return 0
+	}
+	var year int32 = anchor / 10000
+	if md > ((anchor % 10000) + 7) {
+		return ((year - 1) * 10000) + md
+	}
+	return (year * 10000) + md
+}
+
+func SiStatementAnchor(w *port.Cells, s *port.Cells, rows *port.Cells, groups *port.Cells, raw *port.Cells, order int32) int32 {
+	var i int32 = 0
+	var role int32 = 0
+	var rank int32 = 0
+	var best int32 = 0
+	var date int32 = 0
+	var v int32 = 0
+	var offset int32 = 0
+	for i < port.CellsLen(rows) {
+		role = port.CellsAt(rows, i)
+		rank = 0
+		if role == SiDueDate() {
+			rank = 1
+		}
+		if role == SiIssueDate() {
+			rank = 2
+		}
+		if role == SiPeriod() {
+			rank = 3
+		}
+		if role == SiPeriodEnd() {
+			rank = 4
+		}
+		if (rank > best) && (port.CellsAt(groups, 5*(i/11)) == i) {
+			offset = SiPrinted(w, s, rows, i, 0, raw)
+			v = SiLastDate(raw, offset, port.CellsLen(raw), order)
+			if v > 0 {
+				best = rank
+				date = v
+			}
+		}
+		i += 11
+	}
+	return date
 }
 
 func SiStatementFields(rows *port.Cells) int32 {

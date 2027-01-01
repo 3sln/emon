@@ -1911,7 +1911,8 @@ class SDK(unittest.TestCase):
         # D1275: dates without a year, a description and one amount column, and no running balance. Unsigned
         # amounts are spent and the payment is marked: the amount column's default sign is -1.
         doc = self.ruled_statement("card.pdf", [(45.12, 70, "Previous Balance"), (300, 70, "$1,000.00"),
-                                                (45.12, 84, "New Balance"), (300, 84, "$1,066.49")], payment=True)
+                                                (45.12, 84, "New Balance"), (300, 84, "$1,066.49"),
+                                                (45.12, 98, "Payment Due Date"), (300, 98, "Jan 12, 2027")], payment=True)
         out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
         self.assertIn("transactions", [f["key"] for f in out["index"]["facets"]])
         records = []
@@ -1922,6 +1923,8 @@ class SDK(unittest.TestCase):
         cells = [m for m in records if m.get("kind") == "cell"]
         self.assertEqual(sum(m["key"] == "amount" for m in cells), 10)
         self.assertEqual({m["monthDay"] for m in cells if m["key"] == "date"} >= {"11-03", "11-12"}, True)
+        # D1276: the year comes from the due date; a November row on a January statement is the year before.
+        self.assertIn("2026-11-03", {m.get("iso") for m in cells if m["key"] == "date"})
         amount, = [m for m in records if m.get("kind") == "column" and m.get("key") == "amount"]
         self.assertEqual((amount["defaultSign"], amount["check"]), (-1, "card_convention"))
 

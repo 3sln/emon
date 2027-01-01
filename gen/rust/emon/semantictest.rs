@@ -3864,3 +3864,17 @@ fn test_split_payable_across_columns() {
     crate::testport::assert_eq(si_printed(w, s, rows, 55, 0, raw), 0, "whole leading word");
     crate::testport::assert_eq(crate::port::cells_len(raw), 5, "omit the intervening note");
 }
+#[test]
+fn test_a_statement_period_gives_its_end_and_the_year_of_its_rows() {
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    sit_load(raw, &crate::testport::text_blob("Mar 2, 2031 - Apr 1, 2031 | 30 days in Billing Cycle")[..]);
+    crate::testport::assert_eq(si_last_date(raw, 0, crate::port::cells_len(raw), 0), 20310401, "the period's end");
+    sit_load(raw, &crate::testport::text_blob("Jan 12, 2027")[..]);
+    crate::testport::assert_eq(si_last_date(raw, 0, crate::port::cells_len(raw), 0), 20270112, "one date");
+    sit_load(raw, &crate::testport::text_blob("Minimum Payment")[..]);
+    crate::testport::assert_eq(si_last_date(raw, 0, crate::port::cells_len(raw), 0), 0, "no date");
+    crate::testport::assert_eq(si_card_iso(20261215, 1203), 20261203, "inside the period");
+    crate::testport::assert_eq(si_card_iso(20270112, 1220), 20261220, "a December row on a January statement");
+    crate::testport::assert_eq(si_card_iso(20270112, 105), 20270105, "a January row");
+    crate::testport::assert_eq(si_card_iso(0, 1203), 0, "no anchor");
+}

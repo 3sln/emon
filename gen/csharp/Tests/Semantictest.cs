@@ -3860,4 +3860,18 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiPrinted(w, s, rows, 55, 0, raw), 0, "whole leading word");
         emon.Testport.AssertEq(emon.Port.CellsLen(raw), 5, "omit the intervening note");
     }
+    [Xunit.Fact]
+    public static void TestAStatementPeriodGivesItsEndAndTheYearOfItsRows() {
+        emon.Port.Cells raw = emon.Port.NewCells();
+        SitLoad(raw, emon.Testport.TextBlob("Mar 2, 2031 - Apr 1, 2031 | 30 days in Billing Cycle"));
+        emon.Testport.AssertEq(Semantic.SiLastDate(raw, 0, emon.Port.CellsLen(raw), 0), 20310401, "the period's end");
+        SitLoad(raw, emon.Testport.TextBlob("Jan 12, 2027"));
+        emon.Testport.AssertEq(Semantic.SiLastDate(raw, 0, emon.Port.CellsLen(raw), 0), 20270112, "one date");
+        SitLoad(raw, emon.Testport.TextBlob("Minimum Payment"));
+        emon.Testport.AssertEq(Semantic.SiLastDate(raw, 0, emon.Port.CellsLen(raw), 0), 0, "no date");
+        emon.Testport.AssertEq(Semantic.SiCardIso(20261215, 1203), 20261203, "inside the period");
+        emon.Testport.AssertEq(Semantic.SiCardIso(20270112, 1220), 20261220, "a December row on a January statement");
+        emon.Testport.AssertEq(Semantic.SiCardIso(20270112, 105), 20270105, "a January row");
+        emon.Testport.AssertEq(Semantic.SiCardIso(0, 1203), 0, "no anchor");
+    }
 }

@@ -3523,6 +3523,8 @@ pub mod interpretation {
         counts: Cells,
         ledger_fields: Cells,
         facets: Vec<(i32, i32, Facet)>,
+        // D1276: yyyymmdd the statement's month-and-day rows take their year from, or 0.
+        anchor: i32,
     }
 
     impl Binding<'_> {
@@ -3621,6 +3623,10 @@ pub mod interpretation {
                                 if key != "description" {
                                     let md = si_grid_mmdd(&mut a.nodes, &mut a.text, c);
                                     if md > 0 { meta.insert("monthDay".into(), Text(format!("{:02}-{:02}", md / 100, md % 100))); }
+                                    let iso = crate::emon::semantic::si_card_iso(self.anchor, md);
+                                    if iso > 0 {
+                                        meta.insert("iso".into(), Text(format!("{}-{:02}-{:02}", iso / 10000, iso / 100 % 100, iso % 100)));
+                                    }
                                 }
                             }
                             self.attach(a, c, meta, None);
@@ -4292,7 +4298,7 @@ pub mod interpretation {
                 signals: &mut signals,
                 used: vec![false; cells_len(&refs) as usize], refs: &mut refs,
                 counts, facets: vec![],
-                ledger_fields,
+                ledger_fields, anchor: 0,
             };
             // Only capture corrections need materialized rows. Ordinary sections
             // bind directly from the descriptor tape used by the context writer.
@@ -4329,6 +4335,9 @@ pub mod interpretation {
                     id += 1;
                     at = cells_at(&tape, at);
                 }
+                binding.anchor = crate::emon::semantic::si_statement_anchor(
+                    &mut layout.words, &mut layout.text, &mut rows, &mut groups, &mut raw, 0,
+                );
                 binding.structural_tables(a, id, scope);
                 for i in (0..cells_len(&rows)).step_by(11) {
                     // Include source geometry for rejected readings too.
