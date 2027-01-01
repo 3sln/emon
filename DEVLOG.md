@@ -23688,3 +23688,26 @@ the person's own setting. Reported by Ray via the Miser session.
 - [ ] Receipts: Mexican receipts (RFC, IVA, MX addresses, `M.N.`) still
   come out USD or MYR from the `$` sign and the guessed locale.
 - [ ] **Signed off** (maintainer)
+
+### D1282: a short ledger headed as a confirmed one is a ledger
+
+D1276 kept a short ledger's balance out of card amounts when a column
+left of it had money in half the rows. The Miser session found one it
+missed in our own sample (samples/bank-statement-real.pdf): a savings
+account with an opening row, an interest-rate line, one interest
+payment and a closing row. Only one row has an amount, so it read as a
+card table with the balance as its amount (4020.53, 4020.53, 4030.37).
+
+- [x] The document's own evidence: a table whose header text matches
+  a ledger the running balance confirms, in the same document, is part
+  of it. It takes that ledger's schema (`check: ledger_heading` instead
+  of `balanceMatches`), its amount and balance cells, dates and
+  descriptions, and is never a card table.
+- [x] SDK test `test_a_short_ledger_headed_as_a_confirmed_one_is_a_ledger`
+  (checking and savings tables under one heading); it fails before the
+  change.
+- [x] The sample: both short savings tables are ledgers; the interest
+  payment is an amount (9.84). Miser (index-only, counts): 87 of 96
+  exact, from 85; 07 13 of 13 rows found, 11 exact (its short account
+  is back, with its amount column).
+- [ ] **Signed off** (maintainer)

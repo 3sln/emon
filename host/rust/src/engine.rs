@@ -3686,6 +3686,34 @@ pub mod interpretation {
             }
         }
 
+        // D1282: a table's header text (its head group's rows, cells joined by a space), when it has one.
+        fn head_text(a: &mut Arenas, table: i32) -> Option<String> {
+            let mut group = node_first_child(&mut a.nodes, table);
+            while group >= 0 {
+                if node_kind(&mut a.nodes, group) == nk_rowgroup() && node_sub(&mut a.nodes, group) == rl_head() {
+                    let mut out = String::new();
+                    let mut stack = vec![group];
+                    let mut spans = Vec::new();
+                    while let Some(n) = stack.pop() {
+                        let l = node_text_len(&mut a.nodes, n);
+                        if l > 0 { spans.push(node_text_start(&mut a.nodes, n)); spans.push(l); }
+                        let mut k = node_first_child(&mut a.nodes, n);
+                        let mut kids = Vec::new();
+                        while k >= 0 { kids.push(k); k = node_next(&mut a.nodes, k); }
+                        stack.extend(kids.into_iter().rev());
+                    }
+                    for pair in spans.chunks(2) {
+                        if !out.is_empty() { out.push(' '); }
+                        out.push_str(&string_of_cells(&a.text, pair[0], pair[1]));
+                    }
+                    let out = out.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase();
+                    return if out.len() >= 8 { Some(out) } else { None };
+                }
+                group = node_next(&mut a.nodes, group);
+            }
+            None
+        }
+
         // D1280: a cell's text span, its own or its inline children's (a web address becomes a link node:
         // `TEMU.COM WWW.TEMU.COM` is text, a link and text). None when the cell holds no text.
         fn cell_span(a: &mut Arenas, c: i32) -> Option<(i32, i32)> {
@@ -3933,10 +3961,30 @@ pub mod interpretation {
                 }
             }
             let card_convention = minus >= 1 && plain > minus;
+            // D1282: a table headed as a ledger the running balance confirms, in the same document, is part of that
+            // ledger (a savings account with an opening and a closing row, too short for the running check).
+            let mut ledgers: Vec<(String, Cells)> = Vec::new();
+            for &table in tables.keys() {
+                let mut own = Cells::new();
+                if crate::emon::semantic::si_grid_ledger(&mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut own) == 1 {
+                    if let Some(head) = Self::head_text(a, table) { ledgers.push((head, own)); }
+                }
+            }
             for (table, first) in tables {
-                let ledger = crate::emon::semantic::si_grid_ledger(
+                let mut ledger = crate::emon::semantic::si_grid_ledger(
                     &mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut schema,
                 ) == 1;
+                let mut borrowed = false;
+                if !ledger {
+                    if let Some(head) = Self::head_text(a, table) {
+                        if let Some((_, own)) = ledgers.iter().find(|(h, _)| *h == head) {
+                            schema = Cells::new();
+                            for i in 0..cells_len(own) { cells_push(&mut schema, cells_at(own, i)); }
+                            ledger = true;
+                            borrowed = true;
+                        }
+                    }
+                }
                 let mut roles = Cells::new();
                 if ledger {
                     crate::emon::semantic::si_grid_ledger_roles(
@@ -3952,9 +4000,10 @@ pub mod interpretation {
                 let key = if ledger || carded { "transactions" } else { "table" };
                 let mut meta = record("table", key);
                 if carded { meta.insert("datedRows".into(), Integer(cells_at(&card, 4))); }
-                if ledger {
+                if ledger && !borrowed {
                     meta.insert("balanceMatches".into(), Integer(cells_at(&schema, 3)));
                 }
+                if borrowed { meta.insert("check".into(), Annotation::Text("ledger_heading".into())); }
                 let mut headers = false;
                 let mut offset = 0;
                 meta.insert("tableId".into(), Integer(id));

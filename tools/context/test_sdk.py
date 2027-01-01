@@ -1957,6 +1957,43 @@ class SDK(unittest.TestCase):
         amount, = [m for m in records if m.get("kind") == "column" and m.get("key") == "amount"]
         self.assertEqual(amount.get("defaultSign"), -1)
 
+    def test_a_short_ledger_headed_as_a_confirmed_one_is_a_ledger(self):
+        # D1282: a savings account with an opening row, one interest payment and a closing row is too short for the
+        # running-balance check. Headed as the checking ledger above it, it is a ledger, never a card table.
+        def ledger(top, rows):
+            out = [(45, top, "DATE"), (110, top, "DESCRIPTION"), (380, top, "AMOUNT"), (480, top, "BALANCE")]
+            y = top + 18
+            for date, text, amount, balance in rows:
+                out += [(45, y, date), (110, y, text)]
+                if amount: out.append((380, y, amount))
+                out.append((480, y, balance))
+                y += 18
+            return out
+        checking, balance = [("Oct 1", "Opening Balance", "", "$1,000.00")], 1000_00
+        for d in range(8):
+            change = (-1 if d % 3 else 1) * (2500 + 100 * d)
+            balance += change
+            checking.append(("Oct %d" % (d + 2), "Example payee %d" % d,
+                             ("-" if change < 0 else "+") + "$%d.%02d" % (abs(change) // 100, abs(change) % 100),
+                             "$%d.%02d" % (balance // 100, balance % 100)))
+        savings = [("Oct 1", "Opening Balance", "", "$4,020.53"), ("Oct 31", "Monthly Interest Paid", "+$9.84", "$4,030.37"),
+                   ("Oct 31", "Closing Balance", "", "$4,030.37")]
+        words = [(45, 60, "Oct 1 - Oct 31, 2031"), (45, 80, "Checking")] + ledger(100, checking)
+        words += [(45, 300, "Savings")] + ledger(320, savings)
+        stream = b"BT /F1 9 Tf " + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - y, t.encode("latin1"))
+                                             for x, y, t in words) + b" ET"
+        doc = self.folder/"two-ledgers.pdf"
+        doc.write_bytes(stream_pdf(stream))
+        out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+        records = []
+        def walk(n):
+            records.extend(n.get("metadata", []))
+            for c in n.get("children", []): walk(c)
+        walk(out["document"]["body"])
+        self.assertFalse([m for m in records if m.get("check") == "card_convention"])
+        self.assertIn("ledger_heading", {m.get("check") for m in records if m.get("kind") == "table"})
+        self.assertIn("9.84", {m.get("amount") for m in records if m.get("kind") == "cell" and m.get("key") == "amount"})
+
     def test_lines_between_two_rules_are_one_row(self):
         # D1274: a card statement ruled under every transaction prints a foreign charge's amount, currency and
         # rate under its description, between the same two rules. They are lines of the description cell.
