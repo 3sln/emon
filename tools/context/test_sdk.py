@@ -2087,6 +2087,26 @@ class SDK(unittest.TestCase):
         self.assertTrue([f for f in facets if f["key"] == "transactions"])
         self.assertTrue(all(f.get("parent") == accounts[0] for f in facets if f["key"] == "transactions"))
 
+    def test_each_ledger_belongs_to_the_account_its_heading_names(self):
+        # D1287: a bank statement heads each account's ledger with its name and number (`Primary - 47502913866`).
+        doc = ROOT/"samples/bank-statement-real.pdf"
+        out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", "--ocr=0", f"--lexicon={self.pack}", doc]))
+        nodes = {}
+        def walk(n):
+            nodes[n["id"]] = n
+            for c in n.get("children", []): walk(c)
+        walk(out["document"]["body"])
+        facets = out["index"]["facets"]
+        numbers = {}
+        for i, f in enumerate(facets):
+            if f["key"] == "account_number":
+                m = nodes[f["node"]]["metadata"][f["metadata"]]
+                self.assertEqual(("sensitive", "heading"), (m["sensitivity"], m["check"]))
+                numbers[f["parent"]] = (m["name"], m["value"])
+        self.assertEqual([("Primary", "47502913866"), ("Mia", "47518830427"), ("Sam", "47593364051")], list(numbers.values()))
+        ledgers = [f["parent"] for f in facets if f["key"] == "transactions"]
+        self.assertEqual(list(numbers), ledgers)
+
     def test_lines_between_two_rules_are_one_row(self):
         # D1274: a card statement ruled under every transaction prints a foreign charge's amount, currency and
         # rate under its description, between the same two rules. They are lines of the description cell.

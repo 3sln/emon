@@ -3929,6 +3929,32 @@ pub mod interpretation {
             }
         }
 
+        // D1287: a bank statement heads each account's ledger with its name and number (`Primary - 47502913866`). The
+        // heading opens that account; the ledgers under it are its transactions.
+        fn heading_accounts(&mut self, a: &mut Arenas) {
+            use Annotation::Text;
+            let mut first = std::collections::BTreeMap::new();
+            for word in 0..cells_len(self.refs) {
+                let n = cells_at(self.refs, word);
+                if n < 0 || node_kind(&mut a.nodes, n) != nk_heading() || cells_at(&self.counts, n) != 0 { continue; }
+                first.entry(n).or_insert(word);
+            }
+            for (n, word) in first {
+                let Some((start, len)) = Self::cell_span(a, n) else { continue; };
+                let text = string_of_cells(&a.text, start, len);
+                let Some((name, number)) = text.trim().rsplit_once(" - ") else { continue; };
+                let (name, number) = (name.trim(), number.trim());
+                if number.len() < 8 || number.len() > 17 || !number.chars().all(|c| c.is_ascii_digit()) { continue; }
+                if name.is_empty() || name.chars().filter(|c| c.is_alphabetic()).count() < 2 { continue; }
+                let mut meta = record("field", "account_number");
+                meta.insert("value".into(), Text(number.into()));
+                meta.insert("name".into(), Text(name.into()));
+                meta.insert("sensitivity".into(), Text("sensitive".into()));
+                meta.insert("check".into(), Text("heading".into()));
+                self.attach(a, n, meta, Some((word, -1, "account_number".into())));
+            }
+        }
+
         // Retain physical tables even when no specialist recognized their purpose.
         // Use the first bound word for ordering and reuse the actual header cells.
         fn structural_tables(&mut self, a: &mut Arenas, mut id: i32, scope: i32) {
@@ -4546,6 +4572,7 @@ pub mod interpretation {
                     binding.anchor = crate::emon::semantic::si_range_anchor(&mut a.nodes, &mut a.text, binding.order);
                 }
                 binding.structural_tables(a, id, scope);
+                binding.heading_accounts(a);
                 for i in (0..cells_len(&rows)).step_by(11) {
                     // Include source geometry for rejected readings too.
                     for (from, to) in [(4, 5), (6, 10)] {
@@ -4576,6 +4603,8 @@ pub mod interpretation {
                     cells_at(&rows, *field * 11)
                 } else if facet.key == "transactions" {
                     crate::emon::semantic::si_transactions()
+                } else if facet.key == "account_number" {
+                    crate::emon::semantic::si_account_number()
                 } else { 0 };
                 // D1286: a statement prints its suffix on every page; the same one opens no second account.
                 if role == crate::emon::semantic::si_account_suffix() {

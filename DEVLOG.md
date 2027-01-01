@@ -23816,3 +23816,21 @@ the transactions facet), as the card statements print no number.
   their rows are the transfers' other accounts (`counterparty_suffix`,
   open). `XXXX1234` and `****1234` as the account's own are open too.
 - [ ] **Signed off** (maintainer)
+
+### D1287: a ledger belongs to the account its heading names
+
+Miser pointed out (corrected my D1286 note) that 06 and 07 print their
+account numbers in full: each ledger sits under a heading `Name -
+NNNNNNNNNNN` (Capital One 360; `samples/bank-statement-real.pdf` has
+the same with made-up numbers). None of those headings had metadata.
+
+- [x] The host reads a heading with no metadata whose text is a name,
+  ` - `, and 8 to 17 digits: an `account_number` field on the heading
+  (`value` the digits, `name` the words before the dash, `sensitivity:
+  sensitive`, `check: heading`), a facet of that role. It opens the
+  account group, and each ledger under it is its child.
+- [x] SDK test `test_each_ledger_belongs_to_the_account_its_heading_names`
+  (the sample's three accounts, each ledger under its own); it fails on
+  05e56734.
+- [x] Miser (index-only, counts): account 94 of 96, from 64; exact 92.
+- [ ] **Signed off** (maintainer)
