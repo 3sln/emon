@@ -1924,6 +1924,39 @@ class SDK(unittest.TestCase):
         keys = {m.get("key") for m in records if m.get("kind") == "column"}
         self.assertTrue({"date", "description", "balance"} <= keys)
 
+    def test_a_card_record_may_print_its_amount_on_the_next_line(self):
+        # D1280: a card statement leaves the sale date empty and prints a foreign charge's amount on the line under
+        # the description, beside the foreign figure. The dated row and the line under it are one transaction; a
+        # payment in the summary shows the card convention; the state column ends the description.
+        words = [(45, 40, "Billing Period: 03/02/31-04/01/31"), (45, 56, "Previous balance"), (300, 56, "$980.00"),
+                 (45, 68, "Payments"), (300, 68, "-$250.00"), (45, 80, "Credits"), (300, 80, "-$5.00"),
+                 (45, 92, "Purchases"), (300, 92, "+$310.00"),
+                 (45, 170, "Sale"), (100, 170, "Post"), (45, 182, "Date"), (100, 182, "Date"),
+                 (160, 182, "Description"), (540, 182, "Amount")]
+        y = 200.0
+        for d in range(5):
+            words += [(100, y, "03/%02d" % (d + 3)), (160, y, "EXAMPLE STORE %d CITYNAME" % d), (420, y, "MX"),
+                      (160, y + 15, "1,%03d.50 MEXICAN PESO" % (100 * d)), (545, y + 15, "$%d.25" % (60 + d))]
+            y += 30
+        rules = b" ".join(b"40 %.1f m 580 %.1f l S" % (792 - r, 792 - r) for r in (162, 187, y - 14))
+        stream = b"q 0.5 w " + rules + b" Q BT /F1 9 Tf " + b" ".join(
+            b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - y, t.encode("latin1")) for x, y, t in words) + b" ET"
+        doc = self.folder/"split-card.pdf"
+        doc.write_bytes(stream_pdf(stream))
+        out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+        records = []
+        def walk(n):
+            records.extend(n.get("metadata", []))
+            for c in n.get("children", []): walk(c)
+        walk(out["document"]["body"])
+        cells = [m for m in records if m.get("kind") == "cell"]
+        self.assertEqual(sorted(m["amount"] for m in cells if m["key"] == "amount"),
+                         ["60.25", "61.25", "62.25", "63.25", "64.25"])
+        self.assertIn("2031-03-03", {m.get("iso") for m in cells if m["key"] == "date"})
+        self.assertIn("EXAMPLE STORE 0 CITYNAME MX", {m.get("value") for m in cells if m["key"] == "description"})
+        amount, = [m for m in records if m.get("kind") == "column" and m.get("key") == "amount"]
+        self.assertEqual(amount.get("defaultSign"), -1)
+
     def test_lines_between_two_rules_are_one_row(self):
         # D1274: a card statement ruled under every transaction prints a foreign charge's amount, currency and
         # rate under its description, between the same two rules. They are lines of the description cell.

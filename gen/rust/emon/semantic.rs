@@ -12469,6 +12469,30 @@ pub fn si_grid_mmdd(nodes: &mut crate::port::Cells, text: &mut crate::port::Cell
     }
     return (m * 100) + d;
 }
+pub fn si_grid_lead(nodes: &mut crate::port::Cells, row: i32) -> i32 {
+    let mut c: i32 = node_first_child(nodes, row);
+    let mut pos: i32 = 0;
+    while c >= 0 {
+        if node_text_len(nodes, c) > 0 {
+            return pos;
+        }
+        pos += 1;
+        c = node_next(nodes, c);
+    }
+    return -1;
+}
+pub fn si_grid_cell(nodes: &mut crate::port::Cells, row: i32, at: i32) -> i32 {
+    let mut c: i32 = node_first_child(nodes, row);
+    let mut pos: i32 = 0;
+    while c >= 0 {
+        if pos == at {
+            return c;
+        }
+        pos += 1;
+        c = node_next(nodes, c);
+    }
+    return -1;
+}
 pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, table: i32, scope: i32, mut result: &mut crate::port::Cells) -> i32 {
     let width: i32 = node_attr_int_or(nodes, attrs, table, fk_columns(), 0);
     let dates: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -12487,6 +12511,9 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
     let mut desc: i32 = -1;
     let mut amount: i32 = -1;
     let mut best: i32 = 0;
+    let mut lead: i32 = -1;
+    let mut open: i32 = 0;
+    let mut priced: i32 = 0;
     crate::port::cells_drop(result, 0);
     if (scope < 0) || (width < 3) || (width > 12) {
         return 0;
@@ -12495,28 +12522,57 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
     crate::port::cells_grow(money, width, 0);
     crate::port::cells_grow(words, width, 0);
     crate::port::cells_grow(chars, width, 0);
+    // D1280: a row counts when its first column has text or it begins with a date (Citi leaves the first column
+    // empty). A row after a dated one without an amount, its first column empty, gives that record its amount:
+    // the charge `$99.99` printed on the foreign line under the description.
     while (g >= 0) && (seen < 200) {
         if (node_kind(nodes, g) == nk_rowgroup()) && (node_sub(nodes, g) == rl_body()) {
             row = node_first_child(nodes, g);
             while (row >= 0) && (seen < 200) {
                 seen += 1;
-                c = node_first_child(nodes, row);
-                if (si_grid_row(nodes, attrs, row, width) == 1) && (node_text_len(nodes, c) > 0) {
-                    rows += 1;
-                    pos = 0;
-                    while c >= 0 {
-                        if node_text_len(nodes, c) > 0 {
-                            if si_grid_mmdd(nodes, text, c) > 0 {
-                                crate::port::cells_set(dates, pos, crate::port::cells_at(dates, pos) + 1);
-                            } else if si_grid_money(nodes, text, c) != si_grid_missing() {
-                                crate::port::cells_set(money, pos, crate::port::cells_at(money, pos) + 1);
-                            } else {
-                                crate::port::cells_set(words, pos, crate::port::cells_at(words, pos) + 1);
-                                crate::port::cells_set(chars, pos, crate::port::cells_at(chars, pos) + node_text_len(nodes, c));
+                lead = si_grid_lead(nodes, row);
+                c = -1;
+                if lead > 0 {
+                    c = si_grid_cell(nodes, row, lead);
+                }
+                if (si_grid_row(nodes, attrs, row, width) == 1) && (lead >= 0) {
+                    if (lead == 0) || (si_grid_mmdd(nodes, text, c) > 0) {
+                        rows += 1;
+                        pos = 0;
+                        priced = 0;
+                        c = node_first_child(nodes, row);
+                        while c >= 0 {
+                            if node_text_len(nodes, c) > 0 {
+                                if si_grid_mmdd(nodes, text, c) > 0 {
+                                    crate::port::cells_set(dates, pos, crate::port::cells_at(dates, pos) + 1);
+                                } else if si_grid_money(nodes, text, c) != si_grid_missing() {
+                                    crate::port::cells_set(money, pos, crate::port::cells_at(money, pos) + 1);
+                                    priced = 1;
+                                } else {
+                                    crate::port::cells_set(words, pos, crate::port::cells_at(words, pos) + 1);
+                                    crate::port::cells_set(chars, pos, crate::port::cells_at(chars, pos) + node_text_len(nodes, c));
+                                }
+                            }
+                            pos += 1;
+                            c = node_next(nodes, c);
+                        }
+                        open = 0;
+                        if (lead > 0) && (priced == 0) {
+                            open = 1;
+                        }
+                    } else {
+                        if open == 1 {
+                            pos = 0;
+                            c = node_first_child(nodes, row);
+                            while c >= 0 {
+                                if (node_text_len(nodes, c) > 0) && (si_grid_money(nodes, text, c) != si_grid_missing()) {
+                                    crate::port::cells_set(money, pos, crate::port::cells_at(money, pos) + 1);
+                                }
+                                pos += 1;
+                                c = node_next(nodes, c);
                             }
                         }
-                        pos += 1;
-                        c = node_next(nodes, c);
+                        open = 0;
                     }
                 }
                 row = node_next(nodes, row);
@@ -12527,13 +12583,21 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
     if rows < 3 {
         return 0;
     }
-    // Nine in ten of the rows that begin with text have a date in the first column, and an amount in one column.
-    if (10 * crate::port::cells_at(dates, 0)) < (9 * rows) {
+    // Nine in ten of the counted rows have a date in one column, the one with the most, and an amount in one column.
+    j = 0;
+    best = 0;
+    while j < width {
+        if crate::port::cells_at(dates, j) > best {
+            best = crate::port::cells_at(dates, j);
+            date = j;
+        }
+        j += 1;
+    }
+    if (date < 0) || ((10 * best) < (9 * rows)) {
         return 0;
     }
-    date = 0;
-    if (10 * crate::port::cells_at(dates, 1)) >= (9 * rows) {
-        post = 1;
+    if ((date + 1) < width) && ((10 * crate::port::cells_at(dates, date + 1)) >= (9 * rows)) {
+        post = date + 1;
     }
     j = width - 1;
     while (j >= 0) && (amount < 0) {
@@ -12584,6 +12648,56 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
     crate::port::cells_push(result, rows);
     return 1;
 }
+pub fn si_two_digit_year_date(raw: &mut crate::port::Cells, i: i32, end: i32, order: i32) -> i32 {
+    let mut k: i32 = i;
+    let mut a: i32 = 0;
+    let mut b: i32 = 0;
+    let mut y: i32 = 0;
+    let mut n: i32 = 0;
+    let mut m: i32 = 0;
+    let mut d: i32 = 0;
+    while (k < end) && (crate::port::cells_at(raw, k) >= 48) && (crate::port::cells_at(raw, k) <= 57) && (n < 3) {
+        a = (a * 10) + (crate::port::cells_at(raw, k) - 48);
+        k += 1;
+        n += 1;
+    }
+    if (n == 0) || (n > 2) || (k >= end) || (crate::port::cells_at(raw, k) != 47) {
+        return 0;
+    }
+    k += 1;
+    n = 0;
+    while (k < end) && (crate::port::cells_at(raw, k) >= 48) && (crate::port::cells_at(raw, k) <= 57) && (n < 3) {
+        b = (b * 10) + (crate::port::cells_at(raw, k) - 48);
+        k += 1;
+        n += 1;
+    }
+    if (n == 0) || (n > 2) || (k >= end) || (crate::port::cells_at(raw, k) != 47) {
+        return 0;
+    }
+    k += 1;
+    n = 0;
+    while (k < end) && (crate::port::cells_at(raw, k) >= 48) && (crate::port::cells_at(raw, k) <= 57) && (n < 3) {
+        y = (y * 10) + (crate::port::cells_at(raw, k) - 48);
+        k += 1;
+        n += 1;
+    }
+    if n != 2 {
+        return 0;
+    }
+    if (k < end) && (crate::port::cells_at(raw, k) >= 48) && (crate::port::cells_at(raw, k) <= 57) {
+        return 0;
+    }
+    m = a;
+    d = b;
+    if order == 1 {
+        m = b;
+        d = a;
+    }
+    if (m < 1) || (m > 12) || (d < 1) || (d > 31) {
+        return 0;
+    }
+    return ((2000 + y) * 10000) + (m * 100) + d;
+}
 pub fn si_last_date(raw: &mut crate::port::Cells, start: i32, end: i32, order: i32) -> i32 {
     let mut i: i32 = tm_find(raw, start, start, end);
     let mut j: i32 = 0;
@@ -12592,11 +12706,21 @@ pub fn si_last_date(raw: &mut crate::port::Cells, start: i32, end: i32, order: i
     let mut n: i32 = 0;
     while (i < end) && (n < 40) {
         j = tm_stop(raw, i, end);
+        v = 0;
         if j > i {
             v = tm_read(raw, i, j, order);
+        }
+        if v <= 10000000 {
+            v = si_two_digit_year_date(raw, i, end, order);
             if v > 10000000 {
-                last = v;
+                j = i;
+                while (j < end) && ((crate::port::cells_at(raw, j) == 47) || ((crate::port::cells_at(raw, j) >= 48) && (crate::port::cells_at(raw, j) <= 57))) {
+                    j += 1;
+                }
             }
+        }
+        if v > 10000000 {
+            last = v;
         }
         i = tm_resume(raw, start, i, j, end);
         n += 1;

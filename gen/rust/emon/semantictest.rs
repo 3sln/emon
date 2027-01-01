@@ -3873,6 +3873,9 @@ fn test_a_statement_period_gives_its_end_and_the_year_of_its_rows() {
     crate::testport::assert_eq(si_last_date(raw, 0, crate::port::cells_len(raw), 0), 20270112, "one date");
     sit_load(raw, &crate::testport::text_blob("Minimum Payment")[..]);
     crate::testport::assert_eq(si_last_date(raw, 0, crate::port::cells_len(raw), 0), 0, "no date");
+    sit_load(raw, &crate::testport::text_blob("03/02/31-04/01/31")[..]);
+    crate::testport::assert_eq(si_last_date(raw, 0, crate::port::cells_len(raw), 0), 20310401, "two-digit years, month first");
+    crate::testport::assert_eq(si_last_date(raw, 0, crate::port::cells_len(raw), 1), 20310104, "two-digit years, day first");
     crate::testport::assert_eq(si_card_iso(20261215, 1203), 20261203, "inside the period");
     crate::testport::assert_eq(si_card_iso(20270112, 1220), 20261220, "a December row on a January statement");
     crate::testport::assert_eq(si_card_iso(20270112, 105), 20270105, "a January row");

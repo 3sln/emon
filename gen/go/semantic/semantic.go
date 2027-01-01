@@ -12779,6 +12779,32 @@ func SiGridMmdd(nodes *port.Cells, text *port.Cells, cell int32) int32 {
 	return (m * 100) + d
 }
 
+func SiGridLead(nodes *port.Cells, row int32) int32 {
+	var c int32 = model.NodeFirstChild(nodes, row)
+	var pos int32 = 0
+	for c >= 0 {
+		if model.NodeTextLen(nodes, c) > 0 {
+			return pos
+		}
+		pos += 1
+		c = model.NodeNext(nodes, c)
+	}
+	return -1
+}
+
+func SiGridCell(nodes *port.Cells, row int32, at int32) int32 {
+	var c int32 = model.NodeFirstChild(nodes, row)
+	var pos int32 = 0
+	for c >= 0 {
+		if pos == at {
+			return c
+		}
+		pos += 1
+		c = model.NodeNext(nodes, c)
+	}
+	return -1
+}
+
 func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table int32, scope int32, result *port.Cells) int32 {
 	var width int32 = model.NodeAttrIntOr(nodes, attrs, table, model.FkColumns(), 0)
 	var dates *port.Cells = port.NewCells()
@@ -12797,6 +12823,9 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 	var desc int32 = -1
 	var amount int32 = -1
 	var best int32 = 0
+	var lead int32 = -1
+	var open int32 = 0
+	var priced int32 = 0
 	port.CellsDrop(result, 0)
 	if (scope < 0) || (width < 3) || (width > 12) {
 		return 0
@@ -12805,28 +12834,57 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 	port.CellsGrow(money, width, 0)
 	port.CellsGrow(words, width, 0)
 	port.CellsGrow(chars, width, 0)
+	// D1280: a row counts when its first column has text or it begins with a date (Citi leaves the first column
+	// empty). A row after a dated one without an amount, its first column empty, gives that record its amount:
+	// the charge `$99.99` printed on the foreign line under the description.
 	for (g >= 0) && (seen < 200) {
 		if (model.NodeKind(nodes, g) == model.NkRowgroup()) && (model.NodeSub(nodes, g) == model.RlBody()) {
 			row = model.NodeFirstChild(nodes, g)
 			for (row >= 0) && (seen < 200) {
 				seen += 1
-				c = model.NodeFirstChild(nodes, row)
-				if (SiGridRow(nodes, attrs, row, width) == 1) && (model.NodeTextLen(nodes, c) > 0) {
-					rows += 1
-					pos = 0
-					for c >= 0 {
-						if model.NodeTextLen(nodes, c) > 0 {
-							if SiGridMmdd(nodes, text, c) > 0 {
-								port.CellsSet(dates, pos, port.CellsAt(dates, pos)+1)
-							} else if SiGridMoney(nodes, text, c) != SiGridMissing() {
-								port.CellsSet(money, pos, port.CellsAt(money, pos)+1)
-							} else {
-								port.CellsSet(words, pos, port.CellsAt(words, pos)+1)
-								port.CellsSet(chars, pos, port.CellsAt(chars, pos)+model.NodeTextLen(nodes, c))
+				lead = SiGridLead(nodes, row)
+				c = -1
+				if lead > 0 {
+					c = SiGridCell(nodes, row, lead)
+				}
+				if (SiGridRow(nodes, attrs, row, width) == 1) && (lead >= 0) {
+					if (lead == 0) || (SiGridMmdd(nodes, text, c) > 0) {
+						rows += 1
+						pos = 0
+						priced = 0
+						c = model.NodeFirstChild(nodes, row)
+						for c >= 0 {
+							if model.NodeTextLen(nodes, c) > 0 {
+								if SiGridMmdd(nodes, text, c) > 0 {
+									port.CellsSet(dates, pos, port.CellsAt(dates, pos)+1)
+								} else if SiGridMoney(nodes, text, c) != SiGridMissing() {
+									port.CellsSet(money, pos, port.CellsAt(money, pos)+1)
+									priced = 1
+								} else {
+									port.CellsSet(words, pos, port.CellsAt(words, pos)+1)
+									port.CellsSet(chars, pos, port.CellsAt(chars, pos)+model.NodeTextLen(nodes, c))
+								}
+							}
+							pos += 1
+							c = model.NodeNext(nodes, c)
+						}
+						open = 0
+						if (lead > 0) && (priced == 0) {
+							open = 1
+						}
+					} else {
+						if open == 1 {
+							pos = 0
+							c = model.NodeFirstChild(nodes, row)
+							for c >= 0 {
+								if (model.NodeTextLen(nodes, c) > 0) && (SiGridMoney(nodes, text, c) != SiGridMissing()) {
+									port.CellsSet(money, pos, port.CellsAt(money, pos)+1)
+								}
+								pos += 1
+								c = model.NodeNext(nodes, c)
 							}
 						}
-						pos += 1
-						c = model.NodeNext(nodes, c)
+						open = 0
 					}
 				}
 				row = model.NodeNext(nodes, row)
@@ -12837,13 +12895,21 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 	if rows < 3 {
 		return 0
 	}
-	// Nine in ten of the rows that begin with text have a date in the first column, and an amount in one column.
-	if (10 * port.CellsAt(dates, 0)) < (9 * rows) {
+	// Nine in ten of the counted rows have a date in one column, the one with the most, and an amount in one column.
+	j = 0
+	best = 0
+	for j < width {
+		if port.CellsAt(dates, j) > best {
+			best = port.CellsAt(dates, j)
+			date = j
+		}
+		j += 1
+	}
+	if (date < 0) || ((10 * best) < (9 * rows)) {
 		return 0
 	}
-	date = 0
-	if (10 * port.CellsAt(dates, 1)) >= (9 * rows) {
-		post = 1
+	if ((date + 1) < width) && ((10 * port.CellsAt(dates, date+1)) >= (9 * rows)) {
+		post = date + 1
 	}
 	j = width - 1
 	for (j >= 0) && (amount < 0) {
@@ -12895,6 +12961,57 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 	return 1
 }
 
+func SiTwoDigitYearDate(raw *port.Cells, i int32, end int32, order int32) int32 {
+	var k int32 = i
+	var a int32 = 0
+	var b int32 = 0
+	var y int32 = 0
+	var n int32 = 0
+	var m int32 = 0
+	var d int32 = 0
+	for (k < end) && (port.CellsAt(raw, k) >= 48) && (port.CellsAt(raw, k) <= 57) && (n < 3) {
+		a = (a * 10) + (port.CellsAt(raw, k) - 48)
+		k += 1
+		n += 1
+	}
+	if (n == 0) || (n > 2) || (k >= end) || (port.CellsAt(raw, k) != 47) {
+		return 0
+	}
+	k += 1
+	n = 0
+	for (k < end) && (port.CellsAt(raw, k) >= 48) && (port.CellsAt(raw, k) <= 57) && (n < 3) {
+		b = (b * 10) + (port.CellsAt(raw, k) - 48)
+		k += 1
+		n += 1
+	}
+	if (n == 0) || (n > 2) || (k >= end) || (port.CellsAt(raw, k) != 47) {
+		return 0
+	}
+	k += 1
+	n = 0
+	for (k < end) && (port.CellsAt(raw, k) >= 48) && (port.CellsAt(raw, k) <= 57) && (n < 3) {
+		y = (y * 10) + (port.CellsAt(raw, k) - 48)
+		k += 1
+		n += 1
+	}
+	if n != 2 {
+		return 0
+	}
+	if (k < end) && (port.CellsAt(raw, k) >= 48) && (port.CellsAt(raw, k) <= 57) {
+		return 0
+	}
+	m = a
+	d = b
+	if order == 1 {
+		m = b
+		d = a
+	}
+	if (m < 1) || (m > 12) || (d < 1) || (d > 31) {
+		return 0
+	}
+	return ((2000 + y) * 10000) + (m * 100) + d
+}
+
 func SiLastDate(raw *port.Cells, start int32, end int32, order int32) int32 {
 	var i int32 = temporal.TmFind(raw, start, start, end)
 	var j int32 = 0
@@ -12903,11 +13020,21 @@ func SiLastDate(raw *port.Cells, start int32, end int32, order int32) int32 {
 	var n int32 = 0
 	for (i < end) && (n < 40) {
 		j = temporal.TmStop(raw, i, end)
+		v = 0
 		if j > i {
 			v = temporal.TmRead(raw, i, j, order)
+		}
+		if v <= 10000000 {
+			v = SiTwoDigitYearDate(raw, i, end, order)
 			if v > 10000000 {
-				last = v
+				j = i
+				for (j < end) && ((port.CellsAt(raw, j) == 47) || ((port.CellsAt(raw, j) >= 48) && (port.CellsAt(raw, j) <= 57))) {
+					j += 1
+				}
 			}
+		}
+		if v > 10000000 {
+			last = v
 		}
 		i = temporal.TmResume(raw, start, i, j, end)
 		n += 1

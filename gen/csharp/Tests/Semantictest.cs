@@ -3869,6 +3869,9 @@ public static class Semantictest {
         emon.Testport.AssertEq(Semantic.SiLastDate(raw, 0, emon.Port.CellsLen(raw), 0), 20270112, "one date");
         SitLoad(raw, emon.Testport.TextBlob("Minimum Payment"));
         emon.Testport.AssertEq(Semantic.SiLastDate(raw, 0, emon.Port.CellsLen(raw), 0), 0, "no date");
+        SitLoad(raw, emon.Testport.TextBlob("03/02/31-04/01/31"));
+        emon.Testport.AssertEq(Semantic.SiLastDate(raw, 0, emon.Port.CellsLen(raw), 0), 20310401, "two-digit years, month first");
+        emon.Testport.AssertEq(Semantic.SiLastDate(raw, 0, emon.Port.CellsLen(raw), 1), 20310104, "two-digit years, day first");
         emon.Testport.AssertEq(Semantic.SiCardIso(20261215, 1203), 20261203, "inside the period");
         emon.Testport.AssertEq(Semantic.SiCardIso(20270112, 1220), 20261220, "a December row on a January statement");
         emon.Testport.AssertEq(Semantic.SiCardIso(20270112, 105), 20270105, "a January row");

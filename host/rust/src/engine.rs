@@ -3572,6 +3572,7 @@ pub mod interpretation {
             use crate::emon::semantic::{si_grid_missing, si_grid_money, si_grid_mmdd, si_grid_row};
             let (date, amount) = (cells_at(card, 0), cells_at(card, 3));
             let (mut plain, mut minus) = (0, 0);
+            let mut open = false;
             let mut group = node_first_child(&mut a.nodes, table);
             while group >= 0 {
                 if node_kind(&mut a.nodes, group) == nk_rowgroup() && node_sub(&mut a.nodes, group) == rl_body() {
@@ -3581,10 +3582,14 @@ pub mod interpretation {
                             let (mut d, mut m, mut pos) = (-1, -1, 0);
                             let mut cell = node_first_child(&mut a.nodes, row);
                             while cell >= 0 { if pos == date { d = cell; } if pos == amount { m = cell; } pos += 1; cell = node_next(&mut a.nodes, cell); }
-                            if d >= 0 && m >= 0 && si_grid_mmdd(&mut a.nodes, &mut a.text, d) > 0 {
+                            let dated = d >= 0 && si_grid_mmdd(&mut a.nodes, &mut a.text, d) > 0;
+                            // D1280: or the line under a dated row, which prints a split record's amount.
+                            let under = !dated && open;
+                            if m >= 0 && (dated || under) {
                                 let v = si_grid_money(&mut a.nodes, &mut a.text, m);
                                 if v != si_grid_missing() { if v < 0 { minus += 1; } else { plain += 1; } }
-                            }
+                                open = dated && v == si_grid_missing();
+                            } else { open = dated; }
                         }
                         row = node_next(&mut a.nodes, row);
                     }
@@ -3605,15 +3610,24 @@ pub mod interpretation {
                     let mut cell = node_first_child(&mut a.nodes, row);
                     while cell >= 0 { cells.push(cell); cell = node_next(&mut a.nodes, cell); }
                     let date = cells[cells_at(card, 0) as usize];
-                    let amount = cells[cells_at(card, 3) as usize];
-                    let v = si_grid_money(&mut a.nodes, &mut a.text, amount);
+                    let mut amount = cells[cells_at(card, 3) as usize];
+                    let mut v = si_grid_money(&mut a.nodes, &mut a.text, amount);
+                    // D1280: a record split over two rows prints its amount on the second, which has no date.
+                    let below = node_next(&mut a.nodes, row);
+                    if v == si_grid_missing() && below >= 0 && si_grid_row(&mut a.nodes, &mut a.attrs, below, width) == 1 {
+                        let under_date = crate::emon::semantic::si_grid_cell(&mut a.nodes, below, cells_at(card, 0));
+                        let under = crate::emon::semantic::si_grid_cell(&mut a.nodes, below, cells_at(card, 3));
+                        if under >= 0 && (under_date < 0 || node_text_len(&mut a.nodes, under_date) == 0) {
+                            let w = si_grid_money(&mut a.nodes, &mut a.text, under);
+                            if w != si_grid_missing() { amount = under; v = w; }
+                        }
+                    }
                     if si_grid_mmdd(&mut a.nodes, &mut a.text, date) > 0 && v != si_grid_missing() {
                         for (key, slot) in [("date", 0), ("post_date", 1), ("description", 2), ("amount", 3)] {
                             let pos = cells_at(card, slot);
                             if pos < 0 { continue; }
-                            let c = cells[pos as usize];
-                            let len = node_text_len(&mut a.nodes, c);
-                            if len == 0 { continue; }
+                            let c = if key == "amount" { amount } else { cells[pos as usize] };
+                            let Some((span_start, len)) = Self::cell_span(a, c) else { continue; };
                             let mut meta = record("cell", key);
                             meta.insert("tableId".into(), Integer(id));
                             meta.insert("row".into(), Integer(*offset));
@@ -3621,10 +3635,10 @@ pub mod interpretation {
                             if key == "amount" {
                                 meta.insert("amount".into(), Text(decimal(v)));
                             } else if key == "description" && crate::emon::semantic::si_card_foreign(
-                                &mut a.text, node_text_start(&mut a.nodes, c), node_text_start(&mut a.nodes, c) + len, &mut foreign,
+                                &mut a.text, span_start, span_start + len, &mut foreign,
                             ) == 1 {
                                 // D1279: the foreign charge printed under the description is its own cells.
-                                let start = node_text_start(&mut a.nodes, c);
+                                let start = span_start;
                                 let at = |i: usize| cells_at(&foreign, i as i32);
                                 meta.insert("value".into(), Text(string_of_cells(&a.text, start, at(0) - start)));
                                 let digits: String = string_of_cells(&a.text, at(1), at(2) - at(1))
@@ -3642,8 +3656,18 @@ pub mod interpretation {
                                     self.attach(a, c, extra, None);
                                 }
                             } else {
-                                let start = node_text_start(&mut a.nodes, c);
-                                meta.insert("value".into(), Text(string_of_cells(&a.text, start, len)));
+                                let start = span_start;
+                                let mut value = string_of_cells(&a.text, start, len);
+                                // D1280: a state or country code in its own column after the description (`MX`, `TX`).
+                                if key == "description" && pos + 1 < cells_at(card, 3) && ((pos + 1) as usize) < cells.len() {
+                                    let s2 = cells[(pos + 1) as usize];
+                                    let code = string_of_cells(&a.text, node_text_start(&mut a.nodes, s2), node_text_len(&mut a.nodes, s2));
+                                    if (2..=3).contains(&code.len()) && code.chars().all(|ch| ch.is_ascii_uppercase()) {
+                                        value.push(' ');
+                                        value.push_str(&code);
+                                    }
+                                }
+                                meta.insert("value".into(), Text(value));
                                 if key != "description" {
                                     let md = si_grid_mmdd(&mut a.nodes, &mut a.text, c);
                                     if md > 0 { meta.insert("monthDay".into(), Text(format!("{:02}-{:02}", md / 100, md % 100))); }
@@ -3660,6 +3684,25 @@ pub mod interpretation {
                 }
                 row = node_next(&mut a.nodes, row);
             }
+        }
+
+        // D1280: a cell's text span, its own or its inline children's (a web address becomes a link node:
+        // `TEMU.COM WWW.TEMU.COM` is text, a link and text). None when the cell holds no text.
+        fn cell_span(a: &mut Arenas, c: i32) -> Option<(i32, i32)> {
+            let len = node_text_len(&mut a.nodes, c);
+            if len > 0 { return Some((node_text_start(&mut a.nodes, c), len)); }
+            let (mut lo, mut hi) = (i32::MAX, i32::MIN);
+            let mut stack = vec![c];
+            while let Some(n) = stack.pop() {
+                let l = node_text_len(&mut a.nodes, n);
+                if l > 0 {
+                    let st = node_text_start(&mut a.nodes, n);
+                    lo = lo.min(st); hi = hi.max(st + l);
+                }
+                let mut k = node_first_child(&mut a.nodes, n);
+                while k >= 0 { stack.push(k); k = node_next(&mut a.nodes, k); }
+            }
+            if lo < hi { Some((lo, hi - lo)) } else { None }
         }
 
         // D1278: a ledger's date and description columns, where the ledger's own reading left a plain column.
@@ -3685,10 +3728,9 @@ pub mod interpretation {
                     let mut cell = node_first_child(&mut a.nodes, row);
                     let mut pos = 0;
                     while cell >= 0 {
-                        let len = node_text_len(&mut a.nodes, cell);
                         let key = if pos == cells_at(roles, 0) { "date" } else if pos == cells_at(roles, 1) { "description" } else { "" };
-                        if !key.is_empty() && len > 0 {
-                            let start = node_text_start(&mut a.nodes, cell);
+                        let span = if key.is_empty() { None } else { Self::cell_span(a, cell) };
+                        if let Some((start, len)) = span {
                             let mut meta = record("cell", key);
                             meta.insert("tableId".into(), Integer(id));
                             meta.insert("row".into(), Integer(offset));
@@ -3704,7 +3746,7 @@ pub mod interpretation {
                             let keep = if key == "date" {
                                 crate::emon::semantic::si_grid_dated(&mut a.nodes, &mut a.text, cell) == 1
                             } else {
-                                crate::emon::semantic::si_cell_letters(&mut a.nodes, &mut a.text, cell) >= 3
+                                string_of_cells(&a.text, start, len).chars().filter(|ch| ch.is_alphabetic()).take(3).count() >= 3
                             };
                             if keep {
                                 self.attach(a, cell, meta, None);
@@ -3879,6 +3921,15 @@ pub mod interpretation {
                     let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
                     let (p, m) = Self::card_signed(a, table, &card, width);
                     plain += p; minus += m;
+                }
+            }
+            // D1280: a minus amount anywhere in the document's tables (`Payments -$500.00` in the account summary) shows
+            // the convention when the card tables hold no payment.
+            if plain > 0 && minus == 0 {
+                for n in 0..node_count(&mut a.nodes) {
+                    if node_kind(&mut a.nodes, n) != nk_cell() { continue; }
+                    let v = crate::emon::semantic::si_grid_money(&mut a.nodes, &mut a.text, n);
+                    if v != crate::emon::semantic::si_grid_missing() && v < 0 { minus = 1; break; }
                 }
             }
             let card_convention = minus >= 1 && plain > minus;

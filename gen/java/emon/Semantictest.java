@@ -3728,6 +3728,9 @@ public final class Semantictest {
         emon.Testport.assertEq(Semantic.siLastDate(raw, 0, emon.Port.cellsLen(raw), 0), 20270112, "one date");
         sitLoad(raw, emon.Testport.textBlob("Minimum Payment"));
         emon.Testport.assertEq(Semantic.siLastDate(raw, 0, emon.Port.cellsLen(raw), 0), 0, "no date");
+        sitLoad(raw, emon.Testport.textBlob("03/02/31-04/01/31"));
+        emon.Testport.assertEq(Semantic.siLastDate(raw, 0, emon.Port.cellsLen(raw), 0), 20310401, "two-digit years, month first");
+        emon.Testport.assertEq(Semantic.siLastDate(raw, 0, emon.Port.cellsLen(raw), 1), 20310104, "two-digit years, day first");
         emon.Testport.assertEq(Semantic.siCardIso(20261215, 1203), 20261203, "inside the period");
         emon.Testport.assertEq(Semantic.siCardIso(20270112, 1220), 20261220, "a December row on a January statement");
         emon.Testport.assertEq(Semantic.siCardIso(20270112, 105), 20270105, "a January row");

@@ -23631,3 +23631,40 @@ session scored 02's descriptions wrong on every foreign row.
 - [x] Miser (index-only, counts): 79 of 96 rows exact, from 55; 02 53
   of 56.
 - [ ] **Signed off** (maintainer)
+
+### D1280: a card record may span two rows; linked, two-digit-year and state text
+
+Citi's card statements leave the sale date empty and print a foreign
+charge's amount on the line under the description, beside the foreign
+figure (`1,234.50 MEXICAN PESO  $62.25`). The table reads each record
+as two rows, the first column empty on both. `si-grid-card` counted
+neither; 09 had no transactions facet. Reported by Ray via the Miser
+session.
+
+- [x] `si-grid-card` counts a row that begins with a date in any column
+  (`si-grid-lead`, `si-grid-cell`), and a row under a dated one that has
+  no amount gives that record its money. The date column is the one
+  with the most dates; the post date the one after it.
+- [x] `card_values` takes a dated row's amount from the line under it,
+  when that line has no date; `card_signed` counts it.
+- [x] Card convention: a minus amount in any of the document's tables
+  (`Payments -$500.00` in the account summary) is the evidence when the
+  card tables hold no payment.
+- [x] `si-last-date` reads two-digit years (`11/16/26`, 20yy; month
+  first unless the document is day first) for the anchor.
+- [x] A two- or three-capital code in its own column after the
+  description (`MX`, `TX`) ends the description.
+- [x] `cell_span`: a cell whose text is inline children (a web address
+  becomes a link: `TEMU.COM WWW.TEMU.COM`) gave no description and no
+  foreign cells; card and ledger cells read the children's span.
+- [x] Not landed that way (cc285): the two-digit year read only where
+  the date scanner stopped after a whole token; `03/02/31-04/01/31` gave
+  0 (law failed on Java and C#). It now tries at every start.
+- [x] SDK test `test_a_card_record_may_print_its_amount_on_the_next_line`
+  (synthetic split records, summary table, state column); it fails
+  before the change. The period law adds two-digit years.
+- [x] Miser (index-only, counts): 85 of 96 exact, from 79. 09 is 5 of
+  6 (the autopay line is in another table), 02 54 of 56.
+- [ ] 03: header, payments and purchases fall in separate tables, and
+  one foreign line shifts its cells left. Reconstruction.
+- [ ] **Signed off** (maintainer)

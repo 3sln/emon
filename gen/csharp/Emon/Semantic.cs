@@ -12458,6 +12458,30 @@ public static class Semantic {
         }
         return (m * 100) + d;
     }
+    public static int SiGridLead(emon.Port.Cells nodes, int row) {
+        int c = Model.NodeFirstChild(nodes, row);
+        int pos = 0;
+        while (c >= 0) {
+            if (Model.NodeTextLen(nodes, c) > 0) {
+                return pos;
+            }
+            pos += 1;
+            c = Model.NodeNext(nodes, c);
+        }
+        return -1;
+    }
+    public static int SiGridCell(emon.Port.Cells nodes, int row, int at) {
+        int c = Model.NodeFirstChild(nodes, row);
+        int pos = 0;
+        while (c >= 0) {
+            if (pos == at) {
+                return c;
+            }
+            pos += 1;
+            c = Model.NodeNext(nodes, c);
+        }
+        return -1;
+    }
     public static int SiGridCard(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int table, int scope, emon.Port.Cells result) {
         int width = Model.NodeAttrIntOr(nodes, attrs, table, Model.FkColumns(), 0);
         emon.Port.Cells dates = emon.Port.NewCells();
@@ -12476,6 +12500,9 @@ public static class Semantic {
         int desc = -1;
         int amount = -1;
         int best = 0;
+        int lead = -1;
+        int open = 0;
+        int priced = 0;
         emon.Port.CellsDrop(result, 0);
         if ((scope < 0) || (width < 3) || (width > 12)) {
             return 0;
@@ -12484,28 +12511,57 @@ public static class Semantic {
         emon.Port.CellsGrow(money, width, 0);
         emon.Port.CellsGrow(words, width, 0);
         emon.Port.CellsGrow(chars, width, 0);
+        // D1280: a row counts when its first column has text or it begins with a date (Citi leaves the first column
+        // empty). A row after a dated one without an amount, its first column empty, gives that record its amount:
+        // the charge `$99.99` printed on the foreign line under the description.
         while ((g >= 0) && (seen < 200)) {
             if ((Model.NodeKind(nodes, g) == Model.NkRowgroup()) && (Model.NodeSub(nodes, g) == Model.RlBody())) {
                 row = Model.NodeFirstChild(nodes, g);
                 while ((row >= 0) && (seen < 200)) {
                     seen += 1;
-                    c = Model.NodeFirstChild(nodes, row);
-                    if ((SiGridRow(nodes, attrs, row, width) == 1) && (Model.NodeTextLen(nodes, c) > 0)) {
-                        rows += 1;
-                        pos = 0;
-                        while (c >= 0) {
-                            if (Model.NodeTextLen(nodes, c) > 0) {
-                                if (SiGridMmdd(nodes, text, c) > 0) {
-                                    emon.Port.CellsSet(dates, pos, emon.Port.CellsAt(dates, pos) + 1);
-                                } else if (SiGridMoney(nodes, text, c) != SiGridMissing()) {
-                                    emon.Port.CellsSet(money, pos, emon.Port.CellsAt(money, pos) + 1);
-                                } else {
-                                    emon.Port.CellsSet(words, pos, emon.Port.CellsAt(words, pos) + 1);
-                                    emon.Port.CellsSet(chars, pos, emon.Port.CellsAt(chars, pos) + Model.NodeTextLen(nodes, c));
+                    lead = SiGridLead(nodes, row);
+                    c = -1;
+                    if (lead > 0) {
+                        c = SiGridCell(nodes, row, lead);
+                    }
+                    if ((SiGridRow(nodes, attrs, row, width) == 1) && (lead >= 0)) {
+                        if ((lead == 0) || (SiGridMmdd(nodes, text, c) > 0)) {
+                            rows += 1;
+                            pos = 0;
+                            priced = 0;
+                            c = Model.NodeFirstChild(nodes, row);
+                            while (c >= 0) {
+                                if (Model.NodeTextLen(nodes, c) > 0) {
+                                    if (SiGridMmdd(nodes, text, c) > 0) {
+                                        emon.Port.CellsSet(dates, pos, emon.Port.CellsAt(dates, pos) + 1);
+                                    } else if (SiGridMoney(nodes, text, c) != SiGridMissing()) {
+                                        emon.Port.CellsSet(money, pos, emon.Port.CellsAt(money, pos) + 1);
+                                        priced = 1;
+                                    } else {
+                                        emon.Port.CellsSet(words, pos, emon.Port.CellsAt(words, pos) + 1);
+                                        emon.Port.CellsSet(chars, pos, emon.Port.CellsAt(chars, pos) + Model.NodeTextLen(nodes, c));
+                                    }
+                                }
+                                pos += 1;
+                                c = Model.NodeNext(nodes, c);
+                            }
+                            open = 0;
+                            if ((lead > 0) && (priced == 0)) {
+                                open = 1;
+                            }
+                        } else {
+                            if (open == 1) {
+                                pos = 0;
+                                c = Model.NodeFirstChild(nodes, row);
+                                while (c >= 0) {
+                                    if ((Model.NodeTextLen(nodes, c) > 0) && (SiGridMoney(nodes, text, c) != SiGridMissing())) {
+                                        emon.Port.CellsSet(money, pos, emon.Port.CellsAt(money, pos) + 1);
+                                    }
+                                    pos += 1;
+                                    c = Model.NodeNext(nodes, c);
                                 }
                             }
-                            pos += 1;
-                            c = Model.NodeNext(nodes, c);
+                            open = 0;
                         }
                     }
                     row = Model.NodeNext(nodes, row);
@@ -12516,13 +12572,21 @@ public static class Semantic {
         if (rows < 3) {
             return 0;
         }
-        // Nine in ten of the rows that begin with text have a date in the first column, and an amount in one column.
-        if ((10 * emon.Port.CellsAt(dates, 0)) < (9 * rows)) {
+        // Nine in ten of the counted rows have a date in one column, the one with the most, and an amount in one column.
+        j = 0;
+        best = 0;
+        while (j < width) {
+            if (emon.Port.CellsAt(dates, j) > best) {
+                best = emon.Port.CellsAt(dates, j);
+                date = j;
+            }
+            j += 1;
+        }
+        if ((date < 0) || ((10 * best) < (9 * rows))) {
             return 0;
         }
-        date = 0;
-        if ((10 * emon.Port.CellsAt(dates, 1)) >= (9 * rows)) {
-            post = 1;
+        if (((date + 1) < width) && ((10 * emon.Port.CellsAt(dates, date + 1)) >= (9 * rows))) {
+            post = date + 1;
         }
         j = width - 1;
         while ((j >= 0) && (amount < 0)) {
@@ -12573,6 +12637,56 @@ public static class Semantic {
         emon.Port.CellsPush(result, rows);
         return 1;
     }
+    public static int SiTwoDigitYearDate(emon.Port.Cells raw, int i, int end, int order) {
+        int k = i;
+        int a = 0;
+        int b = 0;
+        int y = 0;
+        int n = 0;
+        int m = 0;
+        int d = 0;
+        while ((k < end) && (emon.Port.CellsAt(raw, k) >= 48) && (emon.Port.CellsAt(raw, k) <= 57) && (n < 3)) {
+            a = (a * 10) + (emon.Port.CellsAt(raw, k) - 48);
+            k += 1;
+            n += 1;
+        }
+        if ((n == 0) || (n > 2) || (k >= end) || (emon.Port.CellsAt(raw, k) != 47)) {
+            return 0;
+        }
+        k += 1;
+        n = 0;
+        while ((k < end) && (emon.Port.CellsAt(raw, k) >= 48) && (emon.Port.CellsAt(raw, k) <= 57) && (n < 3)) {
+            b = (b * 10) + (emon.Port.CellsAt(raw, k) - 48);
+            k += 1;
+            n += 1;
+        }
+        if ((n == 0) || (n > 2) || (k >= end) || (emon.Port.CellsAt(raw, k) != 47)) {
+            return 0;
+        }
+        k += 1;
+        n = 0;
+        while ((k < end) && (emon.Port.CellsAt(raw, k) >= 48) && (emon.Port.CellsAt(raw, k) <= 57) && (n < 3)) {
+            y = (y * 10) + (emon.Port.CellsAt(raw, k) - 48);
+            k += 1;
+            n += 1;
+        }
+        if (n != 2) {
+            return 0;
+        }
+        if ((k < end) && (emon.Port.CellsAt(raw, k) >= 48) && (emon.Port.CellsAt(raw, k) <= 57)) {
+            return 0;
+        }
+        m = a;
+        d = b;
+        if (order == 1) {
+            m = b;
+            d = a;
+        }
+        if ((m < 1) || (m > 12) || (d < 1) || (d > 31)) {
+            return 0;
+        }
+        return ((2000 + y) * 10000) + (m * 100) + d;
+    }
     public static int SiLastDate(emon.Port.Cells raw, int start, int end, int order) {
         int i = Temporal.TmFind(raw, start, start, end);
         int j = 0;
@@ -12581,11 +12695,21 @@ public static class Semantic {
         int n = 0;
         while ((i < end) && (n < 40)) {
             j = Temporal.TmStop(raw, i, end);
+            v = 0;
             if (j > i) {
                 v = Temporal.TmRead(raw, i, j, order);
+            }
+            if (v <= 10000000) {
+                v = SiTwoDigitYearDate(raw, i, end, order);
                 if (v > 10000000) {
-                    last = v;
+                    j = i;
+                    while ((j < end) && ((emon.Port.CellsAt(raw, j) == 47) || ((emon.Port.CellsAt(raw, j) >= 48) && (emon.Port.CellsAt(raw, j) <= 57)))) {
+                        j += 1;
+                    }
                 }
+            }
+            if (v > 10000000) {
+                last = v;
             }
             i = Temporal.TmResume(raw, start, i, j, end);
             n += 1;

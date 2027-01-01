@@ -6825,6 +6825,22 @@
     (if (< a end) (return 0))
     (return (+ (* m 100) d))))
 
+;; D1280: the position of a row's first cell with text, or -1.
+(defn ^:pub ^I32 si-grid-lead [^Cells nodes ^I32 row]
+  (let [^:mut ^I32 c (node-first-child nodes row) ^:mut ^I32 pos 0]
+    (while (>= c 0)
+      (do (if (> (node-text-len nodes c) 0) (return pos))
+          (set pos (+ pos 1)) (set c (node-next nodes c))))
+    (return -1)))
+
+;; D1280: a row's cell at a position, or -1.
+(defn ^:pub ^I32 si-grid-cell [^Cells nodes ^I32 row ^I32 at]
+  (let [^:mut ^I32 c (node-first-child nodes row) ^:mut ^I32 pos 0]
+    (while (>= c 0)
+      (do (if (== pos at) (return c))
+          (set pos (+ pos 1)) (set c (node-next nodes c))))
+    (return -1)))
+
 ;; The result is [date column, post date column or -1, description column, amount column, dated rows].
 ;; A dated row has a date in the date column and an amount; a row with no date continues the one before.
 (defn ^:pub ^I32 si-grid-card [^Cells nodes ^Cells attrs ^Cells text ^I32 table ^I32 scope ^:mut ^Cells result]
@@ -6832,34 +6848,55 @@
         ^Cells dates (new-cells) ^Cells money (new-cells) ^Cells words (new-cells) ^Cells chars (new-cells)
         ^:mut ^I32 g (node-first-child nodes table) ^:mut ^I32 row 0 ^:mut ^I32 c 0 ^:mut ^I32 pos 0
         ^:mut ^I32 rows 0 ^:mut ^I32 seen 0 ^:mut ^I32 j 0 ^:mut ^I32 date -1 ^:mut ^I32 post -1
-        ^:mut ^I32 desc -1 ^:mut ^I32 amount -1 ^:mut ^I32 best 0]
+        ^:mut ^I32 desc -1 ^:mut ^I32 amount -1 ^:mut ^I32 best 0 ^:mut ^I32 lead -1 ^:mut ^I32 open 0
+        ^:mut ^I32 priced 0]
     (cells-drop result 0)
     (if (or (< scope 0) (< width 3) (> width 12)) (return 0))
     (cells-grow dates width 0) (cells-grow money width 0) (cells-grow words width 0) (cells-grow chars width 0)
+    (comment "D1280: a row counts when its first column has text or it begins with a date (Citi leaves the first column")
+    (comment "empty). A row after a dated one without an amount, its first column empty, gives that record its amount:")
+    (comment "the charge `$99.99` printed on the foreign line under the description.")
     (while (and (>= g 0) (< seen 200))
       (do (if (and (== (node-kind nodes g) (nk-rowgroup)) (== (node-sub nodes g) (rl-body)))
             (do (set row (node-first-child nodes g))
                 (while (and (>= row 0) (< seen 200))
                   (do (set seen (+ seen 1))
-                      (set c (node-first-child nodes row))
-                      (if (and (== (si-grid-row nodes attrs row width) 1) (> (node-text-len nodes c) 0))
-                        (do (set rows (+ rows 1)) (set pos 0)
-                            (while (>= c 0)
-                              (do (if (> (node-text-len nodes c) 0)
-                                    (if (> (si-grid-mmdd nodes text c) 0)
-                                      (cells-set dates pos (+ (cells-at dates pos) 1))
-                                      (if (!= (si-grid-money nodes text c) (si-grid-missing))
-                                        (cells-set money pos (+ (cells-at money pos) 1))
-                                        (do (cells-set words pos (+ (cells-at words pos) 1))
-                                            (cells-set chars pos (+ (cells-at chars pos) (node-text-len nodes c)))))))
-                                  (set pos (+ pos 1)) (set c (node-next nodes c))))))
+                      (set lead (si-grid-lead nodes row))
+                      (set c -1)
+                      (if (> lead 0) (set c (si-grid-cell nodes row lead)))
+                      (if (and (== (si-grid-row nodes attrs row width) 1) (>= lead 0))
+                        (if (or (== lead 0) (> (si-grid-mmdd nodes text c) 0))
+                          (do (set rows (+ rows 1)) (set pos 0) (set priced 0)
+                              (set c (node-first-child nodes row))
+                              (while (>= c 0)
+                                (do (if (> (node-text-len nodes c) 0)
+                                      (if (> (si-grid-mmdd nodes text c) 0)
+                                        (cells-set dates pos (+ (cells-at dates pos) 1))
+                                        (if (!= (si-grid-money nodes text c) (si-grid-missing))
+                                          (do (cells-set money pos (+ (cells-at money pos) 1)) (set priced 1))
+                                          (do (cells-set words pos (+ (cells-at words pos) 1))
+                                              (cells-set chars pos (+ (cells-at chars pos) (node-text-len nodes c)))))))
+                                    (set pos (+ pos 1)) (set c (node-next nodes c))))
+                              (set open 0)
+                              (if (and (> lead 0) (== priced 0)) (set open 1)))
+                          (do (if (== open 1)
+                                (do (set pos 0) (set c (node-first-child nodes row))
+                                    (while (>= c 0)
+                                      (do (if (and (> (node-text-len nodes c) 0)
+                                                   (!= (si-grid-money nodes text c) (si-grid-missing)))
+                                            (cells-set money pos (+ (cells-at money pos) 1)))
+                                          (set pos (+ pos 1)) (set c (node-next nodes c))))))
+                              (set open 0))))
                       (set row (node-next nodes row))))))
           (set g (node-next nodes g))))
     (if (< rows 3) (return 0))
-    (comment "Nine in ten of the rows that begin with text have a date in the first column, and an amount in one column.")
-    (if (< (* 10 (cells-at dates 0)) (* 9 rows)) (return 0))
-    (set date 0)
-    (if (>= (* 10 (cells-at dates 1)) (* 9 rows)) (set post 1))
+    (comment "Nine in ten of the counted rows have a date in one column, the one with the most, and an amount in one column.")
+    (set j 0) (set best 0)
+    (while (< j width)
+      (do (if (> (cells-at dates j) best) (do (set best (cells-at dates j)) (set date j)))
+          (set j (+ j 1))))
+    (if (or (< date 0) (< (* 10 best) (* 9 rows))) (return 0))
+    (if (and (< (+ date 1) width) (>= (* 10 (cells-at dates (+ date 1))) (* 9 rows))) (set post (+ date 1)))
     (set j (- width 1))
     (while (and (>= j 0) (< amount 0))
       (do (if (and (!= j date) (!= j post) (>= (* 10 (cells-at money j)) (* 9 rows))) (set amount j))
@@ -6890,13 +6927,40 @@
     (return 1)))
 
 ;; D1276: the last whole date (yyyymmdd) in raw[start, end), or 0. A statement's period gives its end.
+;; D1280: `11/16/26`: a numeric date with a two-digit year (20yy), month first unless the order says day first.
+(defn ^:pub ^I32 si-two-digit-year-date [^Cells raw ^I32 i ^I32 end ^I32 order]
+  (let [^:mut ^I32 k i ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 y 0 ^:mut ^I32 n 0 ^:mut ^I32 m 0 ^:mut ^I32 d 0]
+    (while (and (< k end) (>= (cells-at raw k) 48) (<= (cells-at raw k) 57) (< n 3))
+      (do (set a (+ (* a 10) (- (cells-at raw k) 48))) (set k (+ k 1)) (set n (+ n 1))))
+    (if (or (== n 0) (> n 2) (>= k end) (!= (cells-at raw k) 47)) (return 0))
+    (set k (+ k 1)) (set n 0)
+    (while (and (< k end) (>= (cells-at raw k) 48) (<= (cells-at raw k) 57) (< n 3))
+      (do (set b (+ (* b 10) (- (cells-at raw k) 48))) (set k (+ k 1)) (set n (+ n 1))))
+    (if (or (== n 0) (> n 2) (>= k end) (!= (cells-at raw k) 47)) (return 0))
+    (set k (+ k 1)) (set n 0)
+    (while (and (< k end) (>= (cells-at raw k) 48) (<= (cells-at raw k) 57) (< n 3))
+      (do (set y (+ (* y 10) (- (cells-at raw k) 48))) (set k (+ k 1)) (set n (+ n 1))))
+    (if (!= n 2) (return 0))
+    (if (and (< k end) (>= (cells-at raw k) 48) (<= (cells-at raw k) 57)) (return 0))
+    (set m a) (set d b)
+    (if (== order 1) (do (set m b) (set d a)))
+    (if (or (< m 1) (> m 12) (< d 1) (> d 31)) (return 0))
+    (return (+ (* (+ 2000 y) 10000) (* m 100) d))))
+
 (defn ^:pub ^I32 si-last-date [^Cells raw ^I32 start ^I32 end ^I32 order]
   (let [^:mut ^I32 i (tm-find raw start start end) ^:mut ^I32 j 0 ^:mut ^I32 v 0 ^:mut ^I32 last 0 ^:mut ^I32 n 0]
     (while (and (< i end) (< n 40))
       (do (set j (tm-stop raw i end))
-          (if (> j i)
-            (do (set v (tm-read raw i j order))
-                (if (> v 10000000) (set last v))))
+          (set v 0)
+          (if (> j i) (set v (tm-read raw i j order)))
+          (if (<= v 10000000)
+            (do (set v (si-two-digit-year-date raw i end order))
+                (if (> v 10000000)
+                  (do (set j i)
+                      (while (and (< j end) (or (== (cells-at raw j) 47)
+                                                (and (>= (cells-at raw j) 48) (<= (cells-at raw j) 57))))
+                        (set j (+ j 1)))))))
+          (if (> v 10000000) (set last v))
           (set i (tm-resume raw start i j end))
           (set n (+ n 1))))
     (return last)))
