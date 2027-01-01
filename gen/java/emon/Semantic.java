@@ -12637,6 +12637,193 @@ public final class Semantic {
         }
         return date;
     }
+    public static int siDateOrder(emon.Port.Cells nodes, emon.Port.Cells text) {
+        int o = Temporal.tmOrderEvidence(nodes, text) & 3;
+        if (o == 3) {
+            return 0;
+        }
+        return o;
+    }
+    public static int siGridDated(emon.Port.Cells nodes, emon.Port.Cells text, int cell) {
+        int start = Model.nodeTextStart(nodes, cell);
+        int end = start + Model.nodeTextLen(nodes, cell);
+        if (end <= start) {
+            return 0;
+        }
+        if (siGridMmdd(nodes, text, cell) > 0) {
+            return 1;
+        }
+        if ((Temporal.tmRead(text, start, end, 1) > 10000000) || (Temporal.tmRead(text, start, end, 2) > 10000000)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siGridDate(emon.Port.Cells nodes, emon.Port.Cells text, int cell, int order, int anchor) {
+        int start = Model.nodeTextStart(nodes, cell);
+        int end = start + Model.nodeTextLen(nodes, cell);
+        int v = Temporal.tmRead(text, start, end, order);
+        int md = siGridMmdd(nodes, text, cell);
+        if (end <= start) {
+            return 0;
+        }
+        if (v > 10000000) {
+            return v;
+        }
+        if ((Temporal.tmRead(text, start, end, 1) > 10000000) || (Temporal.tmRead(text, start, end, 2) > 10000000)) {
+            return 0;
+        }
+        if (md > 0) {
+            return siCardIso(anchor, md);
+        }
+        return 0;
+    }
+    public static int siCellLetters(emon.Port.Cells nodes, emon.Port.Cells text, int cell) {
+        int start = Model.nodeTextStart(nodes, cell);
+        int end = start + Model.nodeTextLen(nodes, cell);
+        int k = start;
+        int n = 0;
+        int c = 0;
+        while ((k < end) && (n < 3)) {
+            c = emon.Port.cellsAt(text, k);
+            if ((((c | 32) >= 97) && ((c | 32) <= 122)) || (c > 191)) {
+                n += 1;
+            }
+            k += 1;
+        }
+        return n;
+    }
+    public static int siGridLedgerRoles(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int table, emon.Port.Cells schema, emon.Port.Cells result) {
+        int width = Model.nodeAttrIntOr(nodes, attrs, table, Model.fkColumns(), 0);
+        emon.Port.Cells dates = emon.Port.newCells();
+        emon.Port.Cells words = emon.Port.newCells();
+        emon.Port.Cells chars = emon.Port.newCells();
+        int g = Model.nodeFirstChild(nodes, table);
+        int row = 0;
+        int c = 0;
+        int pos = 0;
+        int rows = 0;
+        int seen = 0;
+        int j = 0;
+        int date = -1;
+        int desc = -1;
+        int best = 0;
+        int skip = 0;
+        emon.Port.cellsDrop(result, 0);
+        emon.Port.cellsPush(result, -1);
+        emon.Port.cellsPush(result, -1);
+        if ((width < 2) || (width > 12) || (emon.Port.cellsLen(schema) < 3)) {
+            return 0;
+        }
+        emon.Port.cellsGrow(dates, width, 0);
+        emon.Port.cellsGrow(words, width, 0);
+        emon.Port.cellsGrow(chars, width, 0);
+        while ((g >= 0) && (seen < 400)) {
+            if ((Model.nodeKind(nodes, g) == Model.nkRowgroup()) && (Model.nodeSub(nodes, g) == Model.rlBody())) {
+                row = Model.nodeFirstChild(nodes, g);
+                while ((row >= 0) && (seen < 400)) {
+                    seen += 1;
+                    if (siGridRow(nodes, attrs, row, width) == 1) {
+                        rows += 1;
+                        pos = 0;
+                        c = Model.nodeFirstChild(nodes, row);
+                        while (c >= 0) {
+                            if ((pos < width) && (Model.nodeTextLen(nodes, c) > 0)) {
+                                if (siGridDated(nodes, text, c) == 1) {
+                                    emon.Port.cellsSet(dates, pos, emon.Port.cellsAt(dates, pos) + 1);
+                                } else if ((siGridMoney(nodes, text, c) == siGridMissing()) && (siCellLetters(nodes, text, c) >= 3)) {
+                                    emon.Port.cellsSet(words, pos, emon.Port.cellsAt(words, pos) + 1);
+                                    emon.Port.cellsSet(chars, pos, emon.Port.cellsAt(chars, pos) + Model.nodeTextLen(nodes, c));
+                                }
+                            }
+                            pos += Model.nodeAttrIntOr(nodes, attrs, c, Model.fkColspan(), 1);
+                            c = Model.nodeNext(nodes, c);
+                        }
+                    }
+                    row = Model.nodeNext(nodes, row);
+                }
+            }
+            g = Model.nodeNext(nodes, g);
+        }
+        if (rows < 2) {
+            return 0;
+        }
+        j = 0;
+        while (j < width) {
+            skip = 0;
+            if ((j == emon.Port.cellsAt(schema, 0)) || (j == emon.Port.cellsAt(schema, 1)) || (j == emon.Port.cellsAt(schema, 2))) {
+                skip = 1;
+            }
+            if ((emon.Port.cellsLen(schema) >= 7) && (j == emon.Port.cellsAt(schema, 4))) {
+                skip = 1;
+            }
+            if ((skip == 0) && ((2 * emon.Port.cellsAt(dates, j)) >= rows) && (emon.Port.cellsAt(dates, j) > best)) {
+                best = emon.Port.cellsAt(dates, j);
+                date = j;
+            }
+            j += 1;
+        }
+        best = 0;
+        j = 0;
+        while (j < width) {
+            skip = 0;
+            if ((j == date) || (j == emon.Port.cellsAt(schema, 0)) || (j == emon.Port.cellsAt(schema, 1)) || (j == emon.Port.cellsAt(schema, 2))) {
+                skip = 1;
+            }
+            if ((emon.Port.cellsLen(schema) >= 7) && (j == emon.Port.cellsAt(schema, 4))) {
+                skip = 1;
+            }
+            if ((skip == 0) && ((2 * emon.Port.cellsAt(words, j)) >= rows) && (emon.Port.cellsAt(chars, j) > best)) {
+                best = emon.Port.cellsAt(chars, j);
+                desc = j;
+            }
+            j += 1;
+        }
+        emon.Port.cellsSet(result, 0, date);
+        emon.Port.cellsSet(result, 1, desc);
+        if ((date >= 0) || (desc >= 0)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siRangeAnchor(emon.Port.Cells nodes, emon.Port.Cells text, int order) {
+        int n = 0;
+        int p = 0;
+        int start = 0;
+        int end = 0;
+        int k = 0;
+        int c = 0;
+        int v = 0;
+        int inside = 0;
+        while (n < Model.nodeCount(nodes)) {
+            start = Model.nodeTextStart(nodes, n);
+            end = start + Model.nodeTextLen(nodes, n);
+            if ((start >= 0) && (end > (start + 8)) && ((end - start) <= 48) && (Model.nodeFirstChild(nodes, n) < 0)) {
+                inside = 0;
+                p = Model.nodeParent(nodes, n);
+                while (p >= 0) {
+                    if (Model.nodeKind(nodes, p) == Model.nkTable()) {
+                        inside = 1;
+                    }
+                    p = Model.nodeParent(nodes, p);
+                }
+                if (inside == 0) {
+                    k = start + 1;
+                    while (k < (end - 1)) {
+                        c = emon.Port.cellsAt(text, k);
+                        if (((c == 45) || (c == 8211) || (c == 8212)) && (emon.Port.cellsAt(text, k - 1) == 32) && (emon.Port.cellsAt(text, k + 1) == 32) && ((siGridMonth(text, start) > 0) || ((emon.Port.cellsAt(text, start) >= 48) && (emon.Port.cellsAt(text, start) <= 57)))) {
+                            v = siLastDate(text, k + 2, end, order);
+                            if (v > 0) {
+                                return v;
+                            }
+                        }
+                        k += 1;
+                    }
+                }
+            }
+            n += 1;
+        }
+        return 0;
+    }
     public static int siStatementFields(emon.Port.Cells rows) {
         int i = 0;
         int account = 0;

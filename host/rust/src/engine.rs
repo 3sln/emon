@@ -3525,6 +3525,8 @@ pub mod interpretation {
         facets: Vec<(i32, i32, Facet)>,
         // D1276: yyyymmdd the statement's month-and-day rows take their year from, or 0.
         anchor: i32,
+        // D1278: the document's date order (1 day first, 2 month first), 0 when unknown.
+        order: i32,
     }
 
     impl Binding<'_> {
@@ -3635,6 +3637,63 @@ pub mod interpretation {
                     }
                 }
                 row = node_next(&mut a.nodes, row);
+            }
+        }
+
+        // D1278: a ledger's date and description columns, where the ledger's own reading left a plain column.
+        fn ledger_column(column: Annotations, roles: &Cells, pos: i32) -> Annotations {
+            use Annotation::Text;
+            let plain = matches!(column.get("key"), Some(Text(k)) if k == "column");
+            if !plain || cells_len(roles) < 2 { return column; }
+            let (key, kind) = if pos == cells_at(roles, 0) { ("date", "date") }
+                else if pos == cells_at(roles, 1) { ("description", "text") } else { return column; };
+            let mut meta = record("column", key);
+            meta.insert("type".into(), Text(kind.into()));
+            meta
+        }
+
+        // D1278: date and description cells on the ledger's rows, numbered as `ledger_values` numbers them.
+        fn ledger_roles(&mut self, a: &mut Arenas, group: i32, id: i32, width: i32, roles: &Cells, mut offset: i32) {
+            use Annotation::{Integer, Text};
+            if cells_len(roles) < 2 || (cells_at(roles, 0) < 0 && cells_at(roles, 1) < 0) { return; }
+            let mut row = node_first_child(&mut a.nodes, group);
+            while row >= 0 {
+                let next = crate::emon::semantic::si_grid_next(&mut a.nodes, row);
+                if crate::emon::semantic::si_grid_row(&mut a.nodes, &mut a.attrs, row, width) == 1 {
+                    let mut cell = node_first_child(&mut a.nodes, row);
+                    let mut pos = 0;
+                    while cell >= 0 {
+                        let len = node_text_len(&mut a.nodes, cell);
+                        let key = if pos == cells_at(roles, 0) { "date" } else if pos == cells_at(roles, 1) { "description" } else { "" };
+                        if !key.is_empty() && len > 0 {
+                            let start = node_text_start(&mut a.nodes, cell);
+                            let mut meta = record("cell", key);
+                            meta.insert("tableId".into(), Integer(id));
+                            meta.insert("row".into(), Integer(offset));
+                            meta.insert("value".into(), Text(string_of_cells(&a.text, start, len)));
+                            if key == "date" {
+                                let md = crate::emon::semantic::si_grid_mmdd(&mut a.nodes, &mut a.text, cell);
+                                if md > 0 { meta.insert("monthDay".into(), Text(format!("{:02}-{:02}", md / 100, md % 100))); }
+                                let iso = crate::emon::semantic::si_grid_date(&mut a.nodes, &mut a.text, cell, self.order, self.anchor);
+                                if iso > 0 {
+                                    meta.insert("iso".into(), Text(format!("{}-{:02}-{:02}", iso / 10000, iso / 100 % 100, iso % 100)));
+                                }
+                            }
+                            let keep = if key == "date" {
+                                crate::emon::semantic::si_grid_dated(&mut a.nodes, &mut a.text, cell) == 1
+                            } else {
+                                crate::emon::semantic::si_cell_letters(&mut a.nodes, &mut a.text, cell) >= 3
+                            };
+                            if keep {
+                                self.attach(a, cell, meta, None);
+                            }
+                        }
+                        pos += node_attr_int_or(&mut a.nodes, &mut a.attrs, cell, fk_colspan(), 1);
+                        cell = node_next(&mut a.nodes, cell);
+                    }
+                }
+                row = next;
+                offset += 1;
             }
         }
 
@@ -3805,6 +3864,12 @@ pub mod interpretation {
                 let ledger = crate::emon::semantic::si_grid_ledger(
                     &mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut schema,
                 ) == 1;
+                let mut roles = Cells::new();
+                if ledger {
+                    crate::emon::semantic::si_grid_ledger_roles(
+                        &mut a.nodes, &mut a.attrs, &mut a.text, table, &mut schema, &mut roles,
+                    );
+                }
                 let mut card = Cells::new();
                 let carded = !ledger && crate::emon::semantic::si_grid_card(
                     &mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut card,
@@ -3827,7 +3892,9 @@ pub mod interpretation {
                         && node_sub(&mut a.nodes, group) == rl_body()
                         && crate::emon::semantic::si_body_continuation(&mut a.nodes, group) == 0 {
                         let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
+                        let start = offset;
                         self.ledger_values(a, group, id, width, &schema, &mut offset);
+                        self.ledger_roles(a, group, id, width, &roles, start);
                     }
                     if carded && node_kind(&mut a.nodes, group) == nk_rowgroup()
                         && node_sub(&mut a.nodes, group) == rl_body() {
@@ -3845,7 +3912,7 @@ pub mod interpretation {
                         while cell >= 0 {
                             let span = node_attr_int_or(&mut a.nodes, &mut a.attrs, cell, fk_colspan(), 1);
                             let mut column = if carded { Self::card_column(&card, pos, signed) }
-                                else { Self::grid_column(a, &schema, pos) };
+                                else { Self::ledger_column(Self::grid_column(a, &schema, pos), &roles, pos) };
                             column.insert("tableId".into(), Integer(id));
                             column.insert("physicalColumn".into(), Integer(pos));
                             column.insert("headerNode".into(), Integer(cell));
@@ -3860,7 +3927,7 @@ pub mod interpretation {
                 if (ledger || carded) && !headers {
                     for pos in 0..width {
                         let mut column = if carded { Self::card_column(&card, pos, signed) }
-                            else { Self::grid_column(a, &schema, pos) };
+                            else { Self::ledger_column(Self::grid_column(a, &schema, pos), &roles, pos) };
                         column.insert("tableId".into(), Integer(id));
                         column.insert("physicalColumn".into(), Integer(pos));
                         self.attach(a, table, column, None);
@@ -4298,7 +4365,7 @@ pub mod interpretation {
                 signals: &mut signals,
                 used: vec![false; cells_len(&refs) as usize], refs: &mut refs,
                 counts, facets: vec![],
-                ledger_fields, anchor: 0,
+                ledger_fields, anchor: 0, order: 0,
             };
             // Only capture corrections need materialized rows. Ordinary sections
             // bind directly from the descriptor tape used by the context writer.
@@ -4338,6 +4405,10 @@ pub mod interpretation {
                 binding.anchor = crate::emon::semantic::si_statement_anchor(
                     &mut layout.words, &mut layout.text, &mut rows, &mut groups, &mut raw, 0,
                 );
+                binding.order = crate::emon::semantic::si_date_order(&mut a.nodes, &mut a.text);
+                if binding.anchor == 0 {
+                    binding.anchor = crate::emon::semantic::si_range_anchor(&mut a.nodes, &mut a.text, binding.order);
+                }
                 binding.structural_tables(a, id, scope);
                 for i in (0..cells_len(&rows)).step_by(11) {
                     // Include source geometry for rejected readings too.

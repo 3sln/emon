@@ -12962,6 +12962,199 @@ func SiStatementAnchor(w *port.Cells, s *port.Cells, rows *port.Cells, groups *p
 	return date
 }
 
+func SiDateOrder(nodes *port.Cells, text *port.Cells) int32 {
+	var o int32 = temporal.TmOrderEvidence(nodes, text) & 3
+	if o == 3 {
+		return 0
+	}
+	return o
+}
+
+func SiGridDated(nodes *port.Cells, text *port.Cells, cell int32) int32 {
+	var start int32 = model.NodeTextStart(nodes, cell)
+	var end int32 = start + model.NodeTextLen(nodes, cell)
+	if end <= start {
+		return 0
+	}
+	if SiGridMmdd(nodes, text, cell) > 0 {
+		return 1
+	}
+	if (temporal.TmRead(text, start, end, 1) > 10000000) || (temporal.TmRead(text, start, end, 2) > 10000000) {
+		return 1
+	}
+	return 0
+}
+
+func SiGridDate(nodes *port.Cells, text *port.Cells, cell int32, order int32, anchor int32) int32 {
+	var start int32 = model.NodeTextStart(nodes, cell)
+	var end int32 = start + model.NodeTextLen(nodes, cell)
+	var v int32 = temporal.TmRead(text, start, end, order)
+	var md int32 = SiGridMmdd(nodes, text, cell)
+	if end <= start {
+		return 0
+	}
+	if v > 10000000 {
+		return v
+	}
+	if (temporal.TmRead(text, start, end, 1) > 10000000) || (temporal.TmRead(text, start, end, 2) > 10000000) {
+		return 0
+	}
+	if md > 0 {
+		return SiCardIso(anchor, md)
+	}
+	return 0
+}
+
+func SiCellLetters(nodes *port.Cells, text *port.Cells, cell int32) int32 {
+	var start int32 = model.NodeTextStart(nodes, cell)
+	var end int32 = start + model.NodeTextLen(nodes, cell)
+	var k int32 = start
+	var n int32 = 0
+	var c int32 = 0
+	for (k < end) && (n < 3) {
+		c = port.CellsAt(text, k)
+		if (((c | 32) >= 97) && ((c | 32) <= 122)) || (c > 191) {
+			n += 1
+		}
+		k += 1
+	}
+	return n
+}
+
+func SiGridLedgerRoles(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table int32, schema *port.Cells, result *port.Cells) int32 {
+	var width int32 = model.NodeAttrIntOr(nodes, attrs, table, model.FkColumns(), 0)
+	var dates *port.Cells = port.NewCells()
+	var words *port.Cells = port.NewCells()
+	var chars *port.Cells = port.NewCells()
+	var g int32 = model.NodeFirstChild(nodes, table)
+	var row int32 = 0
+	var c int32 = 0
+	var pos int32 = 0
+	var rows int32 = 0
+	var seen int32 = 0
+	var j int32 = 0
+	var date int32 = -1
+	var desc int32 = -1
+	var best int32 = 0
+	var skip int32 = 0
+	port.CellsDrop(result, 0)
+	port.CellsPush(result, -1)
+	port.CellsPush(result, -1)
+	if (width < 2) || (width > 12) || (port.CellsLen(schema) < 3) {
+		return 0
+	}
+	port.CellsGrow(dates, width, 0)
+	port.CellsGrow(words, width, 0)
+	port.CellsGrow(chars, width, 0)
+	for (g >= 0) && (seen < 400) {
+		if (model.NodeKind(nodes, g) == model.NkRowgroup()) && (model.NodeSub(nodes, g) == model.RlBody()) {
+			row = model.NodeFirstChild(nodes, g)
+			for (row >= 0) && (seen < 400) {
+				seen += 1
+				if SiGridRow(nodes, attrs, row, width) == 1 {
+					rows += 1
+					pos = 0
+					c = model.NodeFirstChild(nodes, row)
+					for c >= 0 {
+						if (pos < width) && (model.NodeTextLen(nodes, c) > 0) {
+							if SiGridDated(nodes, text, c) == 1 {
+								port.CellsSet(dates, pos, port.CellsAt(dates, pos)+1)
+							} else if (SiGridMoney(nodes, text, c) == SiGridMissing()) && (SiCellLetters(nodes, text, c) >= 3) {
+								port.CellsSet(words, pos, port.CellsAt(words, pos)+1)
+								port.CellsSet(chars, pos, port.CellsAt(chars, pos)+model.NodeTextLen(nodes, c))
+							}
+						}
+						pos += model.NodeAttrIntOr(nodes, attrs, c, model.FkColspan(), 1)
+						c = model.NodeNext(nodes, c)
+					}
+				}
+				row = model.NodeNext(nodes, row)
+			}
+		}
+		g = model.NodeNext(nodes, g)
+	}
+	if rows < 2 {
+		return 0
+	}
+	j = 0
+	for j < width {
+		skip = 0
+		if (j == port.CellsAt(schema, 0)) || (j == port.CellsAt(schema, 1)) || (j == port.CellsAt(schema, 2)) {
+			skip = 1
+		}
+		if (port.CellsLen(schema) >= 7) && (j == port.CellsAt(schema, 4)) {
+			skip = 1
+		}
+		if (skip == 0) && ((2 * port.CellsAt(dates, j)) >= rows) && (port.CellsAt(dates, j) > best) {
+			best = port.CellsAt(dates, j)
+			date = j
+		}
+		j += 1
+	}
+	best = 0
+	j = 0
+	for j < width {
+		skip = 0
+		if (j == date) || (j == port.CellsAt(schema, 0)) || (j == port.CellsAt(schema, 1)) || (j == port.CellsAt(schema, 2)) {
+			skip = 1
+		}
+		if (port.CellsLen(schema) >= 7) && (j == port.CellsAt(schema, 4)) {
+			skip = 1
+		}
+		if (skip == 0) && ((2 * port.CellsAt(words, j)) >= rows) && (port.CellsAt(chars, j) > best) {
+			best = port.CellsAt(chars, j)
+			desc = j
+		}
+		j += 1
+	}
+	port.CellsSet(result, 0, date)
+	port.CellsSet(result, 1, desc)
+	if (date >= 0) || (desc >= 0) {
+		return 1
+	}
+	return 0
+}
+
+func SiRangeAnchor(nodes *port.Cells, text *port.Cells, order int32) int32 {
+	var n int32 = 0
+	var p int32 = 0
+	var start int32 = 0
+	var end int32 = 0
+	var k int32 = 0
+	var c int32 = 0
+	var v int32 = 0
+	var inside int32 = 0
+	for n < model.NodeCount(nodes) {
+		start = model.NodeTextStart(nodes, n)
+		end = start + model.NodeTextLen(nodes, n)
+		if (start >= 0) && (end > (start + 8)) && ((end - start) <= 48) && (model.NodeFirstChild(nodes, n) < 0) {
+			inside = 0
+			p = model.NodeParent(nodes, n)
+			for p >= 0 {
+				if model.NodeKind(nodes, p) == model.NkTable() {
+					inside = 1
+				}
+				p = model.NodeParent(nodes, p)
+			}
+			if inside == 0 {
+				k = start + 1
+				for k < (end - 1) {
+					c = port.CellsAt(text, k)
+					if ((c == 45) || (c == 8211) || (c == 8212)) && (port.CellsAt(text, k-1) == 32) && (port.CellsAt(text, k+1) == 32) && ((siGridMonth(text, start) > 0) || ((port.CellsAt(text, start) >= 48) && (port.CellsAt(text, start) <= 57))) {
+						v = SiLastDate(text, k+2, end, order)
+						if v > 0 {
+							return v
+						}
+					}
+					k += 1
+				}
+			}
+		}
+		n += 1
+	}
+	return 0
+}
+
 func SiStatementFields(rows *port.Cells) int32 {
 	var i int32 = 0
 	var account int32 = 0

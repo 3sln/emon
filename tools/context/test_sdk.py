@@ -1892,6 +1892,38 @@ class SDK(unittest.TestCase):
         doc.write_bytes(stream_pdf(stream))
         return doc
 
+    def test_a_ledger_gives_its_dates_and_descriptions(self):
+        # D1278: a running-balance ledger gives date and description cells as a card table does; its month-and-day
+        # dates take their year from the period printed as a line of its own.
+        cols = [45, 110, 380, 480]
+        words = [(45, 70, "Oct 1 - Oct 31, 2031"), (45, 100, "Date"), (110, 100, "Description"),
+                 (380, 100, "Amount"), (480, 100, "Balance")]
+        balance, y = 1000_00, 118.0
+        for d in range(8):
+            change = (-1 if d % 3 else 1) * (1500 + 125 * d)
+            balance += change
+            sign = "-" if change < 0 else "+"
+            words += [(45, y, "Oct %d" % (d + 2)), (110, y, "Example payee number %d" % d),
+                      (380, y, "%s$%d.%02d" % (sign, abs(change) // 100, abs(change) % 100)),
+                      (480, y, "$%d.%02d" % (balance // 100, balance % 100))]
+            y += 18
+        stream = b"BT /F1 9 Tf " + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - y, t.encode("latin1"))
+                                             for x, y, t in words) + b" ET"
+        doc = self.folder/"ledger.pdf"
+        doc.write_bytes(stream_pdf(stream))
+        out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+        self.assertIn("transactions", [f["key"] for f in out["index"]["facets"]])
+        records = []
+        def walk(n):
+            records.extend(n.get("metadata", []))
+            for c in n.get("children", []): walk(c)
+        walk(out["document"]["body"])
+        cells = [m for m in records if m.get("kind") == "cell"]
+        self.assertIn("2031-10-02", {m.get("iso") for m in cells if m["key"] == "date"})
+        self.assertEqual(sum(m["key"] == "description" for m in cells), 8)
+        keys = {m.get("key") for m in records if m.get("kind") == "column"}
+        self.assertTrue({"date", "description", "balance"} <= keys)
+
     def test_lines_between_two_rules_are_one_row(self):
         # D1274: a card statement ruled under every transaction prints a foreign charge's amount, currency and
         # rate under its description, between the same two rules. They are lines of the description cell.

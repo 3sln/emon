@@ -23576,3 +23576,40 @@ amounts in its header under `INCOME`.
 - [ ] Find which cue took the first record (the names are 6.75 pt, the
   rows 9 pt, in two greys).
 - [ ] **Signed off** (maintainer)
+
+### D1278: a ledger gives its dates and descriptions
+
+A running-balance ledger had amount, credit, debit and balance records,
+but no date or description: a reader matched them by position. Asked
+for by the Miser session (its 06 and 07 scored every amount and no
+date or description).
+
+- [x] `si-grid-ledger-roles`: the date column (a date, whole in either
+  order or a month and day, in half the rows or more: `si-grid-dated`)
+  and the description (the text column with the most text, each cell
+  three letters or more: `si-cell-letters`). The ledger's balance,
+  credit, debit and direction columns are neither.
+- [x] Host: `date` and `description` column records where the ledger
+  left a plain column; cells on the rows `ledger_values` numbers, with
+  `value`, and for dates `monthDay` and `iso` (`si-grid-date`: a whole
+  date in the document's order, none when the order is unknown and
+  the date ambiguous; else a month and day dated from the anchor).
+- [x] `si-range-anchor`: a statement that prints its period as a line
+  of its own (`Oct 1 - Oct 31, 2031`) binds no period field; the end of
+  the first short range outside the tables anchors its rows.
+- [x] Not landed that way (cc280): a live-OCR statement took its time
+  stamps (`08/01/2024 03:43:36 PM`, two letters) as descriptions.
+  Columns and cells now need three letters; 28 cells remain where OCR
+  joined a time stamp and a wrapped description in one cell.
+- [x] SDK test `test_a_ledger_gives_its_dates_and_descriptions`
+  (synthetic ledger, period line); it fails before the change.
+- [x] Miser (index-only, counts): 55 of 96 rows exact, from 29; 06 17
+  of 17, 07 9 of 11.
+- [x] cc280–282: 200 Agami ledgers, 2 bank-statement-benchmark, 2
+  livebank gain date and description records; dates are day-first
+  where the document says so (`03/01/2024` is 2024-01-03). Nothing
+  else changed: res, holdout, 137 replays, 81 pins, receipts, sdk,
+  1,923 laws on four targets; no drift.
+- [ ] Agami takes the Value Date column over the transaction date when
+  the latter parses less often; prefer the leftmost date column.
+- [ ] **Signed off** (maintainer)
