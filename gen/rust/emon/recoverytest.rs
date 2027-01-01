@@ -5,6 +5,7 @@ use crate::emon::continuity::*;
 use crate::emon::evidence::*;
 use crate::emon::lexicon::*;
 use crate::emon::model::*;
+use crate::emon::physical::*;
 use crate::emon::reading::*;
 use crate::emon::recovery::*;
 use crate::emon::semantic::*;
@@ -1203,4 +1204,61 @@ fn test_two_fields_one_paragraph() {
     crate::testport::assert_eq(node_count(&mut m.nodes), 6, "one list with two terms and two definitions");
     crate::testport::assert_eq(crate::port::cells_at(refs, 1), 3, "first value");
     crate::testport::assert_eq(crate::port::cells_at(refs, 3), 5, "second value");
+}
+pub(crate) fn rct_label_of(links: &mut crate::port::Cells, value: i32) -> i32 {
+    let mut i: i32 = 0;
+    while i < crate::port::cells_len(links) {
+        if crate::port::cells_at(links, i + 2) == value {
+            return crate::port::cells_at(links, i);
+        }
+        i += 4;
+    }
+    return -1;
+}
+#[test]
+fn test_an_ocr_amount_takes_the_label_on_its_own_line() {
+    // D1292 (Miser's 04): a photo at a slant sets each amount about a line higher than its label, so the label of
+    // the line above overlaps it more. The slant pass pairs them by OCR line; a digital tape keeps its geometry.
+    let w: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let s: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let links: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    // The boxes of 04's words (fictional text): each amount has its `$` of a word of its own before it, and the tax
+    // line its rate.
+    text_append_utf8(s, &crate::testport::text_blob("SUBTOTAL$100.00IVA$16.0%$16.00TOTAL$116.00")[..], 0, 42);
+    rct_word(w, 19, 7100, 150500, 25300, 154700, 0, 8);
+    rct_word(w, 19, 65300, 147300, 67300, 151100, 8, 1);
+    rct_word(w, 19, 81900, 145700, 95100, 149600, 9, 6);
+    rct_word(w, 19, 7200, 155800, 13700, 159400, 15, 3);
+    rct_word(w, 19, 16200, 154600, 30000, 158900, 18, 6);
+    rct_word(w, 19, 65300, 151800, 67400, 155700, 24, 1);
+    rct_word(w, 19, 84300, 150100, 95300, 154000, 25, 5);
+    rct_word(w, 19, 7300, 159900, 18600, 163800, 30, 5);
+    rct_word(w, 19, 65400, 156300, 67500, 160300, 35, 1);
+    rct_word(w, 19, 81900, 154500, 95800, 158700, 36, 6);
+    while i < 10 {
+        crate::port::cells_set(w, (i * 19) + 13, 25);
+        if i >= 3 {
+            crate::port::cells_set(w, (i * 19) + 13, 26);
+        }
+        if i >= 7 {
+            crate::port::cells_set(w, (i * 19) + 13, 27);
+        }
+        i += 1;
+    }
+    rd_layout(w, s, links);
+    crate::testport::assert_eq(rct_label_of(links, 6), 0, "without the slant pass the tax takes the subtotal's label");
+    crate::port::cells_drop(links, 0);
+    rd_layout_slant(w, s, links);
+    crate::testport::assert_eq(rct_label_of(links, 2), 0, "the subtotal's own amount");
+    crate::testport::assert_eq(rct_label_of(links, 6), 3, "the tax's own amount, not the subtotal's label");
+    crate::testport::assert_eq(rct_label_of(links, 9), 7, "the total's own amount, not the tax's label");
+    i = 0;
+    while i < 10 {
+        crate::port::cells_set(w, (i * 19) + 16, -1);
+        i += 1;
+    }
+    crate::port::cells_drop(links, 0);
+    rd_layout_slant(w, s, links);
+    crate::testport::assert_eq(rct_label_of(links, 6), 0, "digital words keep the label they overlap");
 }

@@ -9,6 +9,7 @@ import (
 	"emon/evidence"
 	"emon/lexicon"
 	"emon/model"
+	"emon/physical"
 	"emon/port"
 	"emon/reading"
 	"emon/recovery"
@@ -1216,4 +1217,62 @@ func TestTwoFieldsOneParagraph(emonT *testing.T) {
 	port.AssertEq(emonT, model.NodeCount(m.Nodes), 6, "one list with two terms and two definitions")
 	port.AssertEq(emonT, port.CellsAt(refs, 1), 3, "first value")
 	port.AssertEq(emonT, port.CellsAt(refs, 3), 5, "second value")
+}
+
+func rctLabelOf(links *port.Cells, value int32) int32 {
+	var i int32 = 0
+	for i < port.CellsLen(links) {
+		if port.CellsAt(links, i+2) == value {
+			return port.CellsAt(links, i)
+		}
+		i += 4
+	}
+	return -1
+}
+
+func TestAnOcrAmountTakesTheLabelOnItsOwnLine(emonT *testing.T) {
+	// D1292 (Miser's 04): a photo at a slant sets each amount about a line higher than its label, so the label of
+	// the line above overlaps it more. The slant pass pairs them by OCR line; a digital tape keeps its geometry.
+	var w *port.Cells = port.NewCells()
+	var s *port.Cells = port.NewCells()
+	var links *port.Cells = port.NewCells()
+	var i int32 = 0
+	// The boxes of 04's words (fictional text): each amount has its `$` of a word of its own before it, and the tax
+	// line its rate.
+	model.TextAppendUtf8(s, port.TextBlob("SUBTOTAL$100.00IVA$16.0%$16.00TOTAL$116.00"), 0, 42)
+	rctWord(w, 19, 7100, 150500, 25300, 154700, 0, 8)
+	rctWord(w, 19, 65300, 147300, 67300, 151100, 8, 1)
+	rctWord(w, 19, 81900, 145700, 95100, 149600, 9, 6)
+	rctWord(w, 19, 7200, 155800, 13700, 159400, 15, 3)
+	rctWord(w, 19, 16200, 154600, 30000, 158900, 18, 6)
+	rctWord(w, 19, 65300, 151800, 67400, 155700, 24, 1)
+	rctWord(w, 19, 84300, 150100, 95300, 154000, 25, 5)
+	rctWord(w, 19, 7300, 159900, 18600, 163800, 30, 5)
+	rctWord(w, 19, 65400, 156300, 67500, 160300, 35, 1)
+	rctWord(w, 19, 81900, 154500, 95800, 158700, 36, 6)
+	for i < 10 {
+		port.CellsSet(w, (i*19)+13, 25)
+		if i >= 3 {
+			port.CellsSet(w, (i*19)+13, 26)
+		}
+		if i >= 7 {
+			port.CellsSet(w, (i*19)+13, 27)
+		}
+		i += 1
+	}
+	physical.RdLayout(w, s, links)
+	port.AssertEq(emonT, rctLabelOf(links, 6), 0, "without the slant pass the tax takes the subtotal's label")
+	port.CellsDrop(links, 0)
+	physical.RdLayoutSlant(w, s, links)
+	port.AssertEq(emonT, rctLabelOf(links, 2), 0, "the subtotal's own amount")
+	port.AssertEq(emonT, rctLabelOf(links, 6), 3, "the tax's own amount, not the subtotal's label")
+	port.AssertEq(emonT, rctLabelOf(links, 9), 7, "the total's own amount, not the tax's label")
+	i = 0
+	for i < 10 {
+		port.CellsSet(w, (i*19)+16, -1)
+		i += 1
+	}
+	port.CellsDrop(links, 0)
+	physical.RdLayoutSlant(w, s, links)
+	port.AssertEq(emonT, rctLabelOf(links, 6), 0, "digital words keep the label they overlap")
 }

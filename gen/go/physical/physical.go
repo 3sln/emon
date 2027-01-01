@@ -494,8 +494,41 @@ func RdPosition(w *port.Cells, s *port.Cells, lang int32, links *port.Cells) int
 	return 0
 }
 
-func RdLayout(w *port.Cells, s *port.Cells, links *port.Cells) int32 {
+func rdLineAmount(w *port.Cells, s *port.Cells, label int32, other int32) int32 {
+	// D1292: the amount right of `label` on its OCR line other than `other` (within 32 words); -1 for none.
+	var k int32 = label + 1
+	for (k < reading.RdCount(w)) && (k <= (label + 32)) {
+		if (k != other) && (reading.RdGet(w, k, 16) == reading.RdGet(w, label, 16)) && (reading.RdGet(w, k, evidence.HdLine()) == reading.RdGet(w, label, evidence.HdLine())) && (reading.RdGet(w, k, evidence.HdPage()) == reading.RdGet(w, label, evidence.HdPage())) && (RdNumber(w, s, k) > 0) && (reading.RdGet(w, k, evidence.HdX0()) > reading.RdGet(w, label, evidence.HdX1())) {
+			return k
+		}
+		k += 1
+	}
+	return -1
+}
+
+func rdSlant(w *port.Cells, la int32, va int32, lb int32, vb int32) int32 {
+	// D1292: 1 when value va sits off label la as vb off lb, the same way, by half a word's height or more, within half.
+	var da int32 = rdMid(w, va) - rdMid(w, la)
+	var db int32 = rdMid(w, vb) - rdMid(w, lb)
+	var h int32 = reading.RdGet(w, lb, evidence.HdY1()) - reading.RdGet(w, lb, evidence.HdY0())
+	var d int32 = da - db
+	if ((da > 0) && (db < 0)) || ((da < 0) && (db > 0)) {
+		return 0
+	}
+	if ((2 * da) < h) || ((2 * db) < h) {
+		if ((2 * da) > (0 - h)) || ((2 * db) > (0 - h)) {
+			return 0
+		}
+	}
+	if ((2 * d) > h) || ((2 * d) < (0 - h)) {
+		return 0
+	}
+	return 1
+}
+
+func rdLayoutPass(w *port.Cells, s *port.Cells, links *port.Cells, slant int32) int32 {
 	// Each link is a contiguous label [first,end), and value [first,end). Keep competing runs independent.
+	// With `slant`, the D1292 rule is on: see `rd-layout-slant`.
 	var i int32 = 0
 	var k int32 = 0
 	var j int32 = 0
@@ -530,6 +563,45 @@ func RdLayout(w *port.Cells, s *port.Cells, links *port.Cells) int32 {
 				}
 				k += 1
 			}
+			// D1292: an OCR'd amount whose label is on another OCR line, one with an amount of its own to its right, takes
+			// a label on its own line when it has one. A photo at a slant sets each amount a line higher than its label:
+			// Miser's 04 `SUBTOTAL` overlapped the tax's amount (its own is on its line), so the tax took it.
+			if (slant == 1) && (label >= 0) && (reading.RdGet(w, i, 16) >= 0) && (reading.RdGet(w, i, evidence.HdLine()) >= 0) && (reading.RdGet(w, label, evidence.HdLine()) != reading.RdGet(w, i, evidence.HdLine())) && (rdLineAmount(w, s, label, i) >= 0) {
+				k = i - 32
+				if k < 0 {
+					k = 0
+				}
+				gap = -1
+				best = -2147483647
+				for k < i {
+					if (reading.RdGet(w, k, 16) == reading.RdGet(w, i, 16)) && (reading.RdGet(w, k, evidence.HdLine()) == reading.RdGet(w, i, evidence.HdLine())) && (reading.RdGet(w, k, evidence.HdPage()) == reading.RdGet(w, i, evidence.HdPage())) && (reading.RdGet(w, k, evidence.HdX0()) <= x) && (reading.RdGet(w, k, evidence.HdX0()) > best) && ((reading.RdGet(w, k, evidence.HdTlen()) > 3) || (RdNumber(w, s, k) > 0) || (money.MnCode(s, reading.RdGet(w, k, evidence.HdTstart()), reading.RdGet(w, k, evidence.HdTlen())) == 0)) && (rdLabelPart(w, s, k) == 1) {
+						gap = k
+						best = reading.RdGet(w, k, evidence.HdX0())
+					}
+					k += 1
+				}
+				// Only on a slant both lines show: each amount as far above (or below) its label, by half a word's height
+				// or more (an ML Kit line that holds two rows does not).
+				stop = rdLineAmount(w, s, label, i)
+				if (gap >= 0) && (rdSlant(w, label, stop, gap, i) == 1) {
+					label = gap
+				}
+			}
+			// An OCR'd amount that overlaps no label (the top line of the slant) takes the label on its line.
+			if (slant == 1) && (label < 0) && (reading.RdGet(w, i, 16) >= 0) && (reading.RdGet(w, i, evidence.HdLine()) >= 0) {
+				k = i - 32
+				if k < 0 {
+					k = 0
+				}
+				best = -2147483647
+				for k < i {
+					if (reading.RdGet(w, k, 16) == reading.RdGet(w, i, 16)) && (reading.RdGet(w, k, evidence.HdLine()) == reading.RdGet(w, i, evidence.HdLine())) && (reading.RdGet(w, k, evidence.HdPage()) == reading.RdGet(w, i, evidence.HdPage())) && (reading.RdGet(w, k, evidence.HdX0()) <= x) && (reading.RdGet(w, k, evidence.HdX0()) > best) && ((reading.RdGet(w, k, evidence.HdTlen()) > 3) || (RdNumber(w, s, k) > 0) || (money.MnCode(s, reading.RdGet(w, k, evidence.HdTstart()), reading.RdGet(w, k, evidence.HdTlen())) == 0)) && (rdLabelPart(w, s, k) == 1) {
+						label = k
+						best = reading.RdGet(w, k, evidence.HdX0())
+					}
+					k += 1
+				}
+			}
 			if (label >= 0) && (rdLabelPart(w, s, label) == 1) {
 				j = label
 				stop = 0
@@ -551,6 +623,17 @@ func RdLayout(w *port.Cells, s *port.Cells, links *port.Cells) int32 {
 		i += 1
 	}
 	return port.CellsLen(links) / 4
+}
+
+func RdLayout(w *port.Cells, s *port.Cells, links *port.Cells) int32 {
+	return rdLayoutPass(w, s, links, 0)
+}
+
+func RdLayoutSlant(w *port.Cells, s *port.Cells, links *port.Cells) int32 {
+	// D1292: the links as `rd-layout` makes them, but an OCR'd amount whose label is on another OCR line (one with an
+	// amount of its own) takes a label on its own line, when both lines show the same slant. The caller keeps such a
+	// link only where its label is a caption (`si-slant-links`): an item's name with its price stays an item.
+	return rdLayoutPass(w, s, links, 1)
 }
 
 func rdPriceForm(w *port.Cells, s *port.Cells, i int32) int32 {

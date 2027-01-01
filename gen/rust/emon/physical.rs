@@ -469,8 +469,39 @@ pub fn rd_position(w: &mut crate::port::Cells, s: &mut crate::port::Cells, lang:
     }
     return 0;
 }
-pub fn rd_layout(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut links: &mut crate::port::Cells) -> i32 {
+pub(crate) fn rd_line_amount(w: &mut crate::port::Cells, s: &mut crate::port::Cells, label: i32, other: i32) -> i32 {
+    // D1292: the amount right of `label` on its OCR line other than `other` (within 32 words); -1 for none.
+    let mut k: i32 = label + 1;
+    while (k < rd_count(w)) && (k <= (label + 32)) {
+        if (k != other) && (rd_get(w, k, 16) == rd_get(w, label, 16)) && (rd_get(w, k, hd_line()) == rd_get(w, label, hd_line())) && (rd_get(w, k, hd_page()) == rd_get(w, label, hd_page())) && (rd_number(w, s, k) > 0) && (rd_get(w, k, hd_x0()) > rd_get(w, label, hd_x1())) {
+            return k;
+        }
+        k += 1;
+    }
+    return -1;
+}
+pub(crate) fn rd_slant(w: &mut crate::port::Cells, la: i32, va: i32, lb: i32, vb: i32) -> i32 {
+    // D1292: 1 when value va sits off label la as vb off lb, the same way, by half a word's height or more, within half.
+    let da: i32 = rd_mid(w, va) - rd_mid(w, la);
+    let db: i32 = rd_mid(w, vb) - rd_mid(w, lb);
+    let h: i32 = rd_get(w, lb, hd_y1()) - rd_get(w, lb, hd_y0());
+    let d: i32 = da - db;
+    if ((da > 0) && (db < 0)) || ((da < 0) && (db > 0)) {
+        return 0;
+    }
+    if ((2 * da) < h) || ((2 * db) < h) {
+        if ((2 * da) > (0 - h)) || ((2 * db) > (0 - h)) {
+            return 0;
+        }
+    }
+    if ((2 * d) > h) || ((2 * d) < (0 - h)) {
+        return 0;
+    }
+    return 1;
+}
+pub(crate) fn rd_layout_pass(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut links: &mut crate::port::Cells, slant: i32) -> i32 {
     // Each link is a contiguous label [first,end), and value [first,end). Keep competing runs independent.
+    // With `slant`, the D1292 rule is on: see `rd-layout-slant`.
     let mut i: i32 = 0;
     let mut k: i32 = 0;
     let mut j: i32 = 0;
@@ -505,6 +536,45 @@ pub fn rd_layout(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut lin
                 }
                 k += 1;
             }
+            // D1292: an OCR'd amount whose label is on another OCR line, one with an amount of its own to its right, takes
+            // a label on its own line when it has one. A photo at a slant sets each amount a line higher than its label:
+            // Miser's 04 `SUBTOTAL` overlapped the tax's amount (its own is on its line), so the tax took it.
+            if (slant == 1) && (label >= 0) && (rd_get(w, i, 16) >= 0) && (rd_get(w, i, hd_line()) >= 0) && (rd_get(w, label, hd_line()) != rd_get(w, i, hd_line())) && (rd_line_amount(w, s, label, i) >= 0) {
+                k = i - 32;
+                if k < 0 {
+                    k = 0;
+                }
+                gap = -1;
+                best = -2147483647;
+                while k < i {
+                    if (rd_get(w, k, 16) == rd_get(w, i, 16)) && (rd_get(w, k, hd_line()) == rd_get(w, i, hd_line())) && (rd_get(w, k, hd_page()) == rd_get(w, i, hd_page())) && (rd_get(w, k, hd_x0()) <= x) && (rd_get(w, k, hd_x0()) > best) && ((rd_get(w, k, hd_tlen()) > 3) || (rd_number(w, s, k) > 0) || (mn_code(s, rd_get(w, k, hd_tstart()), rd_get(w, k, hd_tlen())) == 0)) && (rd_label_part(w, s, k) == 1) {
+                        gap = k;
+                        best = rd_get(w, k, hd_x0());
+                    }
+                    k += 1;
+                }
+                // Only on a slant both lines show: each amount as far above (or below) its label, by half a word's height
+                // or more (an ML Kit line that holds two rows does not).
+                stop = rd_line_amount(w, s, label, i);
+                if (gap >= 0) && (rd_slant(w, label, stop, gap, i) == 1) {
+                    label = gap;
+                }
+            }
+            // An OCR'd amount that overlaps no label (the top line of the slant) takes the label on its line.
+            if (slant == 1) && (label < 0) && (rd_get(w, i, 16) >= 0) && (rd_get(w, i, hd_line()) >= 0) {
+                k = i - 32;
+                if k < 0 {
+                    k = 0;
+                }
+                best = -2147483647;
+                while k < i {
+                    if (rd_get(w, k, 16) == rd_get(w, i, 16)) && (rd_get(w, k, hd_line()) == rd_get(w, i, hd_line())) && (rd_get(w, k, hd_page()) == rd_get(w, i, hd_page())) && (rd_get(w, k, hd_x0()) <= x) && (rd_get(w, k, hd_x0()) > best) && ((rd_get(w, k, hd_tlen()) > 3) || (rd_number(w, s, k) > 0) || (mn_code(s, rd_get(w, k, hd_tstart()), rd_get(w, k, hd_tlen())) == 0)) && (rd_label_part(w, s, k) == 1) {
+                        label = k;
+                        best = rd_get(w, k, hd_x0());
+                    }
+                    k += 1;
+                }
+            }
             if (label >= 0) && (rd_label_part(w, s, label) == 1) {
                 j = label;
                 stop = 0;
@@ -526,6 +596,15 @@ pub fn rd_layout(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut lin
         i += 1;
     }
     return crate::port::cells_len(links) / 4;
+}
+pub fn rd_layout(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut links: &mut crate::port::Cells) -> i32 {
+    return rd_layout_pass(w, s, links, 0);
+}
+pub fn rd_layout_slant(w: &mut crate::port::Cells, s: &mut crate::port::Cells, mut links: &mut crate::port::Cells) -> i32 {
+    // D1292: the links as `rd-layout` makes them, but an OCR'd amount whose label is on another OCR line (one with an
+    // amount of its own) takes a label on its own line, when both lines show the same slant. The caller keeps such a
+    // link only where its label is a caption (`si-slant-links`): an item's name with its price stays an item.
+    return rd_layout_pass(w, s, links, 1);
 }
 pub(crate) fn rd_price_form(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
     // 1 for numeric fragments, 2 for a complete price, 0 for other text.

@@ -2837,6 +2837,95 @@ func SiLoneAmount(w *port.Cells, s *port.Cells, value int32, stop int32) int32 {
 	return 1
 }
 
+func siSlantCaption(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, links *port.Cells, at int32) int32 {
+	var raw *port.Cells = port.NewCells()
+	var q *port.Cells = port.NewCells()
+	var work *port.Cells = port.NewCells()
+	var hits *port.Cells = port.NewCells()
+	var out *port.Cells = port.NewCells()
+	siLabel(w, s, port.CellsAt(links, at), port.CellsAt(links, at+1), 1, raw)
+	if siMatch(keys, idx, raw, 0, 0, 0, q, work, hits, out) > 0 {
+		return 1
+	}
+	// A caption with its rate after it (`IVA 16%`), as `si-fill` reads it.
+	if (port.CellsAt(links, at+1) - port.CellsAt(links, at)) > 1 {
+		port.CellsDrop(raw, 0)
+		port.CellsDrop(out, 0)
+		siLabel(w, s, port.CellsAt(links, at), port.CellsAt(links, at+1)-1, 1, raw)
+		if siMatch(keys, idx, raw, 0, 0, 0, q, work, hits, out) > 0 {
+			return 1
+		}
+	}
+	return 0
+}
+
+func SiSlantLinks(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells, links *port.Cells, slant *port.Cells) int32 {
+	// D1292: merge the links of `rd-layout-slant` into those of `rd-layout`, value by value: a slant link replaces the
+	// link of its value (or joins, before the first link of a later value) only where its label is a field caption, so
+	// a slanted receipt's `SUBTOTAL`, `IVA` and `TOTAL` take their own amounts while an item's name and price stay.
+	var out *port.Cells = port.NewCells()
+	var i int32 = 0
+	var j int32 = 0
+	var k int32 = 0
+	var at int32 = -1
+	var changed int32 = 0
+	for j < port.CellsLen(slant) {
+		at = -1
+		i = 0
+		k = 0
+		// A value may have competing links (two label spans): a slant link that is one of them changes nothing.
+		for i < port.CellsLen(links) {
+			if (at < 0) && (port.CellsAt(links, i+2) == port.CellsAt(slant, j+2)) {
+				at = i
+			}
+			if (port.CellsAt(links, i) == port.CellsAt(slant, j)) && (port.CellsAt(links, i+1) == port.CellsAt(slant, j+1)) && (port.CellsAt(links, i+2) == port.CellsAt(slant, j+2)) && (port.CellsAt(links, i+3) == port.CellsAt(slant, j+3)) {
+				k = 1
+			}
+			i += 4
+		}
+		if k == 0 {
+			if at >= 0 {
+				if ((port.CellsAt(links, at) != port.CellsAt(slant, j)) || (port.CellsAt(links, at+1) != port.CellsAt(slant, j+1))) && (siSlantCaption(w, s, keys, idx, slant, j) == 1) {
+					port.CellsSet(links, at, port.CellsAt(slant, j))
+					port.CellsSet(links, at+1, port.CellsAt(slant, j+1))
+					port.CellsSet(links, at+3, port.CellsAt(slant, j+3))
+					changed = 1
+				}
+			} else if siSlantCaption(w, s, keys, idx, slant, j) == 1 {
+				port.CellsDrop(out, 0)
+				i = 0
+				k = 0
+				for i < port.CellsLen(links) {
+					if (k == 0) && (port.CellsAt(links, i+2) > port.CellsAt(slant, j+2)) {
+						port.CellsPush(out, port.CellsAt(slant, j))
+						port.CellsPush(out, port.CellsAt(slant, j+1))
+						port.CellsPush(out, port.CellsAt(slant, j+2))
+						port.CellsPush(out, port.CellsAt(slant, j+3))
+						k = 1
+					}
+					port.CellsPush(out, port.CellsAt(links, i))
+					i += 1
+				}
+				if k == 0 {
+					port.CellsPush(out, port.CellsAt(slant, j))
+					port.CellsPush(out, port.CellsAt(slant, j+1))
+					port.CellsPush(out, port.CellsAt(slant, j+2))
+					port.CellsPush(out, port.CellsAt(slant, j+3))
+				}
+				port.CellsDrop(links, 0)
+				i = 0
+				for i < port.CellsLen(out) {
+					port.CellsPush(links, port.CellsAt(out, i))
+					i += 1
+				}
+				changed = 1
+			}
+		}
+		j += 4
+	}
+	return changed
+}
+
 func SiFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, idx *port.Cells, lang int32, region int32, genre int32, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells) int32 {
 	var at int32 = 0
 	var first int32 = 0
@@ -25170,7 +25259,17 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	if i == 0 {
 		i = siTag(guess, 0)
 	}
-	siAlignFields(w, s, original, keys, idx, i, links, columns, raw, q, work, hits, mode, forms)
+	// D1292: every host's layout links, with the slant pass's caption links merged in (`si-slant-links`).
+	var slanted *port.Cells = port.NewCells()
+	var merged *port.Cells = port.NewCells()
+	var m int32 = 0
+	for m < port.CellsLen(original) {
+		port.CellsPush(merged, port.CellsAt(original, m))
+		m += 1
+	}
+	physical.RdLayoutSlant(w, s, slanted)
+	SiSlantLinks(w, s, keys, idx, merged, slanted)
+	siAlignFields(w, s, merged, keys, idx, i, links, columns, raw, q, work, hits, mode, forms)
 	i = 0
 	// Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.
 	flags = SiFill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits)

@@ -2759,6 +2759,93 @@ pub fn si_lone_amount(w: &mut crate::port::Cells, s: &mut crate::port::Cells, va
     }
     return 1;
 }
+pub(crate) fn si_slant_caption(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, links: &mut crate::port::Cells, at: i32) -> i32 {
+    let raw: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let q: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let work: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let hits: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    si_label(w, s, crate::port::cells_at(links, at), crate::port::cells_at(links, at + 1), 1, raw);
+    if si_match(keys, idx, raw, 0, 0, 0, q, work, hits, out) > 0 {
+        return 1;
+    }
+    // A caption with its rate after it (`IVA 16%`), as `si-fill` reads it.
+    if (crate::port::cells_at(links, at + 1) - crate::port::cells_at(links, at)) > 1 {
+        crate::port::cells_drop(raw, 0);
+        crate::port::cells_drop(out, 0);
+        si_label(w, s, crate::port::cells_at(links, at), crate::port::cells_at(links, at + 1) - 1, 1, raw);
+        if si_match(keys, idx, raw, 0, 0, 0, q, work, hits, out) > 0 {
+            return 1;
+        }
+    }
+    return 0;
+}
+pub fn si_slant_links(w: &mut crate::port::Cells, s: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, mut links: &mut crate::port::Cells, slant: &mut crate::port::Cells) -> i32 {
+    // D1292: merge the links of `rd-layout-slant` into those of `rd-layout`, value by value: a slant link replaces the
+    // link of its value (or joins, before the first link of a later value) only where its label is a field caption, so
+    // a slanted receipt's `SUBTOTAL`, `IVA` and `TOTAL` take their own amounts while an item's name and price stay.
+    let out: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut k: i32 = 0;
+    let mut at: i32 = -1;
+    let mut changed: i32 = 0;
+    while j < crate::port::cells_len(slant) {
+        at = -1;
+        i = 0;
+        k = 0;
+        // A value may have competing links (two label spans): a slant link that is one of them changes nothing.
+        while i < crate::port::cells_len(links) {
+            if (at < 0) && (crate::port::cells_at(links, i + 2) == crate::port::cells_at(slant, j + 2)) {
+                at = i;
+            }
+            if (crate::port::cells_at(links, i) == crate::port::cells_at(slant, j)) && (crate::port::cells_at(links, i + 1) == crate::port::cells_at(slant, j + 1)) && (crate::port::cells_at(links, i + 2) == crate::port::cells_at(slant, j + 2)) && (crate::port::cells_at(links, i + 3) == crate::port::cells_at(slant, j + 3)) {
+                k = 1;
+            }
+            i += 4;
+        }
+        if k == 0 {
+            if at >= 0 {
+                if ((crate::port::cells_at(links, at) != crate::port::cells_at(slant, j)) || (crate::port::cells_at(links, at + 1) != crate::port::cells_at(slant, j + 1))) && (si_slant_caption(w, s, keys, idx, slant, j) == 1) {
+                    crate::port::cells_set(links, at, crate::port::cells_at(slant, j));
+                    crate::port::cells_set(links, at + 1, crate::port::cells_at(slant, j + 1));
+                    crate::port::cells_set(links, at + 3, crate::port::cells_at(slant, j + 3));
+                    changed = 1;
+                }
+            } else if si_slant_caption(w, s, keys, idx, slant, j) == 1 {
+                crate::port::cells_drop(out, 0);
+                i = 0;
+                k = 0;
+                while i < crate::port::cells_len(links) {
+                    if (k == 0) && (crate::port::cells_at(links, i + 2) > crate::port::cells_at(slant, j + 2)) {
+                        crate::port::cells_push(out, crate::port::cells_at(slant, j));
+                        crate::port::cells_push(out, crate::port::cells_at(slant, j + 1));
+                        crate::port::cells_push(out, crate::port::cells_at(slant, j + 2));
+                        crate::port::cells_push(out, crate::port::cells_at(slant, j + 3));
+                        k = 1;
+                    }
+                    crate::port::cells_push(out, crate::port::cells_at(links, i));
+                    i += 1;
+                }
+                if k == 0 {
+                    crate::port::cells_push(out, crate::port::cells_at(slant, j));
+                    crate::port::cells_push(out, crate::port::cells_at(slant, j + 1));
+                    crate::port::cells_push(out, crate::port::cells_at(slant, j + 2));
+                    crate::port::cells_push(out, crate::port::cells_at(slant, j + 3));
+                }
+                crate::port::cells_drop(links, 0);
+                i = 0;
+                while i < crate::port::cells_len(out) {
+                    crate::port::cells_push(links, crate::port::cells_at(out, i));
+                    i += 1;
+                }
+                changed = 1;
+            }
+        }
+        j += 4;
+    }
+    return changed;
+}
 pub fn si_fill(w: &mut crate::port::Cells, s: &mut crate::port::Cells, links: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, lang: i32, region: i32, genre: i32, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells) -> i32 {
     let mut at: i32 = 0;
     let mut first: i32 = 0;
@@ -24610,7 +24697,17 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     if i == 0 {
         i = si_tag(guess, 0);
     }
-    si_align_fields(w, s, original, keys, idx, i, links, columns, raw, q, work, hits, mode, forms);
+    // D1292: every host's layout links, with the slant pass's caption links merged in (`si-slant-links`).
+    let slanted: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let merged: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut m: i32 = 0;
+    while m < crate::port::cells_len(original) {
+        crate::port::cells_push(merged, crate::port::cells_at(original, m));
+        m += 1;
+    }
+    rd_layout_slant(w, s, slanted);
+    si_slant_links(w, s, keys, idx, merged, slanted);
+    si_align_fields(w, s, merged, keys, idx, i, links, columns, raw, q, work, hits, mode, forms);
     i = 0;
     // Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.
     flags = si_fill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits);

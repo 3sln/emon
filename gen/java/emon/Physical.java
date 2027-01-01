@@ -466,8 +466,39 @@ public final class Physical {
         }
         return 0;
     }
-    public static int rdLayout(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links) {
+    public static int rdLineAmount(emon.Port.Cells w, emon.Port.Cells s, int label, int other) {
+        // D1292: the amount right of `label` on its OCR line other than `other` (within 32 words); -1 for none.
+        int k = label + 1;
+        while ((k < Reading.rdCount(w)) && (k <= (label + 32))) {
+            if ((k != other) && (Reading.rdGet(w, k, 16) == Reading.rdGet(w, label, 16)) && (Reading.rdGet(w, k, Evidence.hdLine()) == Reading.rdGet(w, label, Evidence.hdLine())) && (Reading.rdGet(w, k, Evidence.hdPage()) == Reading.rdGet(w, label, Evidence.hdPage())) && (rdNumber(w, s, k) > 0) && (Reading.rdGet(w, k, Evidence.hdX0()) > Reading.rdGet(w, label, Evidence.hdX1()))) {
+                return k;
+            }
+            k += 1;
+        }
+        return -1;
+    }
+    public static int rdSlant(emon.Port.Cells w, int la, int va, int lb, int vb) {
+        // D1292: 1 when value va sits off label la as vb off lb, the same way, by half a word's height or more, within half.
+        int da = rdMid(w, va) - rdMid(w, la);
+        int db = rdMid(w, vb) - rdMid(w, lb);
+        int h = Reading.rdGet(w, lb, Evidence.hdY1()) - Reading.rdGet(w, lb, Evidence.hdY0());
+        int d = da - db;
+        if (((da > 0) && (db < 0)) || ((da < 0) && (db > 0))) {
+            return 0;
+        }
+        if (((2 * da) < h) || ((2 * db) < h)) {
+            if (((2 * da) > (0 - h)) || ((2 * db) > (0 - h))) {
+                return 0;
+            }
+        }
+        if (((2 * d) > h) || ((2 * d) < (0 - h))) {
+            return 0;
+        }
+        return 1;
+    }
+    public static int rdLayoutPass(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, int slant) {
         // Each link is a contiguous label [first,end), and value [first,end). Keep competing runs independent.
+        // With `slant`, the D1292 rule is on: see `rd-layout-slant`.
         int i = 0;
         int k = 0;
         int j = 0;
@@ -502,6 +533,45 @@ public final class Physical {
                     }
                     k += 1;
                 }
+                // D1292: an OCR'd amount whose label is on another OCR line, one with an amount of its own to its right, takes
+                // a label on its own line when it has one. A photo at a slant sets each amount a line higher than its label:
+                // Miser's 04 `SUBTOTAL` overlapped the tax's amount (its own is on its line), so the tax took it.
+                if ((slant == 1) && (label >= 0) && (Reading.rdGet(w, i, 16) >= 0) && (Reading.rdGet(w, i, Evidence.hdLine()) >= 0) && (Reading.rdGet(w, label, Evidence.hdLine()) != Reading.rdGet(w, i, Evidence.hdLine())) && (rdLineAmount(w, s, label, i) >= 0)) {
+                    k = i - 32;
+                    if (k < 0) {
+                        k = 0;
+                    }
+                    gap = -1;
+                    best = -2147483647;
+                    while (k < i) {
+                        if ((Reading.rdGet(w, k, 16) == Reading.rdGet(w, i, 16)) && (Reading.rdGet(w, k, Evidence.hdLine()) == Reading.rdGet(w, i, Evidence.hdLine())) && (Reading.rdGet(w, k, Evidence.hdPage()) == Reading.rdGet(w, i, Evidence.hdPage())) && (Reading.rdGet(w, k, Evidence.hdX0()) <= x) && (Reading.rdGet(w, k, Evidence.hdX0()) > best) && ((Reading.rdGet(w, k, Evidence.hdTlen()) > 3) || (rdNumber(w, s, k) > 0) || (Money.mnCode(s, Reading.rdGet(w, k, Evidence.hdTstart()), Reading.rdGet(w, k, Evidence.hdTlen())) == 0)) && (rdLabelPart(w, s, k) == 1)) {
+                            gap = k;
+                            best = Reading.rdGet(w, k, Evidence.hdX0());
+                        }
+                        k += 1;
+                    }
+                    // Only on a slant both lines show: each amount as far above (or below) its label, by half a word's height
+                    // or more (an ML Kit line that holds two rows does not).
+                    stop = rdLineAmount(w, s, label, i);
+                    if ((gap >= 0) && (rdSlant(w, label, stop, gap, i) == 1)) {
+                        label = gap;
+                    }
+                }
+                // An OCR'd amount that overlaps no label (the top line of the slant) takes the label on its line.
+                if ((slant == 1) && (label < 0) && (Reading.rdGet(w, i, 16) >= 0) && (Reading.rdGet(w, i, Evidence.hdLine()) >= 0)) {
+                    k = i - 32;
+                    if (k < 0) {
+                        k = 0;
+                    }
+                    best = -2147483647;
+                    while (k < i) {
+                        if ((Reading.rdGet(w, k, 16) == Reading.rdGet(w, i, 16)) && (Reading.rdGet(w, k, Evidence.hdLine()) == Reading.rdGet(w, i, Evidence.hdLine())) && (Reading.rdGet(w, k, Evidence.hdPage()) == Reading.rdGet(w, i, Evidence.hdPage())) && (Reading.rdGet(w, k, Evidence.hdX0()) <= x) && (Reading.rdGet(w, k, Evidence.hdX0()) > best) && ((Reading.rdGet(w, k, Evidence.hdTlen()) > 3) || (rdNumber(w, s, k) > 0) || (Money.mnCode(s, Reading.rdGet(w, k, Evidence.hdTstart()), Reading.rdGet(w, k, Evidence.hdTlen())) == 0)) && (rdLabelPart(w, s, k) == 1)) {
+                            label = k;
+                            best = Reading.rdGet(w, k, Evidence.hdX0());
+                        }
+                        k += 1;
+                    }
+                }
                 if ((label >= 0) && (rdLabelPart(w, s, label) == 1)) {
                     j = label;
                     stop = 0;
@@ -523,6 +593,15 @@ public final class Physical {
             i += 1;
         }
         return emon.Port.cellsLen(links) / 4;
+    }
+    public static int rdLayout(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links) {
+        return rdLayoutPass(w, s, links, 0);
+    }
+    public static int rdLayoutSlant(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links) {
+        // D1292: the links as `rd-layout` makes them, but an OCR'd amount whose label is on another OCR line (one with an
+        // amount of its own) takes a label on its own line, when both lines show the same slant. The caller keeps such a
+        // link only where its label is a caption (`si-slant-links`): an item's name with its price stays an item.
+        return rdLayoutPass(w, s, links, 1);
     }
     public static int rdPriceForm(emon.Port.Cells w, emon.Port.Cells s, int i) {
         // 1 for numeric fragments, 2 for a complete price, 0 for other text.

@@ -2748,6 +2748,93 @@ public static class Semantic {
         }
         return 1;
     }
+    internal static int SiSlantCaption(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells links, int at) {
+        emon.Port.Cells raw = emon.Port.NewCells();
+        emon.Port.Cells q = emon.Port.NewCells();
+        emon.Port.Cells work = emon.Port.NewCells();
+        emon.Port.Cells hits = emon.Port.NewCells();
+        emon.Port.Cells @out = emon.Port.NewCells();
+        SiLabel(w, s, emon.Port.CellsAt(links, at), emon.Port.CellsAt(links, at + 1), 1, raw);
+        if (SiMatch(keys, idx, raw, 0, 0, 0, q, work, hits, @out) > 0) {
+            return 1;
+        }
+        // A caption with its rate after it (`IVA 16%`), as `si-fill` reads it.
+        if ((emon.Port.CellsAt(links, at + 1) - emon.Port.CellsAt(links, at)) > 1) {
+            emon.Port.CellsDrop(raw, 0);
+            emon.Port.CellsDrop(@out, 0);
+            SiLabel(w, s, emon.Port.CellsAt(links, at), emon.Port.CellsAt(links, at + 1) - 1, 1, raw);
+            if (SiMatch(keys, idx, raw, 0, 0, 0, q, work, hits, @out) > 0) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    public static int SiSlantLinks(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells links, emon.Port.Cells slant) {
+        // D1292: merge the links of `rd-layout-slant` into those of `rd-layout`, value by value: a slant link replaces the
+        // link of its value (or joins, before the first link of a later value) only where its label is a field caption, so
+        // a slanted receipt's `SUBTOTAL`, `IVA` and `TOTAL` take their own amounts while an item's name and price stay.
+        emon.Port.Cells @out = emon.Port.NewCells();
+        int i = 0;
+        int j = 0;
+        int k = 0;
+        int at = -1;
+        int changed = 0;
+        while (j < emon.Port.CellsLen(slant)) {
+            at = -1;
+            i = 0;
+            k = 0;
+            // A value may have competing links (two label spans): a slant link that is one of them changes nothing.
+            while (i < emon.Port.CellsLen(links)) {
+                if ((at < 0) && (emon.Port.CellsAt(links, i + 2) == emon.Port.CellsAt(slant, j + 2))) {
+                    at = i;
+                }
+                if ((emon.Port.CellsAt(links, i) == emon.Port.CellsAt(slant, j)) && (emon.Port.CellsAt(links, i + 1) == emon.Port.CellsAt(slant, j + 1)) && (emon.Port.CellsAt(links, i + 2) == emon.Port.CellsAt(slant, j + 2)) && (emon.Port.CellsAt(links, i + 3) == emon.Port.CellsAt(slant, j + 3))) {
+                    k = 1;
+                }
+                i += 4;
+            }
+            if (k == 0) {
+                if (at >= 0) {
+                    if (((emon.Port.CellsAt(links, at) != emon.Port.CellsAt(slant, j)) || (emon.Port.CellsAt(links, at + 1) != emon.Port.CellsAt(slant, j + 1))) && (SiSlantCaption(w, s, keys, idx, slant, j) == 1)) {
+                        emon.Port.CellsSet(links, at, emon.Port.CellsAt(slant, j));
+                        emon.Port.CellsSet(links, at + 1, emon.Port.CellsAt(slant, j + 1));
+                        emon.Port.CellsSet(links, at + 3, emon.Port.CellsAt(slant, j + 3));
+                        changed = 1;
+                    }
+                } else if (SiSlantCaption(w, s, keys, idx, slant, j) == 1) {
+                    emon.Port.CellsDrop(@out, 0);
+                    i = 0;
+                    k = 0;
+                    while (i < emon.Port.CellsLen(links)) {
+                        if ((k == 0) && (emon.Port.CellsAt(links, i + 2) > emon.Port.CellsAt(slant, j + 2))) {
+                            emon.Port.CellsPush(@out, emon.Port.CellsAt(slant, j));
+                            emon.Port.CellsPush(@out, emon.Port.CellsAt(slant, j + 1));
+                            emon.Port.CellsPush(@out, emon.Port.CellsAt(slant, j + 2));
+                            emon.Port.CellsPush(@out, emon.Port.CellsAt(slant, j + 3));
+                            k = 1;
+                        }
+                        emon.Port.CellsPush(@out, emon.Port.CellsAt(links, i));
+                        i += 1;
+                    }
+                    if (k == 0) {
+                        emon.Port.CellsPush(@out, emon.Port.CellsAt(slant, j));
+                        emon.Port.CellsPush(@out, emon.Port.CellsAt(slant, j + 1));
+                        emon.Port.CellsPush(@out, emon.Port.CellsAt(slant, j + 2));
+                        emon.Port.CellsPush(@out, emon.Port.CellsAt(slant, j + 3));
+                    }
+                    emon.Port.CellsDrop(links, 0);
+                    i = 0;
+                    while (i < emon.Port.CellsLen(@out)) {
+                        emon.Port.CellsPush(links, emon.Port.CellsAt(@out, i));
+                        i += 1;
+                    }
+                    changed = 1;
+                }
+            }
+            j += 4;
+        }
+        return changed;
+    }
     public static int SiFill(emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells links, emon.Port.Cells keys, emon.Port.Cells idx, int lang, int region, int genre, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits) {
         int at = 0;
         int first = 0;
@@ -24599,7 +24686,17 @@ public static class Semantic {
         if (i == 0) {
             i = SiTag(guess, 0);
         }
-        SiAlignFields(w, s, original, keys, idx, i, links, columns, raw, q, work, hits, mode, forms);
+        // D1292: every host's layout links, with the slant pass's caption links merged in (`si-slant-links`).
+        emon.Port.Cells slanted = emon.Port.NewCells();
+        emon.Port.Cells merged = emon.Port.NewCells();
+        int m = 0;
+        while (m < emon.Port.CellsLen(original)) {
+            emon.Port.CellsPush(merged, emon.Port.CellsAt(original, m));
+            m += 1;
+        }
+        Physical.RdLayoutSlant(w, s, slanted);
+        SiSlantLinks(w, s, keys, idx, merged, slanted);
+        SiAlignFields(w, s, merged, keys, idx, i, links, columns, raw, q, work, hits, mode, forms);
         i = 0;
         // Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.
         flags = SiFill(w, s, links, keys, idx, 0, 0, 0, rows, votes, raw, q, work, hits);

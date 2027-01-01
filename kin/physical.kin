@@ -283,8 +283,31 @@
                       (rd-grid-rows w s links order i rtl)))))))
     (return 0)))
 
-(defn ^:pub ^I32 rd-layout [^Cells w ^Cells s ^:mut ^Cells links]
+(defn ^I32 rd-line-amount [^Cells w ^Cells s ^I32 label ^I32 other]
+  (comment "D1292: the amount right of `label` on its OCR line other than `other` (within 32 words); -1 for none.")
+  (let [^:mut ^I32 k (+ label 1)]
+    (while (and (< k (rd-count w)) (<= k (+ label 32)))
+      (do (if (and (!= k other) (== (rd-get w k 16) (rd-get w label 16)) (== (rd-get w k (hd-line)) (rd-get w label (hd-line)))
+                   (== (rd-get w k (hd-page)) (rd-get w label (hd-page))) (> (rd-number w s k) 0)
+                   (> (rd-get w k (hd-x0)) (rd-get w label (hd-x1))))
+            (return k))
+          (set k (+ k 1))))
+    (return -1)))
+
+(defn ^I32 rd-slant [^Cells w ^I32 la ^I32 va ^I32 lb ^I32 vb]
+  (comment "D1292: 1 when value va sits off label la as vb off lb, the same way, by half a word's height or more, within half.")
+  (let [^I32 da (- (rd-mid w va) (rd-mid w la)) ^I32 db (- (rd-mid w vb) (rd-mid w lb))
+        ^I32 h (- (rd-get w lb (hd-y1)) (rd-get w lb (hd-y0)))
+        ^I32 d (- da db)]
+    (if (or (and (> da 0) (< db 0)) (and (< da 0) (> db 0))) (return 0))
+    (if (or (< (* 2 da) h) (< (* 2 db) h))
+      (if (or (> (* 2 da) (- 0 h)) (> (* 2 db) (- 0 h))) (return 0)))
+    (if (or (> (* 2 d) h) (< (* 2 d) (- 0 h))) (return 0))
+    (return 1)))
+
+(defn ^I32 rd-layout-pass [^Cells w ^Cells s ^:mut ^Cells links ^I32 slant]
   (comment "Each link is a contiguous label [first,end), and value [first,end). Keep competing runs independent.")
+  (comment "With `slant`, the D1292 rule is on: see `rd-layout-slant`.")
   (let [^:mut ^I32 i 0 ^:mut ^I32 k 0 ^:mut ^I32 j 0 ^:mut ^I32 label -1 ^:mut ^I32 stop 0
         ^:mut ^I32 kind 0 ^:mut ^I32 best 0 ^:mut ^I32 x 0 ^:mut ^I32 gap 0]
     (while (< i (rd-count w))
@@ -305,6 +328,40 @@
                                 (== (mn-code s (rd-get w k (hd-tstart)) (rd-get w k (hd-tlen))) 0))
                           (do (set label k) (set best (rd-get w k (hd-x0))))))
                       (set k (+ k 1))))
+                (comment "D1292: an OCR'd amount whose label is on another OCR line, one with an amount of its own to its right, takes")
+                (comment "a label on its own line when it has one. A photo at a slant sets each amount a line higher than its label:")
+                (comment "Miser's 04 `SUBTOTAL` overlapped the tax's amount (its own is on its line), so the tax took it.")
+                (if (and (== slant 1) (>= label 0) (>= (rd-get w i 16) 0) (>= (rd-get w i (hd-line)) 0)
+                         (!= (rd-get w label (hd-line)) (rd-get w i (hd-line)))
+                         (>= (rd-line-amount w s label i) 0))
+                  (do (set k (- i 32)) (if (< k 0) (set k 0))
+                      (set gap -1) (set best -2147483647)
+                      (while (< k i)
+                        (do (if (and (== (rd-get w k 16) (rd-get w i 16)) (== (rd-get w k (hd-line)) (rd-get w i (hd-line)))
+                                     (== (rd-get w k (hd-page)) (rd-get w i (hd-page)))
+                                     (<= (rd-get w k (hd-x0)) x) (> (rd-get w k (hd-x0)) best)
+                                     (or (> (rd-get w k (hd-tlen)) 3) (> (rd-number w s k) 0)
+                                         (== (mn-code s (rd-get w k (hd-tstart)) (rd-get w k (hd-tlen))) 0))
+                                     (== (rd-label-part w s k) 1))
+                              (do (set gap k) (set best (rd-get w k (hd-x0)))))
+                            (set k (+ k 1))))
+                      (comment "Only on a slant both lines show: each amount as far above (or below) its label, by half a word's height")
+                      (comment "or more (an ML Kit line that holds two rows does not).")
+                      (set stop (rd-line-amount w s label i))
+                      (if (and (>= gap 0) (== (rd-slant w label stop gap i) 1)) (set label gap))))
+                (comment "An OCR'd amount that overlaps no label (the top line of the slant) takes the label on its line.")
+                (if (and (== slant 1) (< label 0) (>= (rd-get w i 16) 0) (>= (rd-get w i (hd-line)) 0))
+                  (do (set k (- i 32)) (if (< k 0) (set k 0))
+                      (set best -2147483647)
+                      (while (< k i)
+                        (do (if (and (== (rd-get w k 16) (rd-get w i 16)) (== (rd-get w k (hd-line)) (rd-get w i (hd-line)))
+                                     (== (rd-get w k (hd-page)) (rd-get w i (hd-page)))
+                                     (<= (rd-get w k (hd-x0)) x) (> (rd-get w k (hd-x0)) best)
+                                     (or (> (rd-get w k (hd-tlen)) 3) (> (rd-number w s k) 0)
+                                         (== (mn-code s (rd-get w k (hd-tstart)) (rd-get w k (hd-tlen))) 0))
+                                     (== (rd-label-part w s k) 1))
+                              (do (set label k) (set best (rd-get w k (hd-x0)))))
+                            (set k (+ k 1))))))
                 (if (and (>= label 0) (== (rd-label-part w s label) 1))
                   (do (set j label) (set stop 0)
                       (while (and (> j 0) (< (- label j) 7) (== stop 0))
@@ -322,6 +379,16 @@
 
 ;; Opt-in price rereads. Input is a normalized single-page word tape followed
 ;; by a separate run of region observations. No OCR engine or lexicon needed.
+
+(defn ^:pub ^I32 rd-layout [^Cells w ^Cells s ^:mut ^Cells links]
+  (return (rd-layout-pass w s links 0)))
+
+(defn ^:pub ^I32 rd-layout-slant [^Cells w ^Cells s ^:mut ^Cells links]
+  (comment "D1292: the links as `rd-layout` makes them, but an OCR'd amount whose label is on another OCR line (one with an")
+  (comment "amount of its own) takes a label on its own line, when both lines show the same slant. The caller keeps such a")
+  (comment "link only where its label is a caption (`si-slant-links`): an item's name with its price stays an item.")
+  (return (rd-layout-pass w s links 1)))
+
 (defn ^I32 rd-price-form [^Cells w ^Cells s ^I32 i]
   (comment "1 for numeric fragments, 2 for a complete price, 0 for other text.")
   (let [^:mut ^I32 a (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen))

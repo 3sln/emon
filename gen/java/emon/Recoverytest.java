@@ -1175,4 +1175,60 @@ public final class Recoverytest {
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 1), 3, "first value");
         emon.Testport.assertEq(emon.Port.cellsAt(refs, 3), 5, "second value");
     }
+    public static int rctLabelOf(emon.Port.Cells links, int value) {
+        int i = 0;
+        while (i < emon.Port.cellsLen(links)) {
+            if (emon.Port.cellsAt(links, i + 2) == value) {
+                return emon.Port.cellsAt(links, i);
+            }
+            i += 4;
+        }
+        return -1;
+    }
+    public static void testAnOcrAmountTakesTheLabelOnItsOwnLine() {
+        // D1292 (Miser's 04): a photo at a slant sets each amount about a line higher than its label, so the label of
+        // the line above overlaps it more. The slant pass pairs them by OCR line; a digital tape keeps its geometry.
+        emon.Port.Cells w = emon.Port.newCells();
+        emon.Port.Cells s = emon.Port.newCells();
+        emon.Port.Cells links = emon.Port.newCells();
+        int i = 0;
+        // The boxes of 04's words (fictional text): each amount has its `$` of a word of its own before it, and the tax
+        // line its rate.
+        Model.textAppendUtf8(s, emon.Testport.textBlob("SUBTOTAL$100.00IVA$16.0%$16.00TOTAL$116.00"), 0, 42);
+        rctWord(w, 19, 7100, 150500, 25300, 154700, 0, 8);
+        rctWord(w, 19, 65300, 147300, 67300, 151100, 8, 1);
+        rctWord(w, 19, 81900, 145700, 95100, 149600, 9, 6);
+        rctWord(w, 19, 7200, 155800, 13700, 159400, 15, 3);
+        rctWord(w, 19, 16200, 154600, 30000, 158900, 18, 6);
+        rctWord(w, 19, 65300, 151800, 67400, 155700, 24, 1);
+        rctWord(w, 19, 84300, 150100, 95300, 154000, 25, 5);
+        rctWord(w, 19, 7300, 159900, 18600, 163800, 30, 5);
+        rctWord(w, 19, 65400, 156300, 67500, 160300, 35, 1);
+        rctWord(w, 19, 81900, 154500, 95800, 158700, 36, 6);
+        while (i < 10) {
+            emon.Port.cellsSet(w, (i * 19) + 13, 25);
+            if (i >= 3) {
+                emon.Port.cellsSet(w, (i * 19) + 13, 26);
+            }
+            if (i >= 7) {
+                emon.Port.cellsSet(w, (i * 19) + 13, 27);
+            }
+            i += 1;
+        }
+        Physical.rdLayout(w, s, links);
+        emon.Testport.assertEq(rctLabelOf(links, 6), 0, "without the slant pass the tax takes the subtotal's label");
+        emon.Port.cellsDrop(links, 0);
+        Physical.rdLayoutSlant(w, s, links);
+        emon.Testport.assertEq(rctLabelOf(links, 2), 0, "the subtotal's own amount");
+        emon.Testport.assertEq(rctLabelOf(links, 6), 3, "the tax's own amount, not the subtotal's label");
+        emon.Testport.assertEq(rctLabelOf(links, 9), 7, "the total's own amount, not the tax's label");
+        i = 0;
+        while (i < 10) {
+            emon.Port.cellsSet(w, (i * 19) + 16, -1);
+            i += 1;
+        }
+        emon.Port.cellsDrop(links, 0);
+        Physical.rdLayoutSlant(w, s, links);
+        emon.Testport.assertEq(rctLabelOf(links, 6), 0, "digital words keep the label they overlap");
+    }
 }

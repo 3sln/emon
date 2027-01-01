@@ -6,7 +6,7 @@
             [emon.profile :refer [pf-damaged-reference pf-word-term]]
             [emon.reading :refer [rd-count-pass rd-crop-pass rd-source-run rd-get rd-count rd-purchase-pass rd-value-source rd-value-parts]]
             [emon.ordinal :refer [ord-number ord-ending]]
-            [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon rd-keyed-id]]
+            [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon rd-keyed-id rd-layout-slant]]
             [emon.lexicon :refer [lx-distance lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
             [emon.hypothesis :refer [hy-add hy-use hy-solve hy-next hy-value hy-chosen]]
             [emon.money :refer [mn-code mn-compatible mn-default mn-emit mn-order mn-region]]
@@ -900,6 +900,53 @@
   (let [^I32 e (si-money-end w s value stop)]
     (if (and (< e (rd-count w)) (== (rd-align w value e) 1) (== (rd-number w s e) 1)) (return 0))
     (return 1)))
+
+(defn ^I32 si-slant-caption [^Cells w ^Cells s ^Cells keys ^Cells idx ^Cells links ^I32 at]
+  (let [^Cells raw (new-cells) ^Cells q (new-cells) ^Cells work (new-cells) ^Cells hits (new-cells) ^Cells out (new-cells)]
+    (si-label w s (cells-at links at) (cells-at links (+ at 1)) 1 raw)
+    (if (> (si-match keys idx raw 0 0 0 q work hits out) 0) (return 1))
+    (comment "A caption with its rate after it (`IVA 16%`), as `si-fill` reads it.")
+    (if (> (- (cells-at links (+ at 1)) (cells-at links at)) 1)
+      (do (cells-drop raw 0) (cells-drop out 0)
+          (si-label w s (cells-at links at) (- (cells-at links (+ at 1)) 1) 1 raw)
+          (if (> (si-match keys idx raw 0 0 0 q work hits out) 0) (return 1))))
+    (return 0)))
+
+(defn ^:pub ^I32 si-slant-links [^Cells w ^Cells s ^Cells keys ^Cells idx ^:mut ^Cells links ^Cells slant]
+  (comment "D1292: merge the links of `rd-layout-slant` into those of `rd-layout`, value by value: a slant link replaces the")
+  (comment "link of its value (or joins, before the first link of a later value) only where its label is a field caption, so")
+  (comment "a slanted receipt's `SUBTOTAL`, `IVA` and `TOTAL` take their own amounts while an item's name and price stay.")
+  (let [^Cells out (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 k 0 ^:mut ^I32 at -1 ^:mut ^I32 changed 0]
+    (while (< j (cells-len slant))
+      (do (set at -1) (set i 0) (set k 0)
+          (comment "A value may have competing links (two label spans): a slant link that is one of them changes nothing.")
+          (while (< i (cells-len links))
+            (do (if (and (< at 0) (== (cells-at links (+ i 2)) (cells-at slant (+ j 2)))) (set at i))
+                (if (and (== (cells-at links i) (cells-at slant j)) (== (cells-at links (+ i 1)) (cells-at slant (+ j 1)))
+                         (== (cells-at links (+ i 2)) (cells-at slant (+ j 2))) (== (cells-at links (+ i 3)) (cells-at slant (+ j 3))))
+                  (set k 1))
+                (set i (+ i 4))))
+          (if (== k 0)
+          (if (>= at 0)
+            (if (and (or (!= (cells-at links at) (cells-at slant j)) (!= (cells-at links (+ at 1)) (cells-at slant (+ j 1))))
+                     (== (si-slant-caption w s keys idx slant j) 1))
+              (do (cells-set links at (cells-at slant j)) (cells-set links (+ at 1) (cells-at slant (+ j 1)))
+                  (cells-set links (+ at 3) (cells-at slant (+ j 3))) (set changed 1)))
+            (if (== (si-slant-caption w s keys idx slant j) 1)
+              (do (cells-drop out 0) (set i 0) (set k 0)
+                  (while (< i (cells-len links))
+                    (do (if (and (== k 0) (> (cells-at links (+ i 2)) (cells-at slant (+ j 2))))
+                          (do (cells-push out (cells-at slant j)) (cells-push out (cells-at slant (+ j 1)))
+                              (cells-push out (cells-at slant (+ j 2))) (cells-push out (cells-at slant (+ j 3))) (set k 1)))
+                        (cells-push out (cells-at links i)) (set i (+ i 1))))
+                  (if (== k 0)
+                    (do (cells-push out (cells-at slant j)) (cells-push out (cells-at slant (+ j 1)))
+                        (cells-push out (cells-at slant (+ j 2))) (cells-push out (cells-at slant (+ j 3)))))
+                  (cells-drop links 0) (set i 0)
+                  (while (< i (cells-len out)) (do (cells-push links (cells-at out i)) (set i (+ i 1))))
+                  (set changed 1)))))
+          (set j (+ j 4))))
+    (return changed)))
 
 (defn ^:pub ^I32 si-fill [^Cells w ^Cells s ^Cells links ^Cells keys ^Cells idx ^I32 lang ^I32 region ^I32 genre
                      ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits]
@@ -14314,7 +14361,12 @@
     (while (< i (cells-len w)) (do (cells-push strip (cells-at w i)) (set i (+ i 1))))
     (cells-drop w (* base 19))
     (set i lang) (if (== i 0) (set i (si-tag guess 0)))
-    (si-align-fields w s original keys idx i links columns raw q work hits mode forms)
+    (comment "D1292: every host's layout links, with the slant pass's caption links merged in (`si-slant-links`).")
+    (let [^Cells slanted (new-cells) ^Cells merged (new-cells) ^:mut ^I32 m 0]
+      (while (< m (cells-len original)) (do (cells-push merged (cells-at original m)) (set m (+ m 1))))
+      (rd-layout-slant w s slanted)
+      (si-slant-links w s keys idx merged slanted)
+      (si-align-fields w s merged keys idx i links columns raw q work hits mode forms))
     (set i 0)
     (comment "Collect neutral evidence before using any document prior. Mixed evidence backs off to the family.")
     (set flags (si-fill w s links keys idx 0 0 0 rows votes raw q work hits))

@@ -23973,29 +23973,35 @@ a company's `S.A. de C.V.`, `México`.
   `regionSource` and date order DMY).
 - [ ] **Signed off** (maintainer)
 
-### D1292 (parked): an OCR'd amount's label on its own OCR line
+### D1292: a slanted receipt's captions take the amounts on their own OCR lines
 
 Miser's 04 is a receipt photographed at a slant: each amount sits about
 a line higher than its label. `rd-layout` gives an amount the rightmost
 word to its left that overlaps it, or the word just before it on its
 line; the word before was the amount's `$` (a currency word, no label),
 and the overlapping one the label of the line above. So `SUBTOTAL` took
-the tax, `IVA` the total, and the total had no label.
+the tax, `IVA 16%` the total, and the total had no label.
 
-- [x] Tried: an OCR'd amount whose geometric label is on another OCR
-  line, one with an amount of its own, takes a label on its own line,
-  when both lines show the same slant (each amount as far off its
-  label, the same way, by half a word's height or more). 04's subtotal,
-  tax, total and currency come right (Miser's receipts, native
-  Tesseract: fields 22 of 39 from 18).
-- [x] Not landed: run 304 changed 37 issue replays and 90 records. The
-  same new links on item lines of slanted photos (`Limonade` with its
-  price) are right pairings, but a linked item line turns into a field
-  and the receipt loses its `line_items` (items 2 to 1 on most). The
-  three variants tried gave the same 37 outputs.
-- [ ] Next: item detection that keeps a line as an item when its link
-  is a name and its price, then the rule again. Patch kept outside the
-  tree.
+- [x] `rd-layout-slant`: the links of `rd-layout`, but an OCR'd amount
+  whose label is on another OCR line (one with an amount of its own)
+  takes a label on its own line when both lines show the same slant
+  (each amount off its label the same way, by half a word's height or
+  more, within half of each other); an amount that overlaps no label
+  takes the label on its line.
+- [x] `si-slant-links`, in `si-process` (so every host's links, not one
+  call site): a slant link replaces or joins the plain ones only where
+  its label is a field caption (with a trailing rate dropped, as
+  `si-fill` reads `IVA 16%`) and is not already one of a value's
+  competing links. An item's name with its price is left as it was.
+- [x] The first attempt (own line first, for every OCR'd amount) changed
+  37 issue replays: item lines linked to their prices stopped counting
+  as items. The two narrower attempts that followed had left that first
+  rule in place, so they changed the same 37; this one changes none.
+- [x] Law `test-an-ocr-amount-takes-the-label-on-its-own-line` (04's
+  word boxes, fictional text; the plain pass as it was, the digital copy
+  as it was).
+- [x] Miser's receipts (native Tesseract, index-only counts): 04's
+  total, subtotal and tax right; fields 22 of 39 from 18.
 - [ ] **Signed off** (maintainer)
 
 ### D1293: a printed region's currency in the context
