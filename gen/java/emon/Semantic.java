@@ -1076,12 +1076,52 @@ public final class Semantic {
         }
         return code;
     }
+    public static int siWordDecimals(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        int a = Reading.rdGet(w, i, Evidence.hdTstart());
+        int e = a + Reading.rdGet(w, i, Evidence.hdTlen());
+        int k = a;
+        int dot = -1;
+        int n = 0;
+        int c = 0;
+        while (k < e) {
+            c = emon.Port.cellsAt(s, k);
+            if (c == 46) {
+                if (dot >= 0) {
+                    return -1;
+                }
+                dot = k;
+            }
+            if ((c != 46) && (c != 44) && (c != 36) && ((c < 48) || (c > 57))) {
+                return -1;
+            }
+            if ((dot >= 0) && (c >= 48) && (c <= 57)) {
+                n += 1;
+            }
+            k += 1;
+        }
+        if (dot < 0) {
+            return -1;
+        }
+        return n;
+    }
+    public static int siConversionCode(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        if ((i < 1) || ((i + 1) >= Reading.rdCount(w))) {
+            return 0;
+        }
+        if ((siWordDecimals(w, s, i - 1) == 2) && (siWordDecimals(w, s, i + 1) >= 4)) {
+            return 1;
+        }
+        return 0;
+    }
     public static int siDocumentCurrency(emon.Port.Cells w, emon.Port.Cells s) {
         int i = 0;
         int code = 0;
         int other = 0;
         while (i < Reading.rdCount(w)) {
             other = siCode(w, s, i);
+            if ((other > 0) && (siConversionCode(w, s, i) == 1)) {
+                other = 0;
+            }
             if (other > 0) {
                 if ((code > 0) && (code != other)) {
                     return -1;

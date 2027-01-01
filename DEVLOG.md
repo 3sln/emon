@@ -23668,3 +23668,23 @@ session.
 - [ ] 03: header, payments and purchases fall in separate tables, and
   one foreign line shifts its cells left. Reconstruction.
 - [ ] **Signed off** (maintainer)
+
+### D1281: a currency seen only in conversion lines is not the document's
+
+02, a USD card statement, printed `MXN` only in its foreign charges
+(`$801.00 MXN 18.38 Exchange Rate`) and `$` everywhere else.
+`si-document-currency` took the one code it saw: every summary field
+said MXN with currencySource `document`, the source Miser trusts over
+the person's own setting. Reported by Ray via the Miser session.
+
+- [x] `si-conversion-code`: a code with an amount of two decimals before
+  it and a figure of four decimals or more after it is the currency a
+  charge was converted from; `si-document-currency` passes over it.
+  With no other code the fields fall back to the locale, marked
+  `locale-guess` when the locale was guessed.
+- [x] The SDK card test checks no field claims MXN from the document.
+- [x] Miser 02: 8 fields USD / `locale-guess`, where they were MXN /
+  `document`.
+- [ ] Receipts: Mexican receipts (RFC, IVA, MX addresses, `M.N.`) still
+  come out USD or MYR from the `$` sign and the guessed locale.
+- [ ] **Signed off** (maintainer)

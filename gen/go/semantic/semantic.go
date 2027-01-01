@@ -1100,12 +1100,54 @@ func siLocal(w *port.Cells, s *port.Cells, i int32) int32 {
 	return code
 }
 
+func siWordDecimals(w *port.Cells, s *port.Cells, i int32) int32 {
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var e int32 = a + reading.RdGet(w, i, evidence.HdTlen())
+	var k int32 = a
+	var dot int32 = -1
+	var n int32 = 0
+	var c int32 = 0
+	for k < e {
+		c = port.CellsAt(s, k)
+		if c == 46 {
+			if dot >= 0 {
+				return -1
+			}
+			dot = k
+		}
+		if (c != 46) && (c != 44) && (c != 36) && ((c < 48) || (c > 57)) {
+			return -1
+		}
+		if (dot >= 0) && (c >= 48) && (c <= 57) {
+			n += 1
+		}
+		k += 1
+	}
+	if dot < 0 {
+		return -1
+	}
+	return n
+}
+
+func siConversionCode(w *port.Cells, s *port.Cells, i int32) int32 {
+	if (i < 1) || ((i + 1) >= reading.RdCount(w)) {
+		return 0
+	}
+	if (siWordDecimals(w, s, i-1) == 2) && (siWordDecimals(w, s, i+1) >= 4) {
+		return 1
+	}
+	return 0
+}
+
 func siDocumentCurrency(w *port.Cells, s *port.Cells) int32 {
 	var i int32 = 0
 	var code int32 = 0
 	var other int32 = 0
 	for i < reading.RdCount(w) {
 		other = siCode(w, s, i)
+		if (other > 0) && (siConversionCode(w, s, i) == 1) {
+			other = 0
+		}
 		if other > 0 {
 			if (code > 0) && (code != other) {
 				return -1

@@ -124,10 +124,31 @@
           (set j (+ j 1))))
     (return code)))
 
+;; D1281: word i's digits after its decimal point, or -1 without one (`18.387521968` has 9, `$801.00` 2).
+(defn ^I32 si-word-decimals [^Cells w ^Cells s ^I32 i]
+  (let [^I32 a (rd-get w i (hd-tstart)) ^I32 e (+ a (rd-get w i (hd-tlen))) ^:mut ^I32 k a ^:mut ^I32 dot -1
+        ^:mut ^I32 n 0 ^:mut ^I32 c 0]
+    (while (< k e)
+      (do (set c (cells-at s k))
+          (if (== c 46) (do (if (>= dot 0) (return -1)) (set dot k)))
+          (if (and (!= c 46) (!= c 44) (!= c 36) (or (< c 48) (> c 57))) (return -1))
+          (if (and (>= dot 0) (>= c 48) (<= c 57)) (set n (+ n 1)))
+          (set k (+ k 1))))
+    (if (< dot 0) (return -1))
+    (return n)))
+
+;; D1281: a code in a conversion line, an amount before it and a rate after it (`$801.00 MXN 18.387521968`): the
+;; currency a charge was converted from, not the account's.
+(defn ^I32 si-conversion-code [^Cells w ^Cells s ^I32 i]
+  (if (or (< i 1) (>= (+ i 1) (rd-count w))) (return 0))
+  (if (and (== (si-word-decimals w s (- i 1)) 2) (>= (si-word-decimals w s (+ i 1)) 4)) (return 1))
+  (return 0))
+
 (defn ^I32 si-document-currency [^Cells w ^Cells s]
   (let [^:mut ^I32 i 0 ^:mut ^I32 code 0 ^:mut ^I32 other 0]
     (while (< i (rd-count w))
       (do (set other (si-code w s i))
+          (if (and (> other 0) (== (si-conversion-code w s i) 1)) (set other 0))
           (if (> other 0)
             (do (if (and (> code 0) (!= code other)) (return -1))
                 (set code other)))

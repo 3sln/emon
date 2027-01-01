@@ -1087,12 +1087,52 @@ pub(crate) fn si_local(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i
     }
     return code;
 }
+pub(crate) fn si_word_decimals(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    let a: i32 = rd_get(w, i, hd_tstart());
+    let e: i32 = a + rd_get(w, i, hd_tlen());
+    let mut k: i32 = a;
+    let mut dot: i32 = -1;
+    let mut n: i32 = 0;
+    let mut c: i32 = 0;
+    while k < e {
+        c = crate::port::cells_at(s, k);
+        if c == 46 {
+            if dot >= 0 {
+                return -1;
+            }
+            dot = k;
+        }
+        if (c != 46) && (c != 44) && (c != 36) && ((c < 48) || (c > 57)) {
+            return -1;
+        }
+        if (dot >= 0) && (c >= 48) && (c <= 57) {
+            n += 1;
+        }
+        k += 1;
+    }
+    if dot < 0 {
+        return -1;
+    }
+    return n;
+}
+pub(crate) fn si_conversion_code(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    if (i < 1) || ((i + 1) >= rd_count(w)) {
+        return 0;
+    }
+    if (si_word_decimals(w, s, i - 1) == 2) && (si_word_decimals(w, s, i + 1) >= 4) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn si_document_currency(w: &mut crate::port::Cells, s: &mut crate::port::Cells) -> i32 {
     let mut i: i32 = 0;
     let mut code: i32 = 0;
     let mut other: i32 = 0;
     while i < rd_count(w) {
         other = si_code(w, s, i);
+        if (other > 0) && (si_conversion_code(w, s, i) == 1) {
+            other = 0;
+        }
         if other > 0 {
             if (code > 0) && (code != other) {
                 return -1;

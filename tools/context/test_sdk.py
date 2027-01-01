@@ -1994,6 +1994,9 @@ class SDK(unittest.TestCase):
         self.assertEqual({m.get("value") for m in cells if m["key"] == "original_currency"}, {"MXN"})
         self.assertEqual(sum(m["key"] == "exchange_rate" for m in cells), 4)
         self.assertFalse([m for m in cells if m["key"] == "description" and "MXN" in m["value"]])
+        # D1281: a currency seen only in the conversion lines is not the document's.
+        self.assertFalse([r for r in out["index"]["context"]["rows"]
+                          if r.get("currency") == "MXN" and r.get("currencySource") == "document"])
         amount, = [m for m in records if m.get("kind") == "column" and m.get("key") == "amount"]
         self.assertEqual((amount["defaultSign"], amount["check"]), (-1, "card_convention"))
 
