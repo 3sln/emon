@@ -2564,6 +2564,23 @@ public static class Semantic {
         }
         return found;
     }
+    public static int SiSuffixDigits(emon.Port.Cells w, emon.Port.Cells s, int value, int stop) {
+        int a = Reading.RdGet(w, value, Evidence.HdTstart());
+        int n = Reading.RdGet(w, value, Evidence.HdTlen());
+        int j = 0;
+        int c = 0;
+        if ((stop != (value + 1)) || (n < 2) || (n > 6)) {
+            return 0;
+        }
+        while (j < n) {
+            c = emon.Port.CellsAt(s, a + j);
+            if ((c < 48) || (c > 57)) {
+                return 0;
+            }
+            j += 1;
+        }
+        return 1;
+    }
     public static int SiBareLongDigits(emon.Port.Cells w, emon.Port.Cells s, int value, int stop) {
         // D1259: 1 when the value is one word of nine digits or more and nothing else.
         int a = Reading.RdGet(w, value, Evidence.HdTstart());
@@ -2857,6 +2874,11 @@ public static class Semantic {
             // An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
             // The same holds for every identifier read from digits, such as a transaction id (D1185).
             if ((SiNumericId(role) == 1) && (SiHasDigit(w, s, value, stop) == 0)) {
+                emon.Port.CellsDrop(rows, @base);
+                role = 0;
+            }
+            // D1288: a suffix is one word of two to six digits (`ending in 1234`); a receipt's `Terminal: CafeTil1` is none.
+            if ((role == SiAccountSuffix()) && (SiSuffixDigits(w, s, value, stop) == 0)) {
                 emon.Port.CellsDrop(rows, @base);
                 role = 0;
             }

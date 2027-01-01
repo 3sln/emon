@@ -2642,6 +2642,24 @@ func SiKeyedIds(w *port.Cells, s *port.Cells, keys *port.Cells, idx *port.Cells,
 	return found
 }
 
+func SiSuffixDigits(w *port.Cells, s *port.Cells, value int32, stop int32) int32 {
+	var a int32 = reading.RdGet(w, value, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, value, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	if (stop != (value + 1)) || (n < 2) || (n > 6) {
+		return 0
+	}
+	for j < n {
+		c = port.CellsAt(s, a+j)
+		if (c < 48) || (c > 57) {
+			return 0
+		}
+		j += 1
+	}
+	return 1
+}
+
 func SiBareLongDigits(w *port.Cells, s *port.Cells, value int32, stop int32) int32 {
 	// D1259: 1 when the value is one word of nine digits or more and nothing else.
 	var a int32 = reading.RdGet(w, value, evidence.HdTstart())
@@ -2945,6 +2963,11 @@ func SiFill(w *port.Cells, s *port.Cells, links *port.Cells, keys *port.Cells, i
 		// An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).
 		// The same holds for every identifier read from digits, such as a transaction id (D1185).
 		if (SiNumericId(role) == 1) && (SiHasDigit(w, s, value, stop) == 0) {
+			port.CellsDrop(rows, base)
+			role = 0
+		}
+		// D1288: a suffix is one word of two to six digits (`ending in 1234`); a receipt's `Terminal: CafeTil1` is none.
+		if (role == SiAccountSuffix()) && (SiSuffixDigits(w, s, value, stop) == 0) {
 			port.CellsDrop(rows, base)
 			role = 0
 		}

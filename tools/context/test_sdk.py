@@ -2055,37 +2055,38 @@ class SDK(unittest.TestCase):
 
     def test_a_printed_account_suffix_is_the_transactions_account(self):
         # D1286: `Account ending in 4321` is the account's suffix, never its number, and the transactions belong to it.
-        words = [(36, 60, "Billing Period: 10/19/31-11/18/31"), (36, 75, "New balance:"), (200, 75, "$108.50"), (36, 88, "Minimum payment due:"), (200, 88, "$25.00"), (36, 100, "Account ending in"), (200, 100, "4321"),
-                 (36, 110, "ACCOUNT SUMMARY"), (36, 125, "Date"), (99, 125, "Description"), (520, 125, "Amount"),
-                 (36, 138, "Payments, Credits and Adjustments"), (36, 150, "11/12"), (99, 150, "AUTOPAY PAYMENT RECEIVED"), (520, 150, "-$75.00"),
-                 (36, 200, "EXAMPLE A HOLDER"), (36, 216, "Standard Purchases")]
-        y = 240.0
-        for d in range(3):
-            words += [(36, y, "11/%02d" % (d + 3)), (99, y, "EXAMPLE STORE %d CITYNAME YUC" % d), (300, y, "MX"),
-                      (120, y + 13, "1,%03d.50 MEXICAN PESO" % (100 * d)), (526, y + 13, "$%d.25" % (60 + d))]
-            y += 25
-        words += [(36, y + 30, "Fees Charged"), (36, y + 48, "TOTAL FEES FOR THIS PERIOD"), (532, y + 48, "$0.00")]
-        rules = [120, 132, 156] + [t + 2 for t in sorted({yy for _, yy, _ in words if 240 <= yy < y})]
-        stream = (b"q 0.5 w " + b" ".join(b"36 %.1f m 576 %.1f l S" % (792 - r, 792 - r) for r in rules) + b" Q BT /F1 9 Tf "
-                  + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - yy, t.encode("latin1")) for x, yy, t in words) + b" ET")
-        doc = self.folder/"card-account-suffix.pdf"
-        doc.write_bytes(stream_pdf(stream))
-        out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
-        records = []
-        def walk(n):
-            records.extend(n.get("metadata", []))
-            for c in n.get("children", []): walk(c)
-        walk(out["document"]["body"])
-        rows = json.loads(subprocess.check_output([DRIVER, "--out=annotations", f"--lexicon={self.pack}", doc]))["rows"]
-        suffix = [r for r in rows if r["fieldKey"] == "account_suffix" and r["selected"]]
-        self.assertEqual(["4321"], [r["value"] for r in suffix])
-        self.assertEqual("sensitive", suffix[0]["sensitivity"])
-        self.assertFalse([r for r in rows if r["fieldKey"] == "account_number"])
-        facets = out["index"]["facets"]
-        accounts = [i for i, f in enumerate(facets) if f["key"] == "account"]
-        self.assertEqual(1, len(accounts))
-        self.assertTrue([f for f in facets if f["key"] == "transactions"])
-        self.assertTrue(all(f.get("parent") == accounts[0] for f in facets if f["key"] == "transactions"))
+        for caption in ("Account ending in", "Tarjeta terminada en"):  # D1288: and in Spanish
+            words = [(36, 60, "Billing Period: 10/19/31-11/18/31"), (36, 75, "New balance:"), (200, 75, "$108.50"), (36, 88, "Minimum payment due:"), (200, 88, "$25.00"), (36, 100, caption), (200, 100, "4321"),
+                     (36, 110, "ACCOUNT SUMMARY"), (36, 125, "Date"), (99, 125, "Description"), (520, 125, "Amount"),
+                     (36, 138, "Payments, Credits and Adjustments"), (36, 150, "11/12"), (99, 150, "AUTOPAY PAYMENT RECEIVED"), (520, 150, "-$75.00"),
+                     (36, 200, "EXAMPLE A HOLDER"), (36, 216, "Standard Purchases")]
+            y = 240.0
+            for d in range(3):
+                words += [(36, y, "11/%02d" % (d + 3)), (99, y, "EXAMPLE STORE %d CITYNAME YUC" % d), (300, y, "MX"),
+                          (120, y + 13, "1,%03d.50 MEXICAN PESO" % (100 * d)), (526, y + 13, "$%d.25" % (60 + d))]
+                y += 25
+            words += [(36, y + 30, "Fees Charged"), (36, y + 48, "TOTAL FEES FOR THIS PERIOD"), (532, y + 48, "$0.00")]
+            rules = [120, 132, 156] + [t + 2 for t in sorted({yy for _, yy, _ in words if 240 <= yy < y})]
+            stream = (b"q 0.5 w " + b" ".join(b"36 %.1f m 576 %.1f l S" % (792 - r, 792 - r) for r in rules) + b" Q BT /F1 9 Tf "
+                      + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - yy, t.encode("latin1")) for x, yy, t in words) + b" ET")
+            doc = self.folder/"card-account-suffix.pdf"
+            doc.write_bytes(stream_pdf(stream))
+            out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+            records = []
+            def walk(n):
+                records.extend(n.get("metadata", []))
+                for c in n.get("children", []): walk(c)
+            walk(out["document"]["body"])
+            rows = json.loads(subprocess.check_output([DRIVER, "--out=annotations", f"--lexicon={self.pack}", doc]))["rows"]
+            suffix = [r for r in rows if r["fieldKey"] == "account_suffix" and r["selected"]]
+            self.assertEqual(["4321"], [r["value"] for r in suffix])
+            self.assertEqual("sensitive", suffix[0]["sensitivity"])
+            self.assertFalse([r for r in rows if r["fieldKey"] == "account_number"])
+            facets = out["index"]["facets"]
+            accounts = [i for i, f in enumerate(facets) if f["key"] == "account"]
+            self.assertEqual(1, len(accounts))
+            self.assertTrue([f for f in facets if f["key"] == "transactions"])
+            self.assertTrue(all(f.get("parent") == accounts[0] for f in facets if f["key"] == "transactions"))
 
     def test_each_ledger_belongs_to_the_account_its_heading_names(self):
         # D1287: a bank statement heads each account's ledger with its name and number (`Primary - 47502913866`).
@@ -2106,6 +2107,53 @@ class SDK(unittest.TestCase):
         self.assertEqual([("Primary", "47502913866"), ("Mia", "47518830427"), ("Sam", "47593364051")], list(numbers.values()))
         ledgers = [f["parent"] for f in facets if f["key"] == "transactions"]
         self.assertEqual(list(numbers), ledgers)
+
+    def test_a_ledger_description_centred_on_its_date_line_is_whole(self):
+        # D1289: a savings statement centres a record's date and amounts on its lines: a description's first line above
+        # the dated one, its last under it. The gap inside a record is smaller than the gap between records.
+        words = [(59, 60, "Oct 1 - Oct 31, 2031"), (59, 198, "DATE"), (102, 198, "DESCRIPTION"), (342, 198, "CATEGORY"),
+                 (422, 198, "AMOUNT"), (524, 198, "BALANCE"), (59, 217, "Oct 1"), (102, 217, "Opening Balance"),
+                 (520, 217, "$1,000.00")]
+        y, balance = 238, 1000_00
+        for d in range(6):
+            change = (-1 if d % 2 else 1) * (2500 + 100 * d)
+            balance += change
+            sign = "-" if change < 0 else "+"
+            kind = "Debit" if change < 0 else "Credit"
+            money = "%s $%d.%02d" % (sign, abs(change) // 100, abs(change) % 100)
+            total = "$%d,%03d.%02d" % (balance // 100000, balance // 100 % 1000, balance % 100)
+            if d == 2:
+                words += [(102, y - 4, "Preauthorized Deposit from ACME BANK"),
+                          (59, y, "Oct %d" % (d + 2)), (355, y, kind), (409, y, money), (518, y, total),
+                          (102, y + 4, "XXXXXXXX1234")]
+                y += 24
+            elif d == 4:
+                # The reversal: a line above and one below its own, the gap to the record before it wider.
+                words += [(102, y, "Preauthorized Deposit from ACME BANK"),
+                          (59, y + 8, "Oct %d" % (d + 2)), (102, y + 8, "XXXXXXXX1234 Reversal"), (355, y + 8, kind),
+                          (409, y + 8, money), (518, y + 8, total), (110, y + 16, "Effective: 10/04/2031")]
+                y += 36
+            else:
+                words += [(59, y, "Oct %d" % (d + 2)), (102, y, "Example payee %d" % d), (355, y, kind), (409, y, money),
+                          (518, y, total)]
+                y += 20
+        stream = b"BT /F1 9 Tf " + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - yy, t.encode("latin1"))
+                                             for x, yy, t in words) + b" ET"
+        doc = self.folder/"centred-ledger.pdf"
+        doc.write_bytes(stream_pdf(stream))
+        out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+        records = []
+        def walk(n):
+            records.extend(n.get("metadata", []))
+            for c in n.get("children", []): walk(c)
+        walk(out["document"]["body"])
+        descriptions = [m["value"] for m in records if m.get("kind") == "cell" and m.get("key") == "description"]
+        self.assertIn("Preauthorized Deposit from ACME BANK XXXXXXXX1234", descriptions)
+        self.assertNotIn("XXXXXXXX1234", descriptions)
+        self.assertIn("Preauthorized Deposit from ACME BANK XXXXXXXX1234 Reversal Effective: 10/04/2031",
+                      descriptions)
+        self.assertIn("Example payee 3", descriptions)
+        self.assertIn("Example payee 5", descriptions)
 
     def test_lines_between_two_rules_are_one_row(self):
         # D1274: a card statement ruled under every transaction prints a foreign charge's amount, currency and

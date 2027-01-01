@@ -23834,3 +23834,60 @@ the same with made-up numbers). None of those headings had metadata.
   05e56734.
 - [x] Miser (index-only, counts): account 94 of 96, from 64; exact 92.
 - [ ] **Signed off** (maintainer)
+
+### D1288: the account suffix in Spanish
+
+Miser's own rule knew the Spanish captions, and Ray's documents are
+often Mexican. D1286 had English only.
+
+- [x] Spanish `account_suffix` labels: `terminada en`, `terminado en`,
+  `tarjeta terminada en`, `cuenta terminada en`, `tarjeta con
+  terminación`, `cuenta con terminación`, `con terminación`.
+  `host/rust/src/lexicons.rs` regenerated. (`termina en` and `terminación`
+  alone came close enough to a receipt's `Terminal:` for the fuzzy
+  match, issue 58 replay; left out.)
+- [x] `si-suffix-digits`: a suffix's value is one word of two to six
+  digits, nothing else (`Terminal: CafeTil1` had a digit).
+- [x] The suffix SDK test runs with `Tarjeta terminada en` too.
+- [ ] **Signed off** (maintainer)
+
+### D1289: a ledger record's description is all its lines
+
+A savings statement (Miser's 07) centres a record's date, category and
+amounts on its lines, 4 to 8 pt apart, records 20 apart (fictional
+values):
+
+    Preauthorized Deposit from ACME BANK checking account
+    Oct 12  XXXXXXXX1234 Reversal              Debit  - $25.00  - $10.00
+              Effective: mm/dd/yyyy
+
+Each line was its own row, and the description the dated line's alone
+(or nothing, when the first line was above an empty cell).
+
+- [x] `ledger_roles` reads every row of the ledger first (spanning cells
+  too, by their columns): dated or not, with an amount or not, its
+  description, and where its text sits. A line without a date or an
+  amount leans to the nearer line, above or below (a tie goes above, a
+  continuation); a run of such lines follows to the record each side
+  ends at. A record's description is its lines in order; those lines
+  give none of their own.
+- [x] Miser had first given the reversal `XXXXXXXX1234 Reversal`; its
+  corrected truth is the three lines, as emon now reads them.
+- [x] SDK test `test_a_ledger_description_centred_on_its_date_line_is_whole`
+  (07's geometry: the empty dated description cell, and the reversal
+  with its own); it fails on 6240171a.
+- [x] Miser (index-only, counts): 94 of 96 exact, from 92; 07 13 of 13.
+- [x] A test line as long as `... EXAMPLE BANK checking account` in 9 pt
+  Helvetica ran into the Category column, and the reconstruction split the
+  ledger at it (a paragraph between two tables). 07's own line ends before
+  the column; the test keeps to that. A wrapped description line that
+  crosses into the next column splitting a ledger is open.
+- [x] Validation (run 298 with D1288): 1,924 laws on four targets, 81
+  pins, 137 issue replays, SDK and receipts unchanged. One record
+  changed, a synthetic Indian bank statement (livebank_027d5cab): it
+  prints a description's first line above its dated line, the rest
+  (after the timestamp) on it. Its 40 records now have one description
+  each, the two lines joined (`IMPS-…-CAPITAL VENTURES 01/02/2024
+  04:33:48 PM INDIA`), where the loose lines were 36 descriptions of
+  their own.
+- [ ] **Signed off** (maintainer)

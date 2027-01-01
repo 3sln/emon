@@ -3759,6 +3759,76 @@ pub mod interpretation {
         fn ledger_roles(&mut self, a: &mut Arenas, group: i32, id: i32, width: i32, roles: &Cells, mut offset: i32) {
             use Annotation::{Integer, Text};
             if cells_len(roles) < 2 || (cells_at(roles, 0) < 0 && cells_at(roles, 1) < 0) { return; }
+            // D1289: a ledger may set a record over several lines, its date and amounts centred on them (a savings
+            // statement's `Preauthorized Deposit from ACME BANK checking account` over `XXXXXXXX1234 Reversal`, over `Effective:
+            // 11/10/2031`). A line without a date or an amount belongs to the record nearer it: the gap inside a record
+            // is smaller than the one between records. Its description is its lines in order.
+            struct Line { row: i32, dated: bool, priced: bool, text: String, page: i32, y: i32 }
+            let mut lines: Vec<Line> = Vec::new();
+            let mut row = node_first_child(&mut a.nodes, group);
+            while row >= 0 {
+                let next = crate::emon::semantic::si_grid_next(&mut a.nodes, row);
+                // Every row, a spanning cell too: the line above the dated one may span the empty columns.
+                let (mut dated, mut priced, mut text) = (false, false, String::new());
+                let (mut page, mut y) = (-1, 0);
+                let mut cell = node_first_child(&mut a.nodes, row);
+                let mut pos = 0;
+                while cell >= 0 {
+                    if page < 0 && node_text_len(&mut a.nodes, cell) > 0 && node_region_count(&mut a.nodes, cell) > 0 {
+                        let r = node_region_head(&mut a.nodes, cell);
+                        page = region_page(&mut a.regions, r);
+                        y = (region_y0(&mut a.regions, r) + region_y1(&mut a.regions, r)) / 2;
+                    }
+                    if pos == cells_at(roles, 0) {
+                        dated = crate::emon::semantic::si_grid_dated(&mut a.nodes, &mut a.text, cell) == 1;
+                    } else if pos == cells_at(roles, 1) {
+                        if let Some((start, len)) = Self::cell_span(a, cell) { text = string_of_cells(&a.text, start, len); }
+                    } else if node_text_len(&mut a.nodes, cell) > 0
+                        && crate::emon::semantic::si_grid_money(&mut a.nodes, &mut a.text, cell) != crate::emon::semantic::si_grid_missing() {
+                        priced = true;
+                    }
+                    pos += node_attr_int_or(&mut a.nodes, &mut a.attrs, cell, fk_colspan(), 1);
+                    cell = node_next(&mut a.nodes, cell);
+                }
+                lines.push(Line { row, dated, priced, text: text.trim().to_string(), page, y });
+                row = next;
+            }
+            let n = lines.len();
+            let is_record = |l: &Line| l.dated && l.priced;
+            let loose = |l: &Line| !l.dated && !l.priced && !l.text.is_empty() && l.page >= 0;
+            let gap = |i: usize, j: usize| if lines[i].page == lines[j].page && lines[i].page >= 0 { (lines[i].y - lines[j].y).abs() } else { i32::MAX };
+            let mut owner: Vec<Option<usize>> = (0..n).map(|i| if is_record(&lines[i]) { Some(i) } else { None }).collect();
+            // A loose line leans to its nearer neighbour; a run of them follows to the record each side ends at.
+            let mut lean: Vec<i32> = vec![0; n];
+            for i in 0..n {
+                if !loose(&lines[i]) { continue; }
+                let up = if i > 0 && (loose(&lines[i - 1]) || is_record(&lines[i - 1])) { gap(i, i - 1) } else { i32::MAX };
+                let down = if i + 1 < n && (loose(&lines[i + 1]) || is_record(&lines[i + 1])) { gap(i, i + 1) } else { i32::MAX };
+                if up == i32::MAX && down == i32::MAX { continue; }
+                lean[i] = if down < up { 1 } else { -1 };
+            }
+            for i in 0..n {
+                if lean[i] == 0 { continue; }
+                let mut j = i as i64;
+                let mut steps = 0;
+                while steps < 8 {
+                    j += lean[j as usize] as i64;
+                    if j < 0 || j as usize >= n { break; }
+                    if is_record(&lines[j as usize]) { owner[i] = Some(j as usize); break; }
+                    if lean[j as usize] == 0 { break; }
+                    steps += 1;
+                }
+            }
+            let mut joined: std::collections::HashMap<i32, String> = std::collections::HashMap::new();
+            let mut taken = std::collections::HashSet::new();
+            for r in 0..n {
+                if !is_record(&lines[r]) { continue; }
+                let members: Vec<usize> = (0..n).filter(|&i| owner[i] == Some(r)).collect();
+                if members.len() < 2 { continue; }
+                let parts: Vec<String> = members.iter().map(|&i| lines[i].text.clone()).filter(|t| !t.is_empty()).collect();
+                for &i in &members { if i != r { taken.insert(lines[i].row); } }
+                joined.insert(lines[r].row, parts.join(" "));
+            }
             let mut row = node_first_child(&mut a.nodes, group);
             while row >= 0 {
                 let next = crate::emon::semantic::si_grid_next(&mut a.nodes, row);
@@ -3767,12 +3837,25 @@ pub mod interpretation {
                     let mut pos = 0;
                     while cell >= 0 {
                         let key = if pos == cells_at(roles, 0) { "date" } else if pos == cells_at(roles, 1) { "description" } else { "" };
+                        let whole = if key == "description" { joined.get(&row).cloned() } else { None };
+                        if key == "description" && (taken.contains(&row) || (whole.is_some() && node_text_len(&mut a.nodes, cell) == 0)) {
+                            if let Some(value) = whole.clone() {
+                                let mut meta = record("cell", key);
+                                meta.insert("tableId".into(), Integer(id));
+                                meta.insert("row".into(), Integer(offset));
+                                meta.insert("value".into(), Text(value));
+                                self.attach(a, cell, meta, None);
+                            }
+                            pos += node_attr_int_or(&mut a.nodes, &mut a.attrs, cell, fk_colspan(), 1);
+                            cell = node_next(&mut a.nodes, cell);
+                            continue;
+                        }
                         let span = if key.is_empty() { None } else { Self::cell_span(a, cell) };
                         if let Some((start, len)) = span {
                             let mut meta = record("cell", key);
                             meta.insert("tableId".into(), Integer(id));
                             meta.insert("row".into(), Integer(offset));
-                            meta.insert("value".into(), Text(string_of_cells(&a.text, start, len)));
+                            meta.insert("value".into(), Text(whole.unwrap_or_else(|| string_of_cells(&a.text, start, len))));
                             if key == "date" {
                                 let md = crate::emon::semantic::si_grid_mmdd(&mut a.nodes, &mut a.text, cell);
                                 if md > 0 { meta.insert("monthDay".into(), Text(format!("{:02}-{:02}", md / 100, md % 100))); }

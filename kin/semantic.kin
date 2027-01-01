@@ -783,6 +783,16 @@
           (set v (+ v 1))))
     (return found)))
 
+;; D1288: 1 when the value is one word of two to six digits and nothing else (an account's printed suffix).
+(defn ^:pub ^I32 si-suffix-digits [^Cells w ^Cells s ^I32 value ^I32 stop]
+  (let [^I32 a (rd-get w value (hd-tstart)) ^I32 n (rd-get w value (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0]
+    (if (or (!= stop (+ value 1)) (< n 2) (> n 6)) (return 0))
+    (while (< j n)
+      (do (set c (cells-at s (+ a j)))
+          (if (or (< c 48) (> c 57)) (return 0))
+          (set j (+ j 1))))
+    (return 1)))
+
 ;; An identifier read from digits needs a digit. Branch codes are left out: a BIC can be all letters (D1185).
 (defn ^:pub ^I32 si-bare-long-digits [^Cells w ^Cells s ^I32 value ^I32 stop]
   (comment "D1259: 1 when the value is one word of nine digits or more and nothing else.")
@@ -978,6 +988,9 @@
           (comment "An account number has a digit. A column heading under an `Account No.` heading is not one (D1179).")
           (comment "The same holds for every identifier read from digits, such as a transaction id (D1185).")
           (if (and (== (si-numeric-id role) 1) (== (si-has-digit w s value stop) 0))
+            (do (cells-drop rows base) (set role 0)))
+          (comment "D1288: a suffix is one word of two to six digits (`ending in 1234`); a receipt's `Terminal: CafeTil1` is none.")
+          (if (and (== role (si-account-suffix)) (== (si-suffix-digits w s value stop) 0))
             (do (cells-drop rows base) (set role 0)))
           (comment "D1269: a date has a digit. `Date de facture` over `Montant` is a row of column headings, not a date.")
           (if (and (or (== role (si-period-start)) (== role (si-period-end)) (== role (si-due-date)) (== role (si-issue-date)))

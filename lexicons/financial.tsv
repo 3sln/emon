@@ -518,6 +518,13 @@ fr	generic	card_number	numéro de carte
 es	generic	account_number	número de cuenta
 es	generic	account_number	IBAN
 es	generic	account_number	CLABE
+es	generic	account_suffix	terminada en
+es	generic	account_suffix	terminado en
+es	generic	account_suffix	tarjeta terminada en
+es	generic	account_suffix	cuenta terminada en
+es	generic	account_suffix	tarjeta con terminación
+es	generic	account_suffix	cuenta con terminación
+es	generic	account_suffix	con terminación
 es	generic	card_number	número de tarjeta
 it	generic	account_number	numero di conto
 it	generic	account_number	IBAN
