@@ -12847,6 +12847,31 @@ func SiGridCell(nodes *port.Cells, row int32, at int32) int32 {
 	return -1
 }
 
+func siGridHeadingRow(nodes *port.Cells, text *port.Cells, row int32) int32 {
+	// D1283: a body row with text in one cell only, no date or amount in it: a section's heading inside the table
+	// (Citi's cardholder name, `Purchases Prior to 11/18/31`), not a record.
+	var c int32 = model.NodeFirstChild(nodes, row)
+	var filled int32 = 0
+	var cell int32 = -1
+	for c >= 0 {
+		if model.NodeTextLen(nodes, c) > 0 {
+			filled += 1
+			cell = c
+		}
+		c = model.NodeNext(nodes, c)
+	}
+	if filled != 1 {
+		return 0
+	}
+	if SiGridMmdd(nodes, text, cell) > 0 {
+		return 0
+	}
+	if SiGridMoney(nodes, text, cell) != SiGridMissing() {
+		return 0
+	}
+	return 1
+}
+
 func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table int32, scope int32, result *port.Cells) int32 {
 	var width int32 = model.NodeAttrIntOr(nodes, attrs, table, model.FkColumns(), 0)
 	var dates *port.Cells = port.NewCells()
@@ -12868,6 +12893,7 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 	var lead int32 = -1
 	var open int32 = 0
 	var priced int32 = 0
+	var dated int32 = 0
 	port.CellsDrop(result, 0)
 	if (scope < 0) || (width < 3) || (width > 12) {
 		return 0
@@ -12889,16 +12915,18 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 				if lead > 0 {
 					c = SiGridCell(nodes, row, lead)
 				}
-				if (SiGridRow(nodes, attrs, row, width) == 1) && (lead >= 0) {
+				if (SiGridRow(nodes, attrs, row, width) == 1) && ((lead >= 0) && (siGridHeadingRow(nodes, text, row) == 0)) {
 					if (lead == 0) || (SiGridMmdd(nodes, text, c) > 0) {
 						rows += 1
 						pos = 0
 						priced = 0
+						dated = 0
 						c = model.NodeFirstChild(nodes, row)
 						for c >= 0 {
 							if model.NodeTextLen(nodes, c) > 0 {
 								if SiGridMmdd(nodes, text, c) > 0 {
 									port.CellsSet(dates, pos, port.CellsAt(dates, pos)+1)
+									dated = 1
 								} else if SiGridMoney(nodes, text, c) != SiGridMissing() {
 									port.CellsSet(money, pos, port.CellsAt(money, pos)+1)
 									priced = 1
@@ -12911,7 +12939,8 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 							c = model.NodeNext(nodes, c)
 						}
 						open = 0
-						if (lead > 0) && (priced == 0) {
+						// D1283: a dated record without its amount, whether its first column is empty or holds the sale date.
+						if (dated == 1) && (priced == 0) {
 							open = 1
 						}
 					} else {

@@ -12533,6 +12533,30 @@ pub fn si_grid_cell(nodes: &mut crate::port::Cells, row: i32, at: i32) -> i32 {
     }
     return -1;
 }
+pub(crate) fn si_grid_heading_row(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, row: i32) -> i32 {
+    // D1283: a body row with text in one cell only, no date or amount in it: a section's heading inside the table
+    // (Citi's cardholder name, `Purchases Prior to 11/18/31`), not a record.
+    let mut c: i32 = node_first_child(nodes, row);
+    let mut filled: i32 = 0;
+    let mut cell: i32 = -1;
+    while c >= 0 {
+        if node_text_len(nodes, c) > 0 {
+            filled += 1;
+            cell = c;
+        }
+        c = node_next(nodes, c);
+    }
+    if filled != 1 {
+        return 0;
+    }
+    if si_grid_mmdd(nodes, text, cell) > 0 {
+        return 0;
+    }
+    if si_grid_money(nodes, text, cell) != si_grid_missing() {
+        return 0;
+    }
+    return 1;
+}
 pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, table: i32, scope: i32, mut result: &mut crate::port::Cells) -> i32 {
     let width: i32 = node_attr_int_or(nodes, attrs, table, fk_columns(), 0);
     let dates: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -12554,6 +12578,7 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
     let mut lead: i32 = -1;
     let mut open: i32 = 0;
     let mut priced: i32 = 0;
+    let mut dated: i32 = 0;
     crate::port::cells_drop(result, 0);
     if (scope < 0) || (width < 3) || (width > 12) {
         return 0;
@@ -12575,16 +12600,18 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
                 if lead > 0 {
                     c = si_grid_cell(nodes, row, lead);
                 }
-                if (si_grid_row(nodes, attrs, row, width) == 1) && (lead >= 0) {
+                if (si_grid_row(nodes, attrs, row, width) == 1) && ((lead >= 0) && (si_grid_heading_row(nodes, text, row) == 0)) {
                     if (lead == 0) || (si_grid_mmdd(nodes, text, c) > 0) {
                         rows += 1;
                         pos = 0;
                         priced = 0;
+                        dated = 0;
                         c = node_first_child(nodes, row);
                         while c >= 0 {
                             if node_text_len(nodes, c) > 0 {
                                 if si_grid_mmdd(nodes, text, c) > 0 {
                                     crate::port::cells_set(dates, pos, crate::port::cells_at(dates, pos) + 1);
+                                    dated = 1;
                                 } else if si_grid_money(nodes, text, c) != si_grid_missing() {
                                     crate::port::cells_set(money, pos, crate::port::cells_at(money, pos) + 1);
                                     priced = 1;
@@ -12597,7 +12624,8 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
                             c = node_next(nodes, c);
                         }
                         open = 0;
-                        if (lead > 0) && (priced == 0) {
+                        // D1283: a dated record without its amount, whether its first column is empty or holds the sale date.
+                        if (dated == 1) && (priced == 0) {
                             open = 1;
                         }
                     } else {

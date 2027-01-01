@@ -6864,13 +6864,25 @@
 
 ;; The result is [date column, post date column or -1, description column, amount column, dated rows].
 ;; A dated row has a date in the date column and an amount; a row with no date continues the one before.
+(defn ^I32 si-grid-heading-row [^Cells nodes ^Cells text ^I32 row]
+  (comment "D1283: a body row with text in one cell only, no date or amount in it: a section's heading inside the table")
+  (comment "(Citi's cardholder name, `Purchases Prior to 11/18/31`), not a record.")
+  (let [^:mut ^I32 c (node-first-child nodes row) ^:mut ^I32 filled 0 ^:mut ^I32 cell -1]
+    (while (>= c 0)
+      (do (if (> (node-text-len nodes c) 0) (do (set filled (+ filled 1)) (set cell c)))
+          (set c (node-next nodes c))))
+    (if (!= filled 1) (return 0))
+    (if (> (si-grid-mmdd nodes text cell) 0) (return 0))
+    (if (!= (si-grid-money nodes text cell) (si-grid-missing)) (return 0))
+    (return 1)))
+
 (defn ^:pub ^I32 si-grid-card [^Cells nodes ^Cells attrs ^Cells text ^I32 table ^I32 scope ^:mut ^Cells result]
   (let [^I32 width (node-attr-int-or nodes attrs table (fk-columns) 0)
         ^Cells dates (new-cells) ^Cells money (new-cells) ^Cells words (new-cells) ^Cells chars (new-cells)
         ^:mut ^I32 g (node-first-child nodes table) ^:mut ^I32 row 0 ^:mut ^I32 c 0 ^:mut ^I32 pos 0
         ^:mut ^I32 rows 0 ^:mut ^I32 seen 0 ^:mut ^I32 j 0 ^:mut ^I32 date -1 ^:mut ^I32 post -1
         ^:mut ^I32 desc -1 ^:mut ^I32 amount -1 ^:mut ^I32 best 0 ^:mut ^I32 lead -1 ^:mut ^I32 open 0
-        ^:mut ^I32 priced 0]
+        ^:mut ^I32 priced 0 ^:mut ^I32 dated 0]
     (cells-drop result 0)
     (if (or (< scope 0) (< width 3) (> width 12)) (return 0))
     (cells-grow dates width 0) (cells-grow money width 0) (cells-grow words width 0) (cells-grow chars width 0)
@@ -6885,21 +6897,22 @@
                       (set lead (si-grid-lead nodes row))
                       (set c -1)
                       (if (> lead 0) (set c (si-grid-cell nodes row lead)))
-                      (if (and (== (si-grid-row nodes attrs row width) 1) (>= lead 0))
+                      (if (and (== (si-grid-row nodes attrs row width) 1) (and (>= lead 0) (== (si-grid-heading-row nodes text row) 0)))
                         (if (or (== lead 0) (> (si-grid-mmdd nodes text c) 0))
-                          (do (set rows (+ rows 1)) (set pos 0) (set priced 0)
+                          (do (set rows (+ rows 1)) (set pos 0) (set priced 0) (set dated 0)
                               (set c (node-first-child nodes row))
                               (while (>= c 0)
                                 (do (if (> (node-text-len nodes c) 0)
                                       (if (> (si-grid-mmdd nodes text c) 0)
-                                        (cells-set dates pos (+ (cells-at dates pos) 1))
+                                        (do (cells-set dates pos (+ (cells-at dates pos) 1)) (set dated 1))
                                         (if (!= (si-grid-money nodes text c) (si-grid-missing))
                                           (do (cells-set money pos (+ (cells-at money pos) 1)) (set priced 1))
                                           (do (cells-set words pos (+ (cells-at words pos) 1))
                                               (cells-set chars pos (+ (cells-at chars pos) (node-text-len nodes c)))))))
                                     (set pos (+ pos 1)) (set c (node-next nodes c))))
                               (set open 0)
-                              (if (and (> lead 0) (== priced 0)) (set open 1)))
+                              (comment "D1283: a dated record without its amount, whether its first column is empty or holds the sale date.")
+                              (if (and (== dated 1) (== priced 0)) (set open 1)))
                           (do (if (== open 1)
                                 (do (set pos 0) (set c (node-first-child nodes row))
                                     (while (>= c 0)

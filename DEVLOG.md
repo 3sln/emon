@@ -23711,3 +23711,38 @@ card table with the balance as its amount (4020.53, 4020.53, 4030.37).
   exact, from 85; 07 13 of 13 rows found, 11 exact (its short account
   is back, with its amount column).
 - [ ] **Signed off** (maintainer)
+
+### D1283: a Citi purchases table is one table, and its records take their amounts
+
+Miser's 03 (a Citi Costco card, redacted structure only) gave no
+transactions. Three holes, each reproduced on a synthetic page with
+Citi's geometry (a rule under every line, both dates and the merchant
+on a record's first line, the foreign amount and the charge on the
+second, a cardholder's name and `Purchases Prior to` heading rows):
+
+- [x] Reconstruction, `tb-block-below`: the foreign lines begin in the
+  description column (the dates are values), so the whole reading was
+  taken for one with a block of totals under each rule-bounded slice,
+  and the slices (3 and 4 rows) won. Only the rows after the last
+  dated row (one `mm/dd` word) below the cut can be a block now: the
+  records go on until then. The first row after a dated row without an
+  amount is that record's line, not a block. (Two first tries failed
+  laws: "no block when a row above begins as late" took a two-date
+  ledger's summary in; so did "no block when any row below is dated",
+  when the cut falls inside the ledger. Under a header part the old
+  rule stays: a ledger whose records keep their sub-lines in their
+  cells begins every row past its value dates, and a law needs its
+  header kept apart.)
+- [x] Interpretation, `si-grid-heading-row`: a body row with text in
+  one cell and no date or amount is a section heading, not a record
+  (the cardholder's name and the `Purchases Prior to` line had pushed
+  the dated share under nine in ten).
+- [x] Interpretation: D1280 credited the next line's amount only when
+  the first column was empty. It now goes to any dated record without
+  an amount, the sale date in the first column or not.
+- [x] SDK test `test_a_card_record_with_its_sale_date_takes_the_amount_on_its_foreign_line`;
+  it fails before the change.
+- [x] Miser (index-only, counts): 90 of 96 exact, from 87; 03 3 of 4.
+  The fourth, the payment, sits in the head rowgroup (the header ends
+  at the first formatted row, D1277, which is under it). Open.
+- [ ] **Signed off** (maintainer)

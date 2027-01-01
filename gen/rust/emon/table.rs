@@ -1325,32 +1325,109 @@ pub(crate) fn tb_cell_value_only(wd: &mut crate::port::Cells, et: &mut crate::po
     let cp: i32 = crate::port::cells_at(et, wd_get(wd, w, hd_tstart()));
     return (cp == 36) || ((cp == 8364) || ((cp == 163) || ((cp == 165) || ((cp == 45) || ((cp == 8211) || (cp == 8212))))));
 }
-pub(crate) fn tb_block_below(tb: &mut crate::port::Cells, i: i32, ybot: i32, tc: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> bool {
+pub(crate) fn tb_slash_date(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> i32 {
+    let ts: i32 = wd_get(wd, w, hd_tstart());
+    let mut i: i32 = 0;
+    if wd_get(wd, w, hd_tlen()) != 5 {
+        return 0;
+    }
+    while i < 5 {
+        if i == 2 {
+            if crate::port::cells_at(et, ts + i) != 47 {
+                return 0;
+            }
+        } else if (crate::port::cells_at(et, ts + i) < 48) || (crate::port::cells_at(et, ts + i) > 57) {
+            return 0;
+        }
+        i += 1;
+    }
+    let a: i32 = ((crate::port::cells_at(et, ts) - 48) * 10) + (crate::port::cells_at(et, ts + 1) - 48);
+    let b: i32 = ((crate::port::cells_at(et, ts + 3) - 48) * 10) + (crate::port::cells_at(et, ts + 4) - 48);
+    if ((a < 1) || (a > 31)) || ((b < 1) || (b > 31)) {
+        return 0;
+    }
+    if (a > 12) && (b > 12) {
+        return 0;
+    }
+    return 1;
+}
+pub(crate) fn tb_block_below(tb: &mut crate::port::Cells, i: i32, ybot: i32, j: i32, tc: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> bool {
     // P12.2: has candidate i, below y `ybot`, a row that begins two in five of its columns from the first or further: a block of totals in the last columns
     // (an invoice's, D559: the table of the rules ends over it, and the whitespace reading that has it in is the worse for it).
+    // D1283: only the rows after the last dated row below (a one-word `mm/dd` cell) can be the block: the records go on until
+    // then. The first row after a dated row without an amount is no block: it is that record's line (a card's foreign amount).
+    // Under a part j that is the header (`tb-head-of`), any such row below still counts, as before.
     let cfirst: i32 = crate::port::cells_at(tb, (i * TBS) + 9);
     let cend: i32 = cfirst + crate::port::cells_at(tb, (i * TBS) + 10);
     let ncols: i32 = crate::port::cells_at(tb, (i * TBS) + 8);
     let mut c: i32 = cfirst;
     let mut row: i32 = -1;
     let mut first: i32 = -1;
-    while c < cend {
-        if crate::port::cells_at(tc, c * TCS) != row {
-            if (first >= 0) && ((5 * first) >= (2 * ncols)) {
-                return 1 == 1;
+    let mut rowy: i32 = 0;
+    let mut rdated: i32 = 0;
+    let mut rpriced: i32 = 0;
+    let mut open: i32 = 0;
+    let mut seen: i32 = 0;
+    let mut any: i32 = 0;
+    let mut block: i32 = 0;
+    while c <= cend {
+        if (c == cend) || (crate::port::cells_at(tc, c * TCS) != row) {
+            if row >= 0 {
+                if rowy < (ybot - 100) {
+                    open = 0;
+                    if (rdated == 1) && (rpriced == 0) {
+                        open = 1;
+                    }
+                } else {
+                    if (first >= 0) && ((5 * first) >= (2 * ncols)) {
+                        any = 1;
+                    }
+                    if rdated == 1 {
+                        block = 0;
+                        seen = 0;
+                        open = 0;
+                        if rpriced == 0 {
+                            open = 1;
+                        }
+                    } else {
+                        if !((seen == 0) && (open == 1)) {
+                            if (first >= 0) && ((5 * first) >= (2 * ncols)) {
+                                block = 1;
+                            }
+                        }
+                        seen = 1;
+                    }
+                }
             }
-            row = crate::port::cells_at(tc, c * TCS);
-            first = -1;
+            if c < cend {
+                row = crate::port::cells_at(tc, c * TCS);
+                rowy = crate::port::cells_at(tc, (c * TCS) + 5);
+                first = -1;
+                rdated = 0;
+                rpriced = 0;
+            }
         }
-        if (crate::port::cells_at(tc, (c * TCS) + 5) >= (ybot - 100)) && ((crate::port::cells_at(tc, (c * TCS) + 9) > 0) && ((first < 0) && ((ncols < 3) || !tb_cell_value_only(wd, et, tc, tw, c)))) {
-            first = crate::port::cells_at(tc, (c * TCS) + 1);
+        if c < cend {
+            if (crate::port::cells_at(tc, (c * TCS) + 9) > 0) && ((first < 0) && ((ncols < 3) || !tb_cell_value_only(wd, et, tc, tw, c))) {
+                first = crate::port::cells_at(tc, (c * TCS) + 1);
+            }
+            if crate::port::cells_at(tc, (c * TCS) + 9) == 1 {
+                if tb_slash_date(wd, et, crate::port::cells_at(tw, crate::port::cells_at(tc, (c * TCS) + 8))) == 1 {
+                    rdated = 1;
+                }
+            }
+            if crate::port::cells_at(tc, (c * TCS) + 9) > 0 {
+                if tb_cell_sig(wd, et, tw, tc, c) != 0 {
+                    rpriced = 1;
+                }
+            }
         }
         c += 1;
     }
-    if (first >= 0) && ((5 * first) >= (2 * ncols)) {
-        return 1 == 1;
+    if tb_head_of(tb, j, i) {
+        return any == 1;
     }
-    return 0 == 1;
+    return block == 1;
 }
 pub(crate) fn tb_part(tb: &mut crate::port::Cells, j: i32, i: i32, tc: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> bool {
     // P12.2: is candidate j only a part of what candidate i reads: it lies in i's box or is its head (`tb-within`, `tb-head-of`) and is no more than three
@@ -1359,7 +1436,7 @@ pub(crate) fn tb_part(tb: &mut crate::port::Cells, j: i32, i: i32, tc: &mut crat
     // has) and `TB_ROWS_MORE` rows more, and a score no more than `TB_ROWS_SLACK` under j's.
     let a: i32 = j * TBS;
     let b: i32 = i * TBS;
-    return (tb_within(tb, j, i) || tb_head_of(tb, j, i)) && (!tb_block_below(tb, i, crate::port::cells_at(tb, a + 4), tc, wd, et, tw) && (((4 * (crate::port::cells_at(tb, a + 4) - crate::port::cells_at(tb, a + 2))) <= (3 * (crate::port::cells_at(tb, b + 4) - crate::port::cells_at(tb, b + 2)))) && ((crate::port::cells_at(tb, b + 7) >= (crate::port::cells_at(tb, a + 7) + TB_ROWS_MORE)) && ((((crate::port::cells_at(tb, b + 8) + 2) >= crate::port::cells_at(tb, a + 8)) || (crate::port::cells_at(tb, b + 7) >= (2 * crate::port::cells_at(tb, a + 7)))) && ((crate::port::cells_at(tb, b + 6) + TB_ROWS_SLACK) >= crate::port::cells_at(tb, a + 6))))));
+    return (tb_within(tb, j, i) || tb_head_of(tb, j, i)) && (!tb_block_below(tb, i, crate::port::cells_at(tb, a + 4), j, tc, wd, et, tw) && (((4 * (crate::port::cells_at(tb, a + 4) - crate::port::cells_at(tb, a + 2))) <= (3 * (crate::port::cells_at(tb, b + 4) - crate::port::cells_at(tb, b + 2)))) && ((crate::port::cells_at(tb, b + 7) >= (crate::port::cells_at(tb, a + 7) + TB_ROWS_MORE)) && ((((crate::port::cells_at(tb, b + 8) + 2) >= crate::port::cells_at(tb, a + 8)) || (crate::port::cells_at(tb, b + 7) >= (2 * crate::port::cells_at(tb, a + 7)))) && ((crate::port::cells_at(tb, b + 6) + TB_ROWS_SLACK) >= crate::port::cells_at(tb, a + 6))))));
 }
 pub(crate) fn tb_grid_peer(tb: &mut crate::port::Cells, a: i32, b: i32, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> bool {
     let ab: i32 = a * TBS;
@@ -11864,32 +11941,6 @@ pub(crate) fn tb_model_tail(wd: &mut crate::port::Cells, et: &mut crate::port::C
     crate::port::cells_set(tb, b + 4, crate::port::cells_at(rw, ((tails - 1) * RWS) + 7));
     crate::port::cells_set(tb, b + 31, crate::port::cells_at(tb, b + 31) | 2);
     return tails;
-}
-pub(crate) fn tb_slash_date(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> i32 {
-    let ts: i32 = wd_get(wd, w, hd_tstart());
-    let mut i: i32 = 0;
-    if wd_get(wd, w, hd_tlen()) != 5 {
-        return 0;
-    }
-    while i < 5 {
-        if i == 2 {
-            if crate::port::cells_at(et, ts + i) != 47 {
-                return 0;
-            }
-        } else if (crate::port::cells_at(et, ts + i) < 48) || (crate::port::cells_at(et, ts + i) > 57) {
-            return 0;
-        }
-        i += 1;
-    }
-    let a: i32 = ((crate::port::cells_at(et, ts) - 48) * 10) + (crate::port::cells_at(et, ts + 1) - 48);
-    let b: i32 = ((crate::port::cells_at(et, ts + 3) - 48) * 10) + (crate::port::cells_at(et, ts + 4) - 48);
-    if ((a < 1) || (a > 31)) || ((b < 1) || (b > 31)) {
-        return 0;
-    }
-    if (a > 12) && (b > 12) {
-        return 0;
-    }
-    return 1;
 }
 pub(crate) fn tb_date_header(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, w: i32) -> i32 {
     if tb_col_sem(wd, et, w) == 1 {

@@ -1431,32 +1431,110 @@ func tbCellValueOnly(wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Ce
 	return (cp == 36) || ((cp == 8364) || ((cp == 163) || ((cp == 165) || ((cp == 45) || ((cp == 8211) || (cp == 8212))))))
 }
 
-func tbBlockBelow(tb *port.Cells, i int32, ybot int32, tc *port.Cells, wd *port.Cells, et *port.Cells, tw *port.Cells) bool {
+func tbSlashDate(wd *port.Cells, et *port.Cells, w int32) int32 {
+	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
+	var i int32 = 0
+	if evidence.WdGet(wd, w, evidence.HdTlen()) != 5 {
+		return 0
+	}
+	for i < 5 {
+		if i == 2 {
+			if port.CellsAt(et, ts+i) != 47 {
+				return 0
+			}
+		} else if (port.CellsAt(et, ts+i) < 48) || (port.CellsAt(et, ts+i) > 57) {
+			return 0
+		}
+		i += 1
+	}
+	var a int32 = ((port.CellsAt(et, ts) - 48) * 10) + (port.CellsAt(et, ts+1) - 48)
+	var b int32 = ((port.CellsAt(et, ts+3) - 48) * 10) + (port.CellsAt(et, ts+4) - 48)
+	if ((a < 1) || (a > 31)) || ((b < 1) || (b > 31)) {
+		return 0
+	}
+	if (a > 12) && (b > 12) {
+		return 0
+	}
+	return 1
+}
+
+func tbBlockBelow(tb *port.Cells, i int32, ybot int32, j int32, tc *port.Cells, wd *port.Cells, et *port.Cells, tw *port.Cells) bool {
 	// P12.2: has candidate i, below y `ybot`, a row that begins two in five of its columns from the first or further: a block of totals in the last columns
 	// (an invoice's, D559: the table of the rules ends over it, and the whitespace reading that has it in is the worse for it).
+	// D1283: only the rows after the last dated row below (a one-word `mm/dd` cell) can be the block: the records go on until
+	// then. The first row after a dated row without an amount is no block: it is that record's line (a card's foreign amount).
+	// Under a part j that is the header (`tb-head-of`), any such row below still counts, as before.
 	var cfirst int32 = port.CellsAt(tb, (i*tagtable.Tbs)+9)
 	var cend int32 = cfirst + port.CellsAt(tb, (i*tagtable.Tbs)+10)
 	var ncols int32 = port.CellsAt(tb, (i*tagtable.Tbs)+8)
 	var c int32 = cfirst
 	var row int32 = -1
 	var first int32 = -1
-	for c < cend {
-		if port.CellsAt(tc, c*tcs) != row {
-			if (first >= 0) && ((5 * first) >= (2 * ncols)) {
-				return 1 == 1
+	var rowy int32 = 0
+	var rdated int32 = 0
+	var rpriced int32 = 0
+	var open int32 = 0
+	var seen int32 = 0
+	var any int32 = 0
+	var block int32 = 0
+	for c <= cend {
+		if (c == cend) || (port.CellsAt(tc, c*tcs) != row) {
+			if row >= 0 {
+				if rowy < (ybot - 100) {
+					open = 0
+					if (rdated == 1) && (rpriced == 0) {
+						open = 1
+					}
+				} else {
+					if (first >= 0) && ((5 * first) >= (2 * ncols)) {
+						any = 1
+					}
+					if rdated == 1 {
+						block = 0
+						seen = 0
+						open = 0
+						if rpriced == 0 {
+							open = 1
+						}
+					} else {
+						if !((seen == 0) && (open == 1)) {
+							if (first >= 0) && ((5 * first) >= (2 * ncols)) {
+								block = 1
+							}
+						}
+						seen = 1
+					}
+				}
 			}
-			row = port.CellsAt(tc, c*tcs)
-			first = -1
+			if c < cend {
+				row = port.CellsAt(tc, c*tcs)
+				rowy = port.CellsAt(tc, (c*tcs)+5)
+				first = -1
+				rdated = 0
+				rpriced = 0
+			}
 		}
-		if (port.CellsAt(tc, (c*tcs)+5) >= (ybot - 100)) && ((port.CellsAt(tc, (c*tcs)+9) > 0) && ((first < 0) && ((ncols < 3) || !tbCellValueOnly(wd, et, tc, tw, c)))) {
-			first = port.CellsAt(tc, (c*tcs)+1)
+		if c < cend {
+			if (port.CellsAt(tc, (c*tcs)+9) > 0) && ((first < 0) && ((ncols < 3) || !tbCellValueOnly(wd, et, tc, tw, c))) {
+				first = port.CellsAt(tc, (c*tcs)+1)
+			}
+			if port.CellsAt(tc, (c*tcs)+9) == 1 {
+				if tbSlashDate(wd, et, port.CellsAt(tw, port.CellsAt(tc, (c*tcs)+8))) == 1 {
+					rdated = 1
+				}
+			}
+			if port.CellsAt(tc, (c*tcs)+9) > 0 {
+				if tbCellSig(wd, et, tw, tc, c) != 0 {
+					rpriced = 1
+				}
+			}
 		}
 		c += 1
 	}
-	if (first >= 0) && ((5 * first) >= (2 * ncols)) {
-		return 1 == 1
+	if tbHeadOf(tb, j, i) {
+		return any == 1
 	}
-	return 0 == 1
+	return block == 1
 }
 
 func tbPart(tb *port.Cells, j int32, i int32, tc *port.Cells, wd *port.Cells, et *port.Cells, tw *port.Cells) bool {
@@ -1466,7 +1544,7 @@ func tbPart(tb *port.Cells, j int32, i int32, tc *port.Cells, wd *port.Cells, et
 	// has) and `TB_ROWS_MORE` rows more, and a score no more than `TB_ROWS_SLACK` under j's.
 	var a int32 = j * tagtable.Tbs
 	var b int32 = i * tagtable.Tbs
-	return (tbWithin(tb, j, i) || tbHeadOf(tb, j, i)) && (!tbBlockBelow(tb, i, port.CellsAt(tb, a+4), tc, wd, et, tw) && (((4 * (port.CellsAt(tb, a+4) - port.CellsAt(tb, a+2))) <= (3 * (port.CellsAt(tb, b+4) - port.CellsAt(tb, b+2)))) && ((port.CellsAt(tb, b+7) >= (port.CellsAt(tb, a+7) + tbRowsMore)) && ((((port.CellsAt(tb, b+8) + 2) >= port.CellsAt(tb, a+8)) || (port.CellsAt(tb, b+7) >= (2 * port.CellsAt(tb, a+7)))) && ((port.CellsAt(tb, b+6) + tbRowsSlack) >= port.CellsAt(tb, a+6))))))
+	return (tbWithin(tb, j, i) || tbHeadOf(tb, j, i)) && (!tbBlockBelow(tb, i, port.CellsAt(tb, a+4), j, tc, wd, et, tw) && (((4 * (port.CellsAt(tb, a+4) - port.CellsAt(tb, a+2))) <= (3 * (port.CellsAt(tb, b+4) - port.CellsAt(tb, b+2)))) && ((port.CellsAt(tb, b+7) >= (port.CellsAt(tb, a+7) + tbRowsMore)) && ((((port.CellsAt(tb, b+8) + 2) >= port.CellsAt(tb, a+8)) || (port.CellsAt(tb, b+7) >= (2 * port.CellsAt(tb, a+7)))) && ((port.CellsAt(tb, b+6) + tbRowsSlack) >= port.CellsAt(tb, a+6))))))
 }
 
 func tbGridPeer(tb *port.Cells, a int32, b int32, tc *port.Cells, tw *port.Cells) bool {
@@ -12276,33 +12354,6 @@ func tbModelTail(wd *port.Cells, et *port.Cells, w0 int32, w1 int32, tb *port.Ce
 	port.CellsSet(tb, b+4, port.CellsAt(rw, ((tails-1)*rws)+7))
 	port.CellsSet(tb, b+31, port.CellsAt(tb, b+31)|2)
 	return tails
-}
-
-func tbSlashDate(wd *port.Cells, et *port.Cells, w int32) int32 {
-	var ts int32 = evidence.WdGet(wd, w, evidence.HdTstart())
-	var i int32 = 0
-	if evidence.WdGet(wd, w, evidence.HdTlen()) != 5 {
-		return 0
-	}
-	for i < 5 {
-		if i == 2 {
-			if port.CellsAt(et, ts+i) != 47 {
-				return 0
-			}
-		} else if (port.CellsAt(et, ts+i) < 48) || (port.CellsAt(et, ts+i) > 57) {
-			return 0
-		}
-		i += 1
-	}
-	var a int32 = ((port.CellsAt(et, ts) - 48) * 10) + (port.CellsAt(et, ts+1) - 48)
-	var b int32 = ((port.CellsAt(et, ts+3) - 48) * 10) + (port.CellsAt(et, ts+4) - 48)
-	if ((a < 1) || (a > 31)) || ((b < 1) || (b > 31)) {
-		return 0
-	}
-	if (a > 12) && (b > 12) {
-		return 0
-	}
-	return 1
 }
 
 func tbDateHeader(wd *port.Cells, et *port.Cells, w int32) int32 {

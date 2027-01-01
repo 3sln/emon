@@ -1317,32 +1317,109 @@ public static class Table {
         int cp = emon.Port.CellsAt(et, Evidence.WdGet(wd, w, Evidence.HdTstart()));
         return (cp == 36) || ((cp == 8364) || ((cp == 163) || ((cp == 165) || ((cp == 45) || ((cp == 8211) || (cp == 8212))))));
     }
-    internal static bool TbBlockBelow(emon.Port.Cells tb, int i, int ybot, emon.Port.Cells tc, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tw) {
+    internal static int TbSlashDate(emon.Port.Cells wd, emon.Port.Cells et, int w) {
+        int ts = Evidence.WdGet(wd, w, Evidence.HdTstart());
+        int i = 0;
+        if (Evidence.WdGet(wd, w, Evidence.HdTlen()) != 5) {
+            return 0;
+        }
+        while (i < 5) {
+            if (i == 2) {
+                if (emon.Port.CellsAt(et, ts + i) != 47) {
+                    return 0;
+                }
+            } else if ((emon.Port.CellsAt(et, ts + i) < 48) || (emon.Port.CellsAt(et, ts + i) > 57)) {
+                return 0;
+            }
+            i += 1;
+        }
+        int a = ((emon.Port.CellsAt(et, ts) - 48) * 10) + (emon.Port.CellsAt(et, ts + 1) - 48);
+        int b = ((emon.Port.CellsAt(et, ts + 3) - 48) * 10) + (emon.Port.CellsAt(et, ts + 4) - 48);
+        if (((a < 1) || (a > 31)) || ((b < 1) || (b > 31))) {
+            return 0;
+        }
+        if ((a > 12) && (b > 12)) {
+            return 0;
+        }
+        return 1;
+    }
+    internal static bool TbBlockBelow(emon.Port.Cells tb, int i, int ybot, int j, emon.Port.Cells tc, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tw) {
         // P12.2: has candidate i, below y `ybot`, a row that begins two in five of its columns from the first or further: a block of totals in the last columns
         // (an invoice's, D559: the table of the rules ends over it, and the whitespace reading that has it in is the worse for it).
+        // D1283: only the rows after the last dated row below (a one-word `mm/dd` cell) can be the block: the records go on until
+        // then. The first row after a dated row without an amount is no block: it is that record's line (a card's foreign amount).
+        // Under a part j that is the header (`tb-head-of`), any such row below still counts, as before.
         int cfirst = emon.Port.CellsAt(tb, (i * Tagtable.Tbs) + 9);
         int cend = cfirst + emon.Port.CellsAt(tb, (i * Tagtable.Tbs) + 10);
         int ncols = emon.Port.CellsAt(tb, (i * Tagtable.Tbs) + 8);
         int c = cfirst;
         int row = -1;
         int first = -1;
-        while (c < cend) {
-            if (emon.Port.CellsAt(tc, c * Tcs) != row) {
-                if ((first >= 0) && ((5 * first) >= (2 * ncols))) {
-                    return 1 == 1;
+        int rowy = 0;
+        int rdated = 0;
+        int rpriced = 0;
+        int open = 0;
+        int seen = 0;
+        int any = 0;
+        int block = 0;
+        while (c <= cend) {
+            if ((c == cend) || (emon.Port.CellsAt(tc, c * Tcs) != row)) {
+                if (row >= 0) {
+                    if (rowy < (ybot - 100)) {
+                        open = 0;
+                        if ((rdated == 1) && (rpriced == 0)) {
+                            open = 1;
+                        }
+                    } else {
+                        if ((first >= 0) && ((5 * first) >= (2 * ncols))) {
+                            any = 1;
+                        }
+                        if (rdated == 1) {
+                            block = 0;
+                            seen = 0;
+                            open = 0;
+                            if (rpriced == 0) {
+                                open = 1;
+                            }
+                        } else {
+                            if (!((seen == 0) && (open == 1))) {
+                                if ((first >= 0) && ((5 * first) >= (2 * ncols))) {
+                                    block = 1;
+                                }
+                            }
+                            seen = 1;
+                        }
+                    }
                 }
-                row = emon.Port.CellsAt(tc, c * Tcs);
-                first = -1;
+                if (c < cend) {
+                    row = emon.Port.CellsAt(tc, c * Tcs);
+                    rowy = emon.Port.CellsAt(tc, (c * Tcs) + 5);
+                    first = -1;
+                    rdated = 0;
+                    rpriced = 0;
+                }
             }
-            if ((emon.Port.CellsAt(tc, (c * Tcs) + 5) >= (ybot - 100)) && ((emon.Port.CellsAt(tc, (c * Tcs) + 9) > 0) && ((first < 0) && ((ncols < 3) || !TbCellValueOnly(wd, et, tc, tw, c))))) {
-                first = emon.Port.CellsAt(tc, (c * Tcs) + 1);
+            if (c < cend) {
+                if ((emon.Port.CellsAt(tc, (c * Tcs) + 9) > 0) && ((first < 0) && ((ncols < 3) || !TbCellValueOnly(wd, et, tc, tw, c)))) {
+                    first = emon.Port.CellsAt(tc, (c * Tcs) + 1);
+                }
+                if (emon.Port.CellsAt(tc, (c * Tcs) + 9) == 1) {
+                    if (TbSlashDate(wd, et, emon.Port.CellsAt(tw, emon.Port.CellsAt(tc, (c * Tcs) + 8))) == 1) {
+                        rdated = 1;
+                    }
+                }
+                if (emon.Port.CellsAt(tc, (c * Tcs) + 9) > 0) {
+                    if (TbCellSig(wd, et, tw, tc, c) != 0) {
+                        rpriced = 1;
+                    }
+                }
             }
             c += 1;
         }
-        if ((first >= 0) && ((5 * first) >= (2 * ncols))) {
-            return 1 == 1;
+        if (TbHeadOf(tb, j, i)) {
+            return any == 1;
         }
-        return 0 == 1;
+        return block == 1;
     }
     internal static bool TbPart(emon.Port.Cells tb, int j, int i, emon.Port.Cells tc, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tw) {
         // P12.2: is candidate j only a part of what candidate i reads: it lies in i's box or is its head (`tb-within`, `tb-head-of`) and is no more than three
@@ -1351,7 +1428,7 @@ public static class Table {
         // has) and `TB_ROWS_MORE` rows more, and a score no more than `TB_ROWS_SLACK` under j's.
         int a = j * Tagtable.Tbs;
         int b = i * Tagtable.Tbs;
-        return (TbWithin(tb, j, i) || TbHeadOf(tb, j, i)) && (!TbBlockBelow(tb, i, emon.Port.CellsAt(tb, a + 4), tc, wd, et, tw) && (((4 * (emon.Port.CellsAt(tb, a + 4) - emon.Port.CellsAt(tb, a + 2))) <= (3 * (emon.Port.CellsAt(tb, b + 4) - emon.Port.CellsAt(tb, b + 2)))) && ((emon.Port.CellsAt(tb, b + 7) >= (emon.Port.CellsAt(tb, a + 7) + TbRowsMore)) && ((((emon.Port.CellsAt(tb, b + 8) + 2) >= emon.Port.CellsAt(tb, a + 8)) || (emon.Port.CellsAt(tb, b + 7) >= (2 * emon.Port.CellsAt(tb, a + 7)))) && ((emon.Port.CellsAt(tb, b + 6) + TbRowsSlack) >= emon.Port.CellsAt(tb, a + 6))))));
+        return (TbWithin(tb, j, i) || TbHeadOf(tb, j, i)) && (!TbBlockBelow(tb, i, emon.Port.CellsAt(tb, a + 4), j, tc, wd, et, tw) && (((4 * (emon.Port.CellsAt(tb, a + 4) - emon.Port.CellsAt(tb, a + 2))) <= (3 * (emon.Port.CellsAt(tb, b + 4) - emon.Port.CellsAt(tb, b + 2)))) && ((emon.Port.CellsAt(tb, b + 7) >= (emon.Port.CellsAt(tb, a + 7) + TbRowsMore)) && ((((emon.Port.CellsAt(tb, b + 8) + 2) >= emon.Port.CellsAt(tb, a + 8)) || (emon.Port.CellsAt(tb, b + 7) >= (2 * emon.Port.CellsAt(tb, a + 7)))) && ((emon.Port.CellsAt(tb, b + 6) + TbRowsSlack) >= emon.Port.CellsAt(tb, a + 6))))));
     }
     internal static bool TbGridPeer(emon.Port.Cells tb, int a, int b, emon.Port.Cells tc, emon.Port.Cells tw) {
         int ab = a * Tagtable.Tbs;
@@ -11856,32 +11933,6 @@ public static class Table {
         emon.Port.CellsSet(tb, b + 4, emon.Port.CellsAt(rw, ((tails - 1) * Rws) + 7));
         emon.Port.CellsSet(tb, b + 31, emon.Port.CellsAt(tb, b + 31) | 2);
         return tails;
-    }
-    internal static int TbSlashDate(emon.Port.Cells wd, emon.Port.Cells et, int w) {
-        int ts = Evidence.WdGet(wd, w, Evidence.HdTstart());
-        int i = 0;
-        if (Evidence.WdGet(wd, w, Evidence.HdTlen()) != 5) {
-            return 0;
-        }
-        while (i < 5) {
-            if (i == 2) {
-                if (emon.Port.CellsAt(et, ts + i) != 47) {
-                    return 0;
-                }
-            } else if ((emon.Port.CellsAt(et, ts + i) < 48) || (emon.Port.CellsAt(et, ts + i) > 57)) {
-                return 0;
-            }
-            i += 1;
-        }
-        int a = ((emon.Port.CellsAt(et, ts) - 48) * 10) + (emon.Port.CellsAt(et, ts + 1) - 48);
-        int b = ((emon.Port.CellsAt(et, ts + 3) - 48) * 10) + (emon.Port.CellsAt(et, ts + 4) - 48);
-        if (((a < 1) || (a > 31)) || ((b < 1) || (b > 31))) {
-            return 0;
-        }
-        if ((a > 12) && (b > 12)) {
-            return 0;
-        }
-        return 1;
     }
     internal static int TbDateHeader(emon.Port.Cells wd, emon.Port.Cells et, int w) {
         if (TbColSem(wd, et, w) == 1) {

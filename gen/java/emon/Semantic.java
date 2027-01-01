@@ -12522,6 +12522,30 @@ public final class Semantic {
         }
         return -1;
     }
+    public static int siGridHeadingRow(emon.Port.Cells nodes, emon.Port.Cells text, int row) {
+        // D1283: a body row with text in one cell only, no date or amount in it: a section's heading inside the table
+        // (Citi's cardholder name, `Purchases Prior to 11/18/31`), not a record.
+        int c = Model.nodeFirstChild(nodes, row);
+        int filled = 0;
+        int cell = -1;
+        while (c >= 0) {
+            if (Model.nodeTextLen(nodes, c) > 0) {
+                filled += 1;
+                cell = c;
+            }
+            c = Model.nodeNext(nodes, c);
+        }
+        if (filled != 1) {
+            return 0;
+        }
+        if (siGridMmdd(nodes, text, cell) > 0) {
+            return 0;
+        }
+        if (siGridMoney(nodes, text, cell) != siGridMissing()) {
+            return 0;
+        }
+        return 1;
+    }
     public static int siGridCard(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int table, int scope, emon.Port.Cells result) {
         int width = Model.nodeAttrIntOr(nodes, attrs, table, Model.fkColumns(), 0);
         emon.Port.Cells dates = emon.Port.newCells();
@@ -12543,6 +12567,7 @@ public final class Semantic {
         int lead = -1;
         int open = 0;
         int priced = 0;
+        int dated = 0;
         emon.Port.cellsDrop(result, 0);
         if ((scope < 0) || (width < 3) || (width > 12)) {
             return 0;
@@ -12564,16 +12589,18 @@ public final class Semantic {
                     if (lead > 0) {
                         c = siGridCell(nodes, row, lead);
                     }
-                    if ((siGridRow(nodes, attrs, row, width) == 1) && (lead >= 0)) {
+                    if ((siGridRow(nodes, attrs, row, width) == 1) && ((lead >= 0) && (siGridHeadingRow(nodes, text, row) == 0))) {
                         if ((lead == 0) || (siGridMmdd(nodes, text, c) > 0)) {
                             rows += 1;
                             pos = 0;
                             priced = 0;
+                            dated = 0;
                             c = Model.nodeFirstChild(nodes, row);
                             while (c >= 0) {
                                 if (Model.nodeTextLen(nodes, c) > 0) {
                                     if (siGridMmdd(nodes, text, c) > 0) {
                                         emon.Port.cellsSet(dates, pos, emon.Port.cellsAt(dates, pos) + 1);
+                                        dated = 1;
                                     } else if (siGridMoney(nodes, text, c) != siGridMissing()) {
                                         emon.Port.cellsSet(money, pos, emon.Port.cellsAt(money, pos) + 1);
                                         priced = 1;
@@ -12586,7 +12613,8 @@ public final class Semantic {
                                 c = Model.nodeNext(nodes, c);
                             }
                             open = 0;
-                            if ((lead > 0) && (priced == 0)) {
+                            // D1283: a dated record without its amount, whether its first column is empty or holds the sale date.
+                            if ((dated == 1) && (priced == 0)) {
                                 open = 1;
                             }
                         } else {
