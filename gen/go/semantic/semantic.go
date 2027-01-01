@@ -12848,26 +12848,19 @@ func SiGridCell(nodes *port.Cells, row int32, at int32) int32 {
 }
 
 func siGridHeadingRow(nodes *port.Cells, text *port.Cells, row int32) int32 {
-	// D1283: a body row with text in one cell only, no date or amount in it: a section's heading inside the table
-	// (Citi's cardholder name, `Purchases Prior to 11/18/31`), not a record.
+	// D1283: a body row without a date or an amount in any cell is a heading inside the table (Citi's cardholder name,
+	// `Purchases Prior to 11/18/31`; D1284: a header line the table's head left in the body), not a record.
 	var c int32 = model.NodeFirstChild(nodes, row)
-	var filled int32 = 0
-	var cell int32 = -1
 	for c >= 0 {
 		if model.NodeTextLen(nodes, c) > 0 {
-			filled += 1
-			cell = c
+			if SiGridMmdd(nodes, text, c) > 0 {
+				return 0
+			}
+			if SiGridMoney(nodes, text, c) != SiGridMissing() {
+				return 0
+			}
 		}
 		c = model.NodeNext(nodes, c)
-	}
-	if filled != 1 {
-		return 0
-	}
-	if SiGridMmdd(nodes, text, cell) > 0 {
-		return 0
-	}
-	if SiGridMoney(nodes, text, cell) != SiGridMissing() {
-		return 0
 	}
 	return 1
 }
@@ -12981,6 +12974,12 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 	}
 	if ((date + 1) < width) && ((10 * port.CellsAt(dates, date+1)) >= (9 * rows)) {
 		post = date + 1
+	}
+	// D1284: a sale date left of the full column, in half the rows or more (a payment prints its post date only): the
+	// full column is the post date.
+	if (post < 0) && ((date > 0) && ((2 * port.CellsAt(dates, date-1)) >= rows)) {
+		post = date
+		date -= 1
 	}
 	j = width - 1
 	for (j >= 0) && (amount < 0) {

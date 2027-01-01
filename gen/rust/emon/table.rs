@@ -1354,9 +1354,9 @@ pub(crate) fn tb_slash_date(wd: &mut crate::port::Cells, et: &mut crate::port::C
 pub(crate) fn tb_block_below(tb: &mut crate::port::Cells, i: i32, ybot: i32, j: i32, tc: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> bool {
     // P12.2: has candidate i, below y `ybot`, a row that begins two in five of its columns from the first or further: a block of totals in the last columns
     // (an invoice's, D559: the table of the rules ends over it, and the whitespace reading that has it in is the worse for it).
-    // D1283: only the rows after the last dated row below (a one-word `mm/dd` cell) can be the block: the records go on until
-    // then. The first row after a dated row without an amount is no block: it is that record's line (a card's foreign amount).
-    // Under a part j that is the header (`tb-head-of`), any such row below still counts, as before.
+    // D1283, D1284: where the rows below show a card's shape, a dated row (a one-word `mm/dd` cell) without an amount and its
+    // amount on the line under it, the dated rows and those lines are records, never the block; only the rest count. Elsewhere any
+    // such row counts, as before (a ledger whose records keep their lines in their cells begins every row past its value dates).
     let cfirst: i32 = crate::port::cells_at(tb, (i * TBS) + 9);
     let cend: i32 = cfirst + crate::port::cells_at(tb, (i * TBS) + 10);
     let ncols: i32 = crate::port::cells_at(tb, (i * TBS) + 8);
@@ -1367,36 +1367,37 @@ pub(crate) fn tb_block_below(tb: &mut crate::port::Cells, i: i32, ybot: i32, j: 
     let mut rdated: i32 = 0;
     let mut rpriced: i32 = 0;
     let mut open: i32 = 0;
-    let mut seen: i32 = 0;
+    let mut late: i32 = 0;
+    let mut pair: i32 = 0;
     let mut any: i32 = 0;
     let mut block: i32 = 0;
+    if j < 0 {
+        return 0 == 1;
+    }
     while c <= cend {
         if (c == cend) || (crate::port::cells_at(tc, c * TCS) != row) {
             if row >= 0 {
-                if rowy < (ybot - 100) {
+                late = 0;
+                if (first >= 0) && ((5 * first) >= (2 * ncols)) {
+                    late = 1;
+                }
+                if (rowy >= (ybot - 100)) && (late == 1) {
+                    any = 1;
+                }
+                if rdated == 1 {
                     open = 0;
-                    if (rdated == 1) && (rpriced == 0) {
+                    if rpriced == 0 {
                         open = 1;
                     }
                 } else {
-                    if (first >= 0) && ((5 * first) >= (2 * ncols)) {
-                        any = 1;
-                    }
-                    if rdated == 1 {
-                        block = 0;
-                        seen = 0;
-                        open = 0;
-                        if rpriced == 0 {
-                            open = 1;
+                    if (rowy >= (ybot - 100)) && (late == 1) {
+                        if open == 0 {
+                            block = 1;
+                        } else if rpriced == 1 {
+                            pair = 1;
                         }
-                    } else {
-                        if !((seen == 0) && (open == 1)) {
-                            if (first >= 0) && ((5 * first) >= (2 * ncols)) {
-                                block = 1;
-                            }
-                        }
-                        seen = 1;
                     }
+                    open = 0;
                 }
             }
             if c < cend {
@@ -1424,10 +1425,10 @@ pub(crate) fn tb_block_below(tb: &mut crate::port::Cells, i: i32, ybot: i32, j: 
         }
         c += 1;
     }
-    if tb_head_of(tb, j, i) {
-        return any == 1;
+    if pair == 1 {
+        return block == 1;
     }
-    return block == 1;
+    return any == 1;
 }
 pub(crate) fn tb_part(tb: &mut crate::port::Cells, j: i32, i: i32, tc: &mut crate::port::Cells, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> bool {
     // P12.2: is candidate j only a part of what candidate i reads: it lies in i's box or is its head (`tb-within`, `tb-head-of`) and is no more than three
@@ -5538,9 +5539,36 @@ pub(crate) fn tb_head_rows_by_cue(tb: &mut crate::port::Cells, k: i32, wd: &mut 
     }
     return 0;
 }
+pub(crate) fn tb_row_dated_amount(tc: &mut crate::port::Cells, cfirst: i32, cend: i32, r: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
+    // D1284: has row r a one-word `mm/dd` cell and a cell of money with a currency sign: a dated record (a card's payment,
+    // its post date and `-$99.99`), never a header's row.
+    let mut c: i32 = cfirst;
+    let mut dated: i32 = 0;
+    let mut priced: i32 = 0;
+    while c < cend {
+        if crate::port::cells_at(tc, c * TCS) == r {
+            if crate::port::cells_at(tc, (c * TCS) + 9) == 1 {
+                if tb_slash_date(wd, et, crate::port::cells_at(tw, crate::port::cells_at(tc, (c * TCS) + 8))) == 1 {
+                    dated = 1;
+                }
+            }
+            if crate::port::cells_at(tc, (c * TCS) + 9) > 0 {
+                if (tb_cell_sig(wd, et, tw, tc, c) & 1) != 0 {
+                    priced = 1;
+                }
+            }
+        }
+        c += 1;
+    }
+    if (dated == 1) && (priced == 1) {
+        return 1;
+    }
+    return 0;
+}
 pub(crate) fn tb_head_rows(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
     // D1277: a header of two rows or more ends above its first row of formatted amounts (two cells with a currency sign,
-    // a decimal point or grouped thousands): that row is the first record, whatever cue took it.
+    // a decimal point or grouped thousands): that row is the first record, whatever cue took it. D1284: so is a row with a
+    // date and an amount (`tb-row-dated-amount`).
     let b: i32 = k * TBS;
     let cfirst: i32 = crate::port::cells_at(tb, b + 9);
     let cend: i32 = cfirst + crate::port::cells_at(tb, b + 10);
@@ -5548,6 +5576,9 @@ pub(crate) fn tb_head_rows(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::
     let mut r: i32 = 1;
     while r < h {
         if tb_row_formatted(tc, cfirst, cend, r, wd, et, tw) == 1 {
+            return r;
+        }
+        if tb_row_dated_amount(tc, cfirst, cend, r, wd, et, tw) == 1 {
             return r;
         }
         r += 1;

@@ -6865,15 +6865,14 @@
 ;; The result is [date column, post date column or -1, description column, amount column, dated rows].
 ;; A dated row has a date in the date column and an amount; a row with no date continues the one before.
 (defn ^I32 si-grid-heading-row [^Cells nodes ^Cells text ^I32 row]
-  (comment "D1283: a body row with text in one cell only, no date or amount in it: a section's heading inside the table")
-  (comment "(Citi's cardholder name, `Purchases Prior to 11/18/31`), not a record.")
-  (let [^:mut ^I32 c (node-first-child nodes row) ^:mut ^I32 filled 0 ^:mut ^I32 cell -1]
+  (comment "D1283: a body row without a date or an amount in any cell is a heading inside the table (Citi's cardholder name,")
+  (comment "`Purchases Prior to 11/18/31`; D1284: a header line the table's head left in the body), not a record.")
+  (let [^:mut ^I32 c (node-first-child nodes row)]
     (while (>= c 0)
-      (do (if (> (node-text-len nodes c) 0) (do (set filled (+ filled 1)) (set cell c)))
+      (do (if (> (node-text-len nodes c) 0)
+            (do (if (> (si-grid-mmdd nodes text c) 0) (return 0))
+                (if (!= (si-grid-money nodes text c) (si-grid-missing)) (return 0))))
           (set c (node-next nodes c))))
-    (if (!= filled 1) (return 0))
-    (if (> (si-grid-mmdd nodes text cell) 0) (return 0))
-    (if (!= (si-grid-money nodes text cell) (si-grid-missing)) (return 0))
     (return 1)))
 
 (defn ^:pub ^I32 si-grid-card [^Cells nodes ^Cells attrs ^Cells text ^I32 table ^I32 scope ^:mut ^Cells result]
@@ -6931,6 +6930,10 @@
           (set j (+ j 1))))
     (if (or (< date 0) (< (* 10 best) (* 9 rows))) (return 0))
     (if (and (< (+ date 1) width) (>= (* 10 (cells-at dates (+ date 1))) (* 9 rows))) (set post (+ date 1)))
+    (comment "D1284: a sale date left of the full column, in half the rows or more (a payment prints its post date only): the")
+    (comment "full column is the post date.")
+    (if (and (< post 0) (and (> date 0) (>= (* 2 (cells-at dates (- date 1))) rows)))
+      (do (set post date) (set date (- date 1))))
     (set j (- width 1))
     (while (and (>= j 0) (< amount 0))
       (do (if (and (!= j date) (!= j post) (>= (* 10 (cells-at money j)) (* 9 rows))) (set amount j))

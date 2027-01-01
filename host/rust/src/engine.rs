@@ -3579,10 +3579,15 @@ pub mod interpretation {
                     let mut row = node_first_child(&mut a.nodes, group);
                     while row >= 0 {
                         if si_grid_row(&mut a.nodes, &mut a.attrs, row, width) == 1 {
-                            let (mut d, mut m, mut pos) = (-1, -1, 0);
+                            let (mut d, mut p, mut m, mut pos) = (-1, -1, -1, 0);
                             let mut cell = node_first_child(&mut a.nodes, row);
-                            while cell >= 0 { if pos == date { d = cell; } if pos == amount { m = cell; } pos += 1; cell = node_next(&mut a.nodes, cell); }
-                            let dated = d >= 0 && si_grid_mmdd(&mut a.nodes, &mut a.text, d) > 0;
+                            while cell >= 0 {
+                                if pos == date { d = cell; } if pos == cells_at(card, 1) { p = cell; } if pos == amount { m = cell; }
+                                pos += 1; cell = node_next(&mut a.nodes, cell);
+                            }
+                            // D1284: a payment is dated by its post date alone.
+                            let dated = (d >= 0 && si_grid_mmdd(&mut a.nodes, &mut a.text, d) > 0)
+                                || (p >= 0 && si_grid_mmdd(&mut a.nodes, &mut a.text, p) > 0);
                             // D1280: or the line under a dated row, which prints a split record's amount.
                             let under = !dated && open;
                             if m >= 0 && (dated || under) {
@@ -3622,11 +3627,16 @@ pub mod interpretation {
                             if w != si_grid_missing() { amount = under; v = w; }
                         }
                     }
+                    // D1284: a record without its sale date (a payment) is dated by its post date.
+                    let mut date = date;
+                    if si_grid_mmdd(&mut a.nodes, &mut a.text, date) == 0 && cells_at(card, 1) >= 0 {
+                        date = cells[cells_at(card, 1) as usize];
+                    }
                     if si_grid_mmdd(&mut a.nodes, &mut a.text, date) > 0 && v != si_grid_missing() {
                         for (key, slot) in [("date", 0), ("post_date", 1), ("description", 2), ("amount", 3)] {
                             let pos = cells_at(card, slot);
                             if pos < 0 { continue; }
-                            let c = if key == "amount" { amount } else { cells[pos as usize] };
+                            let c = if key == "amount" { amount } else if key == "date" { date } else { cells[pos as usize] };
                             let Some((span_start, len)) = Self::cell_span(a, c) else { continue; };
                             let mut meta = record("cell", key);
                             meta.insert("tableId".into(), Integer(id));

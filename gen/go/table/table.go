@@ -1461,9 +1461,9 @@ func tbSlashDate(wd *port.Cells, et *port.Cells, w int32) int32 {
 func tbBlockBelow(tb *port.Cells, i int32, ybot int32, j int32, tc *port.Cells, wd *port.Cells, et *port.Cells, tw *port.Cells) bool {
 	// P12.2: has candidate i, below y `ybot`, a row that begins two in five of its columns from the first or further: a block of totals in the last columns
 	// (an invoice's, D559: the table of the rules ends over it, and the whitespace reading that has it in is the worse for it).
-	// D1283: only the rows after the last dated row below (a one-word `mm/dd` cell) can be the block: the records go on until
-	// then. The first row after a dated row without an amount is no block: it is that record's line (a card's foreign amount).
-	// Under a part j that is the header (`tb-head-of`), any such row below still counts, as before.
+	// D1283, D1284: where the rows below show a card's shape, a dated row (a one-word `mm/dd` cell) without an amount and its
+	// amount on the line under it, the dated rows and those lines are records, never the block; only the rest count. Elsewhere any
+	// such row counts, as before (a ledger whose records keep their lines in their cells begins every row past its value dates).
 	var cfirst int32 = port.CellsAt(tb, (i*tagtable.Tbs)+9)
 	var cend int32 = cfirst + port.CellsAt(tb, (i*tagtable.Tbs)+10)
 	var ncols int32 = port.CellsAt(tb, (i*tagtable.Tbs)+8)
@@ -1474,36 +1474,37 @@ func tbBlockBelow(tb *port.Cells, i int32, ybot int32, j int32, tc *port.Cells, 
 	var rdated int32 = 0
 	var rpriced int32 = 0
 	var open int32 = 0
-	var seen int32 = 0
+	var late int32 = 0
+	var pair int32 = 0
 	var any int32 = 0
 	var block int32 = 0
+	if j < 0 {
+		return 0 == 1
+	}
 	for c <= cend {
 		if (c == cend) || (port.CellsAt(tc, c*tcs) != row) {
 			if row >= 0 {
-				if rowy < (ybot - 100) {
+				late = 0
+				if (first >= 0) && ((5 * first) >= (2 * ncols)) {
+					late = 1
+				}
+				if (rowy >= (ybot - 100)) && (late == 1) {
+					any = 1
+				}
+				if rdated == 1 {
 					open = 0
-					if (rdated == 1) && (rpriced == 0) {
+					if rpriced == 0 {
 						open = 1
 					}
 				} else {
-					if (first >= 0) && ((5 * first) >= (2 * ncols)) {
-						any = 1
-					}
-					if rdated == 1 {
-						block = 0
-						seen = 0
-						open = 0
-						if rpriced == 0 {
-							open = 1
+					if (rowy >= (ybot - 100)) && (late == 1) {
+						if open == 0 {
+							block = 1
+						} else if rpriced == 1 {
+							pair = 1
 						}
-					} else {
-						if !((seen == 0) && (open == 1)) {
-							if (first >= 0) && ((5 * first) >= (2 * ncols)) {
-								block = 1
-							}
-						}
-						seen = 1
 					}
+					open = 0
 				}
 			}
 			if c < cend {
@@ -1531,10 +1532,10 @@ func tbBlockBelow(tb *port.Cells, i int32, ybot int32, j int32, tc *port.Cells, 
 		}
 		c += 1
 	}
-	if tbHeadOf(tb, j, i) {
-		return any == 1
+	if pair == 1 {
+		return block == 1
 	}
-	return block == 1
+	return any == 1
 }
 
 func tbPart(tb *port.Cells, j int32, i int32, tc *port.Cells, wd *port.Cells, et *port.Cells, tw *port.Cells) bool {
@@ -5778,9 +5779,37 @@ func tbHeadRowsByCue(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc
 	return 0
 }
 
+func tbRowDatedAmount(tc *port.Cells, cfirst int32, cend int32, r int32, wd *port.Cells, et *port.Cells, tw *port.Cells) int32 {
+	// D1284: has row r a one-word `mm/dd` cell and a cell of money with a currency sign: a dated record (a card's payment,
+	// its post date and `-$99.99`), never a header's row.
+	var c int32 = cfirst
+	var dated int32 = 0
+	var priced int32 = 0
+	for c < cend {
+		if port.CellsAt(tc, c*tcs) == r {
+			if port.CellsAt(tc, (c*tcs)+9) == 1 {
+				if tbSlashDate(wd, et, port.CellsAt(tw, port.CellsAt(tc, (c*tcs)+8))) == 1 {
+					dated = 1
+				}
+			}
+			if port.CellsAt(tc, (c*tcs)+9) > 0 {
+				if (tbCellSig(wd, et, tw, tc, c) & 1) != 0 {
+					priced = 1
+				}
+			}
+		}
+		c += 1
+	}
+	if (dated == 1) && (priced == 1) {
+		return 1
+	}
+	return 0
+}
+
 func tbHeadRows(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
 	// D1277: a header of two rows or more ends above its first row of formatted amounts (two cells with a currency sign,
-	// a decimal point or grouped thousands): that row is the first record, whatever cue took it.
+	// a decimal point or grouped thousands): that row is the first record, whatever cue took it. D1284: so is a row with a
+	// date and an amount (`tb-row-dated-amount`).
 	var b int32 = k * tagtable.Tbs
 	var cfirst int32 = port.CellsAt(tb, b+9)
 	var cend int32 = cfirst + port.CellsAt(tb, b+10)
@@ -5788,6 +5817,9 @@ func tbHeadRows(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *por
 	var r int32 = 1
 	for r < h {
 		if tbRowFormatted(tc, cfirst, cend, r, wd, et, tw) == 1 {
+			return r
+		}
+		if tbRowDatedAmount(tc, cfirst, cend, r, wd, et, tw) == 1 {
 			return r
 		}
 		r += 1

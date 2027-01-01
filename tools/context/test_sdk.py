@@ -1997,8 +1997,11 @@ class SDK(unittest.TestCase):
     def test_a_card_record_with_its_sale_date_takes_the_amount_on_its_foreign_line(self):
         # D1283: Citi prints a rule under every line, both dates and the merchant on a record's first line and the
         # foreign amount with the charge on the second, under a cardholder's name and a `Purchases Prior to` heading.
-        words = [(36, 225, "EXAMPLE A HOLDER"), (36, 240, "Sale"), (99, 240, "Post"), (36, 246, "Date"), (99, 246, "Date"),
-                 (162, 246, "Description"), (540, 246, "Amount"), (36, 253, "Purchases Prior to 11/18/31")]
+        # D1284: the payment above them prints its post date only, and the header ends over it.
+        words = [(36, 60, "Billing Period: 10/19/31-11/18/31"), (36, 190, "Sale"), (99, 190, "Post"), (36, 199, "Date"), (99, 199, "Date"),
+                 (162, 199, "Description"), (540, 199, "Amount"), (36, 210, "Payments, Credits and Adjustments"),
+                 (99, 218, "11/12"), (162, 218, "ONLINE PAYMENT, THANK YOU"), (540, 218, "-$75.00"),
+                 (36, 236, "EXAMPLE A HOLDER"), (36, 253, "Purchases Prior to 11/18/31")]
         y = 266.0
         for d in range(3):
             words += [(36, y, "11/%02d" % (d + 3)), (99, y, "11/%02d" % (d + 4)),
@@ -2006,7 +2009,7 @@ class SDK(unittest.TestCase):
                       (180, y + 13, "1,%03d.50 MEXICAN PESO" % (100 * d)), (546, y + 13, "$%d.25" % (60 + d))]
             y += 25
         words += [(36, y + 20, "Fees Charged"), (36, y + 38, "TOTAL FEES FOR THIS PERIOD"), (552, y + 38, "$0.00")]
-        rules = [231, 259] + [t + 2 for t in sorted({yy for _, yy, _ in words if 266 <= yy < y})]
+        rules = [187, 204, 222] + [t + 2 for t in sorted({yy for _, yy, _ in words if 266 <= yy < y})]
         stream = (b"q 0.5 w " + b" ".join(b"36 %.1f m 576 %.1f l S" % (792 - r, 792 - r) for r in rules) + b" Q BT /F1 9 Tf "
                   + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - yy, t.encode("latin1")) for x, yy, t in words)
                   + b" ET")
@@ -2019,7 +2022,9 @@ class SDK(unittest.TestCase):
             for c in n.get("children", []): walk(c)
         walk(out["document"]["body"])
         amounts = sorted(m.get("amount") for m in records if m.get("kind") == "cell" and m.get("key") == "amount")
-        self.assertEqual(["60.25", "61.25", "62.25"], amounts)
+        self.assertEqual(["-75.00", "60.25", "61.25", "62.25"], amounts)
+        dates = sorted(m.get("iso") for m in records if m.get("kind") == "cell" and m.get("key") == "date")
+        self.assertEqual(["2031-11-03", "2031-11-04", "2031-11-05", "2031-11-12"], dates)
 
     def test_lines_between_two_rules_are_one_row(self):
         # D1274: a card statement ruled under every transaction prints a foreign charge's amount, currency and

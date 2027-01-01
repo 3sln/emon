@@ -12523,26 +12523,19 @@ public final class Semantic {
         return -1;
     }
     public static int siGridHeadingRow(emon.Port.Cells nodes, emon.Port.Cells text, int row) {
-        // D1283: a body row with text in one cell only, no date or amount in it: a section's heading inside the table
-        // (Citi's cardholder name, `Purchases Prior to 11/18/31`), not a record.
+        // D1283: a body row without a date or an amount in any cell is a heading inside the table (Citi's cardholder name,
+        // `Purchases Prior to 11/18/31`; D1284: a header line the table's head left in the body), not a record.
         int c = Model.nodeFirstChild(nodes, row);
-        int filled = 0;
-        int cell = -1;
         while (c >= 0) {
             if (Model.nodeTextLen(nodes, c) > 0) {
-                filled += 1;
-                cell = c;
+                if (siGridMmdd(nodes, text, c) > 0) {
+                    return 0;
+                }
+                if (siGridMoney(nodes, text, c) != siGridMissing()) {
+                    return 0;
+                }
             }
             c = Model.nodeNext(nodes, c);
-        }
-        if (filled != 1) {
-            return 0;
-        }
-        if (siGridMmdd(nodes, text, cell) > 0) {
-            return 0;
-        }
-        if (siGridMoney(nodes, text, cell) != siGridMissing()) {
-            return 0;
         }
         return 1;
     }
@@ -12655,6 +12648,12 @@ public final class Semantic {
         }
         if (((date + 1) < width) && ((10 * emon.Port.cellsAt(dates, date + 1)) >= (9 * rows))) {
             post = date + 1;
+        }
+        // D1284: a sale date left of the full column, in half the rows or more (a payment prints its post date only): the
+        // full column is the post date.
+        if ((post < 0) && ((date > 0) && ((2 * emon.Port.cellsAt(dates, date - 1)) >= rows))) {
+            post = date;
+            date -= 1;
         }
         j = width - 1;
         while ((j >= 0) && (amount < 0)) {

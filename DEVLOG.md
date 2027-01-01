@@ -23746,3 +23746,30 @@ second, a cardholder's name and `Purchases Prior to` heading rows):
   The fourth, the payment, sits in the head rowgroup (the header ends
   at the first formatted row, D1277, which is under it). Open.
 - [ ] **Signed off** (maintainer)
+
+### D1284: a card's payment row is a record, dated by its post date
+
+03's fourth transaction, the payment, sat in the table's head rowgroup:
+the header ran down to it, as it prints a post date and one amount (not
+the two formatted numbers of D1277's cut).
+
+- [x] `tb-row-dated-amount`: the header also ends above a row with a
+  one-word `mm/dd` cell and a cell of money with a currency sign.
+- [x] `si-grid-card`: when the full date column has a column left of
+  it with dates in half the rows or more, that is the sale date and the
+  full one the post date (a payment prints its post date only). The
+  host dates such a record by its post date, and counts it in the
+  sign convention.
+- [x] `si-grid-heading-row` now skips any body row without a date or
+  an amount in any cell (a header line the head left in the body), not
+  only one-cell rows.
+- [x] `tb-block-below` (D1283) reworked: the card's rule applies only
+  where the rows below show its shape (a dated row without an amount
+  and its amount on the next line). There the dated rows and those
+  lines are never a block, the rest are. Elsewhere any late row counts,
+  as before P12.2. This also lets the header part join the whole.
+- [x] SDK test (extended): a payment with its post date only, under its
+  own heading, above the purchases; the four amounts and their dates.
+  It fails on 03f886e0.
+- [x] Miser (index-only, counts): 91 of 96 exact, from 90; 03 4 of 4.
+- [ ] **Signed off** (maintainer)

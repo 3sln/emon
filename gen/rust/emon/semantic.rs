@@ -12534,26 +12534,19 @@ pub fn si_grid_cell(nodes: &mut crate::port::Cells, row: i32, at: i32) -> i32 {
     return -1;
 }
 pub(crate) fn si_grid_heading_row(nodes: &mut crate::port::Cells, text: &mut crate::port::Cells, row: i32) -> i32 {
-    // D1283: a body row with text in one cell only, no date or amount in it: a section's heading inside the table
-    // (Citi's cardholder name, `Purchases Prior to 11/18/31`), not a record.
+    // D1283: a body row without a date or an amount in any cell is a heading inside the table (Citi's cardholder name,
+    // `Purchases Prior to 11/18/31`; D1284: a header line the table's head left in the body), not a record.
     let mut c: i32 = node_first_child(nodes, row);
-    let mut filled: i32 = 0;
-    let mut cell: i32 = -1;
     while c >= 0 {
         if node_text_len(nodes, c) > 0 {
-            filled += 1;
-            cell = c;
+            if si_grid_mmdd(nodes, text, c) > 0 {
+                return 0;
+            }
+            if si_grid_money(nodes, text, c) != si_grid_missing() {
+                return 0;
+            }
         }
         c = node_next(nodes, c);
-    }
-    if filled != 1 {
-        return 0;
-    }
-    if si_grid_mmdd(nodes, text, cell) > 0 {
-        return 0;
-    }
-    if si_grid_money(nodes, text, cell) != si_grid_missing() {
-        return 0;
     }
     return 1;
 }
@@ -12666,6 +12659,12 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
     }
     if ((date + 1) < width) && ((10 * crate::port::cells_at(dates, date + 1)) >= (9 * rows)) {
         post = date + 1;
+    }
+    // D1284: a sale date left of the full column, in half the rows or more (a payment prints its post date only): the
+    // full column is the post date.
+    if (post < 0) && ((date > 0) && ((2 * crate::port::cells_at(dates, date - 1)) >= rows)) {
+        post = date;
+        date -= 1;
     }
     j = width - 1;
     while (j >= 0) && (amount < 0) {
