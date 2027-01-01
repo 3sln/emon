@@ -23550,3 +23550,29 @@ table, its balance column as the amount.
 - [ ] arq-fictional: 15 date cells for 18 body rows; find which rows
   give none.
 - [ ] **Signed off** (maintainer)
+
+### D1277: a header ends above its first row of amounts
+
+arq-fictional's account statement put its column names and its first
+transaction (`Sep 02 USDs sale – $ 23.45 MXN $ 422.10 …`) in one
+header group, in both its tables; the card reading (D1275) then skipped
+that row. A public report (pdfa-eng-wds_15) had seven income lines with
+amounts in its header under `INCOME`.
+
+- [x] `tb-head-rows` wraps the cues (`tb-head-rows-by-cue`): a header
+  of two rows or more ends above its first row with two formatted
+  amounts (a currency sign, a decimal point or grouped thousands). A
+  year or a count does not end it.
+- [x] Not landed that way (cc278): trimming formatted rows from the
+  end stopped at the report's `Other Income (FY2020)` line, which has no
+  amounts, and left six income lines in the header.
+- [x] cc279 against 277: arq-fictional gains its two first
+  transactions (17 dated card rows); pdfa-eng-wds_15's header is
+  `INCOME` alone. Nothing else changed: 81 pins, holdout, res, 137
+  replays, receipts, sdk, 1,923 laws on four targets; no drift.
+- [x] No synthetic reproduction: a page with a rule under the first
+  record, or with smaller column names, reads correctly before the
+  change too. The two records above are compared on every run.
+- [ ] Find which cue took the first record (the names are 6.75 pt, the
+  rows 9 pt, in two greys).
+- [ ] **Signed off** (maintainer)

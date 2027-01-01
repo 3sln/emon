@@ -5411,7 +5411,7 @@ pub(crate) fn tb_row_formatted(tc: &mut crate::port::Cells, cfirst: i32, cend: i
     }
     return 0;
 }
-pub(crate) fn tb_head_rows(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
+pub(crate) fn tb_head_rows_by_cue(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
     // How many leading rows are the header: the rows above the top rule that line up with the body's columns (D557: field 22,
     // written when the candidate was built), a header the producer set in another type is a header whatever the first body row is;
     // else the bold ones (a table of bold rows has none, and a header is
@@ -5460,6 +5460,22 @@ pub(crate) fn tb_head_rows(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::
         }
     }
     return 0;
+}
+pub(crate) fn tb_head_rows(tb: &mut crate::port::Cells, k: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
+    // D1277: a header of two rows or more ends above its first row of formatted amounts (two cells with a currency sign,
+    // a decimal point or grouped thousands): that row is the first record, whatever cue took it.
+    let b: i32 = k * TBS;
+    let cfirst: i32 = crate::port::cells_at(tb, b + 9);
+    let cend: i32 = cfirst + crate::port::cells_at(tb, b + 10);
+    let h: i32 = tb_head_rows_by_cue(tb, k, wd, et, tc, tw);
+    let mut r: i32 = 1;
+    while r < h {
+        if tb_row_formatted(tc, cfirst, cend, r, wd, et, tw) == 1 {
+            return r;
+        }
+        r += 1;
+    }
+    return h;
 }
 pub(crate) fn tb_foot_rows(tb: &mut crate::port::Cells, k: i32, nhead: i32, wd: &mut crate::port::Cells, et: &mut crate::port::Cells, tc: &mut crate::port::Cells, tw: &mut crate::port::Cells) -> i32 {
     // 1 when the last row is bold and the row above it is not, with at least two body rows; else 0.

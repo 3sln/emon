@@ -5403,7 +5403,7 @@ public static class Table {
         }
         return 0;
     }
-    internal static int TbHeadRows(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
+    internal static int TbHeadRowsByCue(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
         // How many leading rows are the header: the rows above the top rule that line up with the body's columns (D557: field 22,
         // written when the candidate was built), a header the producer set in another type is a header whatever the first body row is;
         // else the bold ones (a table of bold rows has none, and a header is
@@ -5452,6 +5452,22 @@ public static class Table {
             }
         }
         return 0;
+    }
+    internal static int TbHeadRows(emon.Port.Cells tb, int k, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
+        // D1277: a header of two rows or more ends above its first row of formatted amounts (two cells with a currency sign,
+        // a decimal point or grouped thousands): that row is the first record, whatever cue took it.
+        int b = k * Tagtable.Tbs;
+        int cfirst = emon.Port.CellsAt(tb, b + 9);
+        int cend = cfirst + emon.Port.CellsAt(tb, b + 10);
+        int h = TbHeadRowsByCue(tb, k, wd, et, tc, tw);
+        int r = 1;
+        while (r < h) {
+            if (TbRowFormatted(tc, cfirst, cend, r, wd, et, tw) == 1) {
+                return r;
+            }
+            r += 1;
+        }
+        return h;
     }
     internal static int TbFootRows(emon.Port.Cells tb, int k, int nhead, emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells tc, emon.Port.Cells tw) {
         // 1 when the last row is bold and the row above it is not, with at least two body rows; else 0.

@@ -5649,7 +5649,7 @@ func tbRowFormatted(tc *port.Cells, cfirst int32, cend int32, r int32, wd *port.
 	return 0
 }
 
-func tbHeadRows(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
+func tbHeadRowsByCue(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
 	// How many leading rows are the header: the rows above the top rule that line up with the body's columns (D557: field 22,
 	// written when the candidate was built), a header the producer set in another type is a header whatever the first body row is;
 	// else the bold ones (a table of bold rows has none, and a header is
@@ -5698,6 +5698,23 @@ func tbHeadRows(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *por
 		}
 	}
 	return 0
+}
+
+func tbHeadRows(tb *port.Cells, k int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
+	// D1277: a header of two rows or more ends above its first row of formatted amounts (two cells with a currency sign,
+	// a decimal point or grouped thousands): that row is the first record, whatever cue took it.
+	var b int32 = k * tagtable.Tbs
+	var cfirst int32 = port.CellsAt(tb, b+9)
+	var cend int32 = cfirst + port.CellsAt(tb, b+10)
+	var h int32 = tbHeadRowsByCue(tb, k, wd, et, tc, tw)
+	var r int32 = 1
+	for r < h {
+		if tbRowFormatted(tc, cfirst, cend, r, wd, et, tw) == 1 {
+			return r
+		}
+		r += 1
+	}
+	return h
 }
 
 func tbFootRows(tb *port.Cells, k int32, nhead int32, wd *port.Cells, et *port.Cells, tc *port.Cells, tw *port.Cells) int32 {
