@@ -2805,14 +2805,54 @@
           (set r (+ r 1))))
     (return (and (>= last 0) (and (< (- last ra) 6) (>= (- rb ra) (* 2 (+ (- last ra) 1))))))))
 
-(defn ^I32 tb-channels [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 ra ^I32 rb ^I32 allow ^I32 minw
-                        ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en]
+;; D1290: a row of a label and its amount at the right, in two chunks, the label where the heading starts:
+;; `Total Fees for This Period ... $9.99`.
+(defn ^Bool tb-label-amount-row [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 r ^I32 head]
+  (comment "Its label starts where the heading does, within the text size (an invoice's `Subtotal` under its prices does not).")
+  (if (> (tb-abs (- (cells-at rw (+ (* r RWS) 4)) (cells-at rw (+ (* head RWS) 4)))) (cells-at rw (+ (* head RWS) 3)))
+    (return (== 0 1)))
+  (let [^I32 f (cells-at rw (+ (* r RWS) 8)) ^I32 last (+ (cells-at rw (* r RWS)) (- (cells-at rw (+ (* r RWS) 1)) 1))
+        ^I32 lw (cells-at wl last) ^:mut ^I32 k 0 ^:mut ^I32 w 0]
+    (if (!= (cells-at rw (+ (* r RWS) 9)) 2) (return (== 0 1)))
+    (if (> (cells-at sg (+ (* (+ f 1) SGS) 4)) 2) (return (== 0 1)))
+    (if (not (pf-money-word et (wd-get wd lw (hd-tstart)) (wd-get wd lw (hd-tlen)) (== 0 1))) (return (== 0 1)))
+    (while (< k (cells-at sg (+ (* f SGS) 4)))
+      (do (set w (cells-at wl (+ (cells-at sg (+ (* f SGS) 3)) k)))
+          (if (pf-money-word et (wd-get wd w (hd-tstart)) (wd-get wd w (hd-tlen)) (== 0 1)) (return (== 0 1)))
+          (set k (+ k 1))))
+    (return (== 1 1))))
+
+;; D1290: the first heading (three chunks or more, no word with a digit) of the rows ra..rb when two records under it
+;; (three chunks or more, the last word money) follow; -1 for none.
+(defn ^I32 tb-headed-columns [^Cells wd ^Cells et ^Cells wl ^Cells rw ^I32 ra ^I32 rb]
+  (let [^:mut ^I32 r ra ^:mut ^I32 n 0 ^:mut ^I32 head -1 ^:mut ^I32 k 0 ^:mut ^I32 digit 0]
+    (while (< r rb)
+      (do (if (>= (cells-at rw (+ (* r RWS) 9)) 3)
+            (do (if (and (>= head 0)
+                         (pf-money-word et (wd-get wd (cells-at wl (+ (cells-at rw (* r RWS)) (- (cells-at rw (+ (* r RWS) 1)) 1))) (hd-tstart))
+                                        (wd-get wd (cells-at wl (+ (cells-at rw (* r RWS)) (- (cells-at rw (+ (* r RWS) 1)) 1))) (hd-tlen)) (== 0 1)))
+                  (set n (+ n 1)))
+                (set digit 0)
+                (set k 0)
+                (while (< k (cells-at rw (+ (* r RWS) 1)))
+                  (do (if (tb-word-digit wd et (cells-at wl (+ (cells-at rw (* r RWS)) k))) (set digit 1))
+                      (set k (+ k 1))))
+                (if (and (== digit 0) (< head 0)) (set head r))))
+          (set r (+ r 1))))
+    (if (and (>= n 2) (>= head 0)) (return head))
+    (return -1)))
+
+(defn ^I32 tb-channels-pass [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 ra ^I32 rb ^I32 allow ^I32 minw
+                             ^I32 headed ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en]
   (comment "The channels of rows ra..rb: the stretches of the x axis, at least minw wide, that at most `allow` of the")
   (comment "tabular rows' words (rows of two chunks or more) cover. `st` and `en` are scratch. Answers how many.")
   (comment "D1235 (ICDAR us-020, eu-001): a channel that some words cross (a header set right over its figures, `National desired` reaching")
   (comment "left from the column's right edge) is cut through its widest stretch no word covers, when that is minw wide: its midpoint is no")
   (comment "gutter, and `tb-col-of` put the crossing words in the column before. Only a channel whose midpoint the header's lines cover")
   (comment "(`tb-head-covers`): elsewhere the cut and the columns' extents are what they were (a spanning `December 31,`'s alignment, a receipt's boxes).")
+  (comment "D1290 (Miser 02, a card statement's continuation page): under a heading of three columns or more, with a second row of")
+  (comment "as many, a row under it of a label and its amount (`Total Fees for This Period`) covers no channel: it spans the columns before")
+  (comment "its amount, and the two records under `Trans Date  Post Date  Description` keep their columns.")
   (let [^:mut ^I32 r ra
         ^:mut ^I32 k 0
         ^:mut ^I32 sty 0
@@ -2827,7 +2867,7 @@
     (cells-drop st 0)
     (cells-drop en 0)
     (while (< r rb)
-      (do (if (>= (cells-at rw (+ (* r RWS) 9)) 2)
+      (do (if (and (>= (cells-at rw (+ (* r RWS) 9)) 2) (or (< headed 0) (<= r headed) (not (tb-label-amount-row wd et wl rw sg r headed))))
             (do (set k 0)
                 (set sty (tb-currency-style wd et wl (cells-at rw (* r RWS)) (cells-at rw (+ (* r RWS) 1))))
                 (while (< k (cells-at rw (+ (* r RWS) 1)))
@@ -2887,6 +2927,40 @@
         (do (cells-push ch zbs) (cells-push ch zbe))
         (do (cells-push ch cs) (cells-push ch ce))))
     (return (quot (cells-len ch) 2)))))
+
+(defn ^I32 tb-channel-put [^:mut ^Cells ch ^I32 a ^I32 b]
+  (comment "D1290: the channel a..b in its place among the channels `ch` (pairs in order of x).")
+  (let [^I32 n (quot (cells-len ch) 2) ^:mut ^I32 at 0 ^:mut ^I32 i 0 ^:mut ^I32 k 0]
+    (while (< i n)
+      (do (if (< (cells-at ch (* i 2)) a) (set at (+ at 1)))
+          (set i (+ i 1))))
+    (cells-push ch 0)
+    (cells-push ch 0)
+    (set k (- (cells-len ch) 1))
+    (while (>= k (+ (* at 2) 2))
+      (do (cells-set ch k (cells-at ch (- k 2)))
+          (set k (- k 1))))
+    (cells-set ch (* at 2) a)
+    (cells-set ch (+ (* at 2) 1) b)
+    (return 1)))
+
+(defn ^I32 tb-channels [^Cells wd ^Cells et ^Cells wl ^Cells rw ^Cells sg ^I32 ra ^I32 rb ^I32 allow ^I32 minw
+                        ^:mut ^Cells ch ^:mut ^Cells st ^:mut ^Cells en]
+  (comment "D1290: the channels of every row, then those the rows under a heading open without its label-amount rows,")
+  (comment "added where none of the first lies: a channel that was there keeps its extent (a spanning total's `Combined total`).")
+  (let [^I32 headed (tb-headed-columns wd et wl rw ra rb) ^Cells more (new-cells) ^:mut ^I32 i 0 ^:mut ^I32 j 0 ^:mut ^I32 clear 0
+        ^:mut ^I32 n (tb-channels-pass wd et wl rw sg ra rb allow minw -1 ch st en)]
+    (if (< headed 0) (return n))
+    (tb-channels-pass wd et wl rw sg ra rb allow minw headed more st en)
+    (while (< i (cells-len more))
+      (do (set clear 1)
+          (set j 0)
+          (while (< j (cells-len ch))
+            (do (if (and (< (cells-at more i) (cells-at ch (+ j 1))) (> (cells-at more (+ i 1)) (cells-at ch j))) (set clear 0))
+                (set j (+ j 2))))
+          (if (== clear 1) (do (tb-channel-put ch (cells-at more i) (cells-at more (+ i 1))) (set n (+ n 1))))
+          (set i (+ i 2))))
+    (return (quot (cells-len ch) 2))))
 
 (defn ^I32 tb-col-of [^Cells ch ^I32 x]
   (comment "The column of x: how many channel midpoints are at or before it.")

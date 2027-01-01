@@ -3432,13 +3432,74 @@ public final class Table {
         }
         return (last >= 0) && (((last - ra) < 6) && ((rb - ra) >= (2 * ((last - ra) + 1))));
     }
-    public static int tbChannels(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int ra, int rb, int allow, int minw, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en) {
+    public static boolean tbLabelAmountRow(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int r, int head) {
+        // Its label starts where the heading does, within the text size (an invoice's `Subtotal` under its prices does not).
+        if (tbAbs(emon.Port.cellsAt(rw, (r * RWS) + 4) - emon.Port.cellsAt(rw, (head * RWS) + 4)) > emon.Port.cellsAt(rw, (head * RWS) + 3)) {
+            return 0 == 1;
+        }
+        int f = emon.Port.cellsAt(rw, (r * RWS) + 8);
+        int last = emon.Port.cellsAt(rw, r * RWS) + (emon.Port.cellsAt(rw, (r * RWS) + 1) - 1);
+        int lw = emon.Port.cellsAt(wl, last);
+        int k = 0;
+        int w = 0;
+        if (emon.Port.cellsAt(rw, (r * RWS) + 9) != 2) {
+            return 0 == 1;
+        }
+        if (emon.Port.cellsAt(sg, ((f + 1) * SGS) + 4) > 2) {
+            return 0 == 1;
+        }
+        if (!Profile.pfMoneyWord(et, Evidence.wdGet(wd, lw, Evidence.hdTstart()), Evidence.wdGet(wd, lw, Evidence.hdTlen()), 0 == 1)) {
+            return 0 == 1;
+        }
+        while (k < emon.Port.cellsAt(sg, (f * SGS) + 4)) {
+            w = emon.Port.cellsAt(wl, emon.Port.cellsAt(sg, (f * SGS) + 3) + k);
+            if (Profile.pfMoneyWord(et, Evidence.wdGet(wd, w, Evidence.hdTstart()), Evidence.wdGet(wd, w, Evidence.hdTlen()), 0 == 1)) {
+                return 0 == 1;
+            }
+            k += 1;
+        }
+        return 1 == 1;
+    }
+    public static int tbHeadedColumns(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, int ra, int rb) {
+        int r = ra;
+        int n = 0;
+        int head = -1;
+        int k = 0;
+        int digit = 0;
+        while (r < rb) {
+            if (emon.Port.cellsAt(rw, (r * RWS) + 9) >= 3) {
+                if ((head >= 0) && Profile.pfMoneyWord(et, Evidence.wdGet(wd, emon.Port.cellsAt(wl, emon.Port.cellsAt(rw, r * RWS) + (emon.Port.cellsAt(rw, (r * RWS) + 1) - 1)), Evidence.hdTstart()), Evidence.wdGet(wd, emon.Port.cellsAt(wl, emon.Port.cellsAt(rw, r * RWS) + (emon.Port.cellsAt(rw, (r * RWS) + 1) - 1)), Evidence.hdTlen()), 0 == 1)) {
+                    n += 1;
+                }
+                digit = 0;
+                k = 0;
+                while (k < emon.Port.cellsAt(rw, (r * RWS) + 1)) {
+                    if (tbWordDigit(wd, et, emon.Port.cellsAt(wl, emon.Port.cellsAt(rw, r * RWS) + k))) {
+                        digit = 1;
+                    }
+                    k += 1;
+                }
+                if ((digit == 0) && (head < 0)) {
+                    head = r;
+                }
+            }
+            r += 1;
+        }
+        if ((n >= 2) && (head >= 0)) {
+            return head;
+        }
+        return -1;
+    }
+    public static int tbChannelsPass(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int ra, int rb, int allow, int minw, int headed, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en) {
         // The channels of rows ra..rb: the stretches of the x axis, at least minw wide, that at most `allow` of the
         // tabular rows' words (rows of two chunks or more) cover. `st` and `en` are scratch. Answers how many.
         // D1235 (ICDAR us-020, eu-001): a channel that some words cross (a header set right over its figures, `National desired` reaching
         // left from the column's right edge) is cut through its widest stretch no word covers, when that is minw wide: its midpoint is no
         // gutter, and `tb-col-of` put the crossing words in the column before. Only a channel whose midpoint the header's lines cover
         // (`tb-head-covers`): elsewhere the cut and the columns' extents are what they were (a spanning `December 31,`'s alignment, a receipt's boxes).
+        // D1290 (Miser 02, a card statement's continuation page): under a heading of three columns or more, with a second row of
+        // as many, a row under it of a label and its amount (`Total Fees for This Period`) covers no channel: it spans the columns before
+        // its amount, and the two records under `Trans Date  Post Date  Description` keep their columns.
         int r = ra;
         int k = 0;
         int sty = 0;
@@ -3456,7 +3517,7 @@ public final class Table {
         emon.Port.cellsDrop(st, 0);
         emon.Port.cellsDrop(en, 0);
         while (r < rb) {
-            if (emon.Port.cellsAt(rw, (r * RWS) + 9) >= 2) {
+            if ((emon.Port.cellsAt(rw, (r * RWS) + 9) >= 2) && ((headed < 0) || (r <= headed) || !tbLabelAmountRow(wd, et, wl, rw, sg, r, headed))) {
                 k = 0;
                 sty = tbCurrencyStyle(wd, et, wl, emon.Port.cellsAt(rw, r * RWS), emon.Port.cellsAt(rw, (r * RWS) + 1));
                 while (k < emon.Port.cellsAt(rw, (r * RWS) + 1)) {
@@ -3553,6 +3614,59 @@ public final class Table {
                 emon.Port.cellsPush(ch, cs);
                 emon.Port.cellsPush(ch, ce);
             }
+        }
+        return emon.Port.cellsLen(ch) / 2;
+    }
+    public static int tbChannelPut(emon.Port.Cells ch, int a, int b) {
+        // D1290: the channel a..b in its place among the channels `ch` (pairs in order of x).
+        int n = emon.Port.cellsLen(ch) / 2;
+        int at = 0;
+        int i = 0;
+        int k = 0;
+        while (i < n) {
+            if (emon.Port.cellsAt(ch, i * 2) < a) {
+                at += 1;
+            }
+            i += 1;
+        }
+        emon.Port.cellsPush(ch, 0);
+        emon.Port.cellsPush(ch, 0);
+        k = emon.Port.cellsLen(ch) - 1;
+        while (k >= ((at * 2) + 2)) {
+            emon.Port.cellsSet(ch, k, emon.Port.cellsAt(ch, k - 2));
+            k -= 1;
+        }
+        emon.Port.cellsSet(ch, at * 2, a);
+        emon.Port.cellsSet(ch, (at * 2) + 1, b);
+        return 1;
+    }
+    public static int tbChannels(emon.Port.Cells wd, emon.Port.Cells et, emon.Port.Cells wl, emon.Port.Cells rw, emon.Port.Cells sg, int ra, int rb, int allow, int minw, emon.Port.Cells ch, emon.Port.Cells st, emon.Port.Cells en) {
+        // D1290: the channels of every row, then those the rows under a heading open without its label-amount rows,
+        // added where none of the first lies: a channel that was there keeps its extent (a spanning total's `Combined total`).
+        int headed = tbHeadedColumns(wd, et, wl, rw, ra, rb);
+        emon.Port.Cells more = emon.Port.newCells();
+        int i = 0;
+        int j = 0;
+        int clear = 0;
+        int n = tbChannelsPass(wd, et, wl, rw, sg, ra, rb, allow, minw, -1, ch, st, en);
+        if (headed < 0) {
+            return n;
+        }
+        tbChannelsPass(wd, et, wl, rw, sg, ra, rb, allow, minw, headed, more, st, en);
+        while (i < emon.Port.cellsLen(more)) {
+            clear = 1;
+            j = 0;
+            while (j < emon.Port.cellsLen(ch)) {
+                if ((emon.Port.cellsAt(more, i) < emon.Port.cellsAt(ch, j + 1)) && (emon.Port.cellsAt(more, i + 1) > emon.Port.cellsAt(ch, j))) {
+                    clear = 0;
+                }
+                j += 2;
+            }
+            if (clear == 1) {
+                tbChannelPut(ch, emon.Port.cellsAt(more, i), emon.Port.cellsAt(more, i + 1));
+                n += 1;
+            }
+            i += 2;
         }
         return emon.Port.cellsLen(ch) / 2;
     }

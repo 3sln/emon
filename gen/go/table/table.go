@@ -3627,13 +3627,76 @@ func tbHeadCovers(wd *port.Cells, wl *port.Cells, rw *port.Cells, ra int32, rb i
 	return (last >= 0) && (((last - ra) < 6) && ((rb - ra) >= (2 * ((last - ra) + 1))))
 }
 
-func tbChannels(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ra int32, rb int32, allow int32, minw int32, ch *port.Cells, st *port.Cells, en *port.Cells) int32 {
+func tbLabelAmountRow(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, r int32, head int32) bool {
+	// Its label starts where the heading does, within the text size (an invoice's `Subtotal` under its prices does not).
+	if tbAbs(port.CellsAt(rw, (r*rws)+4)-port.CellsAt(rw, (head*rws)+4)) > port.CellsAt(rw, (head*rws)+3) {
+		return 0 == 1
+	}
+	var f int32 = port.CellsAt(rw, (r*rws)+8)
+	var last int32 = port.CellsAt(rw, r*rws) + (port.CellsAt(rw, (r*rws)+1) - 1)
+	var lw int32 = port.CellsAt(wl, last)
+	var k int32 = 0
+	var w int32 = 0
+	if port.CellsAt(rw, (r*rws)+9) != 2 {
+		return 0 == 1
+	}
+	if port.CellsAt(sg, ((f+1)*sgs)+4) > 2 {
+		return 0 == 1
+	}
+	if !profile.PfMoneyWord(et, evidence.WdGet(wd, lw, evidence.HdTstart()), evidence.WdGet(wd, lw, evidence.HdTlen()), 0 == 1) {
+		return 0 == 1
+	}
+	for k < port.CellsAt(sg, (f*sgs)+4) {
+		w = port.CellsAt(wl, port.CellsAt(sg, (f*sgs)+3)+k)
+		if profile.PfMoneyWord(et, evidence.WdGet(wd, w, evidence.HdTstart()), evidence.WdGet(wd, w, evidence.HdTlen()), 0 == 1) {
+			return 0 == 1
+		}
+		k += 1
+	}
+	return 1 == 1
+}
+
+func tbHeadedColumns(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, ra int32, rb int32) int32 {
+	var r int32 = ra
+	var n int32 = 0
+	var head int32 = -1
+	var k int32 = 0
+	var digit int32 = 0
+	for r < rb {
+		if port.CellsAt(rw, (r*rws)+9) >= 3 {
+			if (head >= 0) && profile.PfMoneyWord(et, evidence.WdGet(wd, port.CellsAt(wl, port.CellsAt(rw, r*rws)+(port.CellsAt(rw, (r*rws)+1)-1)), evidence.HdTstart()), evidence.WdGet(wd, port.CellsAt(wl, port.CellsAt(rw, r*rws)+(port.CellsAt(rw, (r*rws)+1)-1)), evidence.HdTlen()), 0 == 1) {
+				n += 1
+			}
+			digit = 0
+			k = 0
+			for k < port.CellsAt(rw, (r*rws)+1) {
+				if tbWordDigit(wd, et, port.CellsAt(wl, port.CellsAt(rw, r*rws)+k)) {
+					digit = 1
+				}
+				k += 1
+			}
+			if (digit == 0) && (head < 0) {
+				head = r
+			}
+		}
+		r += 1
+	}
+	if (n >= 2) && (head >= 0) {
+		return head
+	}
+	return -1
+}
+
+func tbChannelsPass(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ra int32, rb int32, allow int32, minw int32, headed int32, ch *port.Cells, st *port.Cells, en *port.Cells) int32 {
 	// The channels of rows ra..rb: the stretches of the x axis, at least minw wide, that at most `allow` of the
 	// tabular rows' words (rows of two chunks or more) cover. `st` and `en` are scratch. Answers how many.
 	// D1235 (ICDAR us-020, eu-001): a channel that some words cross (a header set right over its figures, `National desired` reaching
 	// left from the column's right edge) is cut through its widest stretch no word covers, when that is minw wide: its midpoint is no
 	// gutter, and `tb-col-of` put the crossing words in the column before. Only a channel whose midpoint the header's lines cover
 	// (`tb-head-covers`): elsewhere the cut and the columns' extents are what they were (a spanning `December 31,`'s alignment, a receipt's boxes).
+	// D1290 (Miser 02, a card statement's continuation page): under a heading of three columns or more, with a second row of
+	// as many, a row under it of a label and its amount (`Total Fees for This Period`) covers no channel: it spans the columns before
+	// its amount, and the two records under `Trans Date  Post Date  Description` keep their columns.
 	var r int32 = ra
 	var k int32 = 0
 	var sty int32 = 0
@@ -3651,7 +3714,7 @@ func tbChannels(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 	port.CellsDrop(st, 0)
 	port.CellsDrop(en, 0)
 	for r < rb {
-		if port.CellsAt(rw, (r*rws)+9) >= 2 {
+		if (port.CellsAt(rw, (r*rws)+9) >= 2) && ((headed < 0) || (r <= headed) || !tbLabelAmountRow(wd, et, wl, rw, sg, r, headed)) {
 			k = 0
 			sty = tbCurrencyStyle(wd, et, wl, port.CellsAt(rw, r*rws), port.CellsAt(rw, (r*rws)+1))
 			for k < port.CellsAt(rw, (r*rws)+1) {
@@ -3748,6 +3811,61 @@ func tbChannels(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, 
 			port.CellsPush(ch, cs)
 			port.CellsPush(ch, ce)
 		}
+	}
+	return port.CellsLen(ch) / 2
+}
+
+func tbChannelPut(ch *port.Cells, a int32, b int32) int32 {
+	// D1290: the channel a..b in its place among the channels `ch` (pairs in order of x).
+	var n int32 = port.CellsLen(ch) / 2
+	var at int32 = 0
+	var i int32 = 0
+	var k int32 = 0
+	for i < n {
+		if port.CellsAt(ch, i*2) < a {
+			at += 1
+		}
+		i += 1
+	}
+	port.CellsPush(ch, 0)
+	port.CellsPush(ch, 0)
+	k = port.CellsLen(ch) - 1
+	for k >= ((at * 2) + 2) {
+		port.CellsSet(ch, k, port.CellsAt(ch, k-2))
+		k -= 1
+	}
+	port.CellsSet(ch, at*2, a)
+	port.CellsSet(ch, (at*2)+1, b)
+	return 1
+}
+
+func tbChannels(wd *port.Cells, et *port.Cells, wl *port.Cells, rw *port.Cells, sg *port.Cells, ra int32, rb int32, allow int32, minw int32, ch *port.Cells, st *port.Cells, en *port.Cells) int32 {
+	// D1290: the channels of every row, then those the rows under a heading open without its label-amount rows,
+	// added where none of the first lies: a channel that was there keeps its extent (a spanning total's `Combined total`).
+	var headed int32 = tbHeadedColumns(wd, et, wl, rw, ra, rb)
+	var more *port.Cells = port.NewCells()
+	var i int32 = 0
+	var j int32 = 0
+	var clear int32 = 0
+	var n int32 = tbChannelsPass(wd, et, wl, rw, sg, ra, rb, allow, minw, -1, ch, st, en)
+	if headed < 0 {
+		return n
+	}
+	tbChannelsPass(wd, et, wl, rw, sg, ra, rb, allow, minw, headed, more, st, en)
+	for i < port.CellsLen(more) {
+		clear = 1
+		j = 0
+		for j < port.CellsLen(ch) {
+			if (port.CellsAt(more, i) < port.CellsAt(ch, j+1)) && (port.CellsAt(more, i+1) > port.CellsAt(ch, j)) {
+				clear = 0
+			}
+			j += 2
+		}
+		if clear == 1 {
+			tbChannelPut(ch, port.CellsAt(more, i), port.CellsAt(more, i+1))
+			n += 1
+		}
+		i += 2
 	}
 	return port.CellsLen(ch) / 2
 }

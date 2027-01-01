@@ -3440,13 +3440,74 @@ pub(crate) fn tb_head_covers(wd: &mut crate::port::Cells, wl: &mut crate::port::
     }
     return (last >= 0) && (((last - ra) < 6) && ((rb - ra) >= (2 * ((last - ra) + 1))));
 }
-pub(crate) fn tb_channels(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, ra: i32, rb: i32, allow: i32, minw: i32, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells) -> i32 {
+pub(crate) fn tb_label_amount_row(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, r: i32, head: i32) -> bool {
+    // Its label starts where the heading does, within the text size (an invoice's `Subtotal` under its prices does not).
+    if tb_abs(crate::port::cells_at(rw, (r * RWS) + 4) - crate::port::cells_at(rw, (head * RWS) + 4)) > crate::port::cells_at(rw, (head * RWS) + 3) {
+        return 0 == 1;
+    }
+    let f: i32 = crate::port::cells_at(rw, (r * RWS) + 8);
+    let last: i32 = crate::port::cells_at(rw, r * RWS) + (crate::port::cells_at(rw, (r * RWS) + 1) - 1);
+    let lw: i32 = crate::port::cells_at(wl, last);
+    let mut k: i32 = 0;
+    let mut w: i32 = 0;
+    if crate::port::cells_at(rw, (r * RWS) + 9) != 2 {
+        return 0 == 1;
+    }
+    if crate::port::cells_at(sg, ((f + 1) * SGS) + 4) > 2 {
+        return 0 == 1;
+    }
+    if !pf_money_word(et, wd_get(wd, lw, hd_tstart()), wd_get(wd, lw, hd_tlen()), 0 == 1) {
+        return 0 == 1;
+    }
+    while k < crate::port::cells_at(sg, (f * SGS) + 4) {
+        w = crate::port::cells_at(wl, crate::port::cells_at(sg, (f * SGS) + 3) + k);
+        if pf_money_word(et, wd_get(wd, w, hd_tstart()), wd_get(wd, w, hd_tlen()), 0 == 1) {
+            return 0 == 1;
+        }
+        k += 1;
+    }
+    return 1 == 1;
+}
+pub(crate) fn tb_headed_columns(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, ra: i32, rb: i32) -> i32 {
+    let mut r: i32 = ra;
+    let mut n: i32 = 0;
+    let mut head: i32 = -1;
+    let mut k: i32 = 0;
+    let mut digit: i32 = 0;
+    while r < rb {
+        if crate::port::cells_at(rw, (r * RWS) + 9) >= 3 {
+            if (head >= 0) && pf_money_word(et, wd_get(wd, crate::port::cells_at(wl, crate::port::cells_at(rw, r * RWS) + (crate::port::cells_at(rw, (r * RWS) + 1) - 1)), hd_tstart()), wd_get(wd, crate::port::cells_at(wl, crate::port::cells_at(rw, r * RWS) + (crate::port::cells_at(rw, (r * RWS) + 1) - 1)), hd_tlen()), 0 == 1) {
+                n += 1;
+            }
+            digit = 0;
+            k = 0;
+            while k < crate::port::cells_at(rw, (r * RWS) + 1) {
+                if tb_word_digit(wd, et, crate::port::cells_at(wl, crate::port::cells_at(rw, r * RWS) + k)) {
+                    digit = 1;
+                }
+                k += 1;
+            }
+            if (digit == 0) && (head < 0) {
+                head = r;
+            }
+        }
+        r += 1;
+    }
+    if (n >= 2) && (head >= 0) {
+        return head;
+    }
+    return -1;
+}
+pub(crate) fn tb_channels_pass(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, ra: i32, rb: i32, allow: i32, minw: i32, headed: i32, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells) -> i32 {
     // The channels of rows ra..rb: the stretches of the x axis, at least minw wide, that at most `allow` of the
     // tabular rows' words (rows of two chunks or more) cover. `st` and `en` are scratch. Answers how many.
     // D1235 (ICDAR us-020, eu-001): a channel that some words cross (a header set right over its figures, `National desired` reaching
     // left from the column's right edge) is cut through its widest stretch no word covers, when that is minw wide: its midpoint is no
     // gutter, and `tb-col-of` put the crossing words in the column before. Only a channel whose midpoint the header's lines cover
     // (`tb-head-covers`): elsewhere the cut and the columns' extents are what they were (a spanning `December 31,`'s alignment, a receipt's boxes).
+    // D1290 (Miser 02, a card statement's continuation page): under a heading of three columns or more, with a second row of
+    // as many, a row under it of a label and its amount (`Total Fees for This Period`) covers no channel: it spans the columns before
+    // its amount, and the two records under `Trans Date  Post Date  Description` keep their columns.
     let mut r: i32 = ra;
     let mut k: i32 = 0;
     let mut sty: i32 = 0;
@@ -3464,7 +3525,7 @@ pub(crate) fn tb_channels(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
     crate::port::cells_drop(st, 0);
     crate::port::cells_drop(en, 0);
     while r < rb {
-        if crate::port::cells_at(rw, (r * RWS) + 9) >= 2 {
+        if (crate::port::cells_at(rw, (r * RWS) + 9) >= 2) && ((headed < 0) || (r <= headed) || !tb_label_amount_row(wd, et, wl, rw, sg, r, headed)) {
             k = 0;
             sty = tb_currency_style(wd, et, wl, crate::port::cells_at(rw, r * RWS), crate::port::cells_at(rw, (r * RWS) + 1));
             while k < crate::port::cells_at(rw, (r * RWS) + 1) {
@@ -3561,6 +3622,59 @@ pub(crate) fn tb_channels(wd: &mut crate::port::Cells, et: &mut crate::port::Cel
             crate::port::cells_push(ch, cs);
             crate::port::cells_push(ch, ce);
         }
+    }
+    return crate::port::cells_len(ch) / 2;
+}
+pub(crate) fn tb_channel_put(mut ch: &mut crate::port::Cells, a: i32, b: i32) -> i32 {
+    // D1290: the channel a..b in its place among the channels `ch` (pairs in order of x).
+    let n: i32 = crate::port::cells_len(ch) / 2;
+    let mut at: i32 = 0;
+    let mut i: i32 = 0;
+    let mut k: i32 = 0;
+    while i < n {
+        if crate::port::cells_at(ch, i * 2) < a {
+            at += 1;
+        }
+        i += 1;
+    }
+    crate::port::cells_push(ch, 0);
+    crate::port::cells_push(ch, 0);
+    k = crate::port::cells_len(ch) - 1;
+    while k >= ((at * 2) + 2) {
+        crate::port::cells_set(ch, k, crate::port::cells_at(ch, k - 2));
+        k -= 1;
+    }
+    crate::port::cells_set(ch, at * 2, a);
+    crate::port::cells_set(ch, (at * 2) + 1, b);
+    return 1;
+}
+pub(crate) fn tb_channels(wd: &mut crate::port::Cells, et: &mut crate::port::Cells, wl: &mut crate::port::Cells, rw: &mut crate::port::Cells, sg: &mut crate::port::Cells, ra: i32, rb: i32, allow: i32, minw: i32, mut ch: &mut crate::port::Cells, mut st: &mut crate::port::Cells, mut en: &mut crate::port::Cells) -> i32 {
+    // D1290: the channels of every row, then those the rows under a heading open without its label-amount rows,
+    // added where none of the first lies: a channel that was there keeps its extent (a spanning total's `Combined total`).
+    let headed: i32 = tb_headed_columns(wd, et, wl, rw, ra, rb);
+    let more: &mut crate::port::Cells = &mut crate::port::Cells::new();
+    let mut i: i32 = 0;
+    let mut j: i32 = 0;
+    let mut clear: i32 = 0;
+    let mut n: i32 = tb_channels_pass(wd, et, wl, rw, sg, ra, rb, allow, minw, -1, ch, st, en);
+    if headed < 0 {
+        return n;
+    }
+    tb_channels_pass(wd, et, wl, rw, sg, ra, rb, allow, minw, headed, more, st, en);
+    while i < crate::port::cells_len(more) {
+        clear = 1;
+        j = 0;
+        while j < crate::port::cells_len(ch) {
+            if (crate::port::cells_at(more, i) < crate::port::cells_at(ch, j + 1)) && (crate::port::cells_at(more, i + 1) > crate::port::cells_at(ch, j)) {
+                clear = 0;
+            }
+            j += 2;
+        }
+        if clear == 1 {
+            tb_channel_put(ch, crate::port::cells_at(more, i), crate::port::cells_at(more, i + 1));
+            n += 1;
+        }
+        i += 2;
     }
     return crate::port::cells_len(ch) / 2;
 }

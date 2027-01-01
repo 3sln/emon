@@ -23891,3 +23891,43 @@ Each line was its own row, and the description the dated line's alone
   04:33:48 PM INDIA`), where the loose lines were 36 descriptions of
   their own.
 - [ ] **Signed off** (maintainer)
+
+### D1290: a continued card ledger keeps its columns over its total lines
+
+A card statement's continuation page (Miser's 02) holds two records
+under `Trans Date  Post Date  Description  Amount`, then the section's
+totals and the fee and interest summaries, one band. Each summary row
+is a label and an amount (`Total Fees for This Period ... $0.00`) whose
+label runs across the gutters between the dates and the description.
+With two records against them, the gutters fell under `tb-channels`'
+coverage limit, and the dates, post dates and descriptions were one
+cell (`Dec 12 Dec 13 EXAMPLE FEES ...`).
+
+- [x] `tb-headed-columns`: the band's first heading (three chunks or
+  more, no word with a digit) when two records follow under it (three
+  chunks or more, the last word money). `tb-label-amount-row`: two chunks, the second one or two words
+  ending in money, the first with none.
+- [x] Under such a heading, a label-amount row covers no channel; it
+  spans the columns before its amount. The channels of every row come
+  first, as before; a channel the second pass finds is added only where
+  none of them lies. Run 299 let the second pass replace the first: a
+  channel that was there widened and its boundary moved
+  (`table-spans-partial`'s `Combined total for the two years`, 184.9 to
+  170.03; two issue replays; ten records). The label-amount row's
+  label starts where the heading does (within the text size): `bb
+  rederive` after run 300 found a scanned invoice's `Subtotal` and `VAT
+  20%` under its prices taken for such rows (Item and Description
+  merged; twelve paragraph and TEDS regressions on `scan-ovl/invoice`,
+  a graphics digest). A row above the heading still
+  counts: without that, 03's `New Charges ... $x` over its `Sale Date`
+  heading moved the head's columns and the table was no ledger.
+- [x] SDK test `test_a_continued_card_ledger_keeps_its_columns_over_its_total_lines`
+  (02's geometry, fictional values); it fails on d5ca761b with the
+  merged cell.
+- [x] Miser (index-only, counts): 96 of 96 exact, from 94; 02 56 of 56.
+- [x] Validation (run 301): 1,924 laws on four targets, 81 pins, 137
+  issue replays, SDK and receipts unchanged, no record changed; `bb
+  rederive`'s 25 steps pass (the OCR and graphics scoreboards too). Run
+  300's one change (an Arq statement's amount column losing `align:
+  start`) is gone with the tighter rule.
+- [ ] **Signed off** (maintainer)

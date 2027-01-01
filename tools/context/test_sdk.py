@@ -2108,6 +2108,41 @@ class SDK(unittest.TestCase):
         ledgers = [f["parent"] for f in facets if f["key"] == "transactions"]
         self.assertEqual(list(numbers), ledgers)
 
+    def test_a_continued_card_ledger_keeps_its_columns_over_its_total_lines(self):
+        # D1290: a card statement's continuation page holds two records under `Trans Date  Post Date  Description`,
+        # then its totals and the fee and interest summaries, each a label and an amount across the date columns.
+        words = [(554, 18, "Page 5 of 6"), (413, 29, "Example Card | Visa ending in 1234"),
+                 (388, 40, "Oct 14, 2031 - Nov 13, 2031 | 31 days in Billing Cycle"), (253, 64, "Transactions (Continued)"),
+                 (45, 86, "Trans Date"), (105, 86, "Post Date"), (164, 86, "Description"), (561, 86, "Amount"),
+                 (164, 99, "$20.00"), (164, 108, "MXN"), (164, 118, "18.500000000 Exchange Rate"), (45, 135, "Nov 11"), (105, 135, "Nov 12"), (164, 135, "EXAMPLE MOBILE EXAMPLE.COM GA"), (566, 135, "$9.25"),
+                 (45, 152, "Nov 12"), (105, 152, "Nov 13"), (164, 152, "EXAMPLE FEES 555-555-0100 SC"), (556, 152, "$130.00"),
+                 (45, 169, "A CARDHOLDER #1234: Total Transactions"), (549, 169, "$1,139.25"),
+                 (45, 199, "Total Transactions for This Period"), (543, 199, "$1,139.25"), (307, 226, "Fees"),
+                 (45, 246, "Trans Date"), (105, 246, "Post Date"), (164, 246, "Description"), (561, 246, "Amount"),
+                 (45, 266, "Total Fees for This Period"), (562, 266, "$0.00"), (281, 293, "Interest Charged"),
+                 (45, 312, "Interest Charge on Purchases"), (566, 312, "$0.00"),
+                 (45, 329, "Interest Charge on Cash Advances"), (566, 329, "$0.00"),
+                 (45, 346, "Interest Charge on Other Balances"), (566, 346, "$0.00"),
+                 (45, 366, "Total Interest for This Period"), (566, 366, "$0.00"), (270, 393, "Totals Year-to-Date"),
+                 (45, 412, "Total Fees charged"), (556, 412, "$135.00"), (45, 429, "Total Interest charged"), (566, 429, "$0.00")]
+        stream = b"BT /F1 8 Tf " + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - yy, t.encode("latin1"))
+                                             for x, yy, t in words) + b" ET"
+        doc = self.folder/"continued-card.pdf"
+        doc.write_bytes(stream_pdf(stream))
+        out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+        rows = []
+        def text(n):
+            return n.get("text") if "text" in n else " ".join(text(c) for c in n.get("children", []))
+        def walk(n):
+            if n.get("kind") == "table":
+                for g in n.get("children", []):
+                    rows.extend([text(c) for c in r.get("children", [])] for r in g.get("children", []))
+            else:
+                for c in n.get("children", []): walk(c)
+        walk(out["document"]["body"])
+        self.assertIn(["Nov 11", "Nov 12", "EXAMPLE MOBILE EXAMPLE.COM GA", "$9.25"], rows)
+        self.assertIn(["Nov 12", "Nov 13", "EXAMPLE FEES 555-555-0100 SC", "$130.00"], rows)
+
     def test_a_ledger_description_centred_on_its_date_line_is_whole(self):
         # D1289: a savings statement centres a record's date and amounts on its lines: a description's first line above
         # the dated one, its last under it. The gap inside a record is smaller than the gap between records.
