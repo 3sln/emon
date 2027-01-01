@@ -3952,10 +3952,12 @@ pub mod interpretation {
             }
             let mut schema = Cells::new();
             let (mut plain, mut minus) = (0, 0);
+            let mut cards = 0;
             for &table in tables.keys() {
                 let mut card = Cells::new();
                 if crate::emon::semantic::si_grid_ledger(&mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut schema) == 1 { continue; }
                 if crate::emon::semantic::si_grid_card(&mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut card) == 1 {
+                    cards += 1;
                     let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
                     let (p, m) = Self::card_signed(a, table, &card, width);
                     plain += p; minus += m;
@@ -4002,8 +4004,10 @@ pub mod interpretation {
                     );
                 }
                 let mut card = Cells::new();
-                let carded = !ledger && crate::emon::semantic::si_grid_card(
-                    &mut a.nodes, &mut a.attrs, &mut a.text, table, scope, &mut card,
+                // D1285: beside the document's card table, a table of fewer records in its shape is one too (Citi prints
+                // its payments under their own heading, a one-row table above the purchases).
+                let carded = !ledger && crate::emon::semantic::si_grid_card_min(
+                    &mut a.nodes, &mut a.attrs, &mut a.text, table, scope, if cards > 0 { 1 } else { 3 }, &mut card,
                 ) == 1;
                 let width = node_attr_int_or(&mut a.nodes, &mut a.attrs, table, fk_columns(), 0);
                 let signed = carded && card_convention;
@@ -4565,13 +4569,19 @@ pub mod interpretation {
             });
             let mut words = Cells::new();
             let mut roles = Cells::new();
+            let mut suffixes: Vec<String> = Vec::new();
             for (word, field, facet) in &binding.facets {
                 cells_push(&mut words, *word);
-                let role = if *field >= 0 {
+                let mut role = if *field >= 0 {
                     cells_at(&rows, *field * 11)
                 } else if facet.key == "transactions" {
                     crate::emon::semantic::si_transactions()
                 } else { 0 };
+                // D1286: a statement prints its suffix on every page; the same one opens no second account.
+                if role == crate::emon::semantic::si_account_suffix() {
+                    let value = super::reading::word_text(&layout.words, &layout.text, *word).unwrap_or_default();
+                    if suffixes.contains(&value) { role = 0; } else { suffixes.push(value); }
+                }
                 cells_push(&mut roles, role);
             }
             let mut facet_order = Cells::new();

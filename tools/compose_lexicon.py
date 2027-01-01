@@ -20,6 +20,7 @@ ROLE_CODES = {name: i for i, name in enumerate(ROLES, 1)}
 ROLE_CODES["failed_marker"] = 86
 ROLE_CODES["authorization_marker"] = 87
 ROLE_CODES["card_entry_marker"] = 88
+ROLE_CODES["account_suffix"] = 91  # D1286
 PACKS = {"receipts": {0, 1, 4}, "statements": {0, 2, 4}, "invoices": {0, 4},
          "finance": {0, 1, 2, 4}, "identity": {3}, "document": {4}, "everything": {0, 1, 2, 3, 4}}
 

@@ -295,6 +295,9 @@ func SiProductCount() int32 {
 func SiBeforeRounding() int32 {
 	return 90
 }
+func SiAccountSuffix() int32 {
+	return 91
+}
 func SiRoleEmitName(t *strings.Builder, code int32) int32 {
 	if code == 0 {
 		port.TextAscii(t, "unknown")
@@ -658,6 +661,10 @@ func SiRoleEmitName(t *strings.Builder, code int32) int32 {
 	}
 	if code == 90 {
 		port.TextAscii(t, "total_before_rounding")
+		return 1
+	}
+	if code == 91 {
+		port.TextAscii(t, "account_suffix")
 		return 1
 	}
 	return 0
@@ -1027,6 +1034,10 @@ func SiRolePutName(t *port.Cells, code int32) int32 {
 		port.CellsAscii(t, "total_before_rounding")
 		return 1
 	}
+	if code == 91 {
+		port.CellsAscii(t, "account_suffix")
+		return 1
+	}
 	return 0
 }
 
@@ -1035,7 +1046,8 @@ func SiSensitivity(role int32) int32 {
 		return 0
 	}
 	// A label is evidence, never a clearance that a field is safe to share.
-	if (role == SiAccountNumber()) || ((role >= SiGovernmentId()) && (role <= SiPassportNumber())) {
+	// D1286: a printed suffix (`ending in 1234`) identifies the account as well as its number.
+	if ((role == SiAccountNumber()) || (role == SiAccountSuffix())) || ((role >= SiGovernmentId()) && (role <= SiPassportNumber())) {
 		return 2
 	}
 	if (role >= SiRounding()) || ((role > 0) && (role < 8)) || ((role >= 11) && (role <= 19)) || ((role >= 27) && (role <= 32)) || ((role >= 34) && (role <= 36)) || (role == SiAccountType()) || ((role >= SiInvoiceNumber()) && (role <= SiEmployeeId())) {
@@ -1236,7 +1248,7 @@ func siMatch(keys *port.Cells, idx *port.Cells, raw *port.Cells, lang int32, reg
 		if (genre > 0) && (genre == port.CellsAt(keys, key+2)) {
 			score += 60
 		}
-		if (kind > 0) && ((kind <= SiService()) || (kind == SiCardPayment()) || (kind == SiElectronicPayment()) || ((kind >= SiOpeningBalance()) && (kind <= SiCurrentCharges()))) {
+		if (kind > 0) && ((kind <= SiService()) || (kind == SiCardPayment()) || (kind == SiElectronicPayment()) || ((kind >= SiOpeningBalance()) && (kind <= SiCurrentCharges())) || (kind == SiAccountSuffix())) {
 			if score > top {
 				top = score
 				role = kind
@@ -2650,7 +2662,7 @@ func SiBareLongDigits(w *port.Cells, s *port.Cells, value int32, stop int32) int
 }
 
 func SiNumericId(role int32) int32 {
-	if (role == SiAccountNumber()) || (role == SiCardNumber()) || (role == SiRoutingNumber()) || (role == SiIfsc()) || (role == SiMicr()) || (role == SiTransactionId()) {
+	if (role == SiAccountNumber()) || (role == SiCardNumber()) || (role == SiRoutingNumber()) || (role == SiIfsc()) || (role == SiMicr()) || (role == SiTransactionId()) || (role == SiAccountSuffix()) {
 		return 1
 	}
 	return 0
@@ -12865,7 +12877,7 @@ func siGridHeadingRow(nodes *port.Cells, text *port.Cells, row int32) int32 {
 	return 1
 }
 
-func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table int32, scope int32, result *port.Cells) int32 {
+func SiGridCardMin(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table int32, scope int32, least int32, result *port.Cells) int32 {
 	var width int32 = model.NodeAttrIntOr(nodes, attrs, table, model.FkColumns(), 0)
 	var dates *port.Cells = port.NewCells()
 	var money *port.Cells = port.NewCells()
@@ -12956,7 +12968,8 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 		}
 		g = model.NodeNext(nodes, g)
 	}
-	if rows < 3 {
+	// D1285: `least` records (3; fewer for a table beside the document's card table, a payment under its own heading).
+	if rows < least {
 		return 0
 	}
 	// Nine in ten of the counted rows have a date in one column, the one with the most, and an amount in one column.
@@ -13029,6 +13042,10 @@ func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table in
 	port.CellsPush(result, amount)
 	port.CellsPush(result, rows)
 	return 1
+}
+
+func SiGridCard(nodes *port.Cells, attrs *port.Cells, text *port.Cells, table int32, scope int32, result *port.Cells) int32 {
+	return SiGridCardMin(nodes, attrs, text, table, scope, 3, result)
 }
 
 func SiTwoDigitYearDate(raw *port.Cells, i int32, end int32, order int32) int32 {

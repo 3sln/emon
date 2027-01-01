@@ -1390,11 +1390,12 @@ public static class Recovery {
         i = 0;
         while (i < size) {
             role = emon.Port.CellsAt(roles, emon.Port.CellsAt(order, i));
-            if ((ledger == 1) && (role == Semantic.SiAccountNumber())) {
+            // D1286: or by the suffix the statement prints (`Account ending in 1234`).
+            if ((ledger == 1) && ((role == Semantic.SiAccountNumber()) || (role == Semantic.SiAccountSuffix()))) {
                 account = pos;
                 pos += 1;
             }
-            if ((role == Semantic.SiTransactions()) || (role == Semantic.SiAccountNumber()) || (role == Semantic.SiOpeningBalance()) || (role == Semantic.SiClosingBalance())) {
+            if ((role == Semantic.SiTransactions()) || (role == Semantic.SiAccountNumber()) || (role == Semantic.SiAccountSuffix()) || (role == Semantic.SiOpeningBalance()) || (role == Semantic.SiClosingBalance())) {
                 emon.Port.CellsPush(parents, account);
             } else {
                 emon.Port.CellsPush(parents, -1);

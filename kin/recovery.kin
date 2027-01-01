@@ -18,7 +18,7 @@
             [emon.model :refer [page-w page-h ledger-count ledger-reason ledger-page ledger-x0 ledger-x1 ledger-y0 ledger-y1 dr-duplicate-header-row
                                 node-first-child node-child-count node-next node-sub node-region-head node-region-count node-text-start node-text-len
                                 region-page region-x0 region-x1 region-y0 region-y1 rl-head rl-body nk-rowgroup nk-row model-init node-prev node-attr-int-or fk-colspan nk-cell nk-paragraph node-parent node-kind nk-table node-count node-add-attr-text fk-metadata]]
-            [emon.semantic :refer [si-basket-tag si-value-tail si-product-count si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
+            [emon.semantic :refer [si-basket-tag si-value-tail si-product-count si-change-minus si-line-items si-description si-line-total si-quantity si-unit-price si-role-put-name si-cell-value si-printed si-sensitivity si-interest-rate si-rounding si-account-number si-account-suffix si-transactions si-opening-balance si-closing-balance si-role-emit-name si-process si-interpret si-total si-subtotal]]
             [kin.lang :refer [defn return let set while if do comment + - * quot rem < > <= >= == != and or]]))
 
 (defn ^I32 rc-min [^I32 a ^I32 b] (if (< a b) (return a)) (return b))
@@ -841,9 +841,10 @@
     (set i 0)
     (while (< i size)
       (do (set role (cells-at roles (cells-at order i)))
-          (if (and (== ledger 1) (== role (si-account-number)))
+          (comment "D1286: or by the suffix the statement prints (`Account ending in 1234`).")
+          (if (and (== ledger 1) (or (== role (si-account-number)) (== role (si-account-suffix))))
             (do (set account pos) (set pos (+ pos 1))))
-          (if (or (== role (si-transactions)) (== role (si-account-number))
+          (if (or (== role (si-transactions)) (== role (si-account-number)) (== role (si-account-suffix))
                   (== role (si-opening-balance)) (== role (si-closing-balance)))
             (cells-push parents account) (cells-push parents -1))
           (set pos (+ pos 1)) (set i (+ i 1))))

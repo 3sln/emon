@@ -23773,3 +23773,46 @@ the two formatted numbers of D1277's cut).
   It fails on 03f886e0.
 - [x] Miser (index-only, counts): 91 of 96 exact, from 90; 03 4 of 4.
 - [ ] **Signed off** (maintainer)
+
+### D1285: a payment alone under its heading is a card record
+
+09's AUTOPAY payment is the one dated record of a small table under
+the account summary (the column header, `Payments, Credits and
+Adjustments`, the payment). `si-grid-card` needs three records, so it
+was a plain table while the purchases' table below was the card's.
+
+- [x] `si-grid-card-min` takes the least number of records;
+  `si-grid-card` is it with 3. The host counts the card tables of the
+  document first; beside one, any other table (not a ledger) is read
+  with a least of 1, the same columns and shares asked of it.
+- [x] SDK test `test_a_payment_alone_under_its_heading_is_a_card_record`;
+  it fails on efd0efca.
+- [x] Miser (index-only, counts): 92 of 96 exact, from 91; 09 6 of 6.
+- [ ] **Signed off** (maintainer)
+
+### D1286: a printed account suffix is the account of the transactions
+
+Ray (via the Miser session) asked for an account suffix as its own field:
+`ending in 1234`, `XXXX1234` and `****1234` give the suffix only, never
+an account number, and the transactions belong to that account. Every
+row of Miser's five statements scored 0 on `account` (no `parent` on
+the transactions facet), as the card statements print no number.
+
+- [x] Role `account_suffix` (91): `sensitive`, like an account number;
+  a numeric identifier (its value needs a digit). The lexicon loader and
+  `si-match` take it; `tools/compose_lexicon.py` gives it its code, and
+  `host/rust/src/lexicons.rs` is regenerated.
+- [x] English labels: `account ending in`, `account number ending in`,
+  `card ending in`, `card number ending in`, `ending in` (Capital One's
+  `Visa Infinite ending in`).
+- [x] `rc-facet-order`: a suffix opens the account group as an account
+  number does; the transactions after it are its children. The host
+  keeps one group per suffix: the same one printed again on each page
+  opens no second account.
+- [x] SDK test `test_a_printed_account_suffix_is_the_transactions_account`.
+- [x] Miser (index-only, counts): account 64 of 96, from 0 (02, 03,
+  09 whole). 06 and 07 print no number or suffix of their own: their
+  accounts are named (`ACCOUNT NAME`), and the masked `XXXXXXX1234` in
+  their rows are the transfers' other accounts (`counterparty_suffix`,
+  open). `XXXX1234` and `****1234` as the account's own are open too.
+- [ ] **Signed off** (maintainer)

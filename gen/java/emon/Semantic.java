@@ -278,6 +278,9 @@ public final class Semantic {
     public static int siBeforeRounding() {
         return 90;
     }
+    public static int siAccountSuffix() {
+        return 91;
+    }
     public static int siRoleEmitName(StringBuilder t, int code) {
         if (code == 0) {
             emon.Port.textAscii(t, "unknown");
@@ -641,6 +644,10 @@ public final class Semantic {
         }
         if (code == 90) {
             emon.Port.textAscii(t, "total_before_rounding");
+            return 1;
+        }
+        if (code == 91) {
+            emon.Port.textAscii(t, "account_suffix");
             return 1;
         }
         return 0;
@@ -1010,6 +1017,10 @@ public final class Semantic {
             emon.Port.cellsAscii(t, "total_before_rounding");
             return 1;
         }
+        if (code == 91) {
+            emon.Port.cellsAscii(t, "account_suffix");
+            return 1;
+        }
         return 0;
     }
     public static int siSensitivity(int role) {
@@ -1017,7 +1028,8 @@ public final class Semantic {
             return 0;
         }
         // A label is evidence, never a clearance that a field is safe to share.
-        if ((role == siAccountNumber()) || ((role >= siGovernmentId()) && (role <= siPassportNumber()))) {
+        // D1286: a printed suffix (`ending in 1234`) identifies the account as well as its number.
+        if (((role == siAccountNumber()) || (role == siAccountSuffix())) || ((role >= siGovernmentId()) && (role <= siPassportNumber()))) {
             return 2;
         }
         if ((role >= siRounding()) || ((role > 0) && (role < 8)) || ((role >= 11) && (role <= 19)) || ((role >= 27) && (role <= 32)) || ((role >= 34) && (role <= 36)) || (role == siAccountType()) || ((role >= siInvoiceNumber()) && (role <= siEmployeeId()))) {
@@ -1207,7 +1219,7 @@ public final class Semantic {
             if ((genre > 0) && (genre == emon.Port.cellsAt(keys, key + 2))) {
                 score += 60;
             }
-            if ((kind > 0) && ((kind <= siService()) || (kind == siCardPayment()) || (kind == siElectronicPayment()) || ((kind >= siOpeningBalance()) && (kind <= siCurrentCharges())))) {
+            if ((kind > 0) && ((kind <= siService()) || (kind == siCardPayment()) || (kind == siElectronicPayment()) || ((kind >= siOpeningBalance()) && (kind <= siCurrentCharges())) || (kind == siAccountSuffix()))) {
                 if (score > top) {
                     top = score;
                     role = kind;
@@ -2571,7 +2583,7 @@ public final class Semantic {
         return 1;
     }
     public static int siNumericId(int role) {
-        if ((role == siAccountNumber()) || (role == siCardNumber()) || (role == siRoutingNumber()) || (role == siIfsc()) || (role == siMicr()) || (role == siTransactionId())) {
+        if ((role == siAccountNumber()) || (role == siCardNumber()) || (role == siRoutingNumber()) || (role == siIfsc()) || (role == siMicr()) || (role == siTransactionId()) || (role == siAccountSuffix())) {
             return 1;
         }
         return 0;
@@ -12539,7 +12551,7 @@ public final class Semantic {
         }
         return 1;
     }
-    public static int siGridCard(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int table, int scope, emon.Port.Cells result) {
+    public static int siGridCardMin(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int table, int scope, int least, emon.Port.Cells result) {
         int width = Model.nodeAttrIntOr(nodes, attrs, table, Model.fkColumns(), 0);
         emon.Port.Cells dates = emon.Port.newCells();
         emon.Port.Cells money = emon.Port.newCells();
@@ -12630,7 +12642,8 @@ public final class Semantic {
             }
             g = Model.nodeNext(nodes, g);
         }
-        if (rows < 3) {
+        // D1285: `least` records (3; fewer for a table beside the document's card table, a payment under its own heading).
+        if (rows < least) {
             return 0;
         }
         // Nine in ten of the counted rows have a date in one column, the one with the most, and an amount in one column.
@@ -12703,6 +12716,9 @@ public final class Semantic {
         emon.Port.cellsPush(result, amount);
         emon.Port.cellsPush(result, rows);
         return 1;
+    }
+    public static int siGridCard(emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, int table, int scope, emon.Port.Cells result) {
+        return siGridCardMin(nodes, attrs, text, table, scope, 3, result);
     }
     public static int siTwoDigitYearDate(emon.Port.Cells raw, int i, int end, int order) {
         int k = i;

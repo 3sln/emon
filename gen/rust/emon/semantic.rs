@@ -289,6 +289,9 @@ pub fn si_product_count() -> i32 {
 pub fn si_before_rounding() -> i32 {
     return 90;
 }
+pub fn si_account_suffix() -> i32 {
+    return 91;
+}
 pub fn si_role_emit_name(mut t: &mut String, code: i32) -> i32 {
     if code == 0 {
         crate::port::text_ascii(t, "unknown");
@@ -652,6 +655,10 @@ pub fn si_role_emit_name(mut t: &mut String, code: i32) -> i32 {
     }
     if code == 90 {
         crate::port::text_ascii(t, "total_before_rounding");
+        return 1;
+    }
+    if code == 91 {
+        crate::port::text_ascii(t, "account_suffix");
         return 1;
     }
     return 0;
@@ -1021,6 +1028,10 @@ pub fn si_role_put_name(mut t: &mut crate::port::Cells, code: i32) -> i32 {
         crate::port::cells_ascii(t, "total_before_rounding");
         return 1;
     }
+    if code == 91 {
+        crate::port::cells_ascii(t, "account_suffix");
+        return 1;
+    }
     return 0;
 }
 pub fn si_sensitivity(role: i32) -> i32 {
@@ -1028,7 +1039,8 @@ pub fn si_sensitivity(role: i32) -> i32 {
         return 0;
     }
     // A label is evidence, never a clearance that a field is safe to share.
-    if (role == si_account_number()) || ((role >= si_government_id()) && (role <= si_passport_number())) {
+    // D1286: a printed suffix (`ending in 1234`) identifies the account as well as its number.
+    if ((role == si_account_number()) || (role == si_account_suffix())) || ((role >= si_government_id()) && (role <= si_passport_number())) {
         return 2;
     }
     if (role >= si_rounding()) || ((role > 0) && (role < 8)) || ((role >= 11) && (role <= 19)) || ((role >= 27) && (role <= 32)) || ((role >= 34) && (role <= 36)) || (role == si_account_type()) || ((role >= si_invoice_number()) && (role <= si_employee_id())) {
@@ -1218,7 +1230,7 @@ pub(crate) fn si_match(keys: &mut crate::port::Cells, idx: &mut crate::port::Cel
         if (genre > 0) && (genre == crate::port::cells_at(keys, key + 2)) {
             score += 60;
         }
-        if (kind > 0) && ((kind <= si_service()) || (kind == si_card_payment()) || (kind == si_electronic_payment()) || ((kind >= si_opening_balance()) && (kind <= si_current_charges()))) {
+        if (kind > 0) && ((kind <= si_service()) || (kind == si_card_payment()) || (kind == si_electronic_payment()) || ((kind >= si_opening_balance()) && (kind <= si_current_charges())) || (kind == si_account_suffix())) {
             if score > top {
                 top = score;
                 role = kind;
@@ -2582,7 +2594,7 @@ pub fn si_bare_long_digits(w: &mut crate::port::Cells, s: &mut crate::port::Cell
     return 1;
 }
 pub fn si_numeric_id(role: i32) -> i32 {
-    if (role == si_account_number()) || (role == si_card_number()) || (role == si_routing_number()) || (role == si_ifsc()) || (role == si_micr()) || (role == si_transaction_id()) {
+    if (role == si_account_number()) || (role == si_card_number()) || (role == si_routing_number()) || (role == si_ifsc()) || (role == si_micr()) || (role == si_transaction_id()) || (role == si_account_suffix()) {
         return 1;
     }
     return 0;
@@ -12550,7 +12562,7 @@ pub(crate) fn si_grid_heading_row(nodes: &mut crate::port::Cells, text: &mut cra
     }
     return 1;
 }
-pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, table: i32, scope: i32, mut result: &mut crate::port::Cells) -> i32 {
+pub fn si_grid_card_min(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, table: i32, scope: i32, least: i32, mut result: &mut crate::port::Cells) -> i32 {
     let width: i32 = node_attr_int_or(nodes, attrs, table, fk_columns(), 0);
     let dates: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let money: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -12641,7 +12653,8 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
         }
         g = node_next(nodes, g);
     }
-    if rows < 3 {
+    // D1285: `least` records (3; fewer for a table beside the document's card table, a payment under its own heading).
+    if rows < least {
         return 0;
     }
     // Nine in ten of the counted rows have a date in one column, the one with the most, and an amount in one column.
@@ -12714,6 +12727,9 @@ pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cel
     crate::port::cells_push(result, amount);
     crate::port::cells_push(result, rows);
     return 1;
+}
+pub fn si_grid_card(nodes: &mut crate::port::Cells, attrs: &mut crate::port::Cells, text: &mut crate::port::Cells, table: i32, scope: i32, mut result: &mut crate::port::Cells) -> i32 {
+    return si_grid_card_min(nodes, attrs, text, table, scope, 3, result);
 }
 pub fn si_two_digit_year_date(raw: &mut crate::port::Cells, i: i32, end: i32, order: i32) -> i32 {
     let mut k: i32 = i;

@@ -1463,11 +1463,12 @@ func RcFacetOrder(words *port.Cells, roles *port.Cells, order *port.Cells, paren
 	i = 0
 	for i < size {
 		role = port.CellsAt(roles, port.CellsAt(order, i))
-		if (ledger == 1) && (role == semantic.SiAccountNumber()) {
+		// D1286: or by the suffix the statement prints (`Account ending in 1234`).
+		if (ledger == 1) && ((role == semantic.SiAccountNumber()) || (role == semantic.SiAccountSuffix())) {
 			account = pos
 			pos += 1
 		}
-		if (role == semantic.SiTransactions()) || (role == semantic.SiAccountNumber()) || (role == semantic.SiOpeningBalance()) || (role == semantic.SiClosingBalance()) {
+		if (role == semantic.SiTransactions()) || (role == semantic.SiAccountNumber()) || (role == semantic.SiAccountSuffix()) || (role == semantic.SiOpeningBalance()) || (role == semantic.SiClosingBalance()) {
 			port.CellsPush(parents, account)
 		} else {
 			port.CellsPush(parents, -1)

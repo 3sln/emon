@@ -483,6 +483,11 @@ en	generic	account_number	account number
 en	generic	account_number	account no
 en	generic	account_number	bank account
 en	generic	account_number	IBAN
+en	generic	account_suffix	account ending in
+en	generic	account_suffix	account number ending in
+en	generic	account_suffix	card ending in
+en	generic	account_suffix	card number ending in
+en	generic	account_suffix	ending in
 en	generic	routing_number	routing number
 en	generic	card_number	card number
 en	generic	card_number	credit card number

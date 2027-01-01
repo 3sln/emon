@@ -2026,6 +2026,67 @@ class SDK(unittest.TestCase):
         dates = sorted(m.get("iso") for m in records if m.get("kind") == "cell" and m.get("key") == "date")
         self.assertEqual(["2031-11-03", "2031-11-04", "2031-11-05", "2031-11-12"], dates)
 
+    def test_a_payment_alone_under_its_heading_is_a_card_record(self):
+        # D1285: Citi prints the payment in its own small table, under the account summary, above the purchases' table.
+        # Beside the document's card table, a table of one record in its shape is a card table too.
+        words = [(36, 60, "Billing Period: 10/19/31-11/18/31"), (36, 75, "New balance:"), (200, 75, "$108.50"), (36, 88, "Minimum payment due:"), (200, 88, "$25.00"),
+                 (36, 110, "ACCOUNT SUMMARY"), (36, 125, "Date"), (99, 125, "Description"), (520, 125, "Amount"),
+                 (36, 138, "Payments, Credits and Adjustments"), (36, 150, "11/12"), (99, 150, "AUTOPAY PAYMENT RECEIVED"), (520, 150, "-$75.00"),
+                 (36, 200, "EXAMPLE A HOLDER"), (36, 216, "Standard Purchases")]
+        y = 240.0
+        for d in range(3):
+            words += [(36, y, "11/%02d" % (d + 3)), (99, y, "EXAMPLE STORE %d CITYNAME YUC" % d), (300, y, "MX"),
+                      (120, y + 13, "1,%03d.50 MEXICAN PESO" % (100 * d)), (526, y + 13, "$%d.25" % (60 + d))]
+            y += 25
+        words += [(36, y + 30, "Fees Charged"), (36, y + 48, "TOTAL FEES FOR THIS PERIOD"), (532, y + 48, "$0.00")]
+        rules = [120, 132, 156] + [t + 2 for t in sorted({yy for _, yy, _ in words if 240 <= yy < y})]
+        stream = (b"q 0.5 w " + b" ".join(b"36 %.1f m 576 %.1f l S" % (792 - r, 792 - r) for r in rules) + b" Q BT /F1 9 Tf "
+                  + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - yy, t.encode("latin1")) for x, yy, t in words) + b" ET")
+        doc = self.folder/"card-payment-table.pdf"
+        doc.write_bytes(stream_pdf(stream))
+        out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+        records = []
+        def walk(n):
+            records.extend(n.get("metadata", []))
+            for c in n.get("children", []): walk(c)
+        walk(out["document"]["body"])
+        amounts = sorted(m.get("amount") for m in records if m.get("kind") == "cell" and m.get("key") == "amount")
+        self.assertEqual(["-75.00", "60.25", "61.25", "62.25"], amounts)
+
+    def test_a_printed_account_suffix_is_the_transactions_account(self):
+        # D1286: `Account ending in 4321` is the account's suffix, never its number, and the transactions belong to it.
+        words = [(36, 60, "Billing Period: 10/19/31-11/18/31"), (36, 75, "New balance:"), (200, 75, "$108.50"), (36, 88, "Minimum payment due:"), (200, 88, "$25.00"), (36, 100, "Account ending in"), (200, 100, "4321"),
+                 (36, 110, "ACCOUNT SUMMARY"), (36, 125, "Date"), (99, 125, "Description"), (520, 125, "Amount"),
+                 (36, 138, "Payments, Credits and Adjustments"), (36, 150, "11/12"), (99, 150, "AUTOPAY PAYMENT RECEIVED"), (520, 150, "-$75.00"),
+                 (36, 200, "EXAMPLE A HOLDER"), (36, 216, "Standard Purchases")]
+        y = 240.0
+        for d in range(3):
+            words += [(36, y, "11/%02d" % (d + 3)), (99, y, "EXAMPLE STORE %d CITYNAME YUC" % d), (300, y, "MX"),
+                      (120, y + 13, "1,%03d.50 MEXICAN PESO" % (100 * d)), (526, y + 13, "$%d.25" % (60 + d))]
+            y += 25
+        words += [(36, y + 30, "Fees Charged"), (36, y + 48, "TOTAL FEES FOR THIS PERIOD"), (532, y + 48, "$0.00")]
+        rules = [120, 132, 156] + [t + 2 for t in sorted({yy for _, yy, _ in words if 240 <= yy < y})]
+        stream = (b"q 0.5 w " + b" ".join(b"36 %.1f m 576 %.1f l S" % (792 - r, 792 - r) for r in rules) + b" Q BT /F1 9 Tf "
+                  + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - yy, t.encode("latin1")) for x, yy, t in words) + b" ET")
+        doc = self.folder/"card-account-suffix.pdf"
+        doc.write_bytes(stream_pdf(stream))
+        out = json.loads(subprocess.check_output([DRIVER, "--out=resolved", f"--lexicon={self.pack}", doc]))
+        records = []
+        def walk(n):
+            records.extend(n.get("metadata", []))
+            for c in n.get("children", []): walk(c)
+        walk(out["document"]["body"])
+        rows = json.loads(subprocess.check_output([DRIVER, "--out=annotations", f"--lexicon={self.pack}", doc]))["rows"]
+        suffix = [r for r in rows if r["fieldKey"] == "account_suffix" and r["selected"]]
+        self.assertEqual(["4321"], [r["value"] for r in suffix])
+        self.assertEqual("sensitive", suffix[0]["sensitivity"])
+        self.assertFalse([r for r in rows if r["fieldKey"] == "account_number"])
+        facets = out["index"]["facets"]
+        accounts = [i for i, f in enumerate(facets) if f["key"] == "account"]
+        self.assertEqual(1, len(accounts))
+        self.assertTrue([f for f in facets if f["key"] == "transactions"])
+        self.assertTrue(all(f.get("parent") == accounts[0] for f in facets if f["key"] == "transactions"))
+
     def test_lines_between_two_rules_are_one_row(self):
         # D1274: a card statement ruled under every transaction prints a foreign charge's amount, currency and
         # rate under its description, between the same two rules. They are lines of the description cell.

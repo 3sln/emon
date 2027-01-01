@@ -75,12 +75,14 @@
    [si-item-discount 84 "item_discount"]
    [si-item-subtotal 85 "item_subtotal"] [si-failed-marker 86 "failed_marker"]
    [si-authorization-marker 87 "authorization_marker"] [si-card-entry-marker 88 "card_entry_marker"]
-   [si-product-count 89 "product_count"] [si-before-rounding 90 "total_before_rounding"]])
+   [si-product-count 89 "product_count"] [si-before-rounding 90 "total_before_rounding"]
+   [si-account-suffix 91 "account_suffix"]])
 
 (defn ^:pub ^I32 si-sensitivity [^I32 role]
   (if (== role (si-product-count)) (return 0))
   (comment "A label is evidence, never a clearance that a field is safe to share.")
-  (if (or (== role (si-account-number)) (and (>= role (si-government-id)) (<= role (si-passport-number)))) (return 2))
+  (comment "D1286: a printed suffix (`ending in 1234`) identifies the account as well as its number.")
+  (if (or (or (== role (si-account-number)) (== role (si-account-suffix))) (and (>= role (si-government-id)) (<= role (si-passport-number)))) (return 2))
   (if (or (>= role (si-rounding)) (and (> role 0) (< role 8)) (and (>= role 11) (<= role 19))
           (and (>= role 27) (<= role 32)) (and (>= role 34) (<= role 36))
           (== role (si-account-type)) (and (>= role (si-invoice-number)) (<= role (si-employee-id)))) (return 1))
@@ -200,7 +202,7 @@
           (if (and (> lang 0) (== lang (cells-at keys (+ key 3)))) (set score (+ score 50)))
           (if (and (> region 0) (== region (lx-region keys key))) (set score (+ score 25)))
           (if (and (> genre 0) (== genre (cells-at keys (+ key 2)))) (set score (+ score 60)))
-          (if (and (> kind 0) (or (<= kind (si-service)) (== kind (si-card-payment)) (== kind (si-electronic-payment)) (and (>= kind (si-opening-balance)) (<= kind (si-current-charges)))))
+          (if (and (> kind 0) (or (<= kind (si-service)) (== kind (si-card-payment)) (== kind (si-electronic-payment)) (and (>= kind (si-opening-balance)) (<= kind (si-current-charges))) (== kind (si-account-suffix))))
             (if (> score top)
               (do (set top score) (set role kind) (set language (cells-at keys (+ key 3))) (set dist d) (set tie 0))
               (if (== score top)
@@ -794,7 +796,7 @@
 
 (defn ^:pub ^I32 si-numeric-id [^I32 role]
   (if (or (== role (si-account-number)) (== role (si-card-number)) (== role (si-routing-number))
-          (== role (si-ifsc)) (== role (si-micr)) (== role (si-transaction-id))) (return 1))
+          (== role (si-ifsc)) (== role (si-micr)) (== role (si-transaction-id)) (== role (si-account-suffix))) (return 1))
   (return 0))
 
 ;; Every value word is an exact key of a ledger column (balance, credit, debit).
@@ -6875,7 +6877,7 @@
           (set c (node-next nodes c))))
     (return 1)))
 
-(defn ^:pub ^I32 si-grid-card [^Cells nodes ^Cells attrs ^Cells text ^I32 table ^I32 scope ^:mut ^Cells result]
+(defn ^:pub ^I32 si-grid-card-min [^Cells nodes ^Cells attrs ^Cells text ^I32 table ^I32 scope ^I32 least ^:mut ^Cells result]
   (let [^I32 width (node-attr-int-or nodes attrs table (fk-columns) 0)
         ^Cells dates (new-cells) ^Cells money (new-cells) ^Cells words (new-cells) ^Cells chars (new-cells)
         ^:mut ^I32 g (node-first-child nodes table) ^:mut ^I32 row 0 ^:mut ^I32 c 0 ^:mut ^I32 pos 0
@@ -6922,7 +6924,8 @@
                               (set open 0))))
                       (set row (node-next nodes row))))))
           (set g (node-next nodes g))))
-    (if (< rows 3) (return 0))
+    (comment "D1285: `least` records (3; fewer for a table beside the document's card table, a payment under its own heading).")
+    (if (< rows least) (return 0))
     (comment "Nine in ten of the counted rows have a date in one column, the one with the most, and an amount in one column.")
     (set j 0) (set best 0)
     (while (< j width)
@@ -6965,6 +6968,9 @@
 
 ;; D1276: the last whole date (yyyymmdd) in raw[start, end), or 0. A statement's period gives its end.
 ;; D1280: `11/16/26`: a numeric date with a two-digit year (20yy), month first unless the order says day first.
+
+(defn ^:pub ^I32 si-grid-card [^Cells nodes ^Cells attrs ^Cells text ^I32 table ^I32 scope ^:mut ^Cells result]
+  (return (si-grid-card-min nodes attrs text table scope 3 result)))
 (defn ^:pub ^I32 si-two-digit-year-date [^Cells raw ^I32 i ^I32 end ^I32 order]
   (let [^:mut ^I32 k i ^:mut ^I32 a 0 ^:mut ^I32 b 0 ^:mut ^I32 y 0 ^:mut ^I32 n 0 ^:mut ^I32 m 0 ^:mut ^I32 d 0]
     (while (and (< k end) (>= (cells-at raw k) 48) (<= (cells-at raw k) 57) (< n 3))

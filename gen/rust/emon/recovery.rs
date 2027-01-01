@@ -1400,11 +1400,12 @@ pub fn rc_facet_order(words: &mut crate::port::Cells, roles: &mut crate::port::C
     i = 0;
     while i < size {
         role = crate::port::cells_at(roles, crate::port::cells_at(order, i));
-        if (ledger == 1) && (role == si_account_number()) {
+        // D1286: or by the suffix the statement prints (`Account ending in 1234`).
+        if (ledger == 1) && ((role == si_account_number()) || (role == si_account_suffix())) {
             account = pos;
             pos += 1;
         }
-        if (role == si_transactions()) || (role == si_account_number()) || (role == si_opening_balance()) || (role == si_closing_balance()) {
+        if (role == si_transactions()) || (role == si_account_number()) || (role == si_account_suffix()) || (role == si_opening_balance()) || (role == si_closing_balance()) {
             crate::port::cells_push(parents, account);
         } else {
             crate::port::cells_push(parents, -1);
