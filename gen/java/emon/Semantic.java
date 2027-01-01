@@ -24775,6 +24775,12 @@ public final class Semantic {
             genre = 1;
             family = 1;
         }
+        // D1291: pesos printed (`M.N.`, `PESOS`, `MXN`) on a receipt whose printed region is Mexico settle its currency:
+        // one OCR'd `€` no longer makes it EUR, nor a conflict. Not a statement's: its accounts keep theirs (an Arq
+        // statement's USD account beside MXN ones). D1293: a receipt whose genre is undecided too (Miser's 04 as the browser reads it).
+        if ((printed > 0) && (genre != 2) && ((siPrintedKinds(w, s) & 8) != 0)) {
+            doc = Money.mnRegion(printed, 1);
+        }
         emon.Port.textAscii(t, "{\"emon-interpretation\":2,\"genre\":");
         if (genre == 1) {
             emon.Port.textAscii(t, "\"receipt\"");
@@ -24820,6 +24826,22 @@ public final class Semantic {
                 Lexicon.lxTag(t, region, 32);
             }
             emon.Port.textCp(t, 34);
+        }
+        // D1293: a printed region's currency in the context, for a document with no amount read (Miser's 08): the document's
+        // own when it prints one, else the region's.
+        if (printed > 0) {
+            emon.Port.textAscii(t, ",\"currency\":");
+            if (doc > 0) {
+                Money.mnEmit(t, doc);
+            } else {
+                Money.mnEmit(t, Money.mnRegion(printed, 1));
+            }
+            emon.Port.textAscii(t, ",\"currencySource\":");
+            if (doc > 0) {
+                emon.Port.textAscii(t, "\"document\"");
+            } else {
+                emon.Port.textAscii(t, "\"locale\"");
+            }
         }
         emon.Port.textAscii(t, ",\"localeSource\":");
         if (siTag(locale, 0) > 0) {
@@ -25008,12 +25030,6 @@ public final class Semantic {
         Temporal.tmFacts(t, nodes, text, order);
         emon.Port.textAscii(t, ",\"fields\":");
         siFields(t, w, s, links, raw, trace);
-        // D1291: pesos printed (`M.N.`, `PESOS`, `MXN`) on a receipt whose printed region is Mexico settle its currency:
-        // one OCR'd `€` no longer makes it EUR, nor a conflict. A receipt's only: a statement's accounts keep theirs (an Arq
-        // statement's USD account beside MXN ones).
-        if ((printed > 0) && (genre == 1) && ((siPrintedKinds(w, s) & 8) != 0)) {
-            doc = Money.mnRegion(printed, 1);
-        }
         emon.Port.textAscii(t, ",\"rows\":");
         siEmitRows(t, w, s, rows, columns, raw, doc, Money.mnDefault(lang, region), cguess, trace);
         siTables(t, q, w, s, trace, raw, doc, Money.mnDefault(lang, region), cguess);

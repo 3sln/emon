@@ -2135,6 +2135,13 @@ class SDK(unittest.TestCase):
         self.assertTrue(context["locale"].endswith("-MX"), context["locale"])
         self.assertTrue(totals(mexico))
         self.assertTrue(all(t.get("currency") == "MXN" for t in totals(mexico)), totals(mexico))
+        # D1293: the context carries a printed region's currency, for a document whose amounts are not read.
+        self.assertEqual(("MXN", "document"), (context.get("currency"), context.get("currencySource")))
+        header = read([(60, 80, "ABARROTES EJEMPLO S.A. DE C.V."), (60, 95, "RFC: AEJ010101AB1"),
+                       (60, 110, "AV. EJEMPLO 100 C.P. 64000 MONTERREY, N.L."), (60, 200, "GRACIAS POR SU COMPRA")],
+                      "header.pdf")["index"]["context"]
+        self.assertEqual(("document", "MXN", "locale"),
+                         (header["regionSource"], header.get("currency"), header.get("currencySource")))
         spain = read([(60, 80, "ULTRAMARINOS EJEMPLO S.L."), (60, 95, "NIF: B12345678"),
                       (60, 110, "CALLE EJEMPLO 10 C.P. 28001 MADRID")] + items + [(60, 280, "IVA INCLUIDO")], "es.pdf")
         self.assertNotEqual("document", spain["index"]["context"]["regionSource"])

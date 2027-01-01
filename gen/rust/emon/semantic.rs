@@ -24786,6 +24786,12 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
         genre = 1;
         family = 1;
     }
+    // D1291: pesos printed (`M.N.`, `PESOS`, `MXN`) on a receipt whose printed region is Mexico settle its currency:
+    // one OCR'd `€` no longer makes it EUR, nor a conflict. Not a statement's: its accounts keep theirs (an Arq
+    // statement's USD account beside MXN ones). D1293: a receipt whose genre is undecided too (Miser's 04 as the browser reads it).
+    if (printed > 0) && (genre != 2) && ((si_printed_kinds(w, s) & 8) != 0) {
+        doc = mn_region(printed, 1);
+    }
     crate::port::text_ascii(t, "{\"emon-interpretation\":2,\"genre\":");
     if genre == 1 {
         crate::port::text_ascii(t, "\"receipt\"");
@@ -24831,6 +24837,22 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
             lx_tag(t, region, 32);
         }
         crate::port::text_cp(t, 34);
+    }
+    // D1293: a printed region's currency in the context, for a document with no amount read (Miser's 08): the document's
+    // own when it prints one, else the region's.
+    if printed > 0 {
+        crate::port::text_ascii(t, ",\"currency\":");
+        if doc > 0 {
+            mn_emit(t, doc);
+        } else {
+            mn_emit(t, mn_region(printed, 1));
+        }
+        crate::port::text_ascii(t, ",\"currencySource\":");
+        if doc > 0 {
+            crate::port::text_ascii(t, "\"document\"");
+        } else {
+            crate::port::text_ascii(t, "\"locale\"");
+        }
     }
     crate::port::text_ascii(t, ",\"localeSource\":");
     if si_tag(locale, 0) > 0 {
@@ -25019,12 +25041,6 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     tm_facts(t, nodes, text, order);
     crate::port::text_ascii(t, ",\"fields\":");
     si_fields(t, w, s, links, raw, trace);
-    // D1291: pesos printed (`M.N.`, `PESOS`, `MXN`) on a receipt whose printed region is Mexico settle its currency:
-    // one OCR'd `€` no longer makes it EUR, nor a conflict. A receipt's only: a statement's accounts keep theirs (an Arq
-    // statement's USD account beside MXN ones).
-    if (printed > 0) && (genre == 1) && ((si_printed_kinds(w, s) & 8) != 0) {
-        doc = mn_region(printed, 1);
-    }
     crate::port::text_ascii(t, ",\"rows\":");
     si_emit_rows(t, w, s, rows, columns, raw, doc, mn_default(lang, region), cguess, trace);
     si_tables(t, q, w, s, trace, raw, doc, mn_default(lang, region), cguess);

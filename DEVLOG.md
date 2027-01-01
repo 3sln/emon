@@ -23972,3 +23972,48 @@ a company's `S.A. de C.V.`, `México`.
   Arq statements above, in their context only (locale `en` to `en-MX`,
   `regionSource` and date order DMY).
 - [ ] **Signed off** (maintainer)
+
+### D1292 (parked): an OCR'd amount's label on its own OCR line
+
+Miser's 04 is a receipt photographed at a slant: each amount sits about
+a line higher than its label. `rd-layout` gives an amount the rightmost
+word to its left that overlaps it, or the word just before it on its
+line; the word before was the amount's `$` (a currency word, no label),
+and the overlapping one the label of the line above. So `SUBTOTAL` took
+the tax, `IVA` the total, and the total had no label.
+
+- [x] Tried: an OCR'd amount whose geometric label is on another OCR
+  line, one with an amount of its own, takes a label on its own line,
+  when both lines show the same slant (each amount as far off its
+  label, the same way, by half a word's height or more). 04's subtotal,
+  tax, total and currency come right (Miser's receipts, native
+  Tesseract: fields 22 of 39 from 18).
+- [x] Not landed: run 304 changed 37 issue replays and 90 records. The
+  same new links on item lines of slanted photos (`Limonade` with its
+  price) are right pairings, but a linked item line turns into a field
+  and the receipt loses its `line_items` (items 2 to 1 on most). The
+  three variants tried gave the same 37 outputs.
+- [ ] Next: item detection that keeps a line as an item when its link
+  is a name and its price, then the rule again. Patch kept outside the
+  tree.
+- [ ] **Signed off** (maintainer)
+
+### D1293: a printed region's currency in the context
+
+Two gaps the Miser session found after D1291, with the browser's OCR:
+08 reads as MX but has no amount read, so nothing in the index says
+MXN (Miser fell back to the device's USD); 04's genre is undecided
+there, and D1291's printed pesos settle only a receipt's currency, so
+it kept MYR from the document.
+
+- [x] When the region is printed, the context carries `currency` and
+  `currencySource` beside `locale`: the document's own currency
+  (`document`) when it prints one, else the region's (`locale`).
+- [x] Printed pesos with a printed Mexican region settle the currency
+  of any document that is not a statement (genre undecided too); a
+  statement's accounts keep theirs. The rule now runs before the
+  context is written, so the context's currency is the same.
+- [x] SDK test `test_a_receipt_printing_mexican_marks_is_read_in_mexico`:
+  the context's MXN from the document, and a page of Mexican marks with
+  no amount (MXN from the locale).
+- [ ] **Signed off** (maintainer)

@@ -25346,6 +25346,12 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 		genre = 1
 		family = 1
 	}
+	// D1291: pesos printed (`M.N.`, `PESOS`, `MXN`) on a receipt whose printed region is Mexico settle its currency:
+	// one OCR'd `€` no longer makes it EUR, nor a conflict. Not a statement's: its accounts keep theirs (an Arq
+	// statement's USD account beside MXN ones). D1293: a receipt whose genre is undecided too (Miser's 04 as the browser reads it).
+	if (printed > 0) && (genre != 2) && ((SiPrintedKinds(w, s) & 8) != 0) {
+		doc = money.MnRegion(printed, 1)
+	}
 	port.TextAscii(t, "{\"emon-interpretation\":2,\"genre\":")
 	if genre == 1 {
 		port.TextAscii(t, "\"receipt\"")
@@ -25391,6 +25397,22 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 			lexicon.LxTag(t, region, 32)
 		}
 		port.TextCp(t, 34)
+	}
+	// D1293: a printed region's currency in the context, for a document with no amount read (Miser's 08): the document's
+	// own when it prints one, else the region's.
+	if printed > 0 {
+		port.TextAscii(t, ",\"currency\":")
+		if doc > 0 {
+			money.MnEmit(t, doc)
+		} else {
+			money.MnEmit(t, money.MnRegion(printed, 1))
+		}
+		port.TextAscii(t, ",\"currencySource\":")
+		if doc > 0 {
+			port.TextAscii(t, "\"document\"")
+		} else {
+			port.TextAscii(t, "\"locale\"")
+		}
 	}
 	port.TextAscii(t, ",\"localeSource\":")
 	if siTag(locale, 0) > 0 {
@@ -25579,12 +25601,6 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	temporal.TmFacts(t, nodes, text, order)
 	port.TextAscii(t, ",\"fields\":")
 	siFields(t, w, s, links, raw, trace)
-	// D1291: pesos printed (`M.N.`, `PESOS`, `MXN`) on a receipt whose printed region is Mexico settle its currency:
-	// one OCR'd `€` no longer makes it EUR, nor a conflict. A receipt's only: a statement's accounts keep theirs (an Arq
-	// statement's USD account beside MXN ones).
-	if (printed > 0) && (genre == 1) && ((SiPrintedKinds(w, s) & 8) != 0) {
-		doc = money.MnRegion(printed, 1)
-	}
 	port.TextAscii(t, ",\"rows\":")
 	siEmitRows(t, w, s, rows, columns, raw, doc, money.MnDefault(lang, region), cguess, trace)
 	siTables(t, q, w, s, trace, raw, doc, money.MnDefault(lang, region), cguess)
