@@ -23931,3 +23931,44 @@ cell (`Dec 12 Dec 13 EXAMPLE FEES ...`).
   300's one change (an Arq statement's amount column losing `align:
   start`) is gone with the tighter rule.
 - [ ] **Signed off** (maintainer)
+
+### D1291: a receipt's printed Mexican marks set its region
+
+The Miser session's Mexican receipts (five photos, OCR'd) read in the
+caller's guessed locale, en-US: region US by guess, currency USD, EUR
+or MYR where a stray OCR'd mark made the document's. The receipts print
+their country: an RFC, IVA, `C.P.` and five digits, `M.N.` or `PESOS`,
+a company's `S.A. de C.V.`, `México`.
+
+- [x] `si-printed-kinds`: the kinds of those marks a receipt prints
+  (a word's letters upper-cased, dots and `:,;()` left out; an RFC by
+  its label or its shape). `si-printed-region`: MX when one of the kinds
+  Spain does not print (RFC, pesos, `de C.V.`, México) comes with one
+  other kind; IVA and C.P. alone are Spain's too.
+- [x] In `si-process`, after the language: a printed region comes
+  before the guess's (never before the caller's explicit locale), and
+  `regionSource` is `document`. A statement is left out (its rows print
+  merchants' places and pesos: Miser's 02, 03 and 09 under `MXN`,
+  `MEXICAN PESO`, `MERIDA YUC MX`); the issuer's own region is later.
+- [x] Pesos printed with a printed Mexican region settle a receipt's
+  currency (MXN, source `document`): one OCR'd `€` made 01's EUR (or a
+  conflict). A receipt's only: run 302 gave an Arq statement's USD
+  account beside its MXN ones MXN.
+- [x] Statements: the guard is `si-statement-fields` before the genre
+  is known. Both Arq fictional statements (account, credit) print their
+  issuer's `S.A. de C.V.`, `C.P. 11590` and `México`, so they read
+  en-MX from the document (date order DMY); their dates and currencies
+  are as they were.
+- [x] SDK test `test_a_receipt_printing_mexican_marks_is_read_in_mexico`
+  (a Mexican receipt, a Spanish one with IVA and C.P. only, a café
+  printing `MXN` and `Mexico`); it fails on 54d23ed4.
+- [x] Miser's receipts (native Tesseract eng+spa, index-only counts):
+  region 4 of 5 from 0 (08's OCR reads the photo as rotated, list A),
+  currency 3 of 5 from 1 (04 has no total, list B), fields 18 of 39
+  from 8. The five statements under en-US, es-MX and en-MX: no region
+  from the document, no MXN from the document.
+- [x] Validation (run 303): 1,924 laws on four targets, 81 pins, 137
+  issue replays, SDK and receipts unchanged. Two records changed, the
+  Arq statements above, in their context only (locale `en` to `en-MX`,
+  `regionSource` and date order DMY).
+- [ ] **Signed off** (maintainer)

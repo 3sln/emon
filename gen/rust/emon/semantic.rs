@@ -24393,6 +24393,180 @@ pub fn si_dated_balances(w: &mut crate::port::Cells, s: &mut crate::port::Cells,
     si_attach_label(rows, at, crate::port::cells_at(found, j), crate::port::cells_at(found, j + 1));
     return 2;
 }
+pub(crate) fn si_word_key(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    let a: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    let mut k: i32 = 0;
+    let mut m: i32 = 0;
+    while j < n {
+        c = crate::port::cells_at(s, a + j);
+        if (c >= 97) && (c <= 122) {
+            c -= 32;
+        }
+        if (c != 46) && (c != 58) && (c != 44) && (c != 59) && (c != 40) && (c != 41) {
+            if (c < 65) || (c > 90) || (m >= 4) {
+                return -1;
+            }
+            k = (k * 128) + c;
+            m += 1;
+        }
+        j += 1;
+    }
+    if m == 0 {
+        return -1;
+    }
+    return k;
+}
+pub(crate) fn si_word_split(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32, n: i32, a: i32, b: i32) -> i32 {
+    let st: i32 = rd_get(w, i, hd_tstart());
+    let size: i32 = rd_get(w, i, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    let mut m: i32 = 0;
+    let mut x: i32 = 0;
+    let mut y: i32 = 0;
+    while j < size {
+        c = crate::port::cells_at(s, st + j);
+        if (c >= 97) && (c <= 122) {
+            c -= 32;
+        }
+        if (c == 201) || (c == 233) {
+            c = 69;
+        }
+        if (c != 46) && (c != 58) && (c != 44) && (c != 59) && (c != 40) && (c != 41) {
+            if (c < 65) || (c > 90) || (m >= n) {
+                return 0;
+            }
+            if m < 3 {
+                x = (x * 128) + c;
+            } else {
+                y = (y * 128) + c;
+            }
+            m += 1;
+        }
+        j += 1;
+    }
+    if (m == n) && (x == a) && (y == b) {
+        return 1;
+    }
+    return 0;
+}
+pub(crate) fn si_word_digits(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    let a: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    let mut d: i32 = 0;
+    while j < n {
+        c = crate::port::cells_at(s, a + j);
+        if (c >= 48) && (c <= 57) {
+            d += 1;
+        } else if c != 46 {
+            d += 1000;
+        }
+        j += 1;
+    }
+    return d;
+}
+pub(crate) fn si_rfc_shape(w: &mut crate::port::Cells, s: &mut crate::port::Cells, i: i32) -> i32 {
+    let a: i32 = rd_get(w, i, hd_tstart());
+    let n: i32 = rd_get(w, i, hd_tlen());
+    let mut j: i32 = 0;
+    let mut c: i32 = 0;
+    let mut m: i32 = 0;
+    let mut lead: i32 = 0;
+    let mut digits: i32 = 0;
+    let mut tail: i32 = 0;
+    let mut part: i32 = 0;
+    while j < n {
+        c = crate::port::cells_at(s, a + j);
+        if (c >= 97) && (c <= 122) {
+            c -= 32;
+        }
+        if c != 45 {
+            if part == 0 {
+                if ((c >= 65) && (c <= 90)) || (c == 38) || (c == 209) {
+                    lead += 1;
+                } else if (c >= 48) && (c <= 57) {
+                    part = 1;
+                    digits = 1;
+                } else {
+                    return 0;
+                }
+            } else if part == 1 {
+                if (c >= 48) && (c <= 57) && (digits < 6) {
+                    digits += 1;
+                } else if ((c >= 65) && (c <= 90)) || ((c >= 48) && (c <= 57)) {
+                    part = 2;
+                    tail = 1;
+                } else {
+                    return 0;
+                }
+            } else if ((c >= 65) && (c <= 90)) || ((c >= 48) && (c <= 57)) {
+                tail += 1;
+            } else {
+                return 0;
+            }
+            m += 1;
+        }
+        j += 1;
+    }
+    if (lead >= 3) && (lead <= 4) && (digits == 6) && (tail == 3) {
+        return 1;
+    }
+    return 0;
+}
+pub fn si_printed_kinds(w: &mut crate::port::Cells, s: &mut crate::port::Cells) -> i32 {
+    let n: i32 = rd_count(w);
+    let mut i: i32 = 0;
+    let mut k: i32 = 0;
+    let mut kinds: i32 = 0;
+    while i < n {
+        k = si_word_key(w, s, i);
+        // RFC 82*16384+70*128+67; IVA 73*16384+86*128+65; CP 67*128+80; MN 77*128+78; MXN 77*16384+88*128+78.
+        if (k == 1352515) || (si_rfc_shape(w, s, i) == 1) {
+            kinds |= 1;
+        }
+        if k == 1207105 {
+            kinds |= 2;
+        }
+        if (k == 8656) && ((i + 1) < n) && (si_word_digits(w, s, i + 1) == 5) {
+            kinds |= 4;
+        }
+        if (k == 9934) || (k == 1272910) || (si_word_split(w, s, i, 5, 1319635, 10195) == 1) {
+            kinds |= 8;
+        }
+        // CV 67*128+86 after DE 68*128+69.
+        if (k == 8662) && (i > 0) && (si_word_key(w, s, i - 1) == 8773) {
+            kinds |= 16;
+        }
+        if si_word_split(w, s, i, 6, 1270488, 1204687) == 1 {
+            kinds |= 32;
+        }
+        i += 1;
+    }
+    return kinds;
+}
+pub fn si_printed_region(w: &mut crate::port::Cells, s: &mut crate::port::Cells) -> i32 {
+    let kinds: i32 = si_printed_kinds(w, s);
+    let mut count: i32 = 0;
+    let mut bit: i32 = 1;
+    if (kinds & 57) == 0 {
+        return 0;
+    }
+    while bit <= 32 {
+        if (kinds & bit) != 0 {
+            count += 1;
+        }
+        bit *= 2;
+    }
+    if count < 2 {
+        return 0;
+    }
+    return 14072;
+}
 pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut crate::port::Cells, original: &mut crate::port::Cells, keys: &mut crate::port::Cells, idx: &mut crate::port::Cells, locale: &mut crate::port::Cells, guess: &mut crate::port::Cells, mut nodes: &mut crate::port::Cells, mut attrs: &mut crate::port::Cells, mut text: &mut crate::port::Cells, mut rows: &mut crate::port::Cells, mut votes: &mut crate::port::Cells, mut raw: &mut crate::port::Cells, mut q: &mut crate::port::Cells, mut work: &mut crate::port::Cells, mut hits: &mut crate::port::Cells, mut columns: &mut crate::port::Cells, trace: &mut crate::port::Cells, mut regions: &mut crate::port::Cells, pages: &mut crate::port::Cells, ledger: &mut crate::port::Cells, layout: &mut crate::port::Cells, mode: i32, mut refs: &mut crate::port::Cells) -> i32 {
     let repairs: &mut crate::port::Cells = &mut crate::port::Cells::new();
     let forms: &mut crate::port::Cells = &mut crate::port::Cells::new();
@@ -24418,8 +24592,10 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     let mut i: i32 = 0;
     let mut inferred: i32 = 0;
     let mut guessed: i32 = 0;
+    let mut printed: i32 = 0;
+    let mut cguess: i32 = 0;
     let mut order: i32 = tm_order_evidence(nodes, text);
-    let doc: i32 = si_document_currency(w, s);
+    let mut doc: i32 = si_document_currency(w, s);
     // Hold supplemental digits out of ordinary field and purchase discovery.
     while (base > 0) && (rd_get(w, base - 1, 17) == rd_count_pass()) {
         base -= 1;
@@ -24450,6 +24626,21 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
             region = si_tag(guess, 3);
             guessed = 1;
         }
+    }
+    // D1291: a region the receipt prints (Mexico's RFC, IVA, C.P., M.N.) comes before the guess's, not before the caller's.
+    if (si_tag(locale, 3) == 0) && (si_statement_fields(rows) == 0) {
+        printed = si_printed_region(w, s);
+        if printed > 0 {
+            region = printed;
+            if lang == 0 {
+                lang = si_tag(guess, 0);
+            }
+        }
+    }
+    // A currency the printed region gives is the locale's, not the guess's.
+    cguess = guessed;
+    if printed > 0 {
+        cguess = 0;
     }
     crate::port::cells_drop(columns, 0);
     crate::port::cells_drop(votes, 0);
@@ -24622,6 +24813,8 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     crate::port::text_ascii(t, ",\"regionSource\":");
     if region == 0 {
         crate::port::text_ascii(t, "null");
+    } else if printed > 0 {
+        crate::port::text_ascii(t, "\"document\"");
     } else if guessed == 1 {
         crate::port::text_ascii(t, "\"guess\"");
     } else {
@@ -24826,11 +25019,17 @@ pub fn si_process(mut t: &mut String, mut w: &mut crate::port::Cells, s: &mut cr
     tm_facts(t, nodes, text, order);
     crate::port::text_ascii(t, ",\"fields\":");
     si_fields(t, w, s, links, raw, trace);
+    // D1291: pesos printed (`M.N.`, `PESOS`, `MXN`) on a receipt whose printed region is Mexico settle its currency:
+    // one OCR'd `€` no longer makes it EUR, nor a conflict. A receipt's only: a statement's accounts keep theirs (an Arq
+    // statement's USD account beside MXN ones).
+    if (printed > 0) && (genre == 1) && ((si_printed_kinds(w, s) & 8) != 0) {
+        doc = mn_region(printed, 1);
+    }
     crate::port::text_ascii(t, ",\"rows\":");
-    si_emit_rows(t, w, s, rows, columns, raw, doc, mn_default(lang, region), guessed, trace);
-    si_tables(t, q, w, s, trace, raw, doc, mn_default(lang, region), guessed);
+    si_emit_rows(t, w, s, rows, columns, raw, doc, mn_default(lang, region), cguess, trace);
+    si_tables(t, q, w, s, trace, raw, doc, mn_default(lang, region), cguess);
     if mode > 0 {
-        si_index_values(rows, doc, mn_default(lang, region), guessed);
+        si_index_values(rows, doc, mn_default(lang, region), cguess);
     }
     crate::port::text_cp(t, 125);
     return order;

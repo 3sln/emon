@@ -24382,6 +24382,180 @@ public final class Semantic {
         siAttachLabel(rows, at, emon.Port.cellsAt(found, j), emon.Port.cellsAt(found, j + 1));
         return 2;
     }
+    public static int siWordKey(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        int a = Reading.rdGet(w, i, Evidence.hdTstart());
+        int n = Reading.rdGet(w, i, Evidence.hdTlen());
+        int j = 0;
+        int c = 0;
+        int k = 0;
+        int m = 0;
+        while (j < n) {
+            c = emon.Port.cellsAt(s, a + j);
+            if ((c >= 97) && (c <= 122)) {
+                c -= 32;
+            }
+            if ((c != 46) && (c != 58) && (c != 44) && (c != 59) && (c != 40) && (c != 41)) {
+                if ((c < 65) || (c > 90) || (m >= 4)) {
+                    return -1;
+                }
+                k = (k * 128) + c;
+                m += 1;
+            }
+            j += 1;
+        }
+        if (m == 0) {
+            return -1;
+        }
+        return k;
+    }
+    public static int siWordSplit(emon.Port.Cells w, emon.Port.Cells s, int i, int n, int a, int b) {
+        int st = Reading.rdGet(w, i, Evidence.hdTstart());
+        int size = Reading.rdGet(w, i, Evidence.hdTlen());
+        int j = 0;
+        int c = 0;
+        int m = 0;
+        int x = 0;
+        int y = 0;
+        while (j < size) {
+            c = emon.Port.cellsAt(s, st + j);
+            if ((c >= 97) && (c <= 122)) {
+                c -= 32;
+            }
+            if ((c == 201) || (c == 233)) {
+                c = 69;
+            }
+            if ((c != 46) && (c != 58) && (c != 44) && (c != 59) && (c != 40) && (c != 41)) {
+                if ((c < 65) || (c > 90) || (m >= n)) {
+                    return 0;
+                }
+                if (m < 3) {
+                    x = (x * 128) + c;
+                } else {
+                    y = (y * 128) + c;
+                }
+                m += 1;
+            }
+            j += 1;
+        }
+        if ((m == n) && (x == a) && (y == b)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siWordDigits(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        int a = Reading.rdGet(w, i, Evidence.hdTstart());
+        int n = Reading.rdGet(w, i, Evidence.hdTlen());
+        int j = 0;
+        int c = 0;
+        int d = 0;
+        while (j < n) {
+            c = emon.Port.cellsAt(s, a + j);
+            if ((c >= 48) && (c <= 57)) {
+                d += 1;
+            } else if (c != 46) {
+                d += 1000;
+            }
+            j += 1;
+        }
+        return d;
+    }
+    public static int siRfcShape(emon.Port.Cells w, emon.Port.Cells s, int i) {
+        int a = Reading.rdGet(w, i, Evidence.hdTstart());
+        int n = Reading.rdGet(w, i, Evidence.hdTlen());
+        int j = 0;
+        int c = 0;
+        int m = 0;
+        int lead = 0;
+        int digits = 0;
+        int tail = 0;
+        int part = 0;
+        while (j < n) {
+            c = emon.Port.cellsAt(s, a + j);
+            if ((c >= 97) && (c <= 122)) {
+                c -= 32;
+            }
+            if (c != 45) {
+                if (part == 0) {
+                    if (((c >= 65) && (c <= 90)) || (c == 38) || (c == 209)) {
+                        lead += 1;
+                    } else if ((c >= 48) && (c <= 57)) {
+                        part = 1;
+                        digits = 1;
+                    } else {
+                        return 0;
+                    }
+                } else if (part == 1) {
+                    if ((c >= 48) && (c <= 57) && (digits < 6)) {
+                        digits += 1;
+                    } else if (((c >= 65) && (c <= 90)) || ((c >= 48) && (c <= 57))) {
+                        part = 2;
+                        tail = 1;
+                    } else {
+                        return 0;
+                    }
+                } else if (((c >= 65) && (c <= 90)) || ((c >= 48) && (c <= 57))) {
+                    tail += 1;
+                } else {
+                    return 0;
+                }
+                m += 1;
+            }
+            j += 1;
+        }
+        if ((lead >= 3) && (lead <= 4) && (digits == 6) && (tail == 3)) {
+            return 1;
+        }
+        return 0;
+    }
+    public static int siPrintedKinds(emon.Port.Cells w, emon.Port.Cells s) {
+        int n = Reading.rdCount(w);
+        int i = 0;
+        int k = 0;
+        int kinds = 0;
+        while (i < n) {
+            k = siWordKey(w, s, i);
+            // RFC 82*16384+70*128+67; IVA 73*16384+86*128+65; CP 67*128+80; MN 77*128+78; MXN 77*16384+88*128+78.
+            if ((k == 1352515) || (siRfcShape(w, s, i) == 1)) {
+                kinds |= 1;
+            }
+            if (k == 1207105) {
+                kinds |= 2;
+            }
+            if ((k == 8656) && ((i + 1) < n) && (siWordDigits(w, s, i + 1) == 5)) {
+                kinds |= 4;
+            }
+            if ((k == 9934) || (k == 1272910) || (siWordSplit(w, s, i, 5, 1319635, 10195) == 1)) {
+                kinds |= 8;
+            }
+            // CV 67*128+86 after DE 68*128+69.
+            if ((k == 8662) && (i > 0) && (siWordKey(w, s, i - 1) == 8773)) {
+                kinds |= 16;
+            }
+            if (siWordSplit(w, s, i, 6, 1270488, 1204687) == 1) {
+                kinds |= 32;
+            }
+            i += 1;
+        }
+        return kinds;
+    }
+    public static int siPrintedRegion(emon.Port.Cells w, emon.Port.Cells s) {
+        int kinds = siPrintedKinds(w, s);
+        int count = 0;
+        int bit = 1;
+        if ((kinds & 57) == 0) {
+            return 0;
+        }
+        while (bit <= 32) {
+            if ((kinds & bit) != 0) {
+                count += 1;
+            }
+            bit *= 2;
+        }
+        if (count < 2) {
+            return 0;
+        }
+        return 14072;
+    }
     public static int siProcess(StringBuilder t, emon.Port.Cells w, emon.Port.Cells s, emon.Port.Cells original, emon.Port.Cells keys, emon.Port.Cells idx, emon.Port.Cells locale, emon.Port.Cells guess, emon.Port.Cells nodes, emon.Port.Cells attrs, emon.Port.Cells text, emon.Port.Cells rows, emon.Port.Cells votes, emon.Port.Cells raw, emon.Port.Cells q, emon.Port.Cells work, emon.Port.Cells hits, emon.Port.Cells columns, emon.Port.Cells trace, emon.Port.Cells regions, emon.Port.Cells pages, emon.Port.Cells ledger, emon.Port.Cells layout, int mode, emon.Port.Cells refs) {
         emon.Port.Cells repairs = emon.Port.newCells();
         emon.Port.Cells forms = emon.Port.newCells();
@@ -24407,6 +24581,8 @@ public final class Semantic {
         int i = 0;
         int inferred = 0;
         int guessed = 0;
+        int printed = 0;
+        int cguess = 0;
         int order = Temporal.tmOrderEvidence(nodes, text);
         int doc = siDocumentCurrency(w, s);
         // Hold supplemental digits out of ordinary field and purchase discovery.
@@ -24439,6 +24615,21 @@ public final class Semantic {
                 region = siTag(guess, 3);
                 guessed = 1;
             }
+        }
+        // D1291: a region the receipt prints (Mexico's RFC, IVA, C.P., M.N.) comes before the guess's, not before the caller's.
+        if ((siTag(locale, 3) == 0) && (siStatementFields(rows) == 0)) {
+            printed = siPrintedRegion(w, s);
+            if (printed > 0) {
+                region = printed;
+                if (lang == 0) {
+                    lang = siTag(guess, 0);
+                }
+            }
+        }
+        // A currency the printed region gives is the locale's, not the guess's.
+        cguess = guessed;
+        if (printed > 0) {
+            cguess = 0;
         }
         emon.Port.cellsDrop(columns, 0);
         emon.Port.cellsDrop(votes, 0);
@@ -24611,6 +24802,8 @@ public final class Semantic {
         emon.Port.textAscii(t, ",\"regionSource\":");
         if (region == 0) {
             emon.Port.textAscii(t, "null");
+        } else if (printed > 0) {
+            emon.Port.textAscii(t, "\"document\"");
         } else if (guessed == 1) {
             emon.Port.textAscii(t, "\"guess\"");
         } else {
@@ -24815,11 +25008,17 @@ public final class Semantic {
         Temporal.tmFacts(t, nodes, text, order);
         emon.Port.textAscii(t, ",\"fields\":");
         siFields(t, w, s, links, raw, trace);
+        // D1291: pesos printed (`M.N.`, `PESOS`, `MXN`) on a receipt whose printed region is Mexico settle its currency:
+        // one OCR'd `€` no longer makes it EUR, nor a conflict. A receipt's only: a statement's accounts keep theirs (an Arq
+        // statement's USD account beside MXN ones).
+        if ((printed > 0) && (genre == 1) && ((siPrintedKinds(w, s) & 8) != 0)) {
+            doc = Money.mnRegion(printed, 1);
+        }
         emon.Port.textAscii(t, ",\"rows\":");
-        siEmitRows(t, w, s, rows, columns, raw, doc, Money.mnDefault(lang, region), guessed, trace);
-        siTables(t, q, w, s, trace, raw, doc, Money.mnDefault(lang, region), guessed);
+        siEmitRows(t, w, s, rows, columns, raw, doc, Money.mnDefault(lang, region), cguess, trace);
+        siTables(t, q, w, s, trace, raw, doc, Money.mnDefault(lang, region), cguess);
         if (mode > 0) {
-            siIndexValues(rows, doc, Money.mnDefault(lang, region), guessed);
+            siIndexValues(rows, doc, Money.mnDefault(lang, region), cguess);
         }
         emon.Port.textCp(t, 125);
         return order;

@@ -2108,6 +2108,41 @@ class SDK(unittest.TestCase):
         ledgers = [f["parent"] for f in facets if f["key"] == "transactions"]
         self.assertEqual(list(numbers), ledgers)
 
+    def test_a_receipt_printing_mexican_marks_is_read_in_mexico(self):
+        # D1291: the receipt's own marks (RFC, IVA, C.P., M.N., de C.V., México) set its region before the caller's guess;
+        # Spain prints IVA and C.P. too, so those alone do not.
+        def read(lines, name):
+            stream = b"BT /F1 10 Tf " + b" ".join(b"1 0 0 1 %.2f %.2f Tm (%s) Tj" % (x, 792 - y, t.encode("latin1"))
+                                                  for x, y, t in lines) + b" ET"
+            doc = self.folder/name
+            doc.write_bytes(stream_pdf(stream))
+            return json.loads(subprocess.check_output([DRIVER, "--out=resolved", "--locale-guess=en-US",
+                                                       f"--lexicon={self.pack}", doc]))
+        def totals(out):
+            found = []
+            def walk(n):
+                found.extend(m for m in n.get("metadata", []) if m.get("kind") == "field" and m.get("key") == "total")
+                for c in n.get("children", []): walk(c)
+            walk(out["document"]["body"])
+            return found
+        items = [(60, 200, "TORTILLAS 1KG"), (300, 200, "25.00"), (60, 215, "FRIJOL 900G"), (300, 215, "38.50"),
+                 (60, 245, "SUBTOTAL"), (300, 245, "63.50"), (60, 260, "TOTAL"), (300, 260, "63.50")]
+        mexico = read([(60, 80, "ABARROTES EJEMPLO S.A. DE C.V."), (60, 95, "RFC: AEJ010101AB1"),
+                       (60, 110, "AV. EJEMPLO 100 C.P. 64000 MONTERREY, N.L.")] + items +
+                      [(60, 280, "IVA INCLUIDO"), (60, 295, "SESENTA Y TRES PESOS 50/100 M.N.")], "mx.pdf")
+        context = mexico["index"]["context"]
+        self.assertEqual("document", context["regionSource"])
+        self.assertTrue(context["locale"].endswith("-MX"), context["locale"])
+        self.assertTrue(totals(mexico))
+        self.assertTrue(all(t.get("currency") == "MXN" for t in totals(mexico)), totals(mexico))
+        spain = read([(60, 80, "ULTRAMARINOS EJEMPLO S.L."), (60, 95, "NIF: B12345678"),
+                      (60, 110, "CALLE EJEMPLO 10 C.P. 28001 MADRID")] + items + [(60, 280, "IVA INCLUIDO")], "es.pdf")
+        self.assertNotEqual("document", spain["index"]["context"]["regionSource"])
+        shop = read([(60, 80, "CAFE EJEMPLO"), (60, 95, "Calle Uno 5, Merida, Yucatan 97000, Mexico"),
+                     (60, 200, "Cafe americano"), (300, 200, "MXN 45.00"), (60, 260, "Total"), (300, 260, "MXN 45.00")],
+                    "shop.pdf")
+        self.assertEqual("document", shop["index"]["context"]["regionSource"])
+
     def test_a_continued_card_ledger_keeps_its_columns_over_its_total_lines(self):
         # D1290: a card statement's continuation page holds two records under `Trans Date  Post Date  Description`,
         # then its totals and the fee and interest summaries, each a label and an amount across the date columns.

@@ -9,7 +9,7 @@
             [emon.physical :refer [rd-position rd-align rd-number rd-end rd-percent-suffix rd-neighbor rd-colon rd-keyed-id]]
             [emon.lexicon :refer [lx-distance lx-clean lx-component lx-find lx-ocr-edit lx-acronym lx-region lx-code lx-tag]]
             [emon.hypothesis :refer [hy-add hy-use hy-solve hy-next hy-value hy-chosen]]
-            [emon.money :refer [mn-code mn-compatible mn-default mn-emit mn-order]]
+            [emon.money :refer [mn-code mn-compatible mn-default mn-emit mn-order mn-region]]
             [emon.temporal :refer [tm-order-evidence tm-facts tm-value tm-read tm-find tm-stop tm-resume]]
             [emon.json :refer [js-str]]
             [emon.restruct :refer [rs-node]]
@@ -14210,6 +14210,95 @@
     (si-attach-label rows at (cells-at found j) (cells-at found (+ j 1)))
     (return 2)))
 
+;; D1291: a word's letters, upper-cased, dots left out, packed base 128 (`R.F.C.` and `RFC` alike); -1 when it has
+;; anything else or more than four letters.
+(defn ^I32 si-word-key [^Cells w ^Cells s ^I32 i]
+  (let [^I32 a (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 k 0 ^:mut ^I32 m 0]
+    (while (< j n)
+      (do (set c (cells-at s (+ a j)))
+          (if (and (>= c 97) (<= c 122)) (set c (- c 32)))
+          (if (and (!= c 46) (!= c 58) (!= c 44) (!= c 59) (!= c 40) (!= c 41))
+            (do (if (or (< c 65) (> c 90) (>= m 4)) (return -1))
+                (set k (+ (* k 128) c)) (set m (+ m 1))))
+          (set j (+ j 1))))
+    (if (== m 0) (return -1))
+    (return k)))
+
+;; D1291: 1 when the word is n letters (upper-cased, `É` as E, dots and the punctuation `si-word-key` leaves out), its
+;; first three packed base 128 a and the rest b: `MÉXICO` (MEX, ICO), `PESOS` (PES, OS).
+(defn ^I32 si-word-split [^Cells w ^Cells s ^I32 i ^I32 n ^I32 a ^I32 b]
+  (let [^I32 st (rd-get w i (hd-tstart)) ^I32 size (rd-get w i (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0
+        ^:mut ^I32 m 0 ^:mut ^I32 x 0 ^:mut ^I32 y 0]
+    (while (< j size)
+      (do (set c (cells-at s (+ st j)))
+          (if (and (>= c 97) (<= c 122)) (set c (- c 32)))
+          (if (or (== c 201) (== c 233)) (set c 69))
+          (if (and (!= c 46) (!= c 58) (!= c 44) (!= c 59) (!= c 40) (!= c 41))
+            (do (if (or (< c 65) (> c 90) (>= m n)) (return 0))
+                (if (< m 3) (set x (+ (* x 128) c)) (set y (+ (* y 128) c)))
+                (set m (+ m 1))))
+          (set j (+ j 1))))
+    (if (and (== m n) (== x a) (== y b)) (return 1))
+    (return 0)))
+
+;; D1291: how many ASCII digits the word has, and 1000 more for each other character than a digit or a dot.
+(defn ^I32 si-word-digits [^Cells w ^Cells s ^I32 i]
+  (let [^I32 a (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0 ^:mut ^I32 d 0]
+    (while (< j n)
+      (do (set c (cells-at s (+ a j)))
+          (if (and (>= c 48) (<= c 57)) (set d (+ d 1)) (if (!= c 46) (set d (+ d 1000))))
+          (set j (+ j 1))))
+    (return d)))
+
+;; D1291: a Mexican taxpayer id (RFC): three or four letters (`&` or `Ñ` among them), six digits of a date, three
+;; letters or digits. OCR may glue a dash: `ABC-010101-AB1`.
+(defn ^I32 si-rfc-shape [^Cells w ^Cells s ^I32 i]
+  (let [^I32 a (rd-get w i (hd-tstart)) ^I32 n (rd-get w i (hd-tlen)) ^:mut ^I32 j 0 ^:mut ^I32 c 0
+        ^:mut ^I32 m 0 ^:mut ^I32 lead 0 ^:mut ^I32 digits 0 ^:mut ^I32 tail 0 ^:mut ^I32 part 0]
+    (while (< j n)
+      (do (set c (cells-at s (+ a j)))
+          (if (and (>= c 97) (<= c 122)) (set c (- c 32)))
+          (if (!= c 45)
+            (do (if (== part 0)
+                  (if (or (and (>= c 65) (<= c 90)) (== c 38) (== c 209)) (set lead (+ lead 1))
+                    (if (and (>= c 48) (<= c 57)) (do (set part 1) (set digits 1)) (return 0)))
+                  (if (== part 1)
+                    (if (and (>= c 48) (<= c 57) (< digits 6)) (set digits (+ digits 1))
+                      (if (or (and (>= c 65) (<= c 90)) (and (>= c 48) (<= c 57))) (do (set part 2) (set tail 1)) (return 0)))
+                    (if (or (and (>= c 65) (<= c 90)) (and (>= c 48) (<= c 57))) (set tail (+ tail 1)) (return 0))))
+                (set m (+ m 1))))
+          (set j (+ j 1))))
+    (if (and (>= lead 3) (<= lead 4) (== digits 6) (== tail 3)) (return 1))
+    (return 0)))
+
+;; D1291: Mexico's printed marks on a receipt: 1 an RFC (its label or its shape), 2 IVA, 4 a postal code (`C.P.` and
+;; five digits), 8 pesos (`M.N.`, `MXN`, `PESOS`), 16 a company's `de C.V.` (`S.A. de C.V.`, `S de RL de CV`), 32 the
+;; country's name. Answers the region code of MX when one of the kinds Spain does not print (an RFC, pesos, `de C.V.`,
+;; México) comes with one other kind (Spain prints IVA and C.P. too), else 0.
+(defn ^:pub ^I32 si-printed-kinds [^Cells w ^Cells s]
+  (let [^I32 n (rd-count w) ^:mut ^I32 i 0 ^:mut ^I32 k 0 ^:mut ^I32 kinds 0]
+    (while (< i n)
+      (do (set k (si-word-key w s i))
+          (comment "RFC 82*16384+70*128+67; IVA 73*16384+86*128+65; CP 67*128+80; MN 77*128+78; MXN 77*16384+88*128+78.")
+          (if (or (== k 1352515) (== (si-rfc-shape w s i) 1)) (set kinds (bit-or kinds 1)))
+          (if (== k 1207105) (set kinds (bit-or kinds 2)))
+          (if (and (== k 8656) (< (+ i 1) n) (== (si-word-digits w s (+ i 1)) 5)) (set kinds (bit-or kinds 4)))
+          (if (or (== k 9934) (== k 1272910) (== (si-word-split w s i 5 1319635 10195) 1)) (set kinds (bit-or kinds 8)))
+          (comment "CV 67*128+86 after DE 68*128+69.")
+          (if (and (== k 8662) (> i 0) (== (si-word-key w s (- i 1)) 8773)) (set kinds (bit-or kinds 16)))
+          (if (== (si-word-split w s i 6 1270488 1204687) 1) (set kinds (bit-or kinds 32)))
+          (set i (+ i 1))))
+    (return kinds)))
+
+(defn ^:pub ^I32 si-printed-region [^Cells w ^Cells s]
+  (let [^I32 kinds (si-printed-kinds w s) ^:mut ^I32 count 0 ^:mut ^I32 bit 1]
+    (if (== (bit-and kinds 57) 0) (return 0))
+    (while (<= bit 32)
+      (do (if (!= (bit-and kinds bit) 0) (set count (+ count 1)))
+          (set bit (* bit 2))))
+    (if (< count 2) (return 0))
+    (return 14072)))
+
 (defn ^:pub ^I32 si-process [^:mut ^Text t ^:mut ^Cells w ^Cells s ^Cells original ^Cells keys ^Cells idx ^Cells locale ^Cells guess
                              ^:mut ^Cells nodes ^:mut ^Cells attrs ^:mut ^Cells text ^:mut ^Cells rows ^:mut ^Cells votes ^:mut ^Cells raw
                              ^:mut ^Cells q ^:mut ^Cells work ^:mut ^Cells hits ^:mut ^Cells columns ^Cells trace
@@ -14217,8 +14306,8 @@
   (let [^Cells repairs (new-cells) ^Cells forms (new-cells) ^Cells parts (new-cells)
         ^Cells links (new-cells) ^:mut ^I32 shifted -1 ^:mut ^I32 shifted-price -1 ^:mut ^I32 trailing 0 ^:mut ^I32 decimal 0 ^:mut ^I32 continuous 0 ^:mut ^I32 basket 0
         ^Cells strip (new-cells) ^:mut ^I32 single 0 ^:mut ^I32 base (rd-count w) ^:mut ^I32 offset 0 ^:mut ^I32 sloped 0 ^:mut ^I32 shifted-net 0 ^:mut ^I32 lang (si-tag locale 0) ^:mut ^I32 region (si-tag locale 3)
-        ^:mut ^I32 genre 0 ^:mut ^I32 flags 0 ^:mut ^I32 family 0 ^:mut ^I32 i 0 ^:mut ^I32 inferred 0 ^:mut ^I32 guessed 0
-        ^:mut ^I32 order (tm-order-evidence nodes text) ^I32 doc (si-document-currency w s)]
+        ^:mut ^I32 genre 0 ^:mut ^I32 flags 0 ^:mut ^I32 family 0 ^:mut ^I32 i 0 ^:mut ^I32 inferred 0 ^:mut ^I32 guessed 0 ^:mut ^I32 printed 0 ^:mut ^I32 cguess 0
+        ^:mut ^I32 order (tm-order-evidence nodes text) ^:mut ^I32 doc (si-document-currency w s)]
     (comment "Hold supplemental digits out of ordinary field and purchase discovery.")
     (while (and (> base 0) (== (rd-get w (- base 1) 17) (rd-count-pass))) (set base (- base 1)))
     (set i (* base 19))
@@ -14236,6 +14325,13 @@
       (do (set lang inferred)
           (if (and (> (si-tag guess 0) 0) (or (== lang 0) (== lang (si-tag guess 0))))
             (do (set lang (si-tag guess 0)) (set region (si-tag guess 3)) (set guessed 1)))))
+    (comment "D1291: a region the receipt prints (Mexico's RFC, IVA, C.P., M.N.) comes before the guess's, not before the caller's.")
+    (if (and (== (si-tag locale 3) 0) (== (si-statement-fields rows) 0))
+      (do (set printed (si-printed-region w s))
+          (if (> printed 0) (do (set region printed) (if (== lang 0) (set lang (si-tag guess 0)))))))
+    (comment "A currency the printed region gives is the locale's, not the guess's.")
+    (set cguess guessed)
+    (if (> printed 0) (set cguess 0))
     (cells-drop columns 0)
     (cells-drop votes 0)
     (set flags (bit-or flags (si-columns w s keys idx lang region columns votes raw q work hits)))
@@ -14325,7 +14421,8 @@
         (if (== guessed 1) (emit-ascii t "\"guess\"") (emit-ascii t "null"))))
     (emit-ascii t ",\"regionSource\":")
     (if (== region 0) (emit-ascii t "null")
-      (if (== guessed 1) (emit-ascii t "\"guess\"") (emit-ascii t "\"explicit\"")))
+      (if (> printed 0) (emit-ascii t "\"document\"")
+        (if (== guessed 1) (emit-ascii t "\"guess\"") (emit-ascii t "\"explicit\""))))
     (emit-ascii t ",\"locale\":")
     (if (== lang 0) (emit-ascii t "null")
       (do (text-cp t 34) (lx-tag t lang 0)
@@ -14444,9 +14541,13 @@
                   (si-strip-cells w s votes refs nodes attrs regions text raw))))))
     (emit-ascii t ",\"temporal\":") (tm-facts t nodes text order)
     (emit-ascii t ",\"fields\":") (si-fields t w s links raw trace)
-    (emit-ascii t ",\"rows\":") (si-emit-rows t w s rows columns raw doc (mn-default lang region) guessed trace)
-    (si-tables t q w s trace raw doc (mn-default lang region) guessed)
-    (if (> mode 0) (si-index-values rows doc (mn-default lang region) guessed))
+    (comment "D1291: pesos printed (`M.N.`, `PESOS`, `MXN`) on a receipt whose printed region is Mexico settle its currency:")
+    (comment "one OCR'd `€` no longer makes it EUR, nor a conflict. A receipt's only: a statement's accounts keep theirs (an Arq")
+    (comment "statement's USD account beside MXN ones).")
+    (if (and (> printed 0) (== genre 1) (!= (bit-and (si-printed-kinds w s) 8) 0)) (set doc (mn-region printed 1)))
+    (emit-ascii t ",\"rows\":") (si-emit-rows t w s rows columns raw doc (mn-default lang region) cguess trace)
+    (si-tables t q w s trace raw doc (mn-default lang region) cguess)
+    (if (> mode 0) (si-index-values rows doc (mn-default lang region) cguess))
     (text-cp t 125)
     (return order)))
 

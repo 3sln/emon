@@ -24947,6 +24947,186 @@ func SiDatedBalances(w *port.Cells, s *port.Cells, links *port.Cells, keys *port
 	return 2
 }
 
+func siWordKey(w *port.Cells, s *port.Cells, i int32) int32 {
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	var k int32 = 0
+	var m int32 = 0
+	for j < n {
+		c = port.CellsAt(s, a+j)
+		if (c >= 97) && (c <= 122) {
+			c -= 32
+		}
+		if (c != 46) && (c != 58) && (c != 44) && (c != 59) && (c != 40) && (c != 41) {
+			if (c < 65) || (c > 90) || (m >= 4) {
+				return -1
+			}
+			k = (k * 128) + c
+			m += 1
+		}
+		j += 1
+	}
+	if m == 0 {
+		return -1
+	}
+	return k
+}
+
+func siWordSplit(w *port.Cells, s *port.Cells, i int32, n int32, a int32, b int32) int32 {
+	var st int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var size int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	var m int32 = 0
+	var x int32 = 0
+	var y int32 = 0
+	for j < size {
+		c = port.CellsAt(s, st+j)
+		if (c >= 97) && (c <= 122) {
+			c -= 32
+		}
+		if (c == 201) || (c == 233) {
+			c = 69
+		}
+		if (c != 46) && (c != 58) && (c != 44) && (c != 59) && (c != 40) && (c != 41) {
+			if (c < 65) || (c > 90) || (m >= n) {
+				return 0
+			}
+			if m < 3 {
+				x = (x * 128) + c
+			} else {
+				y = (y * 128) + c
+			}
+			m += 1
+		}
+		j += 1
+	}
+	if (m == n) && (x == a) && (y == b) {
+		return 1
+	}
+	return 0
+}
+
+func siWordDigits(w *port.Cells, s *port.Cells, i int32) int32 {
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	var d int32 = 0
+	for j < n {
+		c = port.CellsAt(s, a+j)
+		if (c >= 48) && (c <= 57) {
+			d += 1
+		} else if c != 46 {
+			d += 1000
+		}
+		j += 1
+	}
+	return d
+}
+
+func siRfcShape(w *port.Cells, s *port.Cells, i int32) int32 {
+	var a int32 = reading.RdGet(w, i, evidence.HdTstart())
+	var n int32 = reading.RdGet(w, i, evidence.HdTlen())
+	var j int32 = 0
+	var c int32 = 0
+	var m int32 = 0
+	var lead int32 = 0
+	var digits int32 = 0
+	var tail int32 = 0
+	var part int32 = 0
+	for j < n {
+		c = port.CellsAt(s, a+j)
+		if (c >= 97) && (c <= 122) {
+			c -= 32
+		}
+		if c != 45 {
+			if part == 0 {
+				if ((c >= 65) && (c <= 90)) || (c == 38) || (c == 209) {
+					lead += 1
+				} else if (c >= 48) && (c <= 57) {
+					part = 1
+					digits = 1
+				} else {
+					return 0
+				}
+			} else if part == 1 {
+				if (c >= 48) && (c <= 57) && (digits < 6) {
+					digits += 1
+				} else if ((c >= 65) && (c <= 90)) || ((c >= 48) && (c <= 57)) {
+					part = 2
+					tail = 1
+				} else {
+					return 0
+				}
+			} else if ((c >= 65) && (c <= 90)) || ((c >= 48) && (c <= 57)) {
+				tail += 1
+			} else {
+				return 0
+			}
+			m += 1
+		}
+		j += 1
+	}
+	if (lead >= 3) && (lead <= 4) && (digits == 6) && (tail == 3) {
+		return 1
+	}
+	return 0
+}
+
+func SiPrintedKinds(w *port.Cells, s *port.Cells) int32 {
+	var n int32 = reading.RdCount(w)
+	var i int32 = 0
+	var k int32 = 0
+	var kinds int32 = 0
+	for i < n {
+		k = siWordKey(w, s, i)
+		// RFC 82*16384+70*128+67; IVA 73*16384+86*128+65; CP 67*128+80; MN 77*128+78; MXN 77*16384+88*128+78.
+		if (k == 1352515) || (siRfcShape(w, s, i) == 1) {
+			kinds |= 1
+		}
+		if k == 1207105 {
+			kinds |= 2
+		}
+		if (k == 8656) && ((i + 1) < n) && (siWordDigits(w, s, i+1) == 5) {
+			kinds |= 4
+		}
+		if (k == 9934) || (k == 1272910) || (siWordSplit(w, s, i, 5, 1319635, 10195) == 1) {
+			kinds |= 8
+		}
+		// CV 67*128+86 after DE 68*128+69.
+		if (k == 8662) && (i > 0) && (siWordKey(w, s, i-1) == 8773) {
+			kinds |= 16
+		}
+		if siWordSplit(w, s, i, 6, 1270488, 1204687) == 1 {
+			kinds |= 32
+		}
+		i += 1
+	}
+	return kinds
+}
+
+func SiPrintedRegion(w *port.Cells, s *port.Cells) int32 {
+	var kinds int32 = SiPrintedKinds(w, s)
+	var count int32 = 0
+	var bit int32 = 1
+	if (kinds & 57) == 0 {
+		return 0
+	}
+	for bit <= 32 {
+		if (kinds & bit) != 0 {
+			count += 1
+		}
+		bit *= 2
+	}
+	if count < 2 {
+		return 0
+	}
+	return 14072
+}
+
 func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.Cells, keys *port.Cells, idx *port.Cells, locale *port.Cells, guess *port.Cells, nodes *port.Cells, attrs *port.Cells, text *port.Cells, rows *port.Cells, votes *port.Cells, raw *port.Cells, q *port.Cells, work *port.Cells, hits *port.Cells, columns *port.Cells, trace *port.Cells, regions *port.Cells, pages *port.Cells, ledger *port.Cells, layout *port.Cells, mode int32, refs *port.Cells) int32 {
 	var repairs *port.Cells = port.NewCells()
 	var forms *port.Cells = port.NewCells()
@@ -24972,6 +25152,8 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	var i int32 = 0
 	var inferred int32 = 0
 	var guessed int32 = 0
+	var printed int32 = 0
+	var cguess int32 = 0
 	var order int32 = temporal.TmOrderEvidence(nodes, text)
 	var doc int32 = siDocumentCurrency(w, s)
 	// Hold supplemental digits out of ordinary field and purchase discovery.
@@ -25004,6 +25186,21 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 			region = siTag(guess, 3)
 			guessed = 1
 		}
+	}
+	// D1291: a region the receipt prints (Mexico's RFC, IVA, C.P., M.N.) comes before the guess's, not before the caller's.
+	if (siTag(locale, 3) == 0) && (SiStatementFields(rows) == 0) {
+		printed = SiPrintedRegion(w, s)
+		if printed > 0 {
+			region = printed
+			if lang == 0 {
+				lang = siTag(guess, 0)
+			}
+		}
+	}
+	// A currency the printed region gives is the locale's, not the guess's.
+	cguess = guessed
+	if printed > 0 {
+		cguess = 0
 	}
 	port.CellsDrop(columns, 0)
 	port.CellsDrop(votes, 0)
@@ -25176,6 +25373,8 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	port.TextAscii(t, ",\"regionSource\":")
 	if region == 0 {
 		port.TextAscii(t, "null")
+	} else if printed > 0 {
+		port.TextAscii(t, "\"document\"")
 	} else if guessed == 1 {
 		port.TextAscii(t, "\"guess\"")
 	} else {
@@ -25380,11 +25579,17 @@ func SiProcess(t *strings.Builder, w *port.Cells, s *port.Cells, original *port.
 	temporal.TmFacts(t, nodes, text, order)
 	port.TextAscii(t, ",\"fields\":")
 	siFields(t, w, s, links, raw, trace)
+	// D1291: pesos printed (`M.N.`, `PESOS`, `MXN`) on a receipt whose printed region is Mexico settle its currency:
+	// one OCR'd `€` no longer makes it EUR, nor a conflict. A receipt's only: a statement's accounts keep theirs (an Arq
+	// statement's USD account beside MXN ones).
+	if (printed > 0) && (genre == 1) && ((SiPrintedKinds(w, s) & 8) != 0) {
+		doc = money.MnRegion(printed, 1)
+	}
 	port.TextAscii(t, ",\"rows\":")
-	siEmitRows(t, w, s, rows, columns, raw, doc, money.MnDefault(lang, region), guessed, trace)
-	siTables(t, q, w, s, trace, raw, doc, money.MnDefault(lang, region), guessed)
+	siEmitRows(t, w, s, rows, columns, raw, doc, money.MnDefault(lang, region), cguess, trace)
+	siTables(t, q, w, s, trace, raw, doc, money.MnDefault(lang, region), cguess)
 	if mode > 0 {
-		siIndexValues(rows, doc, money.MnDefault(lang, region), guessed)
+		siIndexValues(rows, doc, money.MnDefault(lang, region), cguess)
 	}
 	port.TextCp(t, 125)
 	return order
